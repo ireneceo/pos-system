@@ -3,6 +3,7 @@
  * 4자리 PIN → 직원 이름·지금 상태 확인 → «출근»/«퇴근» 한 번 → 결과 3초 → 처음으로.
  * 로그인 세션(관리자 또는 POS 권한 직원) 위에서 돈다 — PIN 은 토큰을 새로 만들지 않고 «누가 찍나» 만 정한다.
  * 설계 .claude/fable-design-20261016-staff-attendance.md §4-3 (Q1=A).
+ * 근무표 연동(2026-11-28 · fable-design-20261128-attendance-roster §4-3): 오늘 근무 시간 · 늦었으면 큰 터치 버튼으로 사유(글 입력 없음).
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import styled from 'styled-components';
@@ -10,7 +11,8 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/UI/Button';
 import { formatTime } from '../../utils/dateFormat';
-import { attendanceApi, AttendanceRecord, formatMinutes } from './attendanceApi';
+import { attendanceApi, AttendanceRecord, formatMinutes, ShiftInfo, LateNotice, formatSegments, dayText, lateNowMinutes, clockInBlockedByReason } from './attendanceApi';
+import LateReasonPicker from './LateReasonPicker';
 import NetworkStatus from './NetworkStatus';
 
 const Screen = styled.div`
@@ -118,7 +120,8 @@ const TimeClockPage: React.FC = () => {
   const [step, setStep] = useState<Step>('pin');
   const [pin, setPin] = useState('');
   const [adminPin, setAdminPin] = useState('');
-  const [person, setPerson] = useState<{ id: number; name: string; open: AttendanceRecord | null } | null>(null);
+  const [person, setPerson] = useState<{ id: number; name: string; open: AttendanceRecord | null; shift: ShiftInfo | null; notice: LateNotice | null } | null>(null);
+  const [lateReason, setLateReason] = useState<string | null>(null);
   const [message, setMessage] = useState<{ tone?: 'ok' | 'err'; text: string } | null>(null);
   const [disabled, setDisabled] = useState(false);
   const [onStoreNetwork, setOnStoreNetwork] = useState<boolean | null>(null);
@@ -134,7 +137,7 @@ const TimeClockPage: React.FC = () => {
 
   const reset = useCallback(() => {
     if (resetTimer.current) window.clearTimeout(resetTimer.current);
-    setStep('pin'); setPin(''); setAdminPin(''); setPerson(null); setMessage(null);
+    setStep('pin'); setPin(''); setAdminPin(''); setPerson(null); setMessage(null); setLateReason(null);
   }, []);
 
   // 아무 것도 안 하면 20초 뒤 처음으로(다음 직원이 남의 이름을 보지 않게)
@@ -143,16 +146,17 @@ const TimeClockPage: React.FC = () => {
     if (resetTimer.current) window.clearTimeout(resetTimer.current);
     resetTimer.current = window.setTimeout(reset, step === 'done' ? 3000 : 20000);
     return () => { if (resetTimer.current) window.clearTimeout(resetTimer.current); };
-  }, [step, pin, adminPin, reset]);
+  }, [step, pin, adminPin, lateReason, reset]);
 
   const lookup = async (code: string) => {
-    const r = await attendanceApi<{ user: { id: number; name: string }; open: AttendanceRecord | null }>(restaurantId, '/pin-lookup', { method: 'POST', body: { pin_code: code } });
+    const r = await attendanceApi<{ user: { id: number; name: string }; open: AttendanceRecord | null; shift?: ShiftInfo | null; late_notice?: LateNotice | null }>(restaurantId, '/pin-lookup', { method: 'POST', body: { pin_code: code } });
     if (!r.ok) {
       setPin('');
       setMessage({ tone: 'err', text: r.code === 'TOO_MANY_PIN_ATTEMPTS' ? t('clock.tooMany', 'Too many tries. Wait a minute.') : `${t('clock.wrongPin', 'PIN not recognised. Try again.')} ${t('clock.wrongPinHint', 'New staff? Ask a manager to add you in Staff with a 4-digit PIN.')}` });
       return;
     }
-    setPerson({ id: r.data.user.id, name: r.data.user.name, open: r.data.open });
+    setPerson({ id: r.data.user.id, name: r.data.user.name, open: r.data.open, shift: r.data.shift || null, notice: r.data.late_notice || null });
+    setLateReason(r.data.late_notice?.reason_code || null);
     setMessage(null);
     setStep('confirm');
   };
@@ -178,6 +182,7 @@ const TimeClockPage: React.FC = () => {
     const action = person.open ? 'out' : 'in';
     const body: Record<string, unknown> = { action, method: 'pos_pin', pin_code: pin };
     if (withAdmin) body.admin_pin = withAdmin;
+    if (action === 'in' && lateReason) body.late_reason_code = lateReason;
     const r = await attendanceApi<{ record: AttendanceRecord }>(restaurantId, '/clock', { method: 'POST', body });
     if (!r.ok) {
       if (r.code === 'NETWORK_MISMATCH') { setStep('admin'); setAdminPin(''); setMessage({ tone: 'err', text: t('clock.networkMismatch', 'This tablet is not on the store network. A manager can confirm with their PIN.') }); return; }
@@ -198,6 +203,9 @@ const TimeClockPage: React.FC = () => {
   };
 
   const showPad = step === 'pin' || step === 'admin';
+  const shift = person?.shift || null;
+  const lateNow = person ? lateNowMinutes(shift, !!person.open) : 0;
+  const showShift = !!shift && (shift.kind !== 'work' || shift.segments.length > 0);
   const value = step === 'admin' ? adminPin : pin;
 
   return (
@@ -229,6 +237,19 @@ const TimeClockPage: React.FC = () => {
                       : t('clock.notIn', 'Not clocked in')}
                   </Sub>
                 )}
+                {step === 'confirm' && showShift && shift && (
+                  <Sub style={{ marginBottom: 0, marginTop: 4 }} data-testid="clock-shift">
+                    {shift.kind === 'work' ? t('clock.shift', 'Shift {{hours}}', { hours: formatSegments(shift.segments) }) : dayText(t, shift)}
+                  </Sub>
+                )}
+                {step === 'confirm' && lateNow > 0 && (
+                  <div style={{ marginTop: 14, textAlign: 'left' }} data-testid="clock-late">
+                    <div style={{ fontWeight: 700, color: '#B45309', marginBottom: 8, textAlign: 'center', fontSize: 17 }}>
+                      {t('clock.late', '{{minutes}} min late — tap a reason', { minutes: lateNow })}
+                    </div>
+                    <LateReasonPicker value={lateReason} onChange={setLateReason} large />
+                  </div>
+                )}
               </>
             )}
 
@@ -251,7 +272,7 @@ const TimeClockPage: React.FC = () => {
 
             {step === 'confirm' && person && (
               <>
-                <BigAction variant={person.open ? 'warning' : 'primary'} onClick={() => doClock()}>
+                <BigAction variant={person.open ? 'warning' : 'primary'} onClick={() => doClock()} disabled={!!person && clockInBlockedByReason(shift, !!person.open, lateReason)} data-testid="clock-action">
                   {person.open ? t('my.clockOut', 'Clock out') : t('my.clockIn', 'Clock in')}
                 </BigAction>
                 <Button variant="cancel" fullWidth style={{ marginTop: 10 }} onClick={reset}>{t('clock.notMe', 'Not me')}</Button>

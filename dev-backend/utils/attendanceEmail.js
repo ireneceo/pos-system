@@ -57,4 +57,33 @@ function leaveDecidedEmail({ typeName, request, restaurantId, link }, lang = 'en
   }, title, body, lang, { action: { state: 'result', tone: approved ? 'good' : 'bad', key: 'no_action' } });
 }
 
-module.exports = { leaveRequestedEmail, leaveDecidedEmail };
+/** 지각 미리 알림 → 매장 관리자 (카테고리 'staff_late' · 근무표 설계 .claude/fable-design-20261128-attendance-roster.md §3-5) */
+function reasonLabel(code, lang) {
+  return code ? getEmailText(lang, 'attendance.lateNotice.reasons.' + code) : '—';
+}
+
+function lateNoticeEmail({ staffName, notice, expected, restaurantId, link }, lang = 'en') {
+  const t = (k, p) => getEmailText(lang, 'attendance.lateNotice.' + k, p);
+  const title = t('heading');
+  const reason = reasonLabel(notice.reason_code, lang) + (notice.reason_text ? ` — ${notice.reason_text}` : '');
+  const body = `
+    <p style="color:#374151;font-size:16px;margin:0 0 16px;">${esc(t('body', { name: staffName }))}</p>
+    ${rows([[t('shift'), `${notice.work_date} ${notice.shift_start}`], [t('expected'), expected || '—'], [t('reason'), reason]])}
+    ${button(t('cta'), link || `${BASE_URL}/restaurant/${restaurantId}/attendance?tab=today`)}`;
+  return withRenderMeta({
+    subject: t('subject', { name: staffName }),
+    html: wrapTemplate(title, body, lang),
+    text: t('body', { name: staffName }),
+  }, title, body, lang, { action: { state: 'fyi', key: 'no_action' } });
+}
+
+/** 같은 알림의 푸시 한 줄 */
+function latePushText({ staffName, shiftStart, expected, reasonCode }, lang = 'en') {
+  const t = (k, p) => getEmailText(lang, 'attendance.lateNotice.' + k, p);
+  return {
+    title: t('pushTitle', { name: staffName }),
+    body: t('pushBody', { shift: shiftStart, expected: expected || '—', reason: reasonLabel(reasonCode, lang) }),
+  };
+}
+
+module.exports = { leaveRequestedEmail, leaveDecidedEmail, lateNoticeEmail, latePushText };

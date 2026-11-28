@@ -91,6 +91,7 @@ const TARGETS = {
   reservations: { store: '/restaurant/:rid/reservations', store_staff: '/restaurant/:rid/reservations' },
   staff: { store: '/restaurant/:rid/staff', brand: '/pos/brand/manager', admin: '/pos/admin/staff' },
   leave_requests: { store: '/restaurant/:rid/attendance?tab=leave' },
+  attendance_today: { store: '/restaurant/:rid/attendance?tab=today' },
   my_attendance: { store: '/restaurant/:rid/my-attendance', store_staff: '/restaurant/:rid/my-attendance' },
   select_context: {}
 };

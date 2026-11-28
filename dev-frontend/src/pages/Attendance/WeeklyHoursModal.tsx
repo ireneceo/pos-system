@@ -1,0 +1,126 @@
+/**
+ * «Weekly hours» — 직원 한 명의 요일별 기본 근무(근무표 설계 §4-1).
+ * 요일마다 Work / Rest, 시간 1–2구간(«+ Split shift»). 시간 칸이 비면 «근무 · 시간 미정»(지각 판정 안 함).
+ * 쉬는 날은 서버의 rest_days 한 곳에만 저장된다(설정 탭의 쉬는 요일과 같은 값).
+ */
+import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Modal } from '../../components/UI/Modal';
+import { Button } from '../../components/UI/Button';
+import { attendanceApi, ScheduleStaff, Segment, WEEKDAY_KEYS } from './attendanceApi';
+import { ErrorBox, Muted, Row, TextInput } from './attendanceStyles';
+
+/** 시간 구간 1–2개 입력 줄 — 주간 창·«이 날만» 창 공용 */
+export const SegmentsEditor: React.FC<{ value: Segment[]; onChange: (v: Segment[]) => void; testId?: string }> = ({ value, onChange, testId }) => {
+  const { t } = useTranslation('attendance');
+  const segs = value.length ? value : [{ start: '', end: '' }];
+  const set = (i: number, k: 'start' | 'end', v: string) => onChange(segs.map((s, j) => (j === i ? { ...s, [k]: v } : s)));
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      {segs.map((s, i) => (
+        <Row key={i} gap={6} style={{ flexWrap: "nowrap" }}>
+          <TextInput type="time" step={300} value={s.start} onChange={e => set(i, 'start', e.target.value)} style={{ width: 118 }} aria-label={t('schedule.start', 'Start')} data-testid={testId ? `${testId}-start-${i}` : undefined} />
+          <span>–</span>
+          <TextInput type="time" step={300} value={s.end} onChange={e => set(i, 'end', e.target.value)} style={{ width: 118 }} aria-label={t('schedule.end', 'End')} data-testid={testId ? `${testId}-end-${i}` : undefined} />
+          {i === 1 && (
+            <Button size="small" variant="outline" type="button" onClick={() => onChange([segs[0]])} title={t('schedule.removeSplit', 'Remove second block')}>✕</Button>
+          )}
+        </Row>
+      ))}
+      {segs.length === 1 && (
+        <div>
+          <Button size="small" variant="outline" type="button" onClick={() => onChange([segs[0], { start: '', end: '' }])}>{t('schedule.addSplit', '+ Split shift')}</Button>
+        </div>
+      )}
+    </div>
+  );
+};
+
+/** 빈 칸 없는 구간만 — 하나도 없으면 «시간 미정» */
+export const filledSegments = (segs: Segment[]) => segs.filter(s => s.start && s.end).map(s => ({ start: s.start, end: s.end }));
+export const hasHalfFilled = (segs: Segment[]) => segs.some(s => (!!s.start) !== (!!s.end));
+
+const ORDER = [1, 2, 3, 4, 5, 6, 0]; // 월 → 일
+
+interface DayDraft { rest: boolean; segs: Segment[]; }
+
+interface Props {
+  restaurantId: string;
+  staff: ScheduleStaff;
+  onClose: () => void;
+  onSaved: () => void;
+}
+
+const WeeklyHoursModal: React.FC<Props> = ({ restaurantId, staff, onClose, onSaved }) => {
+  const { t } = useTranslation('attendance');
+  const [days, setDays] = useState<Record<number, DayDraft>>(() => Object.fromEntries(
+    [0, 1, 2, 3, 4, 5, 6].map(d => [d, {
+      rest: staff.rest_days.includes(d),
+      segs: (staff.shift_times[String(d)] || []).map(s => ({ start: s.start, end: s.end })),
+    }])
+  ));
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const setDay = (d: number, v: Partial<DayDraft>) => setDays(x => ({ ...x, [d]: { ...x[d], ...v } }));
+  const copyMonday = () => setDays(x => {
+    const out = { ...x };
+    for (const d of ORDER) if (d !== 1 && !out[d].rest) out[d] = { ...out[d], segs: x[1].segs.map(s => ({ ...s })) };
+    return out;
+  });
+
+  const save = async () => {
+    setError('');
+    if (ORDER.every(d => days[d].rest)) { setError(t('schedule.errAllRest', 'At least one working day is needed.')); return; }
+    if (ORDER.some(d => !days[d].rest && hasHalfFilled(days[d].segs))) { setError(t('schedule.errHalf', 'Fill in both start and end, or leave both empty.')); return; }
+    const body: Record<string, unknown> = {};
+    for (const d of ORDER) {
+      const f = filledSegments(days[d].segs);
+      body[String(d)] = days[d].rest ? { off: true } : f.length ? { segments: f } : null;
+    }
+    setBusy(true);
+    const r = await attendanceApi(restaurantId, `/schedule/weekly/${staff.user_id}`, { method: 'PUT', body: { days: body } });
+    setBusy(false);
+    if (!r.ok) { setError(r.message || t('errors.save', 'Could not save')); return; }
+    onSaved();
+  };
+
+  return (
+    <Modal
+      isOpen
+      onClose={onClose}
+      title={t('schedule.weeklyTitle', '{{name}} · Weekly hours', { name: staff.name })}
+      size="medium"
+      footer={
+        <>
+          <Button variant="cancel" onClick={onClose}>{t('actions.cancel', 'Cancel')}</Button>
+          <Button variant="primary" onClick={save} disabled={busy} data-testid="weekly-save">{t('actions.save', 'Save')}</Button>
+        </>
+      }
+    >
+      {error && <ErrorBox>{error}</ErrorBox>}
+      <Row style={{ marginBottom: 12 }}>
+        <Button size="small" variant="secondary" type="button" onClick={copyMonday}>{t('schedule.copyMonday', 'Copy Monday to all working days')}</Button>
+      </Row>
+      <div style={{ display: 'flex', flexDirection: 'column' }}>
+        {ORDER.map(d => (
+          <div key={d} style={{ display: 'flex', gap: 12, alignItems: 'flex-start', flexWrap: 'wrap', padding: '10px 0', borderBottom: '1px solid #F3F4F6' }}>
+            <div style={{ width: 48, fontWeight: 600, color: '#0A2540', paddingTop: 8 }}>{t(`weekday.${WEEKDAY_KEYS[d]}`, WEEKDAY_KEYS[d])}</div>
+            <Row gap={4} style={{ flexWrap: "nowrap" }}>
+              <Button size="small" type="button" variant={days[d].rest ? 'outline' : 'primary'} onClick={() => setDay(d, { rest: false })} data-testid={`weekly-work-${d}`}>{t('schedule.work', 'Work')}</Button>
+              <Button size="small" type="button" variant={days[d].rest ? 'primary' : 'outline'} onClick={() => setDay(d, { rest: true })} data-testid={`weekly-rest-${d}`}>{t('schedule.rest', 'Rest')}</Button>
+            </Row>
+            <div style={{ flex: 1, minWidth: 220 }}>
+              {days[d].rest
+                ? <Muted style={{ paddingTop: 8 }}>{t('schedule.restDay', 'Rest day')}</Muted>
+                : <SegmentsEditor value={days[d].segs} onChange={v => setDay(d, { segs: v })} testId={`weekly-${d}`} />}
+            </div>
+          </div>
+        ))}
+      </div>
+      <Muted style={{ marginTop: 12 }}>{t('schedule.weeklyHelp', 'Rest days are not counted as leave. Leave the times empty if the hours are not fixed — lateness is then not tracked that day.')}</Muted>
+    </Modal>
+  );
+};
+
+export default WeeklyHoursModal;

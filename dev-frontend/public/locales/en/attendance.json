@@ -4,7 +4,8 @@
     "close": "Close",
     "keep": "Keep",
     "remove": "Remove",
-    "save": "Save"
+    "save": "Save",
+    "edit": "Edit"
   },
   "calendar": {
     "addHoliday": "Add holiday",
@@ -35,7 +36,9 @@
     "wrongPin": "PIN not recognised. Try again.",
     "wrongPinHint": "New staff? Ask a manager to add you in Staff with a 4-digit PIN.",
     "howTo": "Staff: type your own PIN, then tap Clock in or Clock out. No login needed on this screen.",
-    "adminHow": "A manager types their own 4-digit PIN and taps Confirm to allow this clock-in/out."
+    "adminHow": "A manager types their own 4-digit PIN and taps Confirm to allow this clock-in/out.",
+    "late": "{{minutes}} min late — tap a reason",
+    "shift": "Shift {{hours}}"
   },
   "common": {
     "loading": "Loading…"
@@ -123,7 +126,18 @@
     "title": "My Attendance",
     "today": "Today",
     "usedOnly": "{{used}} day(s) used",
-    "workingSince": "Working since {{time}} ({{hours}})"
+    "workingSince": "Working since {{time}} ({{hours}})",
+    "changed": "Changed",
+    "hoursNotSet": "Working · hours not set",
+    "lateNow": "You are {{minutes}} min late — choose a reason",
+    "lateSent": "Late notice sent",
+    "lateSentToast": "Your manager has been told you will be late.",
+    "onLeave": "On leave ({{type}})",
+    "restDay": "Rest day",
+    "scheduleHelp": "Your manager sets your hours. Ask them if something is wrong.",
+    "scheduleTitle": "My schedule",
+    "storeHoliday": "Store holiday",
+    "todayShift": "Today's shift {{hours}}"
   },
   "network": {
     "off": "No check",
@@ -152,7 +166,10 @@
     "openCount": "Not clocked out",
     "period": "Period",
     "totalLine": "{{count}} records · {{hours}} worked (open records not counted)",
-    "working": "Working"
+    "working": "Working",
+    "lateCol": "Late",
+    "lateOnly": "Late only",
+    "lateSummary": "{{count}}× · {{minutes}}"
   },
   "settings": {
     "addType": "Add type",
@@ -206,7 +223,13 @@
     "stepTryTitle": "Check it works",
     "stepTryHelp": "Open the Time Clock on the store tablet (or My Attendance on a staff phone). On the store Wi-Fi it shows «On the store Wi-Fi». On mobile data it shows «Not on the store Wi-Fi» and a manager must type their PIN to allow it.",
     "overrideRegistersHelp": "Handy if the store internet changes: after one manager PIN, staff on the new line can clock in normally.",
-    "sourceLegend": "Added by — Manager: the register button · Manager PIN: remembered when a manager confirmed with PIN · Kiosk: follows the registered kiosk."
+    "sourceLegend": "Added by — Manager: the register button · Manager PIN: remembered when a manager confirmed with PIN · Kiosk: follows the registered kiosk.",
+    "editInSchedule": "Edit rest days in Schedule",
+    "graceHelp": "Clocking in within this many minutes after the shift start counts as on time. After that, lateness is counted from the shift start. Set work hours in the Schedule tab.",
+    "graceLabel": "Minutes allowed",
+    "graceUnit": "minutes",
+    "latenessTitle": "Lateness",
+    "noRestDays": "None"
   },
   "status": {
     "approved": "Approved",
@@ -219,7 +242,8 @@
     "leave": "Leave",
     "records": "Records",
     "settings": "Settings",
-    "today": "Today"
+    "today": "Today",
+    "schedule": "Schedule"
   },
   "today": {
     "closeRecord": "Close",
@@ -231,7 +255,16 @@
     "pendingLeave": "{{count}} leave request(s) waiting for approval",
     "review": "Review",
     "since": "In since {{time}}",
-    "workingTitle": "Working now"
+    "workingTitle": "Working now",
+    "arriving": "Arriving ~{{time}}",
+    "lateBy": "Shift {{start}} · {{min}} min late",
+    "lateTitle": "Late or not in yet",
+    "laterTitle": "Coming later today",
+    "missed": "Did not clock in · shift {{hours}}",
+    "noSchedule": "Set work hours in Schedule to see who is late or not in yet.",
+    "setSchedule": "Set work schedule",
+    "shiftLine": "Shift {{hours}}",
+    "toldLate": "Said they will be late"
   },
   "weekday": {
     "fri": "Fri",
@@ -273,6 +306,94 @@
     "step3TabletA": "a manager logs in on the tablet once, opens",
     "step3TabletB": "in the left menu (under POS Terminal — it opens in a new full-screen window) and leaves it open. Staff only type their 4-digit PIN there — they do not log in.",
     "step3PhoneLead": "Own phone:",
-    "step3PhoneA": "staff log in with their own account and open"
+    "step3PhoneA": "staff log in with their own account and open",
+    "openSchedule": "Open Schedule",
+    "stepScheduleHelp": "In the Schedule tab, set each person's usual hours. Then the app shows who is late or not in yet, staff see their own schedule, and they can tell you if they will be late.",
+    "stepScheduleTitle": "Set work hours (optional)"
+  },
+  "late": {
+    "badgeShort": "Late {{min}}m",
+    "cantCome": "Can't come in today?",
+    "detail": "More detail (optional)",
+    "errClockedIn": "You are already clocked in.",
+    "errNoShift": "You have no shift left today.",
+    "errOutOfShift": "Arrival time must be after your shift starts and before it ends.",
+    "errTooEarly": "You can send a late notice from 2 hours before your shift.",
+    "expected": "I will arrive at about",
+    "modalTitle": "I'll be late",
+    "noReason": "No reason given",
+    "plusMin": "+{{min}} min",
+    "reasonLabel": "Reason",
+    "reasonRequired": "Choose a reason.",
+    "send": "Send to manager",
+    "shiftLine": "Your shift starts at {{start}} (until {{end}}).",
+    "reasons": {
+      "traffic": "Traffic",
+      "transport": "Public transport",
+      "health": "Health",
+      "family": "Family",
+      "other": "Other"
+    }
+  },
+  "profile": {
+    "managed": "Managed by your store manager. Changes for single days are shown in My Attendance.",
+    "notSetUp": "Work schedule is not set up for this store.",
+    "openMy": "Open My Attendance"
+  },
+  "schedule": {
+    "addSplit": "+ Split shift",
+    "backToWeekly": "Back to weekly hours",
+    "changeEvery": "Change every {{day}} instead",
+    "changedDay": "Changed for this day",
+    "copyMonday": "Copy Monday to all working days",
+    "end": "End",
+    "errAllRest": "At least one working day is needed.",
+    "errDayHours": "Enter the start and end time, or choose Rest day.",
+    "errHalf": "Fill in both start and end, or leave both empty.",
+    "help": "Set each person's usual hours once with the pencil. Click a day to change just that day.",
+    "holiday": "Holiday",
+    "holidayInfo": "Store holiday: {{name}}. Add working hours only if this person works that day.",
+    "justThisDay": "This changes only this date. Other weeks stay the same.",
+    "leaveCell": "Leave · {{type}}",
+    "legend": "● = changed for that day only · Holiday = store holiday (not a working day unless you add hours) · Lateness counts after {{grace}} min.",
+    "nextWeek": "Next week",
+    "noHoursYet": "No work hours set yet — lateness is not tracked until you set them.",
+    "note": "Note (optional)",
+    "onLeaveInfo": "On approved leave this day — the leave is shown first.",
+    "prevWeek": "Previous week",
+    "removeSplit": "Remove second block",
+    "rest": "Rest",
+    "restDay": "Rest day",
+    "setHours": "Set hours",
+    "start": "Start",
+    "thisWeek": "This week",
+    "weeklyHelp": "Rest days are not counted as leave. Leave the times empty if the hours are not fixed — lateness is then not tracked that day.",
+    "weeklyHours": "Weekly hours",
+    "weeklyTitle": "{{name}} · Weekly hours",
+    "work": "Work",
+    "working": "Working"
+  },
+  "weekdayLong": {
+    "sun": "Sunday",
+    "mon": "Monday",
+    "tue": "Tuesday",
+    "wed": "Wednesday",
+    "thu": "Thursday",
+    "fri": "Friday",
+    "sat": "Saturday"
+  },
+  "month": {
+    "1": "Jan",
+    "2": "Feb",
+    "3": "Mar",
+    "4": "Apr",
+    "5": "May",
+    "6": "Jun",
+    "7": "Jul",
+    "8": "Aug",
+    "9": "Sep",
+    "10": "Oct",
+    "11": "Nov",
+    "12": "Dec"
   }
 }

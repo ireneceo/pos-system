@@ -1,0 +1,198 @@
+/**
+ * 근무표 — 하루의 답을 정하는 함수 한 곳 (순수 함수 · DB 접근 없음 · jest: tests/work-schedule.test.js).
+ *
+ * 설계: .claude/fable-design-20261128-attendance-roster.md §3-1 (Fable 설계 2026-11-28).
+ * 우선순위: 승인 휴가 > 이 날만 바꾸기 > 매장 휴일 > 주간 기본(rest_days · shift_times).
+ * 근무표 화면·오늘 현황·지각 판정·휴가 일수·내 일정이 전부 이 함수들을 쓴다(«제대로 동기화» 의 뜻).
+ *
+ * 시각: 구간은 매장 시계 'HH:MM'. 실제 시각(UTC)은 segmentInstants 가 매장 타임존으로 바꾼다.
+ * 끝 <= 시작 이면 다음 날 끝(자정 넘김) — 하루의 마지막 구간만 허용.
+ */
+const { localClockToUTC } = require('./dateTimeHelper');
+const { weekdayOf, isValidDate } = require('./leaveDays');
+
+const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
+const EARLY_MATCH_MIN = 180;          // 시작 3시간보다 일찍 찍으면 그 구간에 붙이지 않는다
+const MIN_SEGMENT_MIN = 30;
+const MAX_SEGMENT_MIN = 16 * 60;
+const MAX_DAY_MIN = 20 * 60;
+const MAX_SEGMENTS = 2;
+const LATE_REASONS = ['traffic', 'transport', 'health', 'family', 'other'];
+
+const toMin = (hhmm) => { const m = TIME_RE.exec(hhmm); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+
+/** 'HH:MM' 구간 1–2개 검사 → { segments } | { error } */
+function normalizeSegments(input) {
+  if (!Array.isArray(input) || !input.length) return { error: 'SEGMENTS_REQUIRED' };
+  if (input.length > MAX_SEGMENTS) return { error: 'TOO_MANY_SEGMENTS' };
+  const out = [];
+  let prevEnd = null;
+  let total = 0;
+  for (let i = 0; i < input.length; i++) {
+    const seg = input[i] || {};
+    const s = toMin(String(seg.start || ''));
+    const e0 = toMin(String(seg.end || ''));
+    if (s == null || e0 == null) return { error: 'INVALID_TIME' };
+    const overnight = e0 <= s;
+    const e = overnight ? e0 + 1440 : e0;
+    const len = e - s;
+    if (len < MIN_SEGMENT_MIN || len > MAX_SEGMENT_MIN) return { error: 'SEGMENT_LENGTH' };
+    if (overnight && i < input.length - 1) return { error: 'ONLY_LAST_OVERNIGHT' };
+    if (prevEnd != null && s < prevEnd) return { error: 'SEGMENTS_OVERLAP' };
+    prevEnd = e;
+    total += len;
+    out.push({ start: seg.start, end: seg.end });
+  }
+  if (total > MAX_DAY_MIN) return { error: 'DAY_TOO_LONG' };
+  return { segments: out };
+}
+
+/**
+ * 주간 기본 저장값 만들기 — 쉬는 날은 rest_days 에만, 시간은 shift_times 에만.
+ * days: { "0".."6": {off:true} | {segments:[…]} | null }  (null/없음 = 근무·시간 미정)
+ * → { rest_days, shift_times } | { error, day }
+ */
+function buildWeekly(days) {
+  if (!days || typeof days !== 'object' || Array.isArray(days)) return { error: 'DAYS_REQUIRED' };
+  const rest = [];
+  const shift = {};
+  for (let d = 0; d <= 6; d++) {
+    const v = days[String(d)];
+    if (v == null) continue;
+    if (v.off === true) { rest.push(d); continue; }
+    if (Array.isArray(v.segments)) {
+      if (!v.segments.length) continue;
+      const n = normalizeSegments(v.segments);
+      if (n.error) return { error: n.error, day: d };
+      shift[String(d)] = n.segments;
+      continue;
+    }
+    return { error: 'INVALID_DAY', day: d };
+  }
+  if (rest.length > 6) return { error: 'TOO_MANY_REST_DAYS' };
+  return { rest_days: rest, shift_times: shift };
+}
+
+/** 쉬는 요일로 바뀐 요일의 시간을 지운다(기존 rest_days 저장 경로도 이것을 거친다) */
+function cleanShiftTimes(restDays, shiftTimes) {
+  const rest = new Set((restDays || []).map(Number));
+  const out = {};
+  for (const [k, v] of Object.entries(shiftTimes || {})) {
+    if (!rest.has(Number(k)) && Array.isArray(v) && v.length) out[k] = v;
+  }
+  return out;
+}
+
+/** 휴가·주간·이 날만·휴일로 하루를 정한다(휴가 제외) */
+function baseDay({ date, restDays = [], shiftTimes = {}, override = null, isHoliday = false }) {
+  if (override) {
+    if (override.is_off) return { kind: 'rest', segments: [], source: 'override' };
+    return { kind: 'work', segments: Array.isArray(override.segments) ? override.segments : [], source: 'override' };
+  }
+  if (isHoliday) return { kind: 'holiday', segments: [], source: 'holiday' };
+  const wd = weekdayOf(date);
+  if ((restDays || []).map(Number).includes(wd)) return { kind: 'rest', segments: [], source: 'weekly' };
+  const segs = (shiftTimes || {})[String(wd)];
+  return { kind: 'work', segments: Array.isArray(segs) ? segs : [], source: 'weekly' };
+}
+
+/** 승인 휴가가 있으면 그것이 먼저 */
+function resolveDay(input) {
+  const base = baseDay(input);
+  if (input.leave) return { kind: 'leave', segments: [], source: 'leave', leave: input.leave, base };
+  return base;
+}
+
+function addDays(dateStr, n) {
+  const d = new Date(`${dateStr}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+/** 구간 → 실제 시각(UTC). 끝 <= 시작이면 다음 날 */
+function segmentInstants(date, seg, tz) {
+  const start_at = localClockToUTC(date, seg.start, tz);
+  const overnight = toMin(seg.end) <= toMin(seg.start);
+  const end_at = localClockToUTC(overnight ? addDays(date, 1) : date, seg.end, tz);
+  return { start: seg.start, end: seg.end, start_at, end_at };
+}
+
+/**
+ * 출근 시각을 구간에 붙인다.
+ * 후보 = 끝이 아직 안 지났고(at < end_at) 아직 아무 기록도 안 붙은 첫 구간. 시작 180분보다 이르면 null.
+ * lateMinutes = 시작+grace 안이면 0, 넘으면 시작부터 센 분(floor).
+ */
+function matchSegment({ at, instants = [], matchedStarts = new Set(), graceMin = 5 }) {
+  const t = new Date(at).getTime();
+  const sorted = [...instants].sort((a, b) => new Date(a.start_at) - new Date(b.start_at));
+  const cand = sorted.find(i => t < new Date(i.end_at).getTime() && !matchedStarts.has(new Date(i.start_at).getTime()));
+  if (!cand) return null;
+  const start = new Date(cand.start_at).getTime();
+  if (t < start - EARLY_MATCH_MIN * 60000) return null;
+  const lateMinutes = t <= start + Number(graceMin || 0) * 60000 ? 0 : Math.floor((t - start) / 60000);
+  return { start_at: new Date(cand.start_at), end_at: new Date(cand.end_at), start: cand.start, end: cand.end, date: cand.date, lateMinutes };
+}
+
+/** 박아 둔 시작 시각 기준 지각 분(기록 고치기 때 다시 계산) */
+function lateFrom(at, startAt, graceMin) {
+  const t = new Date(at).getTime();
+  const start = new Date(startAt).getTime();
+  return t <= start + Number(graceMin || 0) * 60000 ? 0 : Math.floor((t - start) / 60000);
+}
+
+/** 그 주 월요일 */
+function weekStart(dateStr) {
+  const wd = weekdayOf(dateStr);
+  return addDays(dateStr, wd === 0 ? -6 : 1 - wd);
+}
+
+/**
+ * 오늘(또는 그 날) 직원 한 명의 근무 상태 — 화면이 따로 계산하지 않게 서버가 한 번에.
+ * instants: 그 날 구간(+ 어제 자정 넘김 구간 중 아직 안 끝난 것), matchedStarts: 이미 기록이 붙은 시작 시각(ms)
+ * → { date, kind, segments:[{start,end,start_at,end_at,matched}], next, late_now_minutes, can_notify_late, grace }
+ */
+function shiftView({ date, day, instants, matchedStarts, now, graceMin, hasOpen }) {
+  const t = new Date(now).getTime();
+  const segs = (instants || []).map(i => ({
+    start: i.start, end: i.end, start_at: i.start_at, end_at: i.end_at, date: i.date,
+    matched: matchedStarts.has(new Date(i.start_at).getTime()),
+  }));
+  const next = segs.find(s => !s.matched && t < new Date(s.end_at).getTime()) || null;
+  let lateNow = null;
+  if (!hasOpen && next) {
+    const m = matchSegment({ at: now, instants: segs.filter(s => !s.matched), graceMin });
+    lateNow = m ? m.lateMinutes : null;
+  }
+  const canNotify = !hasOpen && !!next && t >= new Date(next.start_at).getTime() - 120 * 60000;
+  return {
+    date, kind: day.kind, source: day.source, segments: segs,
+    leave: day.leave || null,
+    next: next ? { start: next.start, end: next.end, start_at: next.start_at, end_at: next.end_at, date: next.date } : null,
+    late_now_minutes: lateNow, can_notify_late: canNotify, grace: Number(graceMin || 0),
+  };
+}
+
+/**
+ * 오늘 현황 한 칸 — upcoming | due | not_in | missed | working | done
+ * 기록이 붙은 구간: 열려 있으면 working, 닫혔으면 done. 열린 기록이 있으면 working.
+ */
+function liveState({ instants, matchedStarts, now, graceMin, hasOpen }) {
+  const t = new Date(now).getTime();
+  if (hasOpen) return { state: 'working', late_by: null };
+  const open = (instants || []).filter(i => !matchedStarts.has(new Date(i.start_at).getTime()));
+  const cur = open.find(i => t < new Date(i.end_at).getTime());
+  if (!cur) {
+    // 남은 구간 없음 — 기록 없이 끝난 구간이 하나라도 있으면 missed, 전부 붙었으면 done
+    return { state: open.length ? 'missed' : 'done', late_by: null, segment: null };
+  }
+  const start = new Date(cur.start_at).getTime();
+  if (t < start) return { state: 'upcoming', late_by: null, segment: cur };
+  if (t <= start + Number(graceMin || 0) * 60000) return { state: 'due', late_by: 0, segment: cur };
+  return { state: 'not_in', late_by: Math.floor((t - start) / 60000), segment: cur };
+}
+
+module.exports = {
+  normalizeSegments, buildWeekly, cleanShiftTimes, baseDay, resolveDay, segmentInstants, matchSegment,
+  weekStart, addDays, shiftView, liveState, lateFrom, isValidDate,
+  EARLY_MATCH_MIN, LATE_REASONS, TIME_RE,
+};

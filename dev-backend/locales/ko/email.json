@@ -291,6 +291,24 @@
       "days": "일수",
       "note": "관리자 메모",
       "cta": "내 출퇴근 보기"
+    },
+    "lateNotice": {
+      "subject": "{{name}} 님이 늦습니다",
+      "heading": "지각 알림",
+      "body": "{{name}} 님이 근무에 늦는다고 알려 왔습니다.",
+      "shift": "근무",
+      "expected": "도착 예정",
+      "reason": "사유",
+      "cta": "오늘 출퇴근 보기",
+      "pushTitle": "{{name}} 님이 늦습니다",
+      "pushBody": "근무 {{shift}} · 도착 예정 ~{{expected}} · {{reason}}",
+      "reasons": {
+        "traffic": "교통 체증",
+        "transport": "대중교통",
+        "health": "건강",
+        "family": "가족 일",
+        "other": "기타"
+      }
     }
   },
   "contextInvite": {

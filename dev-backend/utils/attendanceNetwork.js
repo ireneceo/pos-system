@@ -53,6 +53,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   allow_pos_pin_clock: true,
   open_session_flag_hours: 16,
   pin_override_registers_network: true,
+  late_grace_minutes: 5, // 근무표 연동(2026-11-28 · D1) — 시작+이 분 안이면 제시간
 });
 
 function readSettings(operationSettings) {

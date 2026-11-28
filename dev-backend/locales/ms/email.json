@@ -291,6 +291,24 @@
       "days": "Hari",
       "note": "Nota pengurus",
       "cta": "Lihat kehadiran saya"
+    },
+    "lateNotice": {
+      "subject": "{{name}} akan lewat",
+      "heading": "Notis lewat",
+      "body": "{{name}} memaklumkan bahawa mereka akan lewat untuk syif.",
+      "shift": "Syif",
+      "expected": "Jangkaan tiba",
+      "reason": "Sebab",
+      "cta": "Buka kehadiran hari ini",
+      "pushTitle": "{{name}} akan lewat",
+      "pushBody": "Syif {{shift}} · tiba ~{{expected}} · {{reason}}",
+      "reasons": {
+        "traffic": "Kesesakan lalu lintas",
+        "transport": "Pengangkutan awam",
+        "health": "Kesihatan",
+        "family": "Keluarga",
+        "other": "Lain-lain"
+      }
     }
   },
   "contextInvite": {

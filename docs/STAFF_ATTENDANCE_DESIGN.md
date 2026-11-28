@@ -246,3 +246,17 @@ PIN 4자리 → 직원 이름·현재 상태 확인 → «출근»/«퇴근» �
 - Time Clock = 관리자(또는 POS 권한 직원)가 그 기기에 한 번 로그인해 둔 공용 화면. 왼쪽 메뉴 «POS Terminal» 아래(새 전체 화면 창). 직원은 PIN 만 — 로그인 안 함. 로그아웃 상태로 주소를 열면 로그인 뒤 그 화면으로 돌아옴.
 - 키오스크 주소 따라가기(`followKioskAddress`)는 공인 주소만(`isPublicKey` — 루프백·사설·링크로컬 제외).
 - 시험 계정 이름 영어로 바뀜: Aina (test staff) · Bala (test kitchen) · Mei (test manager) — 영어 화면에 «[확인용]» 한글이 보이던 것.
+
+## 12. 근무표 ↔ 출퇴근·지각 알림·휴가 연동 (2026-11-28 · [Claude Code] 작업방 e49ebe5c)
+> 원본 설계 `.claude/fable-design-20261128-attendance-roster.md`(Fable · Irene 질문 0 · 기본값 D1~D8). 위 §1-5 의 비범위 «근무표·지각 판정» 을 채운다.
+- Irene 원문: «Attendance 레스토랑 기능에 우리가 근무테이블 만든 게 관리하는 거랑 같이 연결되게 … 늦으면 늦는다고 알리고 이유 넣고, 휴가 신청하고 … 같이 제대로 동기화되고 알기 쉽게 ui/ux …»
+- 검증 결과(그 전): 프로필 «Work Schedule» 은 프론트 고정값(매일 09–18, 저장 0) — 가짜 → 진짜 값(읽기 전용)으로 바꾸고 매장 직원(Staff·RA)만 탭을 봄.
+- **하루의 답 = `utils/workSchedule.js` 한 곳**: 승인 휴가 > 이 날만 바꾸기 > 매장 휴일 > 주간 기본. 근무표·Today·지각 판정·휴가 일수·내 일정·프로필이 전부 이것.
+- 저장: 쉬는 날 = `staff_work_profiles.rest_days`(유일) · 시간 = `shift_times`(새 칸) · 이 날만 = `staff_shift_overrides` · 지각 알림·사유 = `attendance_late_notices` · 출근 기록에 `scheduled_start_at/end_at/late_minutes` 를 찍는 순간 박음(나중에 근무표 바꿔도 지난 판정 불변) · 설정 `late_grace_minutes`(기본 5).
+- 쓰기 한 곳 `saveWeekly`(attendance-shared) — 근무표 화면과 기존 쉬는 요일 저장 둘 다 거침(쉬는 날로 바뀐 요일 시간 지움). 설정 탭 쉬는 요일 칸은 읽기 + «Edit rest days in Schedule».
+- 라우트: `routes/attendance-schedule.js`(근무표·내 일정·지각 알림) · 가드/헬퍼 `routes/attendance-shared.js`(사본 없음).
+- 알림 `staff_late`(관리자 · 푸시+메일 4언어) — 직원이 미리 «I'll be late» 를 보낼 때만. 미리 안 알린 지각은 Today·Records 에만.
+- 화면: Attendance «Schedule» 탭(주 표 · 폰은 카드) · Today «Late or not in yet»/«Coming later today» · Records 지각 배지·«Late only»·월 지각 합 · Settings «Lateness» · My Attendance 오늘 근무·«I'll be late»·지각 사유·My schedule 14일 · Time Clock 근무 시간·큰 사유 버튼 · 사이드바 변경 0(MainLayout 무접촉).
+- 설계에 더한 것 1: 어제의 자정 넘김 구간도 오늘 출근 후보(18:00–02:00 근무자 01:00 출근 · D7).
+- 비범위(다음): 지난 달 결근 집계 · 안 온 사람 자동 알림 · 조퇴/초과근무 표시 · 지각 인정 처리 · 동료 일정 · 교대 맞바꾸기 · 급여.
+- 시험 데이터: `scripts/seed-attendance-roster-demo.js`(개발만·멱등) — 데모 38 Aina 월~토 10–18 · Bala 2구간 · Mei 시간 미정.

@@ -4,7 +4,8 @@
     "close": "닫기",
     "keep": "유지",
     "remove": "삭제",
-    "save": "저장"
+    "save": "저장",
+    "edit": "수정"
   },
   "calendar": {
     "addHoliday": "휴일 추가",
@@ -35,7 +36,9 @@
     "wrongPin": "PIN 을 찾을 수 없습니다. 다시 입력하세요.",
     "wrongPinHint": "새 직원이면 관리자에게 직원 화면에서 4자리 PIN 과 함께 추가해 달라고 하세요.",
     "howTo": "직원: 본인 PIN 을 누른 뒤 출근 또는 퇴근을 누르세요. 이 화면은 로그인이 필요 없습니다.",
-    "adminHow": "관리자가 본인 4자리 PIN 을 누르고 확인을 누르면 이번 출퇴근이 허용됩니다."
+    "adminHow": "관리자가 본인 4자리 PIN 을 누르고 확인을 누르면 이번 출퇴근이 허용됩니다.",
+    "late": "{{minutes}}분 늦음 — 사유를 누르세요",
+    "shift": "근무 {{hours}}"
   },
   "common": {
     "loading": "불러오는 중…"
@@ -123,7 +126,18 @@
     "title": "내 출퇴근",
     "today": "오늘",
     "usedOnly": "{{used}}일 사용",
-    "workingSince": "{{time}}부터 근무 중 ({{hours}})"
+    "workingSince": "{{time}}부터 근무 중 ({{hours}})",
+    "changed": "바뀜",
+    "hoursNotSet": "근무 · 시간 미정",
+    "lateNow": "{{minutes}}분 늦었습니다 — 사유를 고르세요",
+    "lateSent": "지각 알림 보냄",
+    "lateSentToast": "관리자에게 늦는다고 알렸습니다.",
+    "onLeave": "휴가 ({{type}})",
+    "restDay": "쉬는 날",
+    "scheduleHelp": "근무 시간은 관리자가 정합니다. 틀린 곳이 있으면 관리자에게 말하세요.",
+    "scheduleTitle": "내 일정",
+    "storeHoliday": "매장 휴일",
+    "todayShift": "오늘 근무 {{hours}}"
   },
   "network": {
     "off": "검사 안 함",
@@ -152,7 +166,10 @@
     "openCount": "미퇴근",
     "period": "기간",
     "totalLine": "기록 {{count}}건 · {{hours}} 근무 (퇴근 전 기록 제외)",
-    "working": "근무 중"
+    "working": "근무 중",
+    "lateCol": "지각",
+    "lateOnly": "지각만",
+    "lateSummary": "{{count}}회 · {{minutes}}"
   },
   "settings": {
     "addType": "종류 추가",
@@ -206,7 +223,13 @@
     "stepTryTitle": "잘 되는지 확인",
     "stepTryHelp": "매장 태블릿에서 타임클락(또는 직원 폰에서 내 출퇴근)을 여세요. 매장 와이파이면 «매장 와이파이에 연결됨», 모바일 데이터면 «매장 와이파이가 아님» 이 보이고 관리자가 PIN 을 눌러야 찍힙니다.",
     "overrideRegistersHelp": "매장 인터넷이 바뀌었을 때 편리합니다: 관리자 PIN 한 번이면 새 회선에서도 직원이 평소처럼 찍습니다.",
-    "sourceLegend": "추가한 곳 — 관리자: 등록 버튼 · 관리자 PIN: 관리자가 PIN 으로 확인할 때 기억됨 · 키오스크: 등록된 키오스크 주소를 따라감."
+    "sourceLegend": "추가한 곳 — 관리자: 등록 버튼 · 관리자 PIN: 관리자가 PIN 으로 확인할 때 기억됨 · 키오스크: 등록된 키오스크 주소를 따라감.",
+    "editInSchedule": "쉬는 날은 근무표에서 고치기",
+    "graceHelp": "근무 시작 뒤 이 분 안에 출근하면 제시간입니다. 넘으면 근무 시작부터 늦은 분을 셉니다. 근무 시간은 근무표 탭에서 넣습니다.",
+    "graceLabel": "봐주는 시간(분)",
+    "graceUnit": "분",
+    "latenessTitle": "지각",
+    "noRestDays": "없음"
   },
   "status": {
     "approved": "승인",
@@ -219,7 +242,8 @@
     "leave": "휴가",
     "records": "기록",
     "settings": "설정",
-    "today": "오늘"
+    "today": "오늘",
+    "schedule": "근무표"
   },
   "today": {
     "closeRecord": "닫기",
@@ -231,7 +255,16 @@
     "pendingLeave": "휴가 신청 {{count}}건이 승인을 기다립니다",
     "review": "보기",
     "since": "{{time}} 출근",
-    "workingTitle": "지금 근무 중"
+    "workingTitle": "지금 근무 중",
+    "arriving": "~{{time}} 도착 예정",
+    "lateBy": "근무 {{start}} · {{min}}분 늦음",
+    "lateTitle": "늦었거나 아직 안 옴",
+    "laterTitle": "오늘 나중에 올 사람",
+    "missed": "출근 안 찍음 · 근무 {{hours}}",
+    "noSchedule": "근무표에 시간을 넣으면 누가 늦었는지·아직 안 왔는지 보입니다.",
+    "setSchedule": "근무표 넣기",
+    "shiftLine": "근무 {{hours}}",
+    "toldLate": "늦는다고 알림"
   },
   "weekday": {
     "fri": "금",
@@ -273,6 +306,94 @@
     "step3TabletA": "관리자가 태블릿에서 한 번 로그인한 뒤 왼쪽 메뉴의",
     "step3TabletB": "을 엽니다(POS 터미널 아래 — 새 전체 화면 창으로 열림). 그대로 켜 두면 직원은 4자리 PIN 만 누릅니다 — 직원은 로그인하지 않습니다.",
     "step3PhoneLead": "본인 폰:",
-    "step3PhoneA": "직원이 본인 계정으로 로그인한 뒤 열기:"
+    "step3PhoneA": "직원이 본인 계정으로 로그인한 뒤 열기:",
+    "openSchedule": "근무표 열기",
+    "stepScheduleHelp": "근무표 탭에서 직원마다 평소 근무 시간을 넣으세요. 그러면 누가 늦었는지·아직 안 왔는지 보이고, 직원은 자기 일정을 보고 늦을 때 미리 알릴 수 있습니다.",
+    "stepScheduleTitle": "근무 시간 넣기(선택)"
+  },
+  "late": {
+    "badgeShort": "지각 {{min}}분",
+    "cantCome": "오늘 못 나오나요?",
+    "detail": "자세한 내용(선택)",
+    "errClockedIn": "이미 출근했습니다.",
+    "errNoShift": "오늘 남은 근무가 없습니다.",
+    "errOutOfShift": "도착 시각은 근무 시작 뒤, 근무 끝 전이어야 합니다.",
+    "errTooEarly": "지각 알림은 근무 시작 2시간 전부터 보낼 수 있습니다.",
+    "expected": "도착 예정 시각",
+    "modalTitle": "늦어요",
+    "noReason": "사유 없음",
+    "plusMin": "+{{min}}분",
+    "reasonLabel": "사유",
+    "reasonRequired": "사유를 고르세요.",
+    "send": "관리자에게 보내기",
+    "shiftLine": "근무는 {{start}}에 시작합니다({{end}}까지).",
+    "reasons": {
+      "traffic": "교통 체증",
+      "transport": "대중교통",
+      "health": "건강",
+      "family": "가족 일",
+      "other": "기타"
+    }
+  },
+  "profile": {
+    "managed": "매장 관리자가 정합니다. 하루만 바뀐 날은 내 출퇴근에서 보입니다.",
+    "notSetUp": "이 매장은 근무표를 쓰지 않습니다.",
+    "openMy": "내 출퇴근 열기"
+  },
+  "schedule": {
+    "addSplit": "+ 나눠 일하기",
+    "backToWeekly": "주간 시간으로 되돌리기",
+    "changeEvery": "매주 {{day}} 모두 바꾸기",
+    "changedDay": "이 날만 바뀜",
+    "copyMonday": "월요일 시간을 모든 근무일에 복사",
+    "end": "끝",
+    "errAllRest": "근무일이 하루는 있어야 합니다.",
+    "errDayHours": "시작·끝 시각을 넣거나 쉬는 날을 고르세요.",
+    "errHalf": "시작과 끝을 둘 다 넣거나 둘 다 비우세요.",
+    "help": "연필로 직원마다 평소 시간을 한 번 넣으세요. 날짜 칸을 누르면 그 날만 바꿉니다.",
+    "holiday": "휴일",
+    "holidayInfo": "매장 휴일: {{name}}. 이 직원이 그 날 일할 때만 근무 시간을 넣으세요.",
+    "justThisDay": "이 날짜만 바뀝니다. 다른 주는 그대로입니다.",
+    "leaveCell": "휴가 · {{type}}",
+    "legend": "● = 그 날만 바뀜 · 휴일 = 매장 휴일(시간을 넣지 않으면 근무일 아님) · 지각은 {{grace}}분 뒤부터 셉니다.",
+    "nextWeek": "다음 주",
+    "noHoursYet": "아직 근무 시간이 없습니다 — 넣기 전에는 지각을 세지 않습니다.",
+    "note": "메모(선택)",
+    "onLeaveInfo": "이 날은 승인된 휴가입니다 — 휴가가 먼저 보입니다.",
+    "prevWeek": "지난 주",
+    "removeSplit": "두 번째 구간 빼기",
+    "rest": "쉼",
+    "restDay": "쉬는 날",
+    "setHours": "시간 넣기",
+    "start": "시작",
+    "thisWeek": "이번 주",
+    "weeklyHelp": "쉬는 날은 휴가로 세지 않습니다. 시간이 정해지지 않았으면 비워 두세요 — 그 날은 지각을 세지 않습니다.",
+    "weeklyHours": "주간 근무 시간",
+    "weeklyTitle": "{{name}} · 주간 근무 시간",
+    "work": "근무",
+    "working": "근무"
+  },
+  "weekdayLong": {
+    "sun": "일요일",
+    "mon": "월요일",
+    "tue": "화요일",
+    "wed": "수요일",
+    "thu": "목요일",
+    "fri": "금요일",
+    "sat": "토요일"
+  },
+  "month": {
+    "1": "1월",
+    "2": "2월",
+    "3": "3월",
+    "4": "4월",
+    "5": "5월",
+    "6": "6월",
+    "7": "7월",
+    "8": "8월",
+    "9": "9월",
+    "10": "10월",
+    "11": "11월",
+    "12": "12월"
   }
 }

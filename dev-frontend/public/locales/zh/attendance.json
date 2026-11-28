@@ -4,7 +4,8 @@
     "close": "关闭",
     "keep": "保留",
     "remove": "删除",
-    "save": "保存"
+    "save": "保存",
+    "edit": "编辑"
   },
   "calendar": {
     "addHoliday": "添加假日",
@@ -35,7 +36,9 @@
     "wrongPin": "PIN 无效，请重试。",
     "wrongPinHint": "新员工？请让经理在员工页面为您添加 4 位 PIN。",
     "howTo": "员工：输入自己的 PIN，然后点上班或下班。此页面无需登录。",
-    "adminHow": "经理输入自己的 4 位 PIN 并点确认，即可允许本次打卡。"
+    "adminHow": "经理输入自己的 4 位 PIN 并点确认，即可允许本次打卡。",
+    "late": "迟到 {{minutes}} 分钟 — 请点选原因",
+    "shift": "班次 {{hours}}"
   },
   "common": {
     "loading": "加载中…"
@@ -123,7 +126,18 @@
     "title": "我的考勤",
     "today": "今天",
     "usedOnly": "已用 {{used}} 天",
-    "workingSince": "自 {{time}} 起上班（{{hours}}）"
+    "workingSince": "自 {{time}} 起上班（{{hours}}）",
+    "changed": "已调整",
+    "hoursNotSet": "上班 · 时间未定",
+    "lateNow": "您已迟到 {{minutes}} 分钟 — 请选择原因",
+    "lateSent": "已发送迟到通知",
+    "lateSentToast": "已通知经理您会迟到。",
+    "onLeave": "休假（{{type}}）",
+    "restDay": "休息日",
+    "scheduleHelp": "工作时间由经理设置。如有错误请告诉经理。",
+    "scheduleTitle": "我的排班",
+    "storeHoliday": "门店假日",
+    "todayShift": "今日班次 {{hours}}"
   },
   "network": {
     "off": "不检查",
@@ -152,7 +166,10 @@
     "openCount": "未下班打卡",
     "period": "期间",
     "totalLine": "{{count}} 条记录 · 工作 {{hours}}（未下班的记录不计）",
-    "working": "上班中"
+    "working": "上班中",
+    "lateCol": "迟到",
+    "lateOnly": "仅迟到",
+    "lateSummary": "{{count}} 次 · {{minutes}}"
   },
   "settings": {
     "addType": "添加类型",
@@ -206,7 +223,13 @@
     "stepTryTitle": "确认是否生效",
     "stepTryHelp": "在店内平板打开打卡钟（或在员工手机打开我的考勤）。连接店内 Wi-Fi 时显示«已连接店内 Wi-Fi»；使用移动数据时显示«未连接店内 Wi-Fi»，需要经理输入 PIN 才能打卡。",
     "overrideRegistersHelp": "店内网络更换时很方便：经理输入一次 PIN 后，员工即可在新线路上正常打卡。",
-    "sourceLegend": "添加方式 — 经理：登记按钮 · 经理 PIN：经理用 PIN 确认时记住 · 自助机：跟随已登记的自助机。"
+    "sourceLegend": "添加方式 — 经理：登记按钮 · 经理 PIN：经理用 PIN 确认时记住 · 自助机：跟随已登记的自助机。",
+    "editInSchedule": "在排班中修改休息日",
+    "graceHelp": "班次开始后这么多分钟内打卡算准时。超过后，从班次开始时间起计算迟到。工作时间在排班页设置。",
+    "graceLabel": "宽限分钟",
+    "graceUnit": "分钟",
+    "latenessTitle": "迟到",
+    "noRestDays": "无"
   },
   "status": {
     "approved": "已批准",
@@ -219,7 +242,8 @@
     "leave": "请假",
     "records": "记录",
     "settings": "设置",
-    "today": "今天"
+    "today": "今天",
+    "schedule": "排班"
   },
   "today": {
     "closeRecord": "补下班",
@@ -231,7 +255,16 @@
     "pendingLeave": "{{count}} 个请假申请等待批准",
     "review": "查看",
     "since": "{{time}} 上班",
-    "workingTitle": "正在上班"
+    "workingTitle": "正在上班",
+    "arriving": "预计约 {{time}} 到",
+    "lateBy": "班次 {{start}} · 迟到 {{min}} 分钟",
+    "lateTitle": "迟到或尚未到",
+    "laterTitle": "今天稍后上班",
+    "missed": "未打卡 · 班次 {{hours}}",
+    "noSchedule": "在排班中设置工作时间，即可看到谁迟到或尚未到。",
+    "setSchedule": "设置排班",
+    "shiftLine": "班次 {{hours}}",
+    "toldLate": "已告知会迟到"
   },
   "weekday": {
     "fri": "五",
@@ -273,6 +306,94 @@
     "step3TabletA": "经理在平板上登录一次，在左侧菜单打开",
     "step3TabletB": "（在 POS 终端下方 — 以新的全屏窗口打开）并保持开启。员工只需输入 4 位 PIN — 无需登录。",
     "step3PhoneLead": "自己的手机：",
-    "step3PhoneA": "员工用自己的账号登录后打开"
+    "step3PhoneA": "员工用自己的账号登录后打开",
+    "openSchedule": "打开排班",
+    "stepScheduleHelp": "在排班页为每位员工设置平时的工作时间。之后系统会显示谁迟到或还没到，员工能看到自己的排班，也能提前告诉您会迟到。",
+    "stepScheduleTitle": "设置工作时间（可选）"
+  },
+  "late": {
+    "badgeShort": "迟到 {{min}} 分",
+    "cantCome": "今天来不了？",
+    "detail": "补充说明（可选）",
+    "errClockedIn": "您已打卡上班。",
+    "errNoShift": "您今天没有剩余班次。",
+    "errOutOfShift": "到达时间必须在班次开始之后、结束之前。",
+    "errTooEarly": "班次开始前 2 小时起才能发送迟到通知。",
+    "expected": "我大约到达时间",
+    "modalTitle": "我会迟到",
+    "noReason": "未填写原因",
+    "plusMin": "+{{min}} 分钟",
+    "reasonLabel": "原因",
+    "reasonRequired": "请选择原因。",
+    "send": "发送给经理",
+    "shiftLine": "您的班次 {{start}} 开始（到 {{end}}）。",
+    "reasons": {
+      "traffic": "交通堵塞",
+      "transport": "公共交通",
+      "health": "身体原因",
+      "family": "家庭原因",
+      "other": "其他"
+    }
+  },
+  "profile": {
+    "managed": "由门店经理管理。单日调整会显示在“我的考勤”中。",
+    "notSetUp": "此门店未设置排班。",
+    "openMy": "打开我的考勤"
+  },
+  "schedule": {
+    "addSplit": "+ 分段班次",
+    "backToWeekly": "恢复为每周时间",
+    "changeEvery": "改为每个{{day}}",
+    "changedDay": "仅此日调整",
+    "copyMonday": "将周一复制到所有工作日",
+    "end": "结束",
+    "errAllRest": "至少需要一个工作日。",
+    "errDayHours": "请输入开始和结束时间，或选择休息日。",
+    "errHalf": "请同时填写开始和结束，或都留空。",
+    "help": "用铅笔为每人设置一次平时的时间。点击某一天只修改那一天。",
+    "holiday": "假日",
+    "holidayInfo": "门店假日：{{name}}。仅当此人当天上班时才添加工作时间。",
+    "justThisDay": "只修改这一天，其他周不变。",
+    "leaveCell": "休假 · {{type}}",
+    "legend": "● = 仅当日调整 · 假日 = 门店假日（除非添加时间，否则不是工作日）· 超过 {{grace}} 分钟算迟到。",
+    "nextWeek": "下周",
+    "noHoursYet": "尚未设置工作时间 — 设置之前不统计迟到。",
+    "note": "备注（可选）",
+    "onLeaveInfo": "此日为已批准的休假 — 优先显示休假。",
+    "prevWeek": "上周",
+    "removeSplit": "删除第二段",
+    "rest": "休息",
+    "restDay": "休息日",
+    "setHours": "设置时间",
+    "start": "开始",
+    "thisWeek": "本周",
+    "weeklyHelp": "休息日不算休假。如时间不固定可留空 — 当天不统计迟到。",
+    "weeklyHours": "每周工作时间",
+    "weeklyTitle": "{{name}} · 每周工作时间",
+    "work": "上班",
+    "working": "上班"
+  },
+  "weekdayLong": {
+    "sun": "周日",
+    "mon": "周一",
+    "tue": "周二",
+    "wed": "周三",
+    "thu": "周四",
+    "fri": "周五",
+    "sat": "周六"
+  },
+  "month": {
+    "1": "1月",
+    "2": "2月",
+    "3": "3月",
+    "4": "4月",
+    "5": "5月",
+    "6": "6月",
+    "7": "7月",
+    "8": "8月",
+    "9": "9月",
+    "10": "10月",
+    "11": "11月",
+    "12": "12月"
   }
 }

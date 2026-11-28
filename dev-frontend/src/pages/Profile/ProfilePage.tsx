@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import styled from 'styled-components';
 import { useStaff } from '../../contexts/StaffContext';
 import { useAuth } from '../../contexts/AuthContext';
-import { Modal, ModalButton } from '../../components/UI/Modal';
+import WeeklyPatternView from '../Attendance/WeeklyPatternView';
 import { Tabs, Tab } from '../../components/Common/TabComponents';
 import { useTabParam } from '../../hooks/useTabParam';
 import PhoneInput from '../../components/Common/PhoneInput';
@@ -228,45 +228,6 @@ const Button = styled.button<{ variant?: 'primary' | 'secondary' }>`
   }
 `;
 
-const ScheduleGrid = styled.div`
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: 12px;
-
-  @media (max-width: 1024px) {
-    grid-template-columns: repeat(4, 1fr);
-  }
-
-  @media (max-width: 768px) {
-    grid-template-columns: repeat(3, 1fr);
-  }
-
-  @media (max-width: 480px) {
-    grid-template-columns: repeat(2, 1fr);
-  }
-`;
-
-const DayCard = styled.div<{ active: boolean }>`
-  padding: 16px 12px;
-  border: 2px solid ${props => props.active ? '#635BFF' : '#C7CED6'};
-  border-radius: 8px;
-  text-align: center;
-  background: ${props => props.active ? 'rgba(99, 91, 255, 0.05)' : 'white'};
-  transition: all 0.2s;
-`;
-
-const DayName = styled.div`
-  font-size: 13px;
-  font-weight: 600;
-  color: #1F2937;
-  margin-bottom: 8px;
-  text-transform: uppercase;
-`;
-
-const DayTime = styled.div`
-  font-size: 12px;
-  color: #4B5563;
-`;
 
 
 const ProfilePage: React.FC = () => {
@@ -280,6 +241,13 @@ const ProfilePage: React.FC = () => {
   const { currentStaff, updateStaff, isLoggedIn } = useStaff();
   const { user: authUser, isAuthenticated, updateUser, isLoading: authLoading } = useAuth();
   const [activeTab, handleTabParamChange] = useTabParam<'profile' | 'subscription' | 'schedule' | 'security'>('profile');
+  // «Work Schedule» = 매장 직원(Staff · Restaurant Admin)만 — 근무표가 있는 곳. 다른 역할에겐 탭을 숨긴다(근무표 설계 §4-4)
+  //   로그인 사용자 객체는 restaurantId(문자열) 를 싣는다(AuthContext) — restaurant_id 는 옛 모양 대비
+  const myStoreId = Number(authUser?.restaurantId ?? authUser?.restaurant_id ?? 0);
+  const scheduleRestaurantId = authUser && ['Staff', 'Restaurant Admin'].includes(authUser.role) && myStoreId > 0 ? myStoreId : null;
+  useEffect(() => {
+    if (activeTab === 'schedule' && authUser && !scheduleRestaurantId) handleTabParamChange('profile');
+  }, [activeTab, authUser, scheduleRestaurantId, handleTabParamChange]);
   const [formData, setFormData] = useState({
     name: '',
     email: '',
@@ -308,8 +276,6 @@ const ProfilePage: React.FC = () => {
     }
   };
   const [hasChanges, setHasChanges] = useState(false);
-  const [showScheduleModal, setShowScheduleModal] = useState(false);
-  const [editingSchedule, setEditingSchedule] = useState<any>(null);
   const [savedSuccessfully, setSavedSuccessfully] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -375,15 +341,6 @@ const ProfilePage: React.FC = () => {
       company_name: dbUser?.company_name || (user.role === 'System Admin' ? 'Purple Here Technologies Sdn Bhd' : ''),
       joinDate: dbUser?.createdAt || new Date().toISOString(),
       lastLogin: new Date().toISOString(),
-      schedule: {
-        monday: { active: true, start: '09:00', end: '17:00' },
-        tuesday: { active: true, start: '09:00', end: '17:00' },
-        wednesday: { active: true, start: '09:00', end: '17:00' },
-        thursday: { active: true, start: '09:00', end: '17:00' },
-        friday: { active: true, start: '09:00', end: '17:00' },
-        saturday: { active: false, start: '09:00', end: '17:00' },
-        sunday: { active: false, start: '09:00', end: '17:00' }
-      },
     };
   }, [dbUser, authUser]);
 
@@ -573,35 +530,6 @@ const ProfilePage: React.FC = () => {
       .toUpperCase();
   };
 
-  const handleEditSchedule = () => {
-    if (currentUser) {
-      setEditingSchedule({ ...currentUser.schedule });
-      setShowScheduleModal(true);
-    }
-  };
-
-  const handleSaveSchedule = async () => {
-    if (currentUser && editingSchedule) {
-      // Only update staff schedule if it's a staff member
-      if (currentStaff) {
-        await updateStaff(currentStaff.id, { schedule: editingSchedule });
-      }
-      // For admin users, we would need a different update method
-      setShowScheduleModal(false);
-      setEditingSchedule(null);
-    }
-  };
-
-  const handleScheduleChange = (day: string, field: string, value: any) => {
-    setEditingSchedule((prev: any) => ({
-      ...prev,
-      [day]: {
-        ...prev[day],
-        [field]: value
-      }
-    }));
-  };
-
   const handlePasswordChange = async () => {
     setPasswordError('');
     setPasswordSuccess(false);
@@ -778,9 +706,11 @@ const ProfilePage: React.FC = () => {
                 {t('supplier:dashboard.subscription')}
               </Tab>
             )}
-            <Tab active={activeTab === 'schedule'} onClick={() => handleTabChange('schedule')}>
-              {t('settings:ui.profile.workSchedule')}
-            </Tab>
+            {scheduleRestaurantId && (
+              <Tab active={activeTab === 'schedule'} onClick={() => handleTabChange('schedule')}>
+                {t('settings:ui.profile.workSchedule')}
+              </Tab>
+            )}
             <Tab active={activeTab === 'security'} onClick={() => handleTabChange('security')}>
               {t('settings:ui.profile.changePassword')}
             </Tab>
@@ -887,50 +817,10 @@ const ProfilePage: React.FC = () => {
             playApp ? <PlayUnavailable /> : <SubscriptionTab />
           )}
 
-          {activeTab === 'schedule' && (
+          {activeTab === 'schedule' && scheduleRestaurantId && (
             <ContentCard>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', marginBottom: '20px' }}>
-                {(currentUser?.role === 'System Admin' || currentUser?.role === 'manager') && (
-                  <Button 
-                    variant="primary" 
-                    style={{ 
-                      flex: 'none',
-                      padding: '10px 16px', 
-                      fontSize: '14px',
-                      minWidth: '120px'
-                    }} 
-                    onClick={handleEditSchedule}
-                  >
-                    Edit Schedule
-                  </Button>
-                )}
-              </div>
-              {currentUser?.role !== 'System Admin' && currentUser?.role !== 'manager' && (
-                <div style={{ 
-                  background: '#F1F4F8', 
-                  border: '1px solid #E2E8F0', 
-                  borderRadius: '8px', 
-                  padding: '12px 16px', 
-                  marginBottom: '20px',
-                  fontSize: '14px',
-                  color: '#4B5563'
-                }}>
-                  ℹ️ Work schedules are managed by administrators and managers. Contact your manager to make changes.
-                </div>
-              )}
-              <ScheduleGrid>
-                {Object.entries(currentUser.schedule).map(([day, schedule]) => (
-                  <DayCard key={day} active={schedule.active}>
-                    <DayName>{day}</DayName>
-                    <DayTime>
-                      {schedule.active 
-                        ? `${schedule.start} - ${schedule.end}`
-                        : 'Off'
-                      }
-                    </DayTime>
-                  </DayCard>
-                ))}
-              </ScheduleGrid>
+              {/* 근무표의 진짜 값(읽기 전용) — 전에는 프론트 고정값을 보여 줬다(2026-11-28 · fable-design-20261128-attendance-roster §4-4) */}
+              <WeeklyPatternView restaurantId={scheduleRestaurantId} />
             </ContentCard>
           )}
 
@@ -1051,83 +941,6 @@ const ProfilePage: React.FC = () => {
           )}
         </Content>
 
-        {/* Schedule Edit Modal */}
-        <Modal
-          isOpen={showScheduleModal}
-          onClose={() => setShowScheduleModal(false)}
-          title="Edit Schedule"
-          footer={
-            <>
-              <ModalButton variant="secondary" onClick={() => setShowScheduleModal(false)}>
-                Cancel
-              </ModalButton>
-              <ModalButton onClick={handleSaveSchedule}>
-                Save Schedule
-              </ModalButton>
-            </>
-          }
-        >
-          {editingSchedule && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              {Object.entries(editingSchedule).map(([day, schedule]: [string, any]) => (
-                <div key={day} style={{
-                  display: 'grid',
-                  gridTemplateColumns: '100px 1fr',
-                  alignItems: 'center',
-                  gap: '12px',
-                  padding: '8px 0',
-                  borderBottom: '1px solid #F1F4F8'
-                }}>
-                  <div style={{ fontWeight: '500', textTransform: 'capitalize', fontSize: '14px', color: '#1F2937' }}>
-                    {day}
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', fontSize: '14px', minWidth: '80px' }}>
-                      <input
-                        type="checkbox"
-                        checked={schedule.active}
-                        onChange={(e) => handleScheduleChange(day, 'active', e.target.checked)}
-                        style={{ cursor: 'pointer' }}
-                      />
-                      <span style={{ color: schedule.active ? '#059669' : '#4B5563' }}>
-                        {schedule.active ? 'Active' : 'Off'}
-                      </span>
-                    </label>
-                    {schedule.active && (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <input
-                          type="time"
-                          value={schedule.start}
-                          onChange={(e) => handleScheduleChange(day, 'start', e.target.value)}
-                          style={{
-                            padding: '6px 8px',
-                            border: '1px solid #6B7280',
-                            borderRadius: '6px',
-                            fontSize: '14px',
-                            width: '100px'
-                          }}
-                        />
-                        <span style={{ color: '#6B7280', fontSize: '14px' }}>-</span>
-                        <input
-                          type="time"
-                          value={schedule.end}
-                          onChange={(e) => handleScheduleChange(day, 'end', e.target.value)}
-                          style={{
-                            padding: '6px 8px',
-                            border: '1px solid #6B7280',
-                            borderRadius: '6px',
-                            fontSize: '14px',
-                            width: '100px'
-                          }}
-                        />
-                      </div>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </Modal>
       </ProfileContainer>
     </>
   );

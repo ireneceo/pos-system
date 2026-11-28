@@ -14,24 +14,22 @@ const fs = require('fs');
 const rateLimit = require('express-rate-limit');
 const { Op } = require('sequelize');
 
-const { authenticateToken, checkRestaurantAccess, requireRole } = require('../middleware/auth');
-const { requireRestaurantModule } = require('../middleware/requireModule');
 const { sequelize } = require('../config/database');
 const {
-  Restaurant, User, AttendanceRecord, AttendanceNetwork, StaffWorkProfile,
-  LeaveType, LeaveEntitlement, LeaveRequest, StoreHoliday,
+  User, AttendanceRecord, AttendanceNetwork, StaffWorkProfile,
+  LeaveType, LeaveEntitlement, LeaveRequest, StoreHoliday, StaffShiftOverride, AttendanceLateNotice,
 } = require('../models');
 const { clientIp } = require('../utils/clientIp');
 const { networkKey, readSettings, DEFAULT_SETTINGS, findMatchingNetwork, registerNetwork } = require('../utils/attendanceNetwork');
 const { computeLeaveDays, isValidDate } = require('../utils/leaveDays');
-const { getRestaurantTimezone } = require('../utils/dateTimeHelper');
+const W = require('../utils/workSchedule');
+// 가드·헬퍼는 attendance-shared.js 한 곳(근무표 라우트 attendance-schedule.js 와 같이 씀 · 2026-11-28)
+const {
+  STAFF_ROLES, common, admin, rid, fail, isAdmin, belongs, isActiveUser, serverError,
+  loadStore, localDate, findStoreStaff, requireOwnStaff, graceOf, loadDayContext, loadTodayShifts, attachLateNotices, saveWeekly, shiftFor, noticeView, dateRange,
+} = require('./attendance-shared');
 
-const ADMIN_ROLES = ['Restaurant Admin', 'System Admin'];
-const STAFF_ROLES = ['Staff', 'Restaurant Admin'];
 const IDEMPOTENT_MS = 60 * 1000;
-
-const common = [authenticateToken, checkRestaurantAccess, requireRestaurantModule('staff_attendance', 'restaurantId')];
-const admin = [...common, requireRole(...ADMIN_ROLES)];
 
 // PIN 은 4자리 — 대입 공격을 세션 사용자·매장 단위로 막는다(태블릿 하나에서 1분 20회)
 const pinLimiter = rateLimit({
@@ -43,25 +41,6 @@ const pinLimiter = rateLimit({
 
 // ───────────────────────── 헬퍼 ─────────────────────────
 
-const rid = (req) => Number(req.params.restaurantId);
-const fail = (res, status, code, message) => res.status(status).json({ success: false, code, message });
-const isAdmin = (u) => ADMIN_ROLES.includes(u?.role);
-const belongs = (u, restaurantId) => STAFF_ROLES.includes(u?.role) && Number(u.restaurant_id) === Number(restaurantId);
-const isActiveUser = (u) => !(u.is_active === false || u.is_active === 0);
-
-function serverError(res, e, where) {
-  console.error(`[attendance] ${where}:`, e.message);
-  return res.status(500).json({ success: false, message: 'Internal server error' });
-}
-
-async function loadStore(restaurantId, transaction) {
-  const r = await Restaurant.findByPk(restaurantId, { attributes: ['id', 'name', 'operation_settings', 'country'], transaction });
-  if (!r) return null;
-  const raw = r.getDataValue('operation_settings');
-  return { row: r, tz: getRestaurantTimezone(r), settings: readSettings(raw) };
-}
-
-const localDate = (date, tz) => new Date(date).toLocaleDateString('en-CA', { timeZone: tz });
 const minutesBetween = (a, b) => Math.max(0, Math.round((new Date(b) - new Date(a)) / 60000));
 
 function recordView(r, tz) {
@@ -77,26 +56,53 @@ function recordView(r, tz) {
     original_clock_in_at: j.original_clock_in_at, original_clock_out_at: j.original_clock_out_at,
     correction_reason: j.correction_reason, corrected_at: j.corrected_at, note: j.note,
     clock_in_local_date: tz ? localDate(j.clock_in_at, tz) : undefined,
+    // 근무표 연동(2026-11-28) — NULL = 판정 안 함 · 0 = 제시간 · >0 = 지각 분
+    scheduled_start_at: j.scheduled_start_at || null, scheduled_end_at: j.scheduled_end_at || null,
+    late_minutes: j.late_minutes == null ? null : Number(j.late_minutes),
   };
 }
 
-/** 기간(YYYY-MM-DD) → work_date 조건. 기본 = 최근 31일 */
-function dateRange(q, tz) {
-  const today = localDate(new Date(), tz);
-  const to = isValidDate(q.to) ? q.to : today;
-  let from = q.from;
-  if (!isValidDate(from)) {
-    const d = new Date(`${to}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - 30); from = d.toISOString().slice(0, 10);
+// ───────────────────────── 근무표 연동 (2026-11-28 · .claude/fable-design-20261128-attendance-roster.md) ─────────────────────────
+
+const cleanReason = (code) => (W.LATE_REASONS.includes(code) ? code : null);
+const cleanReasonText = (t) => (t ? String(t).trim().slice(0, 300) || null : null);
+
+/**
+ * 출근 시각을 그 직원의 근무 구간에 붙인다(§1-2). 근무표 없음·쉬는 날·휴일·휴가 = 셋 다 null.
+ * at = 출근 시각(지금 또는 관리자가 넣은 과거 시각). excludeRecordId = 다시 판정하는 그 기록은 «붙은 구간» 에서 뺀다.
+ */
+async function judgeClockIn(restaurantId, userId, store, at, excludeRecordId = null) {
+  const none = { scheduled_start_at: null, scheduled_end_at: null, late_minutes: null, segment: null };
+  const map = await loadTodayShifts(restaurantId, [userId], store, at);
+  const u = map.get(Number(userId));
+  if (!u || !u.instants.length) return none;
+  let matched = u.matchedStarts;
+  if (excludeRecordId) {
+    const self = await AttendanceRecord.findByPk(excludeRecordId, { attributes: ['scheduled_start_at'] });
+    if (self?.scheduled_start_at) { matched = new Set(matched); matched.delete(new Date(self.scheduled_start_at).getTime()); }
   }
-  return { from, to };
+  const m = W.matchSegment({ at, instants: u.instants, matchedStarts: matched, graceMin: graceOf(store.settings) });
+  if (!m) return none;
+  return { scheduled_start_at: m.start_at, scheduled_end_at: m.end_at, late_minutes: m.lateMinutes, segment: m };
 }
 
-/** 이 매장의 출퇴근 대상 직원(활성) */
-async function findStoreStaff(restaurantId, where = {}, transaction) {
-  return User.findOne({
-    where: { restaurant_id: restaurantId, role: STAFF_ROLES, ...where },
-    attributes: ['id', 'full_name', 'username', 'role', 'restaurant_id', 'permissions', 'is_active', 'preferred_language'],
-    transaction,
+/** 출근 뒤 지각 알림 줄 — 미리 알린 줄이 있으면 기록 연결(사유가 오면 덮어씀) · 없고 늦었으면 새 줄 */
+async function linkLateNotice(restaurantId, userId, rec, judged, body, createdBy) {
+  if (!judged.segment) return null;
+  const code = cleanReason(body.late_reason_code);
+  const text = cleanReasonText(body.late_reason_text);
+  const where = { user_id: userId, work_date: judged.segment.date, shift_start: judged.segment.start };
+  const existing = await AttendanceLateNotice.findOne({ where });
+  if (existing) {
+    const patch = { record_id: rec.id };
+    if (code) { patch.reason_code = code; patch.reason_text = text; }
+    await existing.update(patch);
+    return existing;
+  }
+  if (!(judged.late_minutes > 0)) return null;
+  return AttendanceLateNotice.create({
+    restaurant_id: restaurantId, ...where, expected_at: null,
+    reason_code: code, reason_text: code ? text : null, source: 'clock_in', record_id: rec.id, created_by: createdBy,
   });
 }
 
@@ -170,6 +176,9 @@ router.post('/clock', ...common, pinLimiter, async (req, res) => {
         }
         return fail(res, 409, 'ALREADY_CLOCKED_IN', 'Already clocked in');
       }
+      // 근무표 판정 — 오류가 나도 출근은 막지 않는다(§1-2 ⑤)
+      let judged = { scheduled_start_at: null, scheduled_end_at: null, late_minutes: null, segment: null };
+      try { judged = await judgeClockIn(restaurantId, target.id, store, now); } catch (e) { console.error('[attendance] judge clock-in:', e.message); }
       try {
         const rec = await AttendanceRecord.create({
           restaurant_id: restaurantId, user_id: target.id, open_user_id: target.id,
@@ -177,8 +186,13 @@ router.post('/clock', ...common, pinLimiter, async (req, res) => {
           clock_in_method: method, clock_in_ip: ip, clock_in_network: net.network,
           override_by: net.overrideBy || null, status: 'open',
           note: note ? String(note).slice(0, 255) : null,
+          scheduled_start_at: judged.scheduled_start_at, scheduled_end_at: judged.scheduled_end_at, late_minutes: judged.late_minutes,
         });
-        return res.status(201).json({ success: true, data: { record: recordView(rec, store.tz), user: who } });
+        let reason = null;
+        try { const n = await linkLateNotice(restaurantId, target.id, rec, judged, req.body || {}, req.user.id); reason = n?.reason_code || null; }
+        catch (e) { console.error('[attendance] late notice on clock-in:', e.message); }
+        const late = judged.late_minutes > 0 ? { minutes: judged.late_minutes, scheduled_start_at: judged.scheduled_start_at, reason_code: reason } : null;
+        return res.status(201).json({ success: true, data: { record: recordView(rec, store.tz), user: who, late } });
       } catch (e) {
         // 동시에 두 번 눌러 UNIQUE(open_user_id) 에 걸림 = 이미 출근
         if (e.name === 'SequelizeUniqueConstraintError') return fail(res, 409, 'ALREADY_CLOCKED_IN', 'Already clocked in');
@@ -224,9 +238,12 @@ router.post('/pin-lookup', ...common, pinLimiter, async (req, res) => {
     if (!target || !isActiveUser(target)) return fail(res, 401, 'INVALID_PIN', 'Invalid PIN');
     const store = await loadStore(restaurantId);
     const open = await AttendanceRecord.findOne({ where: { open_user_id: target.id } });
+    let sf = { shift: null, late_notice: null };
+    try { sf = await shiftFor(restaurantId, target.id, store); } catch (e) { console.error('[attendance] pin-lookup shift:', e.message); }
     return res.json({ success: true, data: {
       user: { id: target.id, name: target.full_name || target.username },
       open: open ? recordView(open, store.tz) : null,
+      shift: sf.shift, late_notice: sf.late_notice,
     } });
   } catch (e) {
     return serverError(res, e, 'pin-lookup');
@@ -234,11 +251,6 @@ router.post('/pin-lookup', ...common, pinLimiter, async (req, res) => {
 });
 
 // ───────────────────────── 내 기록 ─────────────────────────
-
-function requireOwnStaff(req, res, next) {
-  if (!belongs(req.user, rid(req))) return fail(res, 403, 'FORBIDDEN', 'Only staff of this store');
-  return next();
-}
 
 router.get('/me/status', ...common, requireOwnStaff, async (req, res) => {
   try {
@@ -248,8 +260,11 @@ router.get('/me/status', ...common, requireOwnStaff, async (req, res) => {
     const onStoreNetwork = store.settings.network_restriction
       ? !!(await findMatchingNetwork(rid(req), clientIp(req)))
       : null;
+    let sf = { shift: null, late_notice: null };
+    try { sf = await shiftFor(rid(req), req.user.id, store); } catch (e) { console.error('[attendance] me/status shift:', e.message); }
     return res.json({ success: true, data: {
       open: open ? recordView(open, store.tz) : null,
+      shift: sf.shift, late_notice: sf.late_notice,
       on_store_network: onStoreNetwork,
       settings: {
         network_restriction: store.settings.network_restriction,
@@ -270,7 +285,7 @@ router.get(['/me', '/me/today'], ...common, requireOwnStaff, async (req, res) =>
       where: { restaurant_id: rid(req), user_id: req.user.id, work_date: { [Op.between]: [from, to] } },
       order: [['clock_in_at', 'DESC']],
     });
-    const list = rows.map(r => recordView(r, store.tz));
+    const list = await attachLateNotices(rows.map(r => recordView(r, store.tz)));
     return res.json({ success: true, data: { from, to, records: list, total_minutes: list.reduce((s, r) => s + (r.is_open ? 0 : r.minutes), 0) } });
   } catch (e) { return serverError(res, e, 'me'); }
 });
@@ -287,7 +302,7 @@ router.get('/live', ...admin, async (req, res) => {
     });
     const flagMs = Number(store.settings.open_session_flag_hours || DEFAULT_SETTINGS.open_session_flag_hours) * 3600 * 1000;
     const now = Date.now();
-    const list = rows.map(r => ({ ...recordView(r, store.tz), overdue: now - new Date(r.clock_in_at).getTime() > flagMs }));
+    const list = (await attachLateNotices(rows.map(r => recordView(r, store.tz)))).map(r => ({ ...r, overdue: now - new Date(r.clock_in_at).getTime() > flagMs }));
     // 오늘 휴가자(승인된 것)
     const today = localDate(new Date(), store.tz);
     const onLeave = await LeaveRequest.findAll({
@@ -295,8 +310,32 @@ router.get('/live', ...admin, async (req, res) => {
       include: [{ model: User, as: 'user', attributes: ['id', 'full_name', 'username'] }, { model: LeaveType, as: 'leaveType', attributes: ['id', 'name', 'color'] }],
     });
     const pendingLeave = await LeaveRequest.count({ where: { restaurant_id: rid(req), status: 'pending' } });
+    // 근무표 기준 오늘 나올 사람(§3-3 /live.expected) — 근무 구간이 있는 직원만
+    let expected = []; let scheduleInUse = false;
+    try {
+      const staff = (await User.findAll({ where: { restaurant_id: rid(req), role: STAFF_ROLES }, attributes: ['id', 'full_name', 'username', 'is_active'], order: [['full_name', 'ASC']] })).filter(isActiveUser);
+      const map = await loadTodayShifts(rid(req), staff.map(u => u.id), store, new Date());
+      const profiles = await StaffWorkProfile.findAll({ where: { restaurant_id: rid(req) }, attributes: ['user_id', 'shift_times'] });
+      scheduleInUse = profiles.some(p => Object.keys(p.shift_times || {}).length) || [...map.values()].some(u => u.instants.length);
+      const notices = await AttendanceLateNotice.findAll({ where: { restaurant_id: rid(req), work_date: [today, W.addDays(today, -1)], record_id: null } });
+      const grace = graceOf(store.settings);
+      for (const u of staff) {
+        const x = map.get(u.id);
+        if (!x || !x.instants.length) continue;
+        const st = W.liveState({ instants: x.instants, matchedStarts: x.matchedStarts, now: new Date(), graceMin: grace, hasOpen: x.hasOpen });
+        const n = st.segment ? notices.find(k => k.user_id === u.id && k.work_date === st.segment.date && k.shift_start === st.segment.start) : null;
+        expected.push({
+          user_id: u.id, name: u.full_name || u.username,
+          segments: x.instants.map(i => ({ start: i.start, end: i.end, start_at: i.start_at, end_at: i.end_at })),
+          state: st.state, late_by: st.late_by,
+          segment: st.segment ? { start: st.segment.start, end: st.segment.end, start_at: st.segment.start_at } : null,
+          notice: n ? { expected_at: n.expected_at, reason_code: n.reason_code, reason_text: n.reason_text } : null,
+        });
+      }
+    } catch (e) { console.error('[attendance] live expected:', e.message); }
     return res.json({ success: true, data: {
       today, working: list.filter(r => !r.overdue), overdue: list.filter(r => r.overdue),
+      expected, schedule_in_use: scheduleInUse, grace: graceOf(store.settings),
       on_leave: onLeave.map(l => ({ id: l.id, user_id: l.user_id, user_name: l.user?.full_name || l.user?.username, type: l.leaveType?.name, color: l.leaveType?.color, half_day: l.half_day })),
       pending_leave: pendingLeave,
     } });
@@ -311,11 +350,12 @@ router.get('/records', ...admin, async (req, res) => {
     if (req.query.user_id) where.user_id = Number(req.query.user_id);
     if (req.query.status === 'open') where.clock_out_at = null;
     else if (['closed', 'corrected'].includes(req.query.status)) where.status = req.query.status;
+    if (req.query.late === '1') where.late_minutes = { [Op.gt]: 0 };
     const rows = await AttendanceRecord.findAll({
       where, include: [{ model: User, as: 'user', attributes: ['id', 'full_name', 'username'] }],
       order: [['clock_in_at', 'DESC']], limit: 2000,
     });
-    return res.json({ success: true, data: { from, to, records: rows.map(r => recordView(r, store.tz)) } });
+    return res.json({ success: true, data: { from, to, records: await attachLateNotices(rows.map(r => recordView(r, store.tz))) } });
   } catch (e) { return serverError(res, e, 'records'); }
 });
 
@@ -335,9 +375,10 @@ router.get('/summary', ...admin, async (req, res) => {
     const by = new Map();
     for (const r of rows) {
       const k = r.user_id;
-      if (!by.has(k)) by.set(k, { user_id: k, user_name: r.user?.full_name || r.user?.username, minutes: 0, days: new Set(), records: 0, open: 0, overdue: 0 });
+      if (!by.has(k)) by.set(k, { user_id: k, user_name: r.user?.full_name || r.user?.username, minutes: 0, days: new Set(), records: 0, open: 0, overdue: 0, late_count: 0, late_minutes: 0 });
       const s = by.get(k);
       s.records++; s.days.add(r.work_date);
+      if (r.late_minutes > 0) { s.late_count++; s.late_minutes += Number(r.late_minutes); }
       if (r.clock_out_at) s.minutes += minutesBetween(r.clock_in_at, r.clock_out_at);
       else { s.open++; if (Date.now() - new Date(r.clock_in_at).getTime() > flagMs) s.overdue++; }
     }
@@ -375,6 +416,10 @@ router.patch('/records/:id', ...admin, async (req, res) => {
       patch.original_clock_in_at = rec.clock_in_at;
       patch.original_clock_out_at = rec.clock_out_at;
     }
+    // 출근 시각을 고치면 박아 둔 근무 시작 기준으로 지각 분을 다시 센다(근무표를 지금 다시 읽지 않음 · §3-3)
+    if (rec.scheduled_start_at && inAt.getTime() !== new Date(rec.clock_in_at).getTime()) {
+      patch.late_minutes = W.lateFrom(inAt, rec.scheduled_start_at, graceOf(store.settings));
+    }
     if (outAt) { patch.open_user_id = null; if (!rec.clock_out_method) patch.clock_out_method = 'admin'; }
     else {
       // 다시 여는 것 — 그 직원에게 다른 열린 기록이 있으면 안 된다(UNIQUE 가 막음)
@@ -405,7 +450,10 @@ router.post('/records', ...admin, async (req, res) => {
     if (outAt <= inAt) return fail(res, 400, 'VALIDATION_ERROR', 'Clock-out must be after clock-in');
     if (outAt > new Date(Date.now() + 60000)) return fail(res, 400, 'VALIDATION_ERROR', 'Clock-out cannot be in the future');
     const store = await loadStore(restaurantId);
+    let judged = { scheduled_start_at: null, scheduled_end_at: null, late_minutes: null };
+    try { judged = await judgeClockIn(restaurantId, target.id, store, inAt); } catch (e) { console.error('[attendance] judge manual record:', e.message); }
     const rec = await AttendanceRecord.create({
+      scheduled_start_at: judged.scheduled_start_at, scheduled_end_at: judged.scheduled_end_at, late_minutes: judged.late_minutes,
       restaurant_id: restaurantId, user_id: target.id, open_user_id: null,
       work_date: localDate(inAt, store.tz), clock_in_at: inAt, clock_out_at: outAt,
       clock_in_method: 'admin', clock_out_method: 'admin', status: 'corrected',
@@ -444,6 +492,11 @@ router.put('/settings', ...admin, async (req, res) => {
       const h = Number(body.open_session_flag_hours);
       if (!Number.isInteger(h) || h < 4 || h > 48) return fail(res, 400, 'VALIDATION_ERROR', 'open_session_flag_hours must be 4–48');
       next.open_session_flag_hours = h;
+    }
+    if ('late_grace_minutes' in body) {
+      const g = Number(body.late_grace_minutes);
+      if (!Number.isInteger(g) || g < 0 || g > 60) return fail(res, 400, 'VALIDATION_ERROR', 'late_grace_minutes must be 0–60');
+      next.late_grace_minutes = g;
     }
     const saved = await sequelize.transaction(async (transaction) => {
       const [[row]] = await sequelize.query('SELECT operation_settings FROM restaurants WHERE id = :id FOR UPDATE', { replacements: { id: rid(req) }, transaction });
@@ -523,6 +576,7 @@ router.get('/profiles', ...admin, async (req, res) => {
     return res.json({ success: true, data: staff.filter(isActiveUser).map(u => ({
       user_id: u.id, name: u.full_name || u.username, role: u.role, has_pin: !!u.pin_code,
       rest_days: pm.get(u.id)?.rest_days || [], joined_at: pm.get(u.id)?.joined_at || null,
+      shift_times: pm.get(u.id)?.shift_times || {},
     })) });
   } catch (e) { return serverError(res, e, 'profiles'); }
 });
@@ -546,14 +600,9 @@ router.put('/profiles/:userId', ...admin, async (req, res) => {
     }
     const joined = req.body?.joined_at;
     if (joined != null && joined !== '' && !isValidDate(joined)) return fail(res, 400, 'VALIDATION_ERROR', 'joined_at must be YYYY-MM-DD');
-    const existing = await StaffWorkProfile.findByPk(target.id);
-    const data = {
-      user_id: target.id, restaurant_id: rid(req),
-      rest_days: restDays !== undefined ? [...new Set(restDays)].sort() : (existing?.rest_days || []),
-      joined_at: joined !== undefined ? (joined || null) : (existing?.joined_at || null),
-    };
-    if (existing) await existing.update(data); else await StaffWorkProfile.create(data);
-    return res.json({ success: true, data });
+    // 저장은 saveWeekly 한 곳 — 쉬는 요일로 바뀐 요일의 근무 시간이 같이 지워진다(근무표 설계 §2-2)
+    const data = await saveWeekly(rid(req), target.id, { rest_days: restDays, joined_at: joined });
+    return res.json({ success: true, data: { user_id: data.user_id, restaurant_id: data.restaurant_id, rest_days: data.rest_days, joined_at: data.joined_at, shift_times: data.shift_times } });
   } catch (e) { return serverError(res, e, 'profile put'); }
 });
 
@@ -783,10 +832,17 @@ router.post('/leave/requests', ...common, async (req, res) => {
       // 같은 직원의 신청을 순서대로 — 동시에 두 번 내도 겹침 검사가 서로를 본다
       await sequelize.query('SELECT id FROM users WHERE id = :id FOR UPDATE', { replacements: { id: target.id }, transaction });
       const profile = await StaffWorkProfile.findByPk(target.id, { transaction });
+      // 근무표 «이 날만 바꾸기» 반영(2026-11-28) — 그 날만 쉼 = 빠짐 · 휴일/쉬는 요일인데 그 날만 근무 = 셈
+      const dayOverrides = {};
+      if (isValidDate(start) && isValidDate(end) && end >= start) {
+        const ovs = await StaffShiftOverride.findAll({ where: { user_id: target.id, restaurant_id: restaurantId, date: { [Op.between]: [start, end] } }, transaction });
+        for (const o of ovs) dayOverrides[o.date] = o.is_off ? 'off' : 'work';
+      }
       const calc = computeLeaveDays({
         start, end, halfDay,
         holidays: isValidDate(start) && isValidDate(end) ? await holidayDates(restaurantId, start, end, transaction) : [],
         restDays: profile?.rest_days || [],
+        dayOverrides,
       });
       if (calc.error) { const e = new Error(calc.error); e.code = calc.error; e.status = 400; throw e; }
       const overlap = await LeaveRequest.findOne({
@@ -963,6 +1019,9 @@ router.get('/calendar', ...common, async (req, res) => {
     } });
   } catch (e) { return serverError(res, e, 'calendar'); }
 });
+
+// 근무표·지각 라우트(2026-11-28) — 같은 마운트 경로, 가드는 attendance-shared 의 같은 배열
+router.use(require('./attendance-schedule'));
 
 module.exports = router;
 module.exports._internals = { computeBalance, DEFAULT_LEAVE_TYPES };

@@ -5,13 +5,16 @@ import { Button } from '../../../components/UI/Button';
 import DateRangeField from '../../../components/Common/DateRangeField';
 import { formatTime } from '../../../utils/dateFormat';
 import { attendanceApi, AttendanceRecord, StaffProfile, formatMinutes, todayIn } from '../attendanceApi';
-import { Card, CardTitle, Muted, Row, Spacer, Badge, ErrorBox, Select, Field } from '../attendanceStyles';
+import { Card, CardTitle, Muted, Row, Spacer, Badge, ErrorBox, Select, Field, Toggle } from '../attendanceStyles';
 import CorrectRecordModal from '../CorrectRecordModal';
+import { LateBadge } from '../LateReasonPicker';
 import { networkTone } from './TodayTab';
 
 interface Props { restaurantId: string; timeZone: string; }
 
-interface SummaryRow { user_id: number; user_name: string; minutes: number; days: number; records: number; open: number; overdue: number; }
+interface SummaryRow { user_id: number; user_name: string; minutes: number; days: number; records: number; open: number; overdue: number; late_count?: number; late_minutes?: number; }
+
+
 
 const shiftDate = (d: string, days: number) => {
   const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + days); return x.toISOString().slice(0, 10);
@@ -23,6 +26,7 @@ const RecordsTab: React.FC<Props> = ({ restaurantId, timeZone }) => {
   const [from, setFrom] = useState(today.slice(0, 8) + '01');
   const [to, setTo] = useState(today);
   const [userId, setUserId] = useState('');
+  const [lateOnly, setLateOnly] = useState(false);
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
   const [staff, setStaff] = useState<StaffProfile[]>([]);
   const [summary, setSummary] = useState<SummaryRow[]>([]);
@@ -34,6 +38,7 @@ const RecordsTab: React.FC<Props> = ({ restaurantId, timeZone }) => {
   const load = useCallback(async () => {
     const q = new URLSearchParams({ from, to });
     if (userId) q.set('user_id', userId);
+    if (lateOnly) q.set('late', '1');
     const [r, s] = await Promise.all([
       attendanceApi<{ records: AttendanceRecord[] }>(restaurantId, `/records?${q}`),
       attendanceApi<{ staff: SummaryRow[] }>(restaurantId, `/summary?month=${month}`),
@@ -42,7 +47,7 @@ const RecordsTab: React.FC<Props> = ({ restaurantId, timeZone }) => {
     setError('');
     setRecords(r.data.records || []);
     setSummary(s.ok ? (s.data.staff || []) : []);
-  }, [restaurantId, from, to, userId, month, t]);
+  }, [restaurantId, from, to, userId, lateOnly, month, t]);
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
@@ -52,10 +57,12 @@ const RecordsTab: React.FC<Props> = ({ restaurantId, timeZone }) => {
   const total = useMemo(() => records.reduce((s, r) => s + (r.is_open ? 0 : r.minutes), 0), [records]);
 
   const exportCsv = () => {
-    const head = ['Date', 'Staff', 'Clock in', 'Clock out', 'Minutes', 'Method', 'Network', 'Corrected', 'Reason'];
+    const head = ['Date', 'Staff', 'Clock in', 'Clock out', 'Minutes', 'Method', 'Network', 'Corrected', 'Reason', 'Scheduled start', 'Late minutes', 'Late reason'];
     const lines = records.map(r => [
       r.work_date, r.user_name || '', formatTime(r.clock_in_at, timeZone), r.clock_out_at ? formatTime(r.clock_out_at, timeZone) : '',
       r.is_open ? '' : String(r.minutes), r.clock_in_method, r.clock_in_network || '', r.corrected ? 'yes' : '', r.correction_reason || '',
+      r.scheduled_start_at ? formatTime(r.scheduled_start_at, timeZone) : '', r.late_minutes == null ? '' : String(r.late_minutes),
+      [r.late_reason_code || '', r.late_reason_text || ''].filter(Boolean).join(' — '),
     ]);
     const csv = [head, ...lines].map(l => l.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
     const url = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
@@ -83,6 +90,7 @@ const RecordsTab: React.FC<Props> = ({ restaurantId, timeZone }) => {
                     <DataTableHeaderCell align="left">{t('fields.staff', 'Staff')}</DataTableHeaderCell>
                     <DataTableHeaderCell align="right">{t('records.days', 'Days')}</DataTableHeaderCell>
                     <DataTableHeaderCell align="right">{t('records.hours', 'Hours')}</DataTableHeaderCell>
+                    <DataTableHeaderCell align="right">{t('records.lateCol', 'Late')}</DataTableHeaderCell>
                     <DataTableHeaderCell align="right">{t('records.openCount', 'Not clocked out')}</DataTableHeaderCell>
                   </tr>
                 </DataTableHead>
@@ -92,6 +100,7 @@ const RecordsTab: React.FC<Props> = ({ restaurantId, timeZone }) => {
                       <DataTableCell>{s.user_name}</DataTableCell>
                       <DataTableCell align="right">{s.days}</DataTableCell>
                       <DataTableCell align="right">{formatMinutes(s.minutes)}</DataTableCell>
+                      <DataTableCell align="right">{s.late_count ? t('records.lateSummary', '{{count}}× · {{minutes}}', { count: s.late_count, minutes: formatMinutes(s.late_minutes || 0) }) : '—'}</DataTableCell>
                       <DataTableCell align="right">{s.overdue ? <Badge tone="amber">{s.overdue}</Badge> : (s.open || '—')}</DataTableCell>
                     </DataTableRow>
                   ))}
@@ -115,6 +124,10 @@ const RecordsTab: React.FC<Props> = ({ restaurantId, timeZone }) => {
               {staff.map(s => <option key={s.user_id} value={s.user_id}>{s.name}</option>)}
             </Select>
           </Field>
+          <Toggle style={{ alignSelf: 'flex-end' }}>
+            <input type="checkbox" checked={lateOnly} onChange={e => setLateOnly(e.target.checked)} data-testid="records-late-only" />
+            {t('records.lateOnly', 'Late only')}
+          </Toggle>
           <Spacer />
           <Button variant="secondary" onClick={exportCsv} disabled={!records.length}>{t('records.exportCsv', 'Export CSV')}</Button>
           <Button variant="primary" onClick={() => setAdding(true)}>{t('records.add', 'Add record')}</Button>
@@ -145,7 +158,7 @@ const RecordsTab: React.FC<Props> = ({ restaurantId, timeZone }) => {
             <tbody>
               {records.map(r => (
                 <DataTableRow key={r.id}>
-                  <DataTableCell>{r.work_date}</DataTableCell>
+                  <DataTableCell>{r.work_date} <LateBadge r={r} /></DataTableCell>
                   <DataTableCell>{r.user_name}</DataTableCell>
                   <DataTableCell align="center">{formatTime(r.clock_in_at, timeZone)}</DataTableCell>
                   <DataTableCell align="center">{r.clock_out_at ? formatTime(r.clock_out_at, timeZone) : <Badge tone="blue">{t('records.working', 'Working')}</Badge>}</DataTableCell>

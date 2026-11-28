@@ -291,6 +291,24 @@
       "days": "天数",
       "note": "经理备注",
       "cta": "查看我的考勤"
+    },
+    "lateNotice": {
+      "subject": "{{name}} 会迟到",
+      "heading": "迟到通知",
+      "body": "{{name}} 通知您将会迟到。",
+      "shift": "班次",
+      "expected": "预计到达",
+      "reason": "原因",
+      "cta": "查看今日考勤",
+      "pushTitle": "{{name}} 会迟到",
+      "pushBody": "班次 {{shift}} · 预计约 {{expected}} 到 · {{reason}}",
+      "reasons": {
+        "traffic": "交通堵塞",
+        "transport": "公共交通",
+        "health": "身体原因",
+        "family": "家庭原因",
+        "other": "其他"
+      }
     }
   },
   "contextInvite": {

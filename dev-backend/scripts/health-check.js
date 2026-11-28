@@ -15727,6 +15727,223 @@ function defineAttendanceTests() {
       await request('PUT', `${P}/profiles/${a}`, { rest_days: keepRest }, auth(m));
     }
   });
+
+  // ── 근무표 ↔ 출퇴근·지각 (2026-11-28 · .claude/fable-design-20261128-attendance-roster.md §6 6–16) ──
+  //   시험 직원 a·b 의 근무 기본·이 날만·지각 알림을 시작 때 떠 두고 끝에 그대로 되돌린다(시험 데이터 보존).
+  const rosterSnap = async () => {
+    const { sequelize } = require('../config/database');
+    const u = Object.values(await ensure());
+    const q = (t) => sequelize.query(`SELECT * FROM ${t} WHERE user_id IN (:u)`, { replacements: { u } }).then(r => r[0]);
+    const [[st]] = await sequelize.query('SELECT operation_settings FROM restaurants WHERE id = :r', { replacements: { r: R } });
+    return { u, profiles: await q('staff_work_profiles'), overrides: await q('staff_shift_overrides'), notices: await q('attendance_late_notices'), leaves: await q('leave_requests'), os: st.operation_settings };
+  };
+  const rosterRestore = async (s) => {
+    const { sequelize } = require('../config/database');
+    const put = async (t, rows) => {
+      await sequelize.query(`DELETE FROM ${t} WHERE user_id IN (:u)`, { replacements: { u: s.u } });
+      for (const row of rows) {
+        const cols = Object.keys(row);
+        await sequelize.query(`INSERT INTO ${t} (${cols.join(',')}) VALUES (${cols.map(c => ':' + c).join(',')})`, { replacements: row });
+      }
+    };
+    await put('staff_work_profiles', s.profiles);
+    await put('staff_shift_overrides', s.overrides);
+    await put('attendance_late_notices', s.notices);
+    await put('leave_requests', s.leaves);
+    await sequelize.query('UPDATE restaurants SET operation_settings = :v WHERE id = :r', { replacements: { v: s.os, r: R } });
+  };
+  const noTimes = () => { const d = {}; for (let i = 0; i < 7; i++) d[i] = null; return d; };
+  const hhmm = (min) => { const m = ((min % 1440) + 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
+  const storeNow = async (m) => {
+    const st = await request('GET', `${P}/settings`, null, auth(m));
+    const tz = st.body?.data?.time_zone || 'Asia/Kuala_Lumpur';
+    const parts = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date()).split(':').map(Number);
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: tz });
+    return { tz, today, min: (parts[0] % 24) * 60 + parts[1], grace: st.body?.data?.late_grace_minutes ?? 5 };
+  };
+  const clearToday = async (users, today) => {
+    const { sequelize } = require('../config/database');
+    await sequelize.query('DELETE FROM attendance_records WHERE user_id IN (:u)', { replacements: { u: users } });
+    await sequelize.query('DELETE FROM attendance_late_notices WHERE user_id IN (:u)', { replacements: { u: users } });
+    await sequelize.query("DELETE FROM leave_requests WHERE user_id IN (:u) AND start_date <= :d AND end_date >= :d", { replacements: { u: users, d: today } });
+  };
+
+  test('pos', '근무표 — 주간 저장이 그대로 읽힘 · 쉬는 날로 바꾼 요일 시간 지워짐(근무표·기존 쉬는 요일 저장 둘 다)', async () => {
+    const { a, m } = await ensure();
+    const snap = await rosterSnap();
+    try {
+      const seg = [{ start: '10:00', end: '18:00' }];
+      const days = { 0: { off: true }, 1: { segments: seg }, 2: { segments: seg }, 3: { segments: [{ start: '10:00', end: '15:00' }, { start: '17:00', end: '22:00' }] }, 4: { segments: seg }, 5: { segments: seg }, 6: null };
+      const put = await request('PUT', `${P}/schedule/weekly/${a}`, { days }, auth(m));
+      const sch = await request('GET', `${P}/schedule?week=2030-01-07`, null, auth(m));
+      const me = (sch.body?.data?.staff || []).find(s => s.user_id === a);
+      const okRead = me && me.shift_times['3']?.length === 2 && me.rest_days.join() === '0' && me.days[0].segments[0]?.start === '10:00' && me.days[5].kind === 'work' && me.days[5].segments.length === 0 && me.days[6].kind === 'rest';
+      const put2 = await request('PUT', `${P}/schedule/weekly/${a}`, { days: { ...days, 2: { off: true } } }, auth(m));
+      const gone2 = put2.body?.data && !('2' in put2.body.data.shift_times) && put2.body.data.rest_days.includes(2);
+      const prof = await request('PUT', `${P}/profiles/${a}`, { rest_days: [0, 1] }, auth(m));
+      const gone1 = prof.body?.data && !('1' in prof.body.data.shift_times) && !('2' in prof.body.data.shift_times) && '4' in prof.body.data.shift_times;
+      const bad = await request('PUT', `${P}/schedule/weekly/${a}`, { days: { ...days, 1: { segments: [{ start: '10:00', end: '15:00' }, { start: '14:00', end: '20:00' }] } } }, auth(m));
+      return put.status === 200 && okRead && gone2 && gone1 && bad.status === 400 && bad.body?.code === 'SEGMENTS_OVERLAP';
+    } finally { await rosterRestore(snap); }
+  });
+
+  test('security', '근무표 — 직원이 근무표 읽기·고치기 403 · 다른 매장 403 · 익명 401 · 다른 매장 직원·다른 매장 줄 404', async () => {
+    const { a, m } = await ensure();
+    const { sequelize } = require('../config/database');
+    const snap = await rosterSnap();
+    let foreignId = null;
+    try {
+      const [[other]] = await sequelize.query("SELECT id FROM users WHERE role = 'Staff' AND restaurant_id IS NOT NULL AND restaurant_id <> :r LIMIT 1", { replacements: { r: R } });
+      const s1 = await request('GET', `${P}/schedule`, null, auth(a));
+      const s2 = await request('PUT', `${P}/schedule/weekly/${a}`, { days: noTimes() }, auth(a));
+      const s3 = await request('PUT', `${P}/schedule/overrides`, { user_id: a, date: '2030-01-07', is_off: true }, auth(a));
+      const cross = await request('GET', `/restaurants/1/attendance/schedule`, null, auth(m));
+      const anon = await request('GET', `${P}/schedule`);
+      const anonLate = await request('POST', `${P}/late-notices`, { reason_code: 'traffic' });
+      const foreignUser = other ? await request('PUT', `${P}/schedule/overrides`, { user_id: other.id, date: '2030-01-07', is_off: true }, auth(m)) : { status: 404 };
+      const now = new Date();
+      const [ins] = await sequelize.query("INSERT INTO staff_shift_overrides (restaurant_id,user_id,date,is_off,created_at,updated_at) VALUES (1, :u, '2030-01-09', 1, :n, :n)", { replacements: { u: other ? other.id : 0, n: now } });
+      foreignId = ins;
+      const delForeign = await request('DELETE', `${P}/schedule/overrides/${foreignId}`, null, auth(m));
+      return s1.status === 403 && s2.status === 403 && s3.status === 403 && cross.status === 403 && anon.status === 401 && anonLate.status === 401
+        && foreignUser.status === 404 && delForeign.status === 404;
+    } finally {
+      if (foreignId) await sequelize.query('DELETE FROM staff_shift_overrides WHERE id = :id', { replacements: { id: foreignId } });
+      await rosterRestore(snap);
+    }
+  });
+
+  test('pos', '근무표 — 이 날만 바꾸기 두 번 = 1줄 · 되돌리면 주간으로 · 휴가 일수에 반영(그 날만 쉼 = 빠짐)', async () => {
+    const { a, m } = await ensure();
+    const { sequelize } = require('../config/database');
+    const snap = await rosterSnap();
+    const W = require('../utils/workSchedule');
+    const n0 = await storeNow(m);
+    const mon = W.weekStart(W.addDays(n0.today, 28)); // 4주 뒤 월요일(이 날만 바꾸기 범위 = 오늘+366일 안)
+    const tueD = W.addDays(mon, 1); const wedD = W.addDays(mon, 2);
+    try {
+      await request('PUT', `${P}/schedule/weekly/${a}`, { days: noTimes() }, auth(m));
+      await sequelize.query('DELETE FROM staff_shift_overrides WHERE user_id = :u AND date BETWEEN :f AND :t', { replacements: { u: a, f: mon, t: wedD } });
+      const o1 = await request('PUT', `${P}/schedule/overrides`, { user_id: a, date: tueD, is_off: false, segments: [{ start: '12:00', end: '20:00' }], note: 'hc' }, auth(m));
+      const o2 = await request('PUT', `${P}/schedule/overrides`, { user_id: a, date: tueD, is_off: false, segments: [{ start: '13:00', end: '21:00' }] }, auth(m));
+      const [[cnt]] = await sequelize.query("SELECT COUNT(*) n FROM staff_shift_overrides WHERE user_id = :u AND date = :d", { replacements: { u: a, d: tueD } });
+      const sch = await request('GET', `${P}/schedule?week=${mon}`, null, auth(m));
+      const tue = (sch.body?.data?.staff || []).find(s => s.user_id === a)?.days[1];
+      const del = await request('DELETE', `${P}/schedule/overrides/${o2.body?.data?.id}`, null, auth(m));
+      const sch2 = await request('GET', `${P}/schedule?week=${mon}`, null, auth(m));
+      const tue2 = (sch2.body?.data?.staff || []).find(s => s.user_id === a)?.days[1];
+      // 휴가: 그 주 월~수 3일 · 화요일만 쉼 → 2일 (그 기간 휴일이 있으면 기대값에서 뺀다)
+      const types = await request('GET', `${P}/leave/types`, null, auth(m));
+      const annual = (types.body?.data || []).find(t => t.code === 'annual');
+      await sequelize.query('DELETE FROM leave_requests WHERE user_id = :u AND start_date <= :t AND end_date >= :f', { replacements: { u: a, f: mon, t: wedD } });
+      const [[hol]] = await sequelize.query('SELECT COUNT(*) c FROM store_holidays WHERE restaurant_id = :r AND date IN (:d)', { replacements: { r: R, d: [mon, wedD] } });
+      await request('PUT', `${P}/schedule/overrides`, { user_id: a, date: tueD, is_off: true }, auth(m));
+      const lv = await request('POST', `${P}/leave/requests`, { leave_type_id: annual?.id, start_date: mon, end_date: wedD, reason: '[확인용] hc roster' }, auth(a));
+      return o1.status === 200 && o2.status === 200 && Number(cnt.n) === 1 && o1.body?.data?.id === o2.body?.data?.id
+        && tue && tue.source === 'override' && tue.segments[0]?.start === '13:00'
+        && del.status === 200 && tue2 && tue2.source === 'weekly'
+        && lv.status === 201 && lv.body?.data?.days === 2 - Number(hol.c);
+    } finally {
+      await rosterRestore(snap); // 휴가 신청·이 날만 줄은 떠 둔 그대로 되돌림
+    }
+  });
+
+  test('pos', '지각 — 늦게 찍으면 지각 분·근무 시작을 기록에 박음 · 사유 연결 · 근무표 바꿔도 불변 · 고치기 재계산 · 근무표 없음·휴가 날 = 판정 안 함', async () => {
+    const { a, b, m } = await ensure();
+    const { sequelize } = require('../config/database');
+    const snap = await rosterSnap();
+    try {
+      const n = await storeNow(m);
+      await clearToday([a, b], n.today);
+      await request('PUT', `${P}/schedule/weekly/${a}`, { days: noTimes() }, auth(m));
+      await request('PUT', `${P}/schedule/weekly/${b}`, { days: noTimes() }, auth(m));
+      await sequelize.query('DELETE FROM staff_shift_overrides WHERE user_id IN (:u)', { replacements: { u: [a, b] } });
+      const startMin = Math.max(0, n.min - 30);
+      const diff = n.min - startMin;
+      const expect = diff > n.grace ? diff : 0;
+      await request('PUT', `${P}/schedule/overrides`, { user_id: a, date: n.today, segments: [{ start: hhmm(startMin), end: hhmm(startMin + 120) }] }, auth(m));
+      const st = await request('GET', `${P}/me/status`, null, auth(a));
+      const lateNowOk = Math.abs((st.body?.data?.shift?.late_now_minutes ?? -99) - expect) <= 1;
+      const live1 = await request('GET', `${P}/live`, null, auth(m));
+      const ex1 = (live1.body?.data?.expected || []).find(x => x.user_id === a);
+      const notInOk = expect > 0 ? ex1?.state === 'not_in' : ['due', 'not_in'].includes(ex1?.state);
+      const inn = await request('POST', `${P}/clock`, { action: 'in', late_reason_code: 'traffic', late_reason_text: 'hc' }, auth(a));
+      const rec = inn.body?.data?.record;
+      const lateOk = rec && Math.abs(rec.late_minutes - expect) <= 1 && rec.scheduled_start_at;
+      const [[note]] = await sequelize.query('SELECT COUNT(*) c, MAX(record_id) r, MAX(reason_code) code FROM attendance_late_notices WHERE user_id = :u', { replacements: { u: a } });
+      const noteOk = expect > 0 ? (Number(note.c) === 1 && Number(note.r) === rec.id && note.code === 'traffic') : true;
+      const live2 = await request('GET', `${P}/live`, null, auth(m));
+      const workingOk = (live2.body?.data?.expected || []).find(x => x.user_id === a)?.state === 'working'
+        && (live2.body?.data?.working || []).some(w => w.user_id === a && w.late_minutes === rec.late_minutes);
+      // 근무표를 바꿔도 지난 판정 불변
+      await request('PUT', `${P}/schedule/overrides`, { user_id: a, date: n.today, segments: [{ start: hhmm(startMin + 60), end: hhmm(startMin + 180) }] }, auth(m));
+      const recs = await request('GET', `${P}/records?user_id=${a}`, null, auth(m));
+      const kept = (recs.body?.data?.records || []).find(r => r.id === rec.id);
+      const keptOk = kept && kept.late_minutes === rec.late_minutes && kept.scheduled_start_at === rec.scheduled_start_at && (expect > 0 ? kept.late_reason_code === 'traffic' : true);
+      const lateOnly = await request('GET', `${P}/records?user_id=${a}&late=1`, null, auth(m));
+      const lateFilterOk = expect > 0 ? (lateOnly.body?.data?.records || []).length === 1 : (lateOnly.body?.data?.records || []).length === 0;
+      // 고치기: 출근을 근무 시작 1분 전으로 → 0
+      const fixedIn = new Date(new Date(rec.scheduled_start_at).getTime() - 60000).toISOString();
+      const patch = await request('PATCH', `${P}/records/${rec.id}`, { clock_in_at: fixedIn, reason: '[확인용] hc' }, auth(m));
+      const patchOk = patch.status === 200 && patch.body?.data?.late_minutes === 0;
+      await request('POST', `${P}/clock`, { action: 'out' }, auth(a));
+      const sum = await request('GET', `${P}/summary`, null, auth(m));
+      const sumOk = (sum.body?.data?.staff || []).some(s => s.user_id === a && 'late_count' in s);
+      // 근무표 없는 직원 = null
+      const bIn = await request('POST', `${P}/clock`, { action: 'in' }, auth(b));
+      const nullOk = bIn.status === 201 && bIn.body?.data?.record?.late_minutes === null && bIn.body?.data?.late === null;
+      await request('POST', `${P}/clock`, { action: 'out' }, auth(b));
+      // 승인 휴가 날 = null (근무 구간이 있어도)
+      await sequelize.query('DELETE FROM attendance_records WHERE user_id = :u', { replacements: { u: a } });
+      const types = await request('GET', `${P}/leave/types`, null, auth(m));
+      const anyType = (types.body?.data || [])[0];
+      await sequelize.query("INSERT INTO leave_requests (restaurant_id,user_id,leave_type_id,start_date,end_date,days,status,reason,created_at,updated_at) VALUES (:r,:u,:t,:d,:d,1,'approved','[확인용] hc',NOW(),NOW())", { replacements: { r: R, u: a, t: anyType?.id || 0, d: n.today } });
+      await request('PUT', `${P}/schedule/overrides`, { user_id: a, date: n.today, segments: [{ start: hhmm(startMin), end: hhmm(startMin + 120) }] }, auth(m));
+      const lvIn = await request('POST', `${P}/clock`, { action: 'in' }, auth(a));
+      const leaveOk = lvIn.status === 201 && lvIn.body?.data?.record?.late_minutes === null;
+      await request('POST', `${P}/clock`, { action: 'out' }, auth(a));
+      return inn.status === 201 && lateNowOk && notInOk && lateOk && noteOk && workingOk && keptOk && lateFilterOk && patchOk && sumOk && nullOk && leaveOk;
+    } finally {
+      const n = await storeNow(m);
+      await clearToday([a, b], n.today);
+      await rosterRestore(snap);
+    }
+  });
+
+  test('pos', '지각 알림 — 미리 «늦어요» 201 → 오늘 현황에 사유 · 다시 보내면 같은 줄 · 근무 없는 직원 409 NO_SHIFT · 사유 없음 400', async () => {
+    const { a, b, m } = await ensure();
+    const { sequelize } = require('../config/database');
+    const snap = await rosterSnap();
+    try {
+      const n = await storeNow(m);
+      await clearToday([a, b], n.today);
+      await request('PUT', `${P}/schedule/weekly/${a}`, { days: noTimes() }, auth(m));
+      await request('PUT', `${P}/schedule/weekly/${b}`, { days: noTimes() }, auth(m));
+      await sequelize.query('DELETE FROM staff_shift_overrides WHERE user_id IN (:u)', { replacements: { u: [a, b] } });
+      if (n.min + 200 >= 1440) return true; // 자정 가까이(구간이 내일로 넘어감)는 이 시나리오를 건너뛴다 — 다른 검사가 판정
+      const start = n.min + 30;
+      await request('PUT', `${P}/schedule/overrides`, { user_id: a, date: n.today, segments: [{ start: hhmm(start), end: hhmm(start + 120) }] }, auth(m));
+      const noReason = await request('POST', `${P}/late-notices`, { expected_time: hhmm(start + 15) }, auth(a));
+      const first = await request('POST', `${P}/late-notices`, { expected_time: hhmm(start + 15), reason_code: 'transport', reason_text: '[확인용] hc' }, auth(a));
+      const again = await request('POST', `${P}/late-notices`, { expected_time: hhmm(start + 20), reason_code: 'transport' }, auth(a));
+      const outOfShift = await request('POST', `${P}/late-notices`, { expected_time: hhmm(start - 5), reason_code: 'transport' }, auth(a));
+      const [[cnt]] = await sequelize.query('SELECT COUNT(*) c FROM attendance_late_notices WHERE user_id = :u', { replacements: { u: a } });
+      const live = await request('GET', `${P}/live`, null, auth(m));
+      const ex = (live.body?.data?.expected || []).find(x => x.user_id === a);
+      const st = await request('GET', `${P}/me/status`, null, auth(a));
+      const noShift = await request('POST', `${P}/late-notices`, { reason_code: 'traffic' }, auth(b));
+      const list = await request('GET', `${P}/late-notices`, null, auth(m));
+      return noReason.status === 400 && first.status === 201 && again.status === 200 && outOfShift.status === 400 && Number(cnt.c) === 1
+        && ex?.state === 'upcoming' && ex?.notice?.reason_code === 'transport'
+        && st.body?.data?.late_notice?.reason_code === 'transport' && st.body?.data?.shift?.can_notify_late === true
+        && noShift.status === 409 && noShift.body?.code === 'NO_SHIFT'
+        && (list.body?.data?.notices || []).some(x => x.user_id === a);
+    } finally {
+      const n = await storeNow(m);
+      await clearToday([a, b], n.today);
+      await rosterRestore(snap);
+    }
+  });
 }
 
 // ============================================

@@ -4,7 +4,8 @@
     "close": "Tutup",
     "keep": "Simpan",
     "remove": "Buang",
-    "save": "Simpan"
+    "save": "Simpan",
+    "edit": "Sunting"
   },
   "calendar": {
     "addHoliday": "Tambah cuti umum",
@@ -35,7 +36,9 @@
     "wrongPin": "PIN tidak dikenali. Cuba lagi.",
     "wrongPinHint": "Staf baharu? Minta pengurus tambah anda di Kakitangan dengan PIN 4 digit.",
     "howTo": "Staf: taip PIN anda sendiri, kemudian tekan Masuk atau Keluar. Skrin ini tidak perlu log masuk.",
-    "adminHow": "Pengurus menaip PIN 4 digit mereka dan tekan Sahkan untuk membenarkan rekod ini."
+    "adminHow": "Pengurus menaip PIN 4 digit mereka dan tekan Sahkan untuk membenarkan rekod ini.",
+    "late": "Lewat {{minutes}} minit — ketik sebab",
+    "shift": "Syif {{hours}}"
   },
   "common": {
     "loading": "Memuatkan…"
@@ -123,7 +126,18 @@
     "title": "Kehadiran Saya",
     "today": "Hari ini",
     "usedOnly": "{{used}} hari digunakan",
-    "workingSince": "Bekerja sejak {{time}} ({{hours}})"
+    "workingSince": "Bekerja sejak {{time}} ({{hours}})",
+    "changed": "Diubah",
+    "hoursNotSet": "Bekerja · waktu belum ditetapkan",
+    "lateNow": "Anda lewat {{minutes}} minit — pilih sebab",
+    "lateSent": "Notis lewat dihantar",
+    "lateSentToast": "Pengurus anda telah dimaklumkan bahawa anda akan lewat.",
+    "onLeave": "Cuti ({{type}})",
+    "restDay": "Hari rehat",
+    "scheduleHelp": "Pengurus anda menetapkan waktu kerja. Beritahu mereka jika ada yang salah.",
+    "scheduleTitle": "Jadual saya",
+    "storeHoliday": "Cuti kedai",
+    "todayShift": "Syif hari ini {{hours}}"
   },
   "network": {
     "off": "Tiada semakan",
@@ -152,7 +166,10 @@
     "openCount": "Belum keluar",
     "period": "Tempoh",
     "totalLine": "{{count}} rekod · {{hours}} bekerja (rekod belum keluar tidak dikira)",
-    "working": "Bekerja"
+    "working": "Bekerja",
+    "lateCol": "Lewat",
+    "lateOnly": "Lewat sahaja",
+    "lateSummary": "{{count}}× · {{minutes}}"
   },
   "settings": {
     "addType": "Tambah jenis",
@@ -206,7 +223,13 @@
     "stepTryTitle": "Semak ia berfungsi",
     "stepTryHelp": "Buka Jam Waktu pada tablet kedai (atau Kehadiran Saya pada telefon staf). Pada Wi-Fi kedai ia menunjukkan «Disambung ke Wi-Fi kedai». Pada data mudah alih ia menunjukkan «Bukan Wi-Fi kedai» dan pengurus perlu menaip PIN untuk membenarkannya.",
     "overrideRegistersHelp": "Berguna jika internet kedai bertukar: selepas satu PIN pengurus, staf pada talian baharu boleh masuk seperti biasa.",
-    "sourceLegend": "Ditambah oleh — Pengurus: butang daftar · PIN Pengurus: diingat apabila pengurus mengesahkan dengan PIN · Kiosk: mengikut kiosk berdaftar."
+    "sourceLegend": "Ditambah oleh — Pengurus: butang daftar · PIN Pengurus: diingat apabila pengurus mengesahkan dengan PIN · Kiosk: mengikut kiosk berdaftar.",
+    "editInSchedule": "Sunting hari rehat dalam Jadual",
+    "graceHelp": "Daftar masuk dalam minit ini selepas syif bermula dikira tepat masa. Selepas itu, lewat dikira dari mula syif. Tetapkan waktu kerja dalam tab Jadual.",
+    "graceLabel": "Minit dibenarkan",
+    "graceUnit": "minit",
+    "latenessTitle": "Lewat",
+    "noRestDays": "Tiada"
   },
   "status": {
     "approved": "Diluluskan",
@@ -219,7 +242,8 @@
     "leave": "Cuti",
     "records": "Rekod",
     "settings": "Tetapan",
-    "today": "Hari ini"
+    "today": "Hari ini",
+    "schedule": "Jadual"
   },
   "today": {
     "closeRecord": "Tutup",
@@ -231,7 +255,16 @@
     "pendingLeave": "{{count}} permohonan cuti menunggu kelulusan",
     "review": "Semak",
     "since": "Masuk sejak {{time}}",
-    "workingTitle": "Sedang bekerja"
+    "workingTitle": "Sedang bekerja",
+    "arriving": "Tiba ~{{time}}",
+    "lateBy": "Syif {{start}} · lewat {{min}} minit",
+    "lateTitle": "Lewat atau belum masuk",
+    "laterTitle": "Masuk kemudian hari ini",
+    "missed": "Tidak daftar masuk · syif {{hours}}",
+    "noSchedule": "Tetapkan waktu kerja dalam Jadual untuk melihat siapa lewat atau belum masuk.",
+    "setSchedule": "Tetapkan jadual kerja",
+    "shiftLine": "Syif {{hours}}",
+    "toldLate": "Memaklumkan akan lewat"
   },
   "weekday": {
     "fri": "Jum",
@@ -273,6 +306,94 @@
     "step3TabletA": "pengurus log masuk sekali pada tablet, buka",
     "step3TabletB": "di menu kiri (di bawah POS Terminal — dibuka dalam tetingkap skrin penuh baharu) dan biarkan terbuka. Staf hanya menaip PIN 4 digit — mereka tidak log masuk.",
     "step3PhoneLead": "Telefon sendiri:",
-    "step3PhoneA": "staf log masuk dengan akaun sendiri dan buka"
+    "step3PhoneA": "staf log masuk dengan akaun sendiri dan buka",
+    "openSchedule": "Buka Jadual",
+    "stepScheduleHelp": "Dalam tab Jadual, tetapkan waktu kerja biasa setiap orang. Kemudian aplikasi menunjukkan siapa lewat atau belum masuk, staf melihat jadual sendiri dan boleh memaklumkan jika akan lewat.",
+    "stepScheduleTitle": "Tetapkan waktu kerja (pilihan)"
+  },
+  "late": {
+    "badgeShort": "Lewat {{min}}m",
+    "cantCome": "Tidak dapat datang hari ini?",
+    "detail": "Butiran lanjut (pilihan)",
+    "errClockedIn": "Anda sudah daftar masuk.",
+    "errNoShift": "Tiada syif lagi untuk anda hari ini.",
+    "errOutOfShift": "Masa tiba mesti selepas syif bermula dan sebelum ia tamat.",
+    "errTooEarly": "Notis lewat boleh dihantar mulai 2 jam sebelum syif.",
+    "expected": "Saya akan tiba kira-kira",
+    "modalTitle": "Saya akan lewat",
+    "noReason": "Tiada sebab diberi",
+    "plusMin": "+{{min}} minit",
+    "reasonLabel": "Sebab",
+    "reasonRequired": "Pilih sebab.",
+    "send": "Hantar kepada pengurus",
+    "shiftLine": "Syif anda bermula pada {{start}} (hingga {{end}}).",
+    "reasons": {
+      "traffic": "Kesesakan lalu lintas",
+      "transport": "Pengangkutan awam",
+      "health": "Kesihatan",
+      "family": "Keluarga",
+      "other": "Lain-lain"
+    }
+  },
+  "profile": {
+    "managed": "Diuruskan oleh pengurus kedai anda. Perubahan untuk hari tertentu ditunjukkan dalam Kehadiran Saya.",
+    "notSetUp": "Jadual kerja belum disediakan untuk kedai ini.",
+    "openMy": "Buka Kehadiran Saya"
+  },
+  "schedule": {
+    "addSplit": "+ Syif terbahagi",
+    "backToWeekly": "Kembali ke waktu mingguan",
+    "changeEvery": "Tukar setiap {{day}} sebaliknya",
+    "changedDay": "Diubah untuk hari ini",
+    "copyMonday": "Salin Isnin ke semua hari bekerja",
+    "end": "Tamat",
+    "errAllRest": "Sekurang-kurangnya satu hari bekerja diperlukan.",
+    "errDayHours": "Masukkan masa mula dan tamat, atau pilih Hari rehat.",
+    "errHalf": "Isi kedua-dua mula dan tamat, atau biarkan kedua-duanya kosong.",
+    "help": "Tetapkan waktu biasa setiap orang sekali dengan pensel. Klik satu hari untuk menukar hari itu sahaja.",
+    "holiday": "Cuti",
+    "holidayInfo": "Cuti kedai: {{name}}. Tambah waktu kerja hanya jika orang ini bekerja pada hari itu.",
+    "justThisDay": "Ini hanya menukar tarikh ini. Minggu lain kekal sama.",
+    "leaveCell": "Cuti · {{type}}",
+    "legend": "● = diubah untuk hari itu sahaja · Cuti = cuti kedai (bukan hari bekerja kecuali anda tambah waktu) · Lewat dikira selepas {{grace}} minit.",
+    "nextWeek": "Minggu depan",
+    "noHoursYet": "Belum ada waktu kerja — lewat tidak dikira sehingga anda menetapkannya.",
+    "note": "Nota (pilihan)",
+    "onLeaveInfo": "Cuti diluluskan pada hari ini — cuti ditunjukkan dahulu.",
+    "prevWeek": "Minggu lepas",
+    "removeSplit": "Buang blok kedua",
+    "rest": "Rehat",
+    "restDay": "Hari rehat",
+    "setHours": "Tetapkan waktu",
+    "start": "Mula",
+    "thisWeek": "Minggu ini",
+    "weeklyHelp": "Hari rehat tidak dikira sebagai cuti. Biarkan masa kosong jika waktu tidak tetap — lewat tidak dikira pada hari itu.",
+    "weeklyHours": "Waktu mingguan",
+    "weeklyTitle": "{{name}} · Waktu mingguan",
+    "work": "Kerja",
+    "working": "Bekerja"
+  },
+  "weekdayLong": {
+    "sun": "Ahad",
+    "mon": "Isnin",
+    "tue": "Selasa",
+    "wed": "Rabu",
+    "thu": "Khamis",
+    "fri": "Jumaat",
+    "sat": "Sabtu"
+  },
+  "month": {
+    "1": "Jan",
+    "2": "Feb",
+    "3": "Mac",
+    "4": "Apr",
+    "5": "Mei",
+    "6": "Jun",
+    "7": "Jul",
+    "8": "Ogo",
+    "9": "Sep",
+    "10": "Okt",
+    "11": "Nov",
+    "12": "Dis"
   }
 }

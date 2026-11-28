@@ -1,6 +1,7 @@
 /**
  * 매장 관리자 «Attendance» — /restaurant/:restaurantId/attendance
- * 탭: Today · Records · Leave · Calendar · Settings (설계 .claude/fable-design-20261016-staff-attendance.md §4-1).
+ * 탭: Today · Schedule · Records · Leave · Calendar · Settings (설계 .claude/fable-design-20261016-staff-attendance.md §4-1
+ *   · Schedule = 근무표 .claude/fable-design-20261128-attendance-roster.md §4-1).
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
@@ -9,13 +10,14 @@ import { Container, Header, Title, Content } from '../../components/UI/PageCompo
 import { TabContainer, Tab } from '../../components/UI/Tabs';
 import { attendanceApi } from './attendanceApi';
 import TodayTab from './tabs/TodayTab';
+import ScheduleTab from './tabs/ScheduleTab';
 import RecordsTab from './tabs/RecordsTab';
 import LeaveTab from './tabs/LeaveTab';
 import CalendarTab from './tabs/CalendarTab';
 import SettingsTab from './tabs/SettingsTab';
 import AttendanceGuide from './AttendanceGuide';
 
-const TABS = ['today', 'records', 'leave', 'calendar', 'settings'] as const;
+const TABS = ['today', 'schedule', 'records', 'leave', 'calendar', 'settings'] as const;
 type TabKey = typeof TABS[number];
 
 const AttendancePage: React.FC = () => {
@@ -67,6 +69,7 @@ const AttendancePage: React.FC = () => {
         <div ref={tabsRef} style={{ scrollMarginTop: 96 }} />
         <TabContainer>
           <Tab active={tab === 'today'} onClick={() => go('today')}>{t('attendance:tabs.today', 'Today')}</Tab>
+          <Tab active={tab === 'schedule'} onClick={() => go('schedule')}>{t('attendance:tabs.schedule', 'Schedule')}</Tab>
           <Tab active={tab === 'records'} onClick={() => go('records')}>{t('attendance:tabs.records', 'Records')}</Tab>
           <Tab active={tab === 'leave'} onClick={() => go('leave')}>
             {t('attendance:tabs.leave', 'Leave')}{pendingLeave > 0 ? ` (${pendingLeave})` : ''}
@@ -75,7 +78,8 @@ const AttendancePage: React.FC = () => {
           <Tab active={tab === 'settings'} onClick={() => go('settings')}>{t('attendance:tabs.settings', 'Settings')}</Tab>
         </TabContainer>
         <div style={{ marginTop: 20 }}>
-          {tab === 'today' && <TodayTab restaurantId={restaurantId} timeZone={timeZone} onOpenLeave={() => go('leave')} />}
+          {tab === 'today' && <TodayTab restaurantId={restaurantId} timeZone={timeZone} onOpenLeave={() => go('leave')} onOpenSchedule={() => go('schedule')} />}
+          {tab === 'schedule' && <ScheduleTab restaurantId={restaurantId} timeZone={timeZone} />}
           {tab === 'records' && <RecordsTab restaurantId={restaurantId} timeZone={timeZone} />}
           {tab === 'leave' && <LeaveTab restaurantId={restaurantId} timeZone={timeZone} onChanged={loadMeta} />}
           {tab === 'calendar' && <CalendarTab restaurantId={restaurantId} timeZone={timeZone} />}

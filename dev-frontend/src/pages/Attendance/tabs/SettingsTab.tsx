@@ -17,6 +17,7 @@ interface Settings {
   allow_pos_pin_clock: boolean;
   pin_override_registers_network: boolean;
   open_session_flag_hours: number;
+  late_grace_minutes?: number;
 }
 interface NetworkRow { id: number; label: string | null; ip: string; source: 'manual' | 'pin_override' | 'kiosk_auto'; is_active: boolean; last_matched_at: string | null; is_current: boolean; }
 
@@ -29,6 +30,7 @@ const SettingsTab: React.FC<Props> = ({ restaurantId, timeZone }) => {
   const [error, setError] = useState('');
   const [saved, setSaved] = useState('');
   const [removing, setRemoving] = useState<NetworkRow | null>(null);
+  const [grace, setGrace] = useState('');
 
   const load = useCallback(async () => {
     const [s, n] = await Promise.all([
@@ -37,6 +39,7 @@ const SettingsTab: React.FC<Props> = ({ restaurantId, timeZone }) => {
     ]);
     if (!s.ok) { setError(s.message || t('errors.load', 'Could not load')); return; }
     setSettings(s.data);
+    setGrace(String(s.data.late_grace_minutes ?? 5));
     if (n.ok) { setNetworks(n.data.networks || []); setCurrent(n.data.current_ip); }
   }, [restaurantId, t]);
   useEffect(() => { load(); }, [load]);
@@ -220,6 +223,24 @@ const SettingsTab: React.FC<Props> = ({ restaurantId, timeZone }) => {
           <input type="checkbox" checked={settings.allow_pos_pin_clock} onChange={e => save({ allow_pos_pin_clock: e.target.checked })} />
           <span>{t('settings.allowPin', 'Staff can clock in on the store tablet with their 4-digit PIN (Time Clock)')}</span>
         </Toggle>
+      </Card>
+
+      <Card>
+        <CardTitle>{t('settings.latenessTitle', 'Lateness')}</CardTitle>
+        <Row>
+          <TextInput
+            type="number" min={0} max={60} step={1} style={{ width: 90 }} value={grace}
+            onChange={e => setGrace(e.target.value)} aria-label={t('settings.graceLabel', 'Minutes allowed')}
+            data-testid="settings-grace"
+          />
+          <span>{t('settings.graceUnit', 'minutes')}</span>
+          <Button
+            size="small" variant="primary"
+            disabled={!/^\d+$/.test(grace) || Number(grace) > 60 || Number(grace) === settings.late_grace_minutes}
+            onClick={() => save({ late_grace_minutes: Number(grace) })}
+          >{t('actions.save', 'Save')}</Button>
+        </Row>
+        <Muted style={{ marginTop: 8 }}>{t('settings.graceHelp', 'Clocking in within this many minutes after the shift start counts as on time. After that, lateness is counted from the shift start. Set work hours in the Schedule tab.')}</Muted>
       </Card>
 
       <LeaveTypesSection restaurantId={restaurantId} />

@@ -27,6 +27,11 @@ const AttendanceRecord = sequelize.define('AttendanceRecord', {
   corrected_at: { type: DataTypes.DATE, allowNull: true },
   correction_reason: { type: DataTypes.STRING(500), allowNull: true },
   note: { type: DataTypes.STRING(255), allowNull: true },
+  // 근무표 연동(2026-11-28 · .claude/fable-design-20261128-attendance-roster.md §2-1) — 출근 찍는 순간 박는다.
+  // 셋 다 NULL = 판정 안 함(근무표 없음·쉬는 날·휴일·휴가). late_minutes 0 = 제시간, >0 = 근무 시작부터 센 지각 분.
+  scheduled_start_at: { type: DataTypes.DATE, allowNull: true },
+  scheduled_end_at: { type: DataTypes.DATE, allowNull: true },
+  late_minutes: { type: DataTypes.INTEGER, allowNull: true },
 }, {
   tableName: 'attendance_records',
   timestamps: true,

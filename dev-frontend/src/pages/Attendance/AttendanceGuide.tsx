@@ -11,7 +11,7 @@ import { Button } from '../../components/UI/Button';
 import { attendanceApi, StaffProfile } from './attendanceApi';
 import { Card, CardTitle, Muted, Row, Spacer, Badge, Steps, Step, Num, StepBody, StepTitle, StepActions } from './attendanceStyles';
 
-interface Props { restaurantId: string; onOpenTab: (tab: 'leave' | 'settings') => void; }
+interface Props { restaurantId: string; onOpenTab: (tab: 'leave' | 'settings' | 'schedule') => void; }
 
 const COLLAPSE_KEY = 'attendance.guide.collapsed';
 
@@ -109,6 +109,17 @@ const AttendanceGuide: React.FC<Props> = ({ restaurantId, onOpenTab }) => {
           <Step>
             <Num>3</Num>
             <StepBody>
+              <StepTitle>{t('guide.stepScheduleTitle', 'Set work hours (optional)')}</StepTitle>
+              <Muted>{t('guide.stepScheduleHelp', "In the Schedule tab, set each person's usual hours. Then the app shows who is late or not in yet, staff see their own schedule, and they can tell you if they will be late.")}</Muted>
+            </StepBody>
+            <StepActions>
+              <Button size="small" variant="secondary" onClick={() => onOpenTab('schedule')}>{t('guide.openSchedule', 'Open Schedule')}</Button>
+            </StepActions>
+          </Step>
+
+          <Step>
+            <Num>4</Num>
+            <StepBody>
               <StepTitle>{t('guide.step3Title', 'Staff clock in and out')}</StepTitle>
               <Muted>
                 <strong>{t('guide.step3TabletLead', 'Store tablet (Time Clock):')}</strong>{' '}
@@ -126,7 +137,7 @@ const AttendanceGuide: React.FC<Props> = ({ restaurantId, onOpenTab }) => {
           </Step>
 
           <Step>
-            <Num>4</Num>
+            <Num>5</Num>
             <StepBody>
               <StepTitle>{t('guide.step4Title', 'Check hours and approve leave')}</StepTitle>
               <Muted>{t('guide.step4Help', 'Today shows who is working now. Records has hours per day and month. Staff request leave in My Attendance and you approve it in the Leave tab.')}</Muted>

@@ -54,6 +54,12 @@ export interface AttendanceRecord {
   correction_reason: string | null;
   note: string | null;
   overdue?: boolean;
+  // 근무표 연동 — null = 판정 안 함 · 0 = 제시간 · >0 = 지각 분
+  scheduled_start_at?: string | null;
+  scheduled_end_at?: string | null;
+  late_minutes?: number | null;
+  late_reason_code?: string | null;
+  late_reason_text?: string | null;
 }
 
 export interface LeaveTypeRow {
@@ -103,6 +109,7 @@ export interface StaffProfile {
   has_pin: boolean;
   rest_days: number[];
   joined_at: string | null;
+  shift_times?: Record<string, { start: string; end: string }[]>;
 }
 
 /** 분 → «7h 30m» */
@@ -154,3 +161,110 @@ export function fromLocalInput(local: string, timeZone?: string | null): string 
 }
 
 export const WEEKDAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
+
+// ───────── 근무표 연동 (2026-11-28 · .claude/fable-design-20261128-attendance-roster.md) ─────────
+
+export interface Segment { start: string; end: string; start_at?: string; end_at?: string; matched?: boolean; date?: string; }
+
+/** 서버가 정한 하루(utils/workSchedule.resolveDay) — 화면은 따로 계산하지 않는다 */
+export interface ScheduleDay {
+  date: string;
+  kind: 'work' | 'rest' | 'holiday' | 'leave';
+  source: 'weekly' | 'override' | 'holiday' | 'leave';
+  segments: Segment[];
+  leave: { id: number; type: string | null; color: string | null; half_day: string | null } | null;
+  override: { id: number; note: string | null; is_off: boolean } | null;
+  holiday: { name: string; kind: string } | null;
+  base_kind?: string;
+}
+
+export type ShiftTimes = Record<string, Segment[]>;
+
+export interface ScheduleStaff {
+  user_id: number;
+  name: string;
+  role: string;
+  rest_days: number[];
+  shift_times: ShiftTimes;
+  days: ScheduleDay[];
+}
+
+/** 오늘 근무(me/status · pin-lookup 의 shift) */
+export interface ShiftInfo {
+  date: string;
+  kind: ScheduleDay['kind'];
+  segments: Segment[];
+  leave: ScheduleDay['leave'];
+  next: Segment | null;
+  late_now_minutes: number | null;
+  can_notify_late: boolean;
+  grace: number;
+}
+
+export interface LateNotice {
+  id: number;
+  work_date: string;
+  shift_start: string;
+  expected_at: string | null;
+  reason_code: string | null;
+  reason_text: string | null;
+}
+
+export const LATE_REASONS = ['traffic', 'transport', 'health', 'family', 'other'] as const;
+export type LateReason = typeof LATE_REASONS[number];
+
+/** [{10:00,18:00},{…}] → «10:00–18:00 · 19:00–22:00» */
+export function formatSegments(segs: Segment[] | null | undefined): string {
+  return (segs || []).map(s => `${s.start}–${s.end}`).join(' · ');
+}
+
+/** 'YYYY-MM-DD' + n일 */
+export function addDays(date: string, n: number): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+/** 'YYYY-MM-DD' 의 요일 0=일 */
+export function weekdayOf(date: string): number {
+  return new Date(`${date}T00:00:00Z`).getUTCDay();
+}
+
+/** 'HH:MM' + 분 → 'HH:MM' (하루를 넘으면 돌아감) */
+export function addMinutesHHMM(hhmm: string, min: number): string {
+  const [h, m] = hhmm.split(':').map(Number);
+  const v = (((h * 60 + m + min) % 1440) + 1440) % 1440;
+  return `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(v % 60).padStart(2, '0')}`;
+}
+
+/** 실제 시각 → 매장 시계 'HH:MM'(24시간 · time 입력 값) */
+export function hhmmIn(iso: string | null | undefined, timeZone?: string | null): string {
+  if (!iso) return '';
+  return new Intl.DateTimeFormat('en-GB', { timeZone: timeZone || 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
+}
+
+/** 근무 하루 → 한 줄 글 (오늘 줄 · My schedule 공용) */
+export function dayText(t: (k: string, d?: any, o?: any) => string, d: { kind: string; segments: { start: string; end: string }[]; leave?: { type: string | null } | null }): string {
+  if (d.kind === 'leave') return t('my.onLeave', 'On leave ({{type}})', { type: d.leave?.type || '' });
+  if (d.kind === 'holiday') return t('my.storeHoliday', 'Store holiday');
+  if (d.kind === 'rest') return t('my.restDay', 'Rest day');
+  if (!d.segments.length) return t('my.hoursNotSet', 'Working · hours not set');
+  return formatSegments(d.segments);
+}
+
+/** 'YYYY-MM-DD' → «Tue 2 Dec» (번역 키 weekday.* · month.*) */
+export function dayLabel(t: (k: string, d?: any) => string, date: string): string {
+  const wd = WEEKDAY_KEYS[weekdayOf(date)];
+  return `${t(`weekday.${wd}`, wd)} ${Number(date.slice(8, 10))} ${t(`month.${Number(date.slice(5, 7))}`, date.slice(5, 7))}`;
+}
+
+/**
+ * 지금 찍으면 늦은 분(0 = 안 늦음) — My Attendance · Time Clock 공용. 서버가 준 late_now_minutes 그대로(화면이 따로 계산 안 함).
+ * 늦었으면 사유를 하나 고르기 전에는 출근 버튼을 막는다(D3 — 서버는 막지 않음).
+ */
+export function lateNowMinutes(shift: ShiftInfo | null | undefined, isOpen: boolean): number {
+  return !isOpen && shift?.late_now_minutes != null && shift.late_now_minutes > 0 ? shift.late_now_minutes : 0;
+}
+export function clockInBlockedByReason(shift: ShiftInfo | null | undefined, isOpen: boolean, reason: string | null): boolean {
+  return lateNowMinutes(shift, isOpen) > 0 && !reason;
+}

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { DataTableContainer, DataTable, DataTableHead, DataTableHeaderCell, DataTableRow, DataTableCell, DataTableEmpty } from '../../../components/UI/DataTable';
 import { Button } from '../../../components/UI/Button';
 import { attendanceApi, LeaveBalance, StaffProfile, WEEKDAY_KEYS, todayIn } from '../attendanceApi';
@@ -11,6 +11,9 @@ interface Draft { rest_days: number[]; days: Record<number, string>; }
 const StaffWorkSection: React.FC<{ restaurantId: string; timeZone: string }> = ({ restaurantId, timeZone }) => {
   const { t } = useTranslation('attendance');
   const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  // 쉬는 요일은 근무표(Schedule 탭) 한 곳에서 고친다 — 같은 값을 두 화면에서 고치지 않게(근무표 설계 §4-1 Settings)
+  const openSchedule = () => { const n = new URLSearchParams(params); n.set('tab', 'schedule'); setParams(n, { replace: true }); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const thisYear = Number(todayIn(timeZone).slice(0, 4));
   const [year, setYear] = useState(thisYear);
   const [staff, setStaff] = useState<StaffProfile[]>([]);
@@ -39,16 +42,9 @@ const StaffWorkSection: React.FC<{ restaurantId: string; timeZone: string }> = (
 
   const types = (staff.length && balances[staff[0].user_id]) || [];
 
-  const toggleDay = (uid: number, d: number) => setDrafts(x => {
-    const cur = x[uid].rest_days;
-    return { ...x, [uid]: { ...x[uid], rest_days: cur.includes(d) ? cur.filter(v => v !== d) : [...cur, d].sort() } };
-  });
-
   const saveRow = async (s: StaffProfile) => {
     setError('');
     const d = drafts[s.user_id];
-    const p = await attendanceApi(restaurantId, `/profiles/${s.user_id}`, { method: 'PUT', body: { rest_days: d.rest_days } });
-    if (!p.ok) { setError(p.message || t('errors.save', 'Could not save')); return; }
     for (const b of balances[s.user_id] || []) {
       const want = d.days[b.leave_type_id] ?? '';
       const had = b.entitlement_source === 'staff' ? String(b.entitled) : '';
@@ -66,6 +62,7 @@ const StaffWorkSection: React.FC<{ restaurantId: string; timeZone: string }> = (
     <Card>
       <Row>
         <CardTitle style={{ margin: 0 }}>{t('settings.staffTitle', 'Staff rest days and leave days')}</CardTitle>
+        <Button size="small" variant="outline" onClick={openSchedule}>{t('settings.editInSchedule', 'Edit rest days in Schedule')}</Button>
         <Spacer />
         <Select value={year} onChange={e => setYear(Number(e.target.value))}>
           {[thisYear - 1, thisYear, thisYear + 1].map(y => <option key={y} value={y}>{y}</option>)}
@@ -103,14 +100,9 @@ const StaffWorkSection: React.FC<{ restaurantId: string; timeZone: string }> = (
                     )}
                   </DataTableCell>
                   <DataTableCell>
-                    <Row gap={4}>
-                      {WEEKDAY_KEYS.map((k, i) => (
-                        <label key={k} style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 2 }}>
-                          <input type="checkbox" checked={drafts[s.user_id].rest_days.includes(i)} onChange={() => toggleDay(s.user_id, i)} />
-                          {t(`weekday.${k}`, k)}
-                        </label>
-                      ))}
-                    </Row>
+                    {(s.rest_days || []).length
+                      ? [...s.rest_days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(i => t(`weekday.${WEEKDAY_KEYS[i]}`, WEEKDAY_KEYS[i])).join(', ')
+                      : <Muted>{t('settings.noRestDays', 'None')}</Muted>}
                   </DataTableCell>
                   {types.map(ty => {
                     const b = (balances[s.user_id] || []).find(x => x.leave_type_id === ty.leave_type_id);

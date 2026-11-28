@@ -39,7 +39,7 @@ function weekdayOf(dateStr) {
  * @param {number[]} [p.restDays]          쉬는 요일
  * @returns {{ days:number, workDates:string[] } | { error:string }}
  */
-function computeLeaveDays({ start, end, halfDay = null, holidays = [], restDays = [] }) {
+function computeLeaveDays({ start, end, halfDay = null, holidays = [], restDays = [], dayOverrides = null }) {
   if (!isValidDate(start) || !isValidDate(end)) return { error: 'INVALID_DATE' };
   if (end < start) return { error: 'END_BEFORE_START' };
   if (halfDay && start !== end) return { error: 'HALF_DAY_SINGLE_DATE_ONLY' };
@@ -47,7 +47,10 @@ function computeLeaveDays({ start, end, halfDay = null, holidays = [], restDays 
   if (!all) return { error: 'RANGE_TOO_LONG' };
   const hol = new Set(holidays);
   const rest = new Set((restDays || []).map(Number));
-  const workDates = all.filter(d => !hol.has(d) && !rest.has(weekdayOf(d)));
+  // 근무표 «이 날만 바꾸기»(2026-11-28 · fable-design-20261128-attendance-roster §3-1):
+  // 'work' = 휴일·쉬는 요일이어도 셈 / 'off' = 뺌 / 없으면 지금 규칙 그대로(인자 안 주면 결과 동일)
+  const ov = dayOverrides || {};
+  const workDates = all.filter(d => (ov[d] === 'work' ? true : ov[d] === 'off' ? false : (!hol.has(d) && !rest.has(weekdayOf(d)))));
   if (!workDates.length) return { error: 'NO_WORKING_DAYS' };
   return { days: halfDay ? 0.5 : workDates.length, workDates };
 }

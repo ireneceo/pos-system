@@ -291,6 +291,24 @@
       "days": "Days",
       "note": "Manager note",
       "cta": "View my attendance"
+    },
+    "lateNotice": {
+      "subject": "{{name}} will be late",
+      "heading": "Late notice",
+      "body": "{{name}} told you they will be late for their shift.",
+      "shift": "Shift",
+      "expected": "Expected arrival",
+      "reason": "Reason",
+      "cta": "Open today's attendance",
+      "pushTitle": "{{name}} will be late",
+      "pushBody": "Shift {{shift}} · arriving ~{{expected}} · {{reason}}",
+      "reasons": {
+        "traffic": "Traffic",
+        "transport": "Public transport",
+        "health": "Health",
+        "family": "Family",
+        "other": "Other"
+      }
     }
   },
   "contextInvite": {

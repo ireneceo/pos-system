@@ -2,11 +2,22 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../../components/UI/Button';
 import { formatTime, formatDateTime } from '../../../utils/dateFormat';
-import { attendanceApi, AttendanceRecord, formatMinutes } from '../attendanceApi';
+import { attendanceApi, AttendanceRecord, formatMinutes, formatSegments, Segment } from '../attendanceApi';
+import { LateBadge } from '../LateReasonPicker';
 import { Card, CardTitle, Muted, PersonGrid, PersonCard, PersonName, Row, Spacer, Badge, Dot, ErrorBox } from '../attendanceStyles';
 import CorrectRecordModal from '../CorrectRecordModal';
 
-interface Props { restaurantId: string; timeZone: string; onOpenLeave: () => void; }
+interface Props { restaurantId: string; timeZone: string; onOpenLeave: () => void; onOpenSchedule?: () => void; }
+
+interface Expected {
+  user_id: number;
+  name: string;
+  segments: Segment[];
+  state: 'upcoming' | 'due' | 'not_in' | 'missed' | 'working' | 'done';
+  late_by: number | null;
+  segment: { start: string; end: string; start_at: string } | null;
+  notice: { expected_at: string | null; reason_code: string | null; reason_text: string | null } | null;
+}
 
 interface LiveData {
   today: string;
@@ -14,11 +25,14 @@ interface LiveData {
   overdue: AttendanceRecord[];
   on_leave: { id: number; user_id: number; user_name: string; type: string; color: string | null; half_day: string | null }[];
   pending_leave: number;
+  expected?: Expected[];
+  schedule_in_use?: boolean;
+  grace?: number;
 }
 
 export const networkTone = (n: string | null) => (n === 'ok' ? 'green' : n === 'override' ? 'amber' : 'gray');
 
-const TodayTab: React.FC<Props> = ({ restaurantId, timeZone, onOpenLeave }) => {
+const TodayTab: React.FC<Props> = ({ restaurantId, timeZone, onOpenLeave, onOpenSchedule }) => {
   const { t } = useTranslation('attendance');
   const [data, setData] = useState<LiveData | null>(null);
   const [error, setError] = useState('');
@@ -45,13 +59,30 @@ const TodayTab: React.FC<Props> = ({ restaurantId, timeZone, onOpenLeave }) => {
         {t('today.since', 'In since {{time}}', { time: warn ? formatDateTime(r.clock_in_at, timeZone) : formatTime(r.clock_in_at, timeZone) })}
         {' · '}{formatMinutes(r.minutes)}
       </Muted>
+      {r.scheduled_start_at && (
+        <Muted>{t('today.shiftLine', 'Shift {{hours}}', { hours: `${formatTime(r.scheduled_start_at, timeZone)}–${r.scheduled_end_at ? formatTime(r.scheduled_end_at, timeZone) : ''}` })}</Muted>
+      )}
       <Row gap={6} style={{ marginTop: 8 }}>
+        <LateBadge r={r} />
         <Badge tone={networkTone(r.clock_in_network)}>{t(`network.${r.clock_in_network || 'off'}`, r.clock_in_network || 'off')}</Badge>
         <Badge>{t(`method.${r.clock_in_method}`, r.clock_in_method)}</Badge>
         {warn && <Spacer />}
         {warn && <Button size="small" variant="secondary" onClick={() => setClosing(r)}>{t('today.closeRecord', 'Close')}</Button>}
       </Row>
     </PersonCard>
+  );
+
+  const expected = data.expected || [];
+  const lateList = expected.filter(e => e.state === 'not_in' || e.state === 'missed');
+  const later = expected.filter(e => e.state === 'upcoming' || e.state === 'due');
+  const noticeLine = (e: Expected) => e.notice && (
+    <Muted style={{ color: '#4338CA' }}>
+      {e.notice.expected_at
+        ? t('today.arriving', 'Arriving ~{{time}}', { time: formatTime(e.notice.expected_at, timeZone) })
+        : t('today.toldLate', 'Said they will be late')}
+      {e.notice.reason_code ? ` · ${t(`late.reasons.${e.notice.reason_code}`, e.notice.reason_code)}` : ''}
+      {e.notice.reason_text ? ` — ${e.notice.reason_text}` : ''}
+    </Muted>
   );
 
   return (
@@ -63,6 +94,33 @@ const TodayTab: React.FC<Props> = ({ restaurantId, timeZone, onOpenLeave }) => {
             <Spacer />
             <Button size="small" variant="primary" onClick={onOpenLeave}>{t('today.review', 'Review')}</Button>
           </Row>
+        </Card>
+      )}
+
+      {data.schedule_in_use === false ? (
+        <Card>
+          <Row>
+            <Muted>{t('today.noSchedule', 'Set work hours in Schedule to see who is late or not in yet.')}</Muted>
+            <Spacer />
+            {onOpenSchedule && <Button size="small" variant="secondary" onClick={onOpenSchedule}>{t('today.setSchedule', 'Set work schedule')}</Button>}
+          </Row>
+        </Card>
+      ) : lateList.length > 0 && (
+        <Card style={{ borderColor: '#FCD34D' }}>
+          <CardTitle>{t('today.lateTitle', 'Late or not in yet')} ({lateList.length})</CardTitle>
+          <PersonGrid>
+            {lateList.map(e => (
+              <PersonCard key={e.user_id} warn data-testid={`today-late-${e.user_id}`}>
+                <PersonName>{e.name}</PersonName>
+                <Muted>
+                  {e.state === 'missed'
+                    ? t('today.missed', 'Did not clock in · shift {{hours}}', { hours: formatSegments(e.segments) })
+                    : t('today.lateBy', 'Shift {{start}} · {{min}} min late', { start: e.segment?.start || '', min: e.late_by || 0 })}
+                </Muted>
+                {noticeLine(e)}
+              </PersonCard>
+            ))}
+          </PersonGrid>
         </Card>
       )}
 
@@ -80,6 +138,21 @@ const TodayTab: React.FC<Props> = ({ restaurantId, timeZone, onOpenLeave }) => {
           ? <Muted>{t('today.nobody', 'Nobody is clocked in.')}</Muted>
           : <PersonGrid>{data.working.map(r => person(r))}</PersonGrid>}
       </Card>
+
+      {later.length > 0 && (
+        <Card>
+          <CardTitle>{t('today.laterTitle', 'Coming later today')} ({later.length})</CardTitle>
+          <PersonGrid>
+            {later.map(e => (
+              <PersonCard key={e.user_id} data-testid={`today-later-${e.user_id}`}>
+                <PersonName>{e.name}</PersonName>
+                <Muted>{t('today.shiftLine', 'Shift {{hours}}', { hours: formatSegments(e.segments) })}</Muted>
+                {noticeLine(e)}
+              </PersonCard>
+            ))}
+          </PersonGrid>
+        </Card>
+      )}
 
       <Card>
         <CardTitle>{t('today.onLeaveTitle', 'On leave today')} ({data.on_leave.length})</CardTitle>

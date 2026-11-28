@@ -19,6 +19,9 @@ const LeaveType = require('./LeaveType');
 const LeaveEntitlement = require('./LeaveEntitlement');
 const LeaveRequest = require('./LeaveRequest');
 const StoreHoliday = require('./StoreHoliday');
+// 근무표·지각 (2026-11-28 — .claude/fable-design-20261128-attendance-roster.md)
+const StaffShiftOverride = require('./StaffShiftOverride');
+const AttendanceLateNotice = require('./AttendanceLateNotice');
 const RestaurantCostEntry = require('./RestaurantCostEntry');
 const UserContext = require('./UserContext');
 const UserContextRequest = require('./UserContextRequest');
@@ -1061,6 +1064,9 @@ AttendanceRecord.belongsTo(User, { foreignKey: 'user_id', as: 'user', constraint
 LeaveRequest.belongsTo(User, { foreignKey: 'user_id', as: 'user', constraints: false });
 LeaveRequest.belongsTo(LeaveType, { foreignKey: 'leave_type_id', as: 'leaveType', constraints: false });
 LeaveEntitlement.belongsTo(LeaveType, { foreignKey: 'leave_type_id', as: 'leaveType', constraints: false });
+StaffShiftOverride.belongsTo(User, { foreignKey: 'user_id', as: 'user', constraints: false });
+AttendanceLateNotice.belongsTo(User, { foreignKey: 'user_id', as: 'user', constraints: false });
+AttendanceLateNotice.belongsTo(AttendanceRecord, { foreignKey: 'record_id', as: 'record', constraints: false });
 
 module.exports = {
   DeployRecord,
@@ -1084,6 +1090,8 @@ module.exports = {
   LeaveEntitlement,
   LeaveRequest,
   StoreHoliday,
+  StaffShiftOverride,
+  AttendanceLateNotice,
   RestaurantCostEntry,
   UserContext,
   UserContextRequest,
