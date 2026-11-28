@@ -12763,8 +12763,10 @@ Irene «인보이스에서 상세 내용을 좀 넣어줘야 할 때 금액 말�
 | 입력 | 브랜드 청구서 작성·수정 «Details (optional)» 칸(4언어) | ✅ 완료 |
 | 운영 830 청구서 | 마이그 `migrate-invoice-detail-lines-br13261128001.js`(deploy) — 0원 줄 15개 표식 전환 · 배포 전 운영 읽기 대조는 배포 방 몫 | ✅ 완료(배포 대기) |
 | 검증 | Fable 설계 + 게이트 PASS(조건 2) · 실호출 · 고장주입 3/3 · health ⑩⑪ · verify-all --full 24/24 | ✅ 완료 |
+| 항목 편집기 (Irene «가격은 어떻게 알아? 커스텀은 항목이 여러 개면 어떻게 추가하는 거야? … Fable이 하게 해») | 브랜드 작성·수정 창: 항목마다 설명·금액·세부 내용 · «+ Add item» · 합계 자동 · 수정 저장 = 줄 통째 교체(수동 청구서 «수정 금액 미반영» 같이 고침) · 설명 칸 줄바꿈 유지(화면·인쇄·메일) · 금액 줄 0개 교체 400 · Fable §7 판단 + 재판정 PASS · 실호출 15/15 · 고장주입 3/3 · health ⑫⑬ · verify-all --full 24/24 · SW 6.30 | ✅ 완료 |
 
 ### 수정된 파일
+- (항목 편집기) 새 `dev-frontend/src/pages/BrandGeneral/invoices/BrandInvoiceItemsEditor.tsx` · `BrandInvoiceCreateModal.tsx`·`BrandInvoiceEditModal.tsx`·`BrandInvoicesPage.tsx` · `utils/invoiceLines.ts`(항목 규칙) · 화면·인쇄 줄바꿈 10곳 · `public/sw.js`(6.30)
 - `dev-backend/routes/{invoices-helpers,invoices-list,invoices-crud}.js` · `utils/{invoiceCalculation,emailTemplates}.js` · 새 `scripts/migrate-invoice-detail-lines-br13261128001.js` · `scripts/migrations.registry.json` · `scripts/health-check.js` · `releases/2026-11-28-supplier-custom-product.json`(합침)
 - 새 `dev-frontend/src/utils/invoiceLines.ts`·`.test.ts` · `pages/{Admin,BrandGeneral,FoodcourtGeneral}/…Invoice*` · `pages/{Restaurant,Owner,Manager}/…InvoicesPage.tsx` · `public/locales/*/brand.json`
 - `docs/INVOICE_SYSTEM.md` · 설계 `.claude/fable-design-20261128-invoice-detail-lines.md` · 판정 `.claude/fable-gate-20261128-invoice-detail-lines.md`

@@ -1113,5 +1113,15 @@
   "brandInvoicesPage.detailLinesHelp": "每行一项。显示在项目下方，不含金额。",
   "brandInvoicesPage.detailLinesTooLong": "每行不超过 {{max}} 个字符。",
   "brandInvoicesPage.detailLinesTooMany": "最多 {{max}} 行。",
-  "brandInvoicesPage.severalPricedLines": "此发票有多个计价行，无法在此修改金额和明细。"
+  "brandInvoicesPage.severalPricedLines": "此发票有多个计价行，无法在此修改金额和明细。",
+  "brandInvoicesPage.itemN": "项目 {{n}}",
+  "brandInvoicesPage.addItem": "+ 添加项目",
+  "brandInvoicesPage.removeItem": "删除项目",
+  "brandInvoicesPage.subtotalAuto": "小计",
+  "brandInvoicesPage.itemDescriptionPh": "说明",
+  "brandInvoicesPage.itemAmountPh": "金额",
+  "brandInvoicesPage.itemAmountInvalid": "请输入金额（0 或以上）。",
+  "brandInvoicesPage.itemDescriptionRequired": "请为每个项目填写说明。",
+  "brandInvoicesPage.itemDescriptionTooLong": "说明不超过 {{max}} 个字符。",
+  "brandInvoicesPage.tooManyItems": "最多 {{max}} 个项目。"
 }

@@ -1019,7 +1019,7 @@ const ManagerInvoicesPage: React.FC = () => {
                         - {(item as any).rawDescription ?? item.description}
                       </div>
                     ) : (
-                    <div key={index} style={{ padding: '8px', background: '#F1F4F8', borderRadius: '4px', marginBottom: '8px' }}>
+                    <div key={index} style={{ padding: '8px', background: '#F1F4F8', borderRadius: '4px', marginBottom: '8px', whiteSpace: 'pre-line' }}>
                       {item.description} - {formatCurrency(item.total, selectedCurrency)}
                     </div>
                     )

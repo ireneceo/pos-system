@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { invoiceLineCells, DETAIL_CELL_STYLE, DETAIL_CELL_CSS, DETAIL_ROW_PADDING } from '../../utils/invoiceLines';
+import { invoiceLineCells, DETAIL_CELL_STYLE, DESC_CELL_STYLE, DETAIL_CELL_CSS, DESC_CELL_CSS, DETAIL_ROW_PADDING } from '../../utils/invoiceLines';
 import styled from 'styled-components';
 import { printHTMLContent } from '../../utils/billPrint';
 import { useSearchParams, useParams } from 'react-router-dom';
@@ -1074,7 +1074,7 @@ const RestaurantInvoicesPage: React.FC = () => {
                 <tbody>
                     ${invoice.items && invoice.items.length > 0 ? invoice.items.map(item => { const c = invoiceLineCells(item, (n) => formatCurrency(n, invoice.currency || 'MYR'), (it) => `${it.quantity}${it.unit ? ' ' + it.unit : ''}`); return `
                     <tr>
-                        <td${c.detail ? ` style="${DETAIL_CELL_CSS}"` : ''}>${c.description}</td>
+                        <td style="${c.detail ? DETAIL_CELL_CSS : DESC_CELL_CSS}">${c.description}</td>
                         <td class="text-center">${c.qty}</td>
                         <td class="text-right">${c.unitPrice}</td>
                         <td class="text-right">${c.amount}</td>
@@ -1703,7 +1703,7 @@ const RestaurantInvoicesPage: React.FC = () => {
                           const pad = c.detail ? DETAIL_ROW_PADDING : '12px 8px';
                           return (
                             <tr key={index} style={{ borderBottom: '1px solid #F1F4F8' }}>
-                              <td style={{ padding: pad, fontSize: '14px', color: '#1F2937', ...(c.detail ? DETAIL_CELL_STYLE : {}) }}>{c.description}</td>
+                              <td style={{ padding: pad, fontSize: '14px', color: '#1F2937', ...(c.detail ? DETAIL_CELL_STYLE : DESC_CELL_STYLE) }}>{c.description}</td>
                               <td style={{ padding: pad, fontSize: '14px', color: '#1F2937', textAlign: 'center' }}>{c.qty}</td>
                               <td style={{ padding: pad, fontSize: '14px', color: '#1F2937', textAlign: 'right', whiteSpace: 'nowrap' }}>{c.unitPrice}</td>
                               <td style={{ padding: pad, fontSize: '14px', color: '#1F2937', textAlign: 'right', whiteSpace: 'nowrap' }}>{c.amount}</td>

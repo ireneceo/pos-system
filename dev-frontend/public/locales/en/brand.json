@@ -1113,5 +1113,15 @@
   "brandInvoicesPage.detailLinesHelp": "One per line. Shown under the item, without an amount.",
   "brandInvoicesPage.detailLinesTooLong": "Each line must be {{max}} characters or fewer.",
   "brandInvoicesPage.detailLinesTooMany": "Up to {{max}} lines.",
-  "brandInvoicesPage.severalPricedLines": "This invoice has several priced lines. Amount and lines can't be changed here."
+  "brandInvoicesPage.severalPricedLines": "This invoice has several priced lines. Amount and lines can't be changed here.",
+  "brandInvoicesPage.itemN": "Item {{n}}",
+  "brandInvoicesPage.addItem": "+ Add item",
+  "brandInvoicesPage.removeItem": "Remove item",
+  "brandInvoicesPage.subtotalAuto": "Subtotal",
+  "brandInvoicesPage.itemDescriptionPh": "Description",
+  "brandInvoicesPage.itemAmountPh": "Amount",
+  "brandInvoicesPage.itemAmountInvalid": "Enter an amount (0 or more).",
+  "brandInvoicesPage.itemDescriptionRequired": "Enter a description for each item.",
+  "brandInvoicesPage.itemDescriptionTooLong": "Description must be {{max}} characters or fewer.",
+  "brandInvoicesPage.tooManyItems": "Up to {{max}} items."
 }

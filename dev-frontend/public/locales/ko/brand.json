@@ -1113,5 +1113,15 @@
   "brandInvoicesPage.detailLinesHelp": "한 줄에 하나씩. 항목 밑에 금액 없이 표시됩니다.",
   "brandInvoicesPage.detailLinesTooLong": "한 줄은 {{max}}자 이하로 적어 주세요.",
   "brandInvoicesPage.detailLinesTooMany": "최대 {{max}}줄까지 적을 수 있습니다.",
-  "brandInvoicesPage.severalPricedLines": "이 청구서는 금액 줄이 여러 개라 여기서 금액과 줄을 바꿀 수 없습니다."
+  "brandInvoicesPage.severalPricedLines": "이 청구서는 금액 줄이 여러 개라 여기서 금액과 줄을 바꿀 수 없습니다.",
+  "brandInvoicesPage.itemN": "항목 {{n}}",
+  "brandInvoicesPage.addItem": "+ 항목 추가",
+  "brandInvoicesPage.removeItem": "항목 빼기",
+  "brandInvoicesPage.subtotalAuto": "소계",
+  "brandInvoicesPage.itemDescriptionPh": "설명",
+  "brandInvoicesPage.itemAmountPh": "금액",
+  "brandInvoicesPage.itemAmountInvalid": "금액을 넣어 주세요(0 이상).",
+  "brandInvoicesPage.itemDescriptionRequired": "항목마다 설명을 넣어 주세요.",
+  "brandInvoicesPage.itemDescriptionTooLong": "설명은 {{max}}자 이하로 적어 주세요.",
+  "brandInvoicesPage.tooManyItems": "항목은 최대 {{max}}개입니다."
 }

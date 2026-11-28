@@ -78,3 +78,73 @@ export const detailItemRow = (description: string) => ({
 /** 세부 줄이 아닌(금액) 줄 수 */
 export const countAmountLines = (items: any[] | undefined | null): number =>
   (items || []).filter(it => !isDetailLine(it)).length;
+
+/* ───────── 항목 편집기 규칙 (2026-11-28 Fable 설계 §7-2) ─────────
+ * 항목(group) = 금액 줄 1개 + 그 밑 세부 줄들. 청구서 = 항목 1개 이상의 순서 있는 목록.
+ * 프로그램은 적은 글을 나누거나 바꾸지 않는다 — 항목·세부는 사람이 칸마다 넣는다.
+ */
+export interface InvoiceGroup {
+  description: string;
+  amount: string;
+  details: string;
+}
+export const MAX_GROUPS = 20;
+export const DESC_MAX_LEN = 255;
+export const emptyGroup = (): InvoiceGroup => ({ description: '', amount: '', details: '' });
+
+/** 금액 줄 설명 칸 — 줄바꿈 그대로 (§7-3 ⑤) */
+export const DESC_CELL_STYLE = { whiteSpace: 'pre-line' } as const;
+export const DESC_CELL_CSS = 'white-space:pre-line;';
+
+const toCents = (v: string | number): number => Math.round((parseFloat(String(v)) || 0) * 100);
+
+/** Σ 금액 — 센트로 더해 2자리 (부동소수 오차 금지) */
+export const sumGroups = (groups: InvoiceGroup[]): number =>
+  (groups || []).reduce((s, g) => s + toCents(g.amount), 0) / 100;
+
+/** 항목 → 새 청구서(POST) items. 금액 줄은 지금과 같은 키 · 같은 순서 */
+export function itemsFromGroups(groups: InvoiceGroup[], category: string): any[] {
+  const out: any[] = [];
+  for (const g of groups || []) {
+    const amount = toCents(g.amount) / 100;
+    out.push({ item_type: category, description: g.description, calculation_method: 'fixed', fixed_amount: amount, calculated_amount: amount, tax_rate: 0, tax_amount: 0, total_amount: amount });
+    for (const d of parseDetailLines(g.details).lines) out.push(detailItemRow(d));
+  }
+  return out;
+}
+
+/** 줄 → 항목. 맨 앞이 세부 줄이면 null(편집기 못 씀) */
+export function groupsFromItems(items: any[] | undefined | null): InvoiceGroup[] | null {
+  const list = items || [];
+  if (list.length === 0) return null;
+  if (isDetailLine(list[0])) return null;
+  const groups: (InvoiceGroup & { _details: string[] })[] = [];
+  for (const it of list) {
+    if (isDetailLine(it)) {
+      groups[groups.length - 1]._details.push(it.rawDescription ?? it.description ?? '');
+    } else {
+      const amt = Number(it.total ?? it.total_amount ?? 0);
+      groups.push({ description: it.rawDescription ?? it.description ?? '', amount: String(Number.isFinite(amt) ? amt : 0), details: '', _details: [] });
+    }
+  }
+  return groups.map(({ _details, ...g }) => ({ ...g, details: _details.join('\n') }));
+}
+
+export type GroupError = 'amount_invalid' | 'description_required' | 'description_too_long' | 'details_too_long' | 'details_too_many' | 'too_many_groups';
+/** 항목마다 첫 오류 하나(없으면 null) + 전체 오류 */
+export function validateGroups(groups: InvoiceGroup[]): { perGroup: (GroupError | null)[]; error: GroupError | null } {
+  const list = groups || [];
+  const many = list.length >= 2;
+  const perGroup = list.map((g): GroupError | null => {
+    const a = String(g.amount ?? '').trim();
+    if (a === '' || !Number.isFinite(Number(a)) || Number(a) < 0) return 'amount_invalid';
+    if (many && !String(g.description || '').trim()) return 'description_required';
+    if (String(g.description || '').length > DESC_MAX_LEN) return 'description_too_long';
+    const d = parseDetailLines(g.details).error;
+    if (d === 'too_long') return 'details_too_long';
+    if (d === 'too_many') return 'details_too_many';
+    return null;
+  });
+  const error: GroupError | null = list.length > MAX_GROUPS ? 'too_many_groups' : (perGroup.find(Boolean) || null);
+  return { perGroup, error };
+}

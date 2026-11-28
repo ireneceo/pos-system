@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { invoiceLineCells, DETAIL_CELL_CSS, parseDetailLines, detailItemRow, countAmountLines, isDetailLine } from '../../utils/invoiceLines';
+import { invoiceLineCells, DETAIL_CELL_CSS, DESC_CELL_CSS, countAmountLines, isDetailLine, parseDetailLines, InvoiceGroup, itemsFromGroups, groupsFromItems, validateGroups, emptyGroup } from '../../utils/invoiceLines';
 import ExternalInvoicePayAction from '../../components/Invoices/ExternalInvoicePayAction';
 import { InvoiceActionButtons, INVOICE_ACTIONS_COL } from '../../components/Invoices/InvoiceActionButtons';
 import TradeInvoiceDates from '../../components/Invoices/TradeInvoiceDates';
@@ -238,7 +238,7 @@ const BrandInvoicesPage: React.FC = () => {
     invoiceCategory: 'service',
     customDescription: '',
     serviceDescription: '',
-    detailLines: '',
+    groups: [emptyGroup()] as InvoiceGroup[],
     currency: 'MYR',
     discountType: 'none' as 'none' | 'percentage' | 'fixed',
     discountValue: '',
@@ -746,6 +746,8 @@ const BrandInvoicesPage: React.FC = () => {
               ...prev,
               amount: String(fee),
               total: String(fee),
+              // 항목 편집기에도 같은 금액(2026-11-28 §7) — 줄 설명은 지금과 같이 빈칸(머리 칸 serviceDescription 이 비어 있었음)
+              groups: [{ description: '', amount: String(fee), details: '' }],
               description: `Monthly subscription — Contract ${cnum}`,
               invoiceCategory: 'subscription',
               billingCycle: 'monthly'
@@ -964,7 +966,7 @@ const BrandInvoicesPage: React.FC = () => {
             <div class="section-label">${t('brand:brandInvoicesPage.items')}</div>
             <table class="items-table">
                 <thead><tr><th>${t('brand:brandInvoicesPage.description')}</th><th class="text-center">${t('brand:brandInvoicesPage.qty')}</th><th class="text-right">${t('brand:brandInvoicesPage.unitPrice')}</th><th class="text-right">${t('brand:brandInvoicesPage.amount')}</th></tr></thead>
-                <tbody>${invoice.items.map(item => { const c = invoiceLineCells(item, (n) => formatCurrency(n, invoice.currency || 'MYR')); return `<tr><td${c.detail ? ` style="${DETAIL_CELL_CSS}"` : ''}>${c.description}</td><td class="text-center">${c.qty}</td><td class="text-right">${c.unitPrice}</td><td class="text-right">${c.amount}</td></tr>`; }).join('')}</tbody>
+                <tbody>${invoice.items.map(item => { const c = invoiceLineCells(item, (n) => formatCurrency(n, invoice.currency || 'MYR')); return `<tr><td style="${c.detail ? DETAIL_CELL_CSS : DESC_CELL_CSS}">${c.description}</td><td class="text-center">${c.qty}</td><td class="text-right">${c.unitPrice}</td><td class="text-right">${c.amount}</td></tr>`; }).join('')}</tbody>
             </table>
         </div>`}
         <div class="summary-section">
@@ -1050,7 +1052,7 @@ const BrandInvoicesPage: React.FC = () => {
   };
 
   const resetInvoiceForm = () => {
-    setNewInvoice({ managerId: '', managerName: '', companyName: '', restaurantId: '', restaurantName: '', amount: '', tax: '0', total: '0', description: '', dueDate: '', planType: 'professional', billingCycle: 'monthly', invoiceCategory: 'service', customDescription: '', serviceDescription: '', detailLines: '', currency: 'MYR', discountType: 'none' as 'none' | 'percentage' | 'fixed', discountValue: '', discountReason: '' });
+    setNewInvoice({ managerId: '', managerName: '', companyName: '', restaurantId: '', restaurantName: '', amount: '', tax: '0', total: '0', description: '', dueDate: '', planType: 'professional', billingCycle: 'monthly', invoiceCategory: 'service', customDescription: '', serviceDescription: '', groups: [emptyGroup()], currency: 'MYR', discountType: 'none' as 'none' | 'percentage' | 'fixed', discountValue: '', discountReason: '' });
     setSelectedTarget(null); setSearchQuery(''); setShowSearchDropdown(false);
     setPayerMode('member'); setExternalPayer({ name: '', email: '', phone: '', company: '', address: '', tax_id: '' });
     setPrefillContractId(null);
@@ -1224,7 +1226,9 @@ const BrandInvoicesPage: React.FC = () => {
       serviceDescription: invoice.serviceDescription || '', currency: invoice.currency || 'MYR', items: invoice.items,
       // 세부 내용(금액 없는 줄) — 금액 줄 1개 이하일 때만 여기서 고친다(2026-11-28 Fable 설계 §3-3)
       amountLineCount: countAmountLines(invoice.items),
-      detailLines: (invoice.items || []).filter(isDetailLine).map(it => it.rawDescription ?? it.description).join('\n')
+      detailLines: (invoice.items || []).filter(isDetailLine).map(it => it.rawDescription ?? it.description).join('\n'),
+      // 항목 편집기(2026-11-28 Fable 설계 §7-3 ③) — 수동 청구서이고 줄을 항목으로 읽을 수 있을 때만. 설명은 줄(items)에서 채움
+      groups: invoice.type === 'manual' ? groupsFromItems(invoice.items) : null
     });
     if (invoice.restaurantId) {
       const restaurant = restaurants.find(r => r.id === invoice.restaurantId);
@@ -1259,8 +1263,16 @@ const BrandInvoicesPage: React.FC = () => {
     }
   };
 
+  // 수정 저장 본문의 줄 — 항목마다 금액 줄 + 세부 줄 (§7-3 ③)
+  const editItemsFromGroups = (groups: InvoiceGroup[], category: string) => itemsFromGroups(groups, category).map((r: any) =>
+    r.item_type === 'line_detail'
+      ? { itemType: 'line_detail', description: r.description, quantity: 1 }
+      : { itemType: r.item_type, description: r.description, rawDescription: r.description, quantity: 1, unitPrice: r.total_amount, total: r.total_amount });
+  const parseDetailLinesForSave = (text: string) => parseDetailLines(text || '').lines;
+
   const handleSaveEdit = async () => {
     if (!selectedInvoice || !editInvoice) return;
+    if (Array.isArray(editInvoice.groups) && validateGroups(editInvoice.groups).error) return;
     if (selectedInvoice.type === 'automatic' && !editModificationReason.trim()) { setSuccessMessage('Please enter a reason for modifying this invoice.'); setShowSuccessModal(true); return; }
     try {
       const token = getAuthToken();
@@ -1269,8 +1281,10 @@ const BrandInvoicesPage: React.FC = () => {
         body: JSON.stringify({
           amount: parseFloat(editInvoice.amount), tax: parseFloat(editInvoice.tax), total: parseFloat(editInvoice.total),
           dueDate: editInvoice.dueDate, status: editInvoice.status, payerType: editInvoice.payerType, payerId: editInvoice.payerId,
-          items: editInvoice.items,
-          ...(editInvoice.amountLineCount <= 1 ? { details: parseDetailLines(editInvoice.detailLines || '').lines } : {}),
+          ...(Array.isArray(editInvoice.groups)
+            // 항목 편집기 — 줄을 통째로 교체(replaceItems) · details 는 안 보냄 (§7-3 ③)
+            ? { replaceItems: true, items: editItemsFromGroups(editInvoice.groups, editInvoice.invoiceCategory || 'service') }
+            : { items: editInvoice.items, ...(editInvoice.amountLineCount <= 1 ? { details: parseDetailLinesForSave(editInvoice.detailLines) } : {}) }),
           discountType: editInvoice.discountType !== 'none' ? editInvoice.discountType : null,
           discountValue: editInvoice.discountType !== 'none' ? parseFloat(editInvoice.discountValue) || 0 : null,
           discountAmount: (() => { const amt = parseFloat(editInvoice.amount) || 0; const dv = parseFloat(editInvoice.discountValue) || 0; if (editInvoice.discountType === 'percentage') return amt * (dv / 100); if (editInvoice.discountType === 'fixed') return dv; return null; })(),
@@ -1296,7 +1310,11 @@ const BrandInvoicesPage: React.FC = () => {
       const calculatedCharges = additionalCharges.filter(charge => charge.enabled && charge.name && charge.rate > 0).map(charge => ({ name: charge.name, rate: charge.rate, amount: Math.round(afterDiscount * charge.rate / 100 * 100) / 100 }));
       const totalChargesAmount = calculatedCharges.reduce((sum, c) => sum + c.amount, 0);
       const total = afterDiscount + totalChargesAmount;
-      let description = newInvoice.invoiceCategory === 'others' ? (newInvoice.customDescription || '') : (newInvoice.serviceDescription || '');
+      // 항목 편집기(2026-11-28 Fable 설계 §7-3 ②) — 머리 칸(설명·메모) = 첫 항목 설명
+      const groups: InvoiceGroup[] = Array.isArray(newInvoice.groups) && newInvoice.groups.length ? newInvoice.groups
+        : [{ description: newInvoice.invoiceCategory === 'others' ? (newInvoice.customDescription || '') : (newInvoice.serviceDescription || ''), amount: String(newInvoice.amount || ''), details: '' }];
+      if (validateGroups(groups).error) return;
+      let description = groups[0]?.description || '';
       let customerName = '', customerAddress = '', companyNameVal = '', restaurantName = '';
       if (payerMode === 'external') {
         customerName = externalPayer.name; companyNameVal = externalPayer.company || externalPayer.name;
@@ -1326,8 +1344,8 @@ const BrandInvoicesPage: React.FC = () => {
         currency: newInvoice.currency || 'MYR', status: 'draft', notes: description, issued_by: user?.id || 1,
         issued_at: new Date().toISOString(), issuer_type: 'brand', issuer_id: user?.brand_id || null,
         payer_type: payerType, payer_id: payerId, invoice_category: newInvoice.invoiceCategory || 'service',
-        custom_description: newInvoice.invoiceCategory === 'others' ? newInvoice.customDescription : null,
-        service_description: newInvoice.invoiceCategory !== 'others' ? newInvoice.serviceDescription : null,
+        custom_description: newInvoice.invoiceCategory === 'others' ? description : null,
+        service_description: newInvoice.invoiceCategory !== 'others' ? description : null,
         additional_charges: calculatedCharges,
         contract_id: prefillContractId || null
       };
@@ -1336,10 +1354,8 @@ const BrandInvoicesPage: React.FC = () => {
         invoiceData.external_payer_phone = externalPayer.phone || null; invoiceData.external_payer_company = externalPayer.company || null;
         invoiceData.external_payer_address = externalPayer.address || null; invoiceData.external_payer_tax_id = externalPayer.tax_id || null;
       }
-      // 세부 내용(금액 없는 줄)은 금액 줄 뒤에 순서대로 — 2026-11-28 Fable 설계 §3-3
-      const detail = parseDetailLines(newInvoice.detailLines || '');
-      if (detail.error) return;
-      const items = [{ item_type: newInvoice.invoiceCategory, description, calculation_method: 'fixed', fixed_amount: amount, calculated_amount: amount, tax_rate: 0, tax_amount: 0, total_amount: amount }, ...detail.lines.map(detailItemRow)];
+      // 항목마다 금액 줄 1개 + 그 밑 세부 줄 — 항목 1개·세부 없음이면 지금과 같은 줄 1개 (§7-3 ②)
+      const items = itemsFromGroups(groups, newInvoice.invoiceCategory);
       const token = getAuthToken();
       const response = await fetch('/api/invoices', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify({ invoice_data: invoiceData, items }) });
       if (response.ok) { await fetchInvoices(); setShowCreateInvoiceModal(false); resetInvoiceForm(); }

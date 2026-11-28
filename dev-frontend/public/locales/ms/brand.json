@@ -1113,5 +1113,15 @@
   "brandInvoicesPage.detailLinesHelp": "Satu baris setiap satu. Dipaparkan di bawah item, tanpa jumlah.",
   "brandInvoicesPage.detailLinesTooLong": "Setiap baris mesti {{max}} aksara atau kurang.",
   "brandInvoicesPage.detailLinesTooMany": "Sehingga {{max}} baris.",
-  "brandInvoicesPage.severalPricedLines": "Invois ini mempunyai beberapa baris berharga. Jumlah dan baris tidak boleh diubah di sini."
+  "brandInvoicesPage.severalPricedLines": "Invois ini mempunyai beberapa baris berharga. Jumlah dan baris tidak boleh diubah di sini.",
+  "brandInvoicesPage.itemN": "Item {{n}}",
+  "brandInvoicesPage.addItem": "+ Tambah item",
+  "brandInvoicesPage.removeItem": "Buang item",
+  "brandInvoicesPage.subtotalAuto": "Subjumlah",
+  "brandInvoicesPage.itemDescriptionPh": "Keterangan",
+  "brandInvoicesPage.itemAmountPh": "Jumlah",
+  "brandInvoicesPage.itemAmountInvalid": "Masukkan jumlah (0 atau lebih).",
+  "brandInvoicesPage.itemDescriptionRequired": "Masukkan keterangan untuk setiap item.",
+  "brandInvoicesPage.itemDescriptionTooLong": "Keterangan mesti {{max}} aksara atau kurang.",
+  "brandInvoicesPage.tooManyItems": "Sehingga {{max}} item."
 }

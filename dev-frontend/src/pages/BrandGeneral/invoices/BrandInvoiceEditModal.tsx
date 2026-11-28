@@ -6,7 +6,8 @@ import { formatCurrency } from '../../../utils/currency';
 import { formatDateTime } from '../../../utils/timezone';
 import { getRestaurantDisplayName } from '../../../utils/restaurantDisplay';
 import { formatEntityAddress, AppLocale } from '../../../utils/formatAddress';
-import { parseDetailLines, DETAIL_MAX_LEN, DETAIL_MAX_LINES } from '../../../utils/invoiceLines';
+import { parseDetailLines, DETAIL_MAX_LEN, DETAIL_MAX_LINES, InvoiceGroup, sumGroups, validateGroups } from '../../../utils/invoiceLines';
+import BrandInvoiceItemsEditor from './BrandInvoiceItemsEditor';
 import { Invoice, Manager, Restaurant, InvoiceCategory, AdditionalChargeConfig } from './types';
 import {
   Button,
@@ -66,8 +67,18 @@ const BrandInvoiceEditModal: React.FC<BrandInvoiceEditModalProps> = ({
   onSave,
 }) => {
   const { t, i18n } = useTranslation('brand');
-  const severalPriced = (editInvoice.amountLineCount ?? 0) > 1;
-  const detailError = severalPriced ? null : parseDetailLines(editInvoice.detailLines || '').error;
+  // 항목 편집기(2026-11-28 Fable 설계 §7-3 ③) — 수동 청구서이고 줄을 항목으로 읽을 수 있을 때만. 아니면 이전 동작 그대로
+  const useEditor = Array.isArray(editInvoice.groups);
+  const severalPriced = !useEditor && (editInvoice.amountLineCount ?? 0) > 1;
+  const detailError = useEditor ? validateGroups(editInvoice.groups).error
+    : severalPriced ? null : parseDetailLines(editInvoice.detailLines || '').error;
+  const onGroupsChange = (next: InvoiceGroup[]) => {
+    const amount = sumGroups(next);
+    const editCharges = getChargesForCurrency(editInvoice.currency || '');
+    const totalChargeRate = editCharges.filter(c => c.enabled && c.rate > 0).reduce((sum, c) => sum + c.rate, 0);
+    const tax = amount * (totalChargeRate / 100);
+    setEditInvoice({ ...editInvoice, groups: next, amount: String(amount), tax: tax.toFixed(2), total: (amount + tax).toFixed(2) });
+  };
 
   return (
     <CommonModal isOpen={true} onClose={onClose} title={`Edit Invoice - ${selectedInvoice.invoiceNumber}`} footer={<><Button variant="secondary" onClick={onClose}> Cancel </Button><Button variant="primary" onClick={onSave} disabled={!!detailError}> Save Changes </Button></>}>
@@ -198,6 +209,7 @@ const BrandInvoiceEditModal: React.FC<BrandInvoiceEditModalProps> = ({
       </FormGroup>
 
       <FormRow>
+        {!useEditor && (
         <FormGroup>
           <FormLabel>{t('brand:brandInvoicesPage.amountRm')}</FormLabel>
           <FormInput
@@ -221,6 +233,7 @@ const BrandInvoiceEditModal: React.FC<BrandInvoiceEditModalProps> = ({
             }}
           />
         </FormGroup>
+        )}
         <FormGroup>
           <FormLabel>{t('brand:brandInvoicesPage.dueDate')}</FormLabel>
           <DateField
@@ -266,7 +279,7 @@ const BrandInvoiceEditModal: React.FC<BrandInvoiceEditModalProps> = ({
         </FormSelect>
       </FormGroup>
 
-      {editInvoice.invoiceCategory === 'others' && (
+      {!useEditor && editInvoice.invoiceCategory === 'others' && (
         <FormGroup>
           <FormLabel>{t('brand:brandInvoicesPage.planitem')}</FormLabel>
           <FormTextarea
@@ -277,7 +290,7 @@ const BrandInvoiceEditModal: React.FC<BrandInvoiceEditModalProps> = ({
         </FormGroup>
       )}
 
-      {((editInvoice.invoiceCategory || 'service') === 'service' || editInvoice.invoiceCategory === 'consulting') && (
+      {!useEditor && ((editInvoice.invoiceCategory || 'service') === 'service' || editInvoice.invoiceCategory === 'consulting') && (
         <FormGroup>
           <FormLabel>{t('brand:brandInvoicesPage.planitem')}</FormLabel>
           <FormTextarea
@@ -289,7 +302,9 @@ const BrandInvoiceEditModal: React.FC<BrandInvoiceEditModalProps> = ({
       )}
 
       {/* 세부 내용(금액 없는 줄) — 금액 줄이 여러 개면 여기서 못 바꾼다(2026-11-28 Fable 설계 §3-3) */}
-      {severalPriced ? (
+      {useEditor ? (
+        <BrandInvoiceItemsEditor groups={editInvoice.groups} onChange={onGroupsChange} currency={editInvoice.currency || 'MYR'} />
+      ) : severalPriced ? (
         <div style={{ fontSize: '13px', color: '#4B5563', background: '#F9FAFB', border: '1px solid #E5E7EB', borderRadius: '8px', padding: '10px 12px', marginBottom: '16px' }}>
           {t('brand:brandInvoicesPage.severalPricedLines', "This invoice has several priced lines. Amount and lines can't be changed here.")}
         </div>

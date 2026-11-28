@@ -139,3 +139,99 @@ export const DETAIL_CELL_CSS = 'padding-left:28px;color:#6B7280;font-size:13px;'
 - 운영 반영: 다음 배포 때(마이그 1개 포함 — 830 청구서 15줄 표식 전환).
 - 다음 할 일 후보: 금액 줄 여러 개를 화면에서 만드는 줄 편집기 · 시스템 관리자/푸드코트 작성 화면 «세부 내용» 칸.
 - 확인할 곳: `https://dev.purplehere.com/…(브랜드 청구서 화면)` — `[확인용]` 청구서 상세·인쇄에서 세부 줄 모양 `[as=brand store=38]` / 매장 쪽 `[as=restaurant store=38]`.
+
+---
+
+## §7 Irene 추가 질문 판단 (2026-11-28) [Claude Code · Fable]
+
+Irene 원문: «지금 운영은 인보이스를 등록 수정할 때 입력한 하나야. 이게 자동으로 항목 정리하고 0원표시가 되는 거야? 이상해.» · «가격은 어떻게 알아? 커스텀은 항목이 여러 개면 어떻게 추가하는 거야? 너가 판단하지마. Fable이 하게 해.»
+Irene 에게 물을 것: **없음** (되돌리기 어려운 선택 없음 — 아래로 정함). 팀원이 올린 질문 (가)/(나) 는 거둔다 — (가) 는 아래 7-3 ⑤ 로 흡수, (나) 는 하지 않는다.
+
+### 7-0. Irene 에게 그대로 옮길 답
+
+1. **«자동으로 항목 정리하고 0원 표시가 되는 거야?» — 아니요. 우리 프로그램은 적은 글을 줄로 나누지 않습니다.** 운영 830 청구서의 18줄은 청구서를 만든 지 14분 뒤(11:58:24Z) 한꺼번에 생겼고, 그 모양(0원 줄의 단가가 «비어 있음»)은 «수정» 화면 저장으로는 나올 수 없습니다(화면 저장은 단가를 0 으로 채웁니다 — 코드 확인). 즉 **누군가 운영 DB 에 줄을 직접 써 넣은 것**입니다. 이 일의 첫 지시에 붙어 온 «운영서버 멘트» 가 그 줄 모양(«단가가 없고 금액이 0인 줄»)을 이미 알고 있었으므로 운영서버 쪽 AI 방이 Irene 글을 18줄로 옮겨 적었을 가능성이 가장 높습니다 — **추정이고 확인 못 함**(7-5 의 운영 읽기로 확인).
+2. **«가격은 어떻게 알아?» — 지금 화면으로는 모릅니다.** 금액 칸이 합계 하나뿐이라, 항목별 가격은 설명 글 안의 글자(«(RM1,128.93)»)로만 있고 프로그램은 그걸 숫자로 알지 못합니다(글자와 합계가 달라도 못 잡음). 830 의 1,128.93 / 70 / 200 은 줄을 직접 써 넣은 쪽이 Irene 글에서 옮겨 적은 값이지 프로그램이 계산한 값이 아닙니다. → **가격은 항목마다 금액 칸에 직접 넣고, 합계는 프로그램이 더하는 구조**여야 합니다.
+3. **«커스텀은 항목이 여러 개면 어떻게 추가하는 거야?» — 지금은 화면에서 추가할 방법이 없습니다.** 작성·수정 창은 금액 1칸 + 설명 1칸 = 항목 1개만 만듭니다. 처음 설계(§0-5)에서 «항목 여러 개 편집기» 를 다음 일로 미뤘는데, **그 판단이 틀렸습니다** — Irene 청구서가 바로 «가격 있는 항목 3개 + 각 항목 밑 세부 내용» 이라 이게 본론입니다. 이번에 만듭니다(7-3).
+4. 덧붙임 사실: 품목 설명 칸은 DB 에서 **255자**까지입니다(`invoice_items.description varchar(255)` · 개발 DB 실측 · 엄격 모드). Irene 글(약 900자)은 설명 한 칸에 통째로 들어갈 수 없습니다 — «적은 그대로 한 줄» 이 답이 될 수 없는 또 하나의 이유.
+
+### 7-1. 결정
+
+| 무엇 | 결정 |
+|---|---|
+| 항목 여러 개 | **브랜드 작성·수정 창에 «항목» 편집기** — 항목마다 [설명 · 금액 · 세부 내용(선택)], «+ 항목 추가», 합계 자동 |
+| 이미 커밋한 것(62c1b702b) | **그대로 둔다.** 세부 줄 표식·표시·저장 규칙·마이그 전부 이 편집기의 바닥이다. 바뀌는 건 브랜드 작성/수정 창의 입력 부분뿐(«Details» 칸 1개 → 항목마다 1개) |
+| 830 청구서 | **지금 계획 그대로**(배포 때 마이그 → 금액 항목 3 + 세부 줄 15). Irene 글의 구조(가격 있는 묶음 3개 + «- » 줄)와 같고 합계 1,398.93 그대로. 한 줄로 되돌리지 않는다(255자 한도 · 운영 데이터 쓰기 · 가격 구조를 잃음). 배포 뒤에는 Irene 가 «수정» 창에서 문구를 직접 고칠 수 있다(아직 Draft) |
+| 자동으로 글을 쪼개 주는 기능(붙여 넣으면 항목으로) | **만들지 않는다.** Irene 가 «이상해» 라고 한 바로 그것 — 프로그램은 적은 것을 나누거나 바꾸지 않는다 |
+| 시스템 관리자·푸드코트 작성/수정 창 | 이번엔 안 바꿈(같은 1칸 구조 그대로). 규칙은 공용 함수로 만들어 두고, Irene 가 브랜드 화면을 확인한 뒤 «다음 할 일 후보» |
+| 자동 발행 청구서(구독 등 `type !== 'manual'`) | 편집기 대상 아님 — 수정 창은 지금(HEAD) 동작 그대로 |
+
+### 7-2. 규칙 (단일 정의 — `dev-frontend/src/utils/invoiceLines.ts` 에 순수 함수로)
+
+- **항목(group)** = `{ description: string; amount: string; details: string }`. 청구서 = 항목 1개 이상의 순서 있는 목록.
+- `itemsFromGroups(groups, category)` → 줄 배열: 항목마다 **금액 줄 1개 + 그 세부 줄들**(§1 규칙 · `parseDetailLines` · `detailItemRow`)을 순서대로.
+- `groupsFromItems(items)` → 금액 줄마다 항목 1개, 뒤따르는 세부 줄은 그 항목의 `details`(줄바꿈으로 이음 · `rawDescription ?? description`). 금액 = `total ?? total_amount`. **맨 앞이 세부 줄이면 `null`**(편집기 못 씀 → 잠금 안내).
+- `sumGroups(groups)` = Σ 금액(센트로 더해 2자리 반올림 — 부동소수 오차 금지).
+- `validateGroups(groups)` → 오류: 금액이 숫자가 아님/음수 · 항목 2개 이상인데 설명이 빈 항목 · 설명 255자 초과 · 세부 줄 255자 초과/항목당 30줄 초과 · 항목 20개 초과. 금액 0 은 허용(무료 항목 = «RM 0.00» 으로 보이는 진짜 금액 줄).
+- 청구서 종류(category)는 청구서당 하나 — 모든 금액 줄의 `item_type` = 그 종류(지금과 같음).
+
+### 7-3. 구현 (브랜드만 · 팀원이 그대로)
+
+**① 새 파일 `pages/BrandGeneral/invoices/BrandInvoiceItemsEditor.tsx`** — 작성·수정 공용. props `{ groups, onChange(groups), currency, disabled? }`.
+- 항목 카드마다: 설명 `FormTextarea rows={2}` · 금액 `FormInput type="number" step="0.01" min="0"` · «Details (optional)» `FormTextarea rows={3}`(도움말·오류 문구는 기존 키 재사용) · 항목 2개 이상일 때만 카드 오른쪽 위 삭제 `IconButton`(✕).
+- 아래 «+ Add item»(공용 `Button` secondary) · 그 밑 읽기 전용 «Subtotal» = `sumGroups`.
+- 기존 `./styles` 폼 부품 + `components/UI` 의 Button·IconButton 만. 새 styled·이모지 금지. 폰 폭(390)에서 설명/금액이 세로로 쌓인다. 번역 4언어(brand): `items` · `addItem` · `removeItem` · `itemN` · `subtotalAuto` · 오류 문구.
+
+**② 작성 `BrandInvoiceCreateModal.tsx` + `BrandInvoicesPage.tsx`**
+- 상태 `newInvoice.groups`(초기 `[{description:'',amount:'',details:''}]`). 단독 «Amount» 칸 · «Item description» 칸 · «Details» 칸을 편집기 하나로 바꾼다(위치: 종류 선택 아래). Due Date 는 그대로.
+- `onChange` 한 곳에서 `amount = sumGroups` 를 `newInvoice.amount` 에 넣고 tax/total 을 지금 식 그대로 다시 계산 — **할인·세금·요약 코드는 `newInvoice.amount` 를 그대로 읽으므로 손대지 않는다.**
+- 저장: `items = itemsFromGroups(groups, category)`. 금액 줄 모양은 **지금과 같은 키**(`item_type · description · calculation_method:'fixed' · fixed_amount · calculated_amount · tax_rate:0 · tax_amount:0 · total_amount`) — 항목 1개 · 세부 없음이면 보내는 본문이 변경 전과 **글자 그대로 같아야** 한다(전후 본문 비교로 증명).
+- 머리 칸 `service_description` / `custom_description` / `notes` = **첫 항목 설명**(지금과 같은 뜻). `custom_description` 은 255자.
+- 만들기 버튼 잠금 조건에 `validateGroups` 오류 추가.
+
+**③ 수정 `BrandInvoiceEditModal.tsx` + `BrandInvoicesPage.tsx`(handleEditInvoice · handleSaveEdit)**
+- `type === 'manual'` 이고 `groupsFromItems(items) !== null` → 편집기. 그 밖(자동 발행 · 맨 앞이 세부 줄) → **HEAD 동작 그대로**(금액 줄 여럿이면 지금의 잠금 안내).
+- 편집기일 때 저장 본문: `replaceItems: true` · `items = ` 항목 순서대로 금액 줄 `{ itemType: (원래 줄 itemType || category), description, rawDescription: description, quantity: 1, unitPrice: 금액, total: 금액 }` + 세부 줄 `{ itemType:'line_detail', description, quantity:1 }` · **`details` 는 보내지 않는다**(백엔드가 둘을 같이 받으면 400). `amount/tax/total/subtotal/additionalCharges/discount*` 는 지금 식 그대로(`editInvoice.amount` = `sumGroups`).
+- 이 길로 «수정에서 금액을 바꿔도 반영 안 됨»(기존 동작)이 같이 고쳐진다 — **돈 동작이 바뀌는 지점**이므로 실호출로 증명(7-4).
+- 세부 줄 수량은 편집기를 거치면 1 이 된다(830 의 5/3/4/5 — 글 안에 «5 copies» 가 이미 있어 정보 손실 없음 · 게이트가 남긴 «발행자 빈칸/낼 쪽 숫자» 갈림도 저장하면 사라짐).
+- 창을 열 때 설명 칸은 **줄(items)에서** 채운다 — 머리 칸 `serviceDescription` 글을 편집기에 넣지 않는다(830 의 머리 칸에는 Irene 의 긴 글이 남아 있을 수 있음).
+
+**④ 백엔드 `routes/invoices-crud.js` PUT — 한 가지만 추가**
+- `replaceItems === true` 인데 `items` 가 배열이 아니거나 금액 줄(세부 아님)이 0개 → 400 `VALIDATION_ERROR`(fieldErrors.items). 그 밖의 PUT·POST·`invoiceCalculation` 은 무접촉(여러 금액 줄 + `replaceItems` 는 게이트에서 이미 실호출 23/23 에 포함).
+
+**⑤ 적은 그대로 보이기(줄바꿈)** — 금액 줄 설명 칸에 줄바꿈 유지. `invoiceLines.ts` 에 `DESC_CELL_STYLE = { whiteSpace: 'pre-line' }` · `DESC_CELL_CSS = 'white-space:pre-line;'` 를 두고 §3-2 표의 화면·인쇄 자리(이미 `invoiceLineCells` 로 바꾼 곳)의 설명 칸에 적용 + `utils/emailTemplates.js` 금액 줄 설명 칸. 글자·금액 출력은 변하지 않는다(줄바꿈 없는 설명은 지금과 같은 모양).
+
+**무접촉:** 인쇄 보호 파일 8개 · KDS · 시스템 관리자/푸드코트 작성·수정 창 · 공급업체 거래 청구서 · 마이그(이미 커밋한 것 그대로 · 새 마이그 없음 · DB 구조 변경 없음) · SW 버전은 프론트가 다 끝난 뒤 마지막에.
+
+### 7-4. 검증 (끝난 뒤 Fable 검증 1회 — 돈 경로)
+
+순서: 코드 확정(프론트 고장주입 포함) → 빌드 1회 → `verify-all --full` 1회.
+1. 단위 시험(`invoiceLines.test.ts` 추가): `itemsFromGroups`↔`groupsFromItems` 왕복(항목 3 · 세부 12/1/2 = 830 모양 → 18줄 · 순서) · `sumGroups` 1128.93+70+200 = 1398.93(오차 0) · 0.1+0.2 · 맨 앞 세부 줄 → null · `validateGroups` 각 오류.
+2. 실호출(데모 브랜드 10 → 매장 38 · `[확인용]` · 화면 이름은 영어):
+   - 작성: 항목 3(1128.93 / 70 / 200 · 세부 12 / 1 / 2) → DB 18줄 순서 · 합계 1398.93 · 세금 켠 경우 세금 = (합계−할인)×율.
+   - **항목 1개 · 세부 없음 작성 본문이 변경 전(HEAD)과 같음**(전후 비교).
+   - 수정: 둘째 항목 금액 70 → 80 → 합계 1408.93 · 수정 기록에 total 변화 · 다른 줄 글 그대로 / 항목 삭제 / 항목 추가 / 세부 내용만 바꿈 → 금액 그대로.
+   - 금액 1개 기존 청구서 수정에서 금액 변경 → **반영됨**(변경 전엔 안 됨 — 전후 사실 그대로 보고).
+   - 자동 발행 청구서 수정 저장 전후 줄 덤프 같음(HEAD 동작 유지).
+   - `replaceItems:true` + 금액 줄 0개 → 400. 낼 매장 RA 가 PUT → 403 그대로.
+   - 낼 쪽(매장 RA) 화면·`/to-pay` 에서 같은 18줄 · 같은 합계.
+3. 실브라우저(1440 · 390): 작성 창에서 항목 3개를 **화면으로 직접** 넣어 저장 → 상세·인쇄 HTML·PDF 1건 눈 확인 / 수정 창에서 그 청구서를 열어 항목 3개 + 세부가 그대로 채워지는지 / 여러 줄 설명이 줄바꿈대로 보이는지. 지난 게이트의 «확인 못 함»(작성·수정 창을 화면으로 직접 눌러 저장 · 인쇄/PDF 모양)을 이번에 메운다.
+4. 고장주입: ① `sumGroups` 를 첫 항목만 더하게 → 단위 시험·합계 실호출 실패 ② 수정 본문에서 `replaceItems` 빼기 → «금액 70→80» 실호출 실패(되돌아온 줄 무시) ③ 백엔드 ④ 가드 제거 → 400 시험 실패. 셋 다 원복.
+5. health-check `invoice-boundary` 에 2건 추가: «`replaceItems` 로 금액 줄 3 + 세부 줄 → 합계 = 금액 줄 합 · 순서 유지» · «금액 줄 0개 교체는 400».
+6. `check-print-guard` 변경 0 · `check-design-guard` 신규 0 · `check-sensitive-diff` 첨부 · i18n verify · typecheck 신규 0.
+7. 중단 조건: §5 그대로 + 항목 1개 작성 본문이 변경 전과 달라질 때 · 자동 발행 청구서 수정 결과가 달라질 때.
+
+### 7-5. 830 청구서 · 배포 전 운영 읽기(배포 방 몫 — 게이트 조건 1 에 얹음)
+
+기존 대조 4개(조건 일치 15 · `line_detail` 카테고리 0 · `line_detail` 줄 0 · «Service: » 시작 0)에 **읽기 3개 추가**(쓰기 없음):
+- 830 의 `service_description` · `notes` · `custom_description` 값(Irene 의 긴 글이 어디에 들어 있는지) · `modification_history`.
+- 18줄의 `description` 전문 — Irene 글과 대조(옮겨 적으며 바뀐 문구가 있는지. 예: Irene 글 «Delivery fee (second delivery: FREE)» ↔ 줄 «Delivery fee» + «- Second delivery — FREE»).
+- 운영 백엔드 요청 기록에서 11:44~11:59Z `/api/invoices` 호출(11:58:24Z 에 PUT 이 있었는지 — 없으면 «DB 직접 쓰기» 확정).
+결과는 사실만 보고에. 문구가 Irene 글과 다른 줄이 있어도 **방이 운영 데이터를 고치지 않는다** — 배포 뒤 Irene 가 수정 창에서 고친다(보고 «확인할 곳» 에 한 줄).
+게이트 조건 2(배포 전 운영에서 830 «수정 → 저장» 금지)는 그대로.
+
+### 7-6. 보고에 넣을 것
+
+- 운영 반영: 다음 배포 때(마이그 1개 그대로).
+- 확인할 곳: `https://dev.purplehere.com/pos/brand/invoices` — «Create Invoice» 에서 항목 3개(각각 금액·세부 내용) 넣어 보기 · `[확인용]` 청구서 «Edit» 에서 항목별 금액 바꾸기 `[as=brand store=38]` / `https://dev.purplehere.com/restaurant/38/invoices` — 같은 청구서가 낼 쪽에서 같은 모양 `[as=restaurant store=38]`.
+- 다음 할 일 후보: 시스템 관리자·푸드코트 작성/수정 창에 같은 편집기 · 게이트 뒷일 1·2(목록이 수량·단가 읽기 · 표식 없는 items 방어).
+- 설계 정정 기록: §0-5 «줄 편집기는 이번에 안 함» → §7 로 바뀜(이유: Irene 실제 청구서가 금액 항목 3개).

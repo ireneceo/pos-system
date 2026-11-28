@@ -4,7 +4,8 @@ import { Modal as CommonModal } from '../../../components/UI';
 import DateField from '../../../components/Common/DateField';
 import { formatCurrency } from '../../../utils/currency';
 import { getRestaurantDisplayName } from '../../../utils/restaurantDisplay';
-import { parseDetailLines, DETAIL_MAX_LEN, DETAIL_MAX_LINES } from '../../../utils/invoiceLines';
+import { InvoiceGroup, emptyGroup, sumGroups, validateGroups } from '../../../utils/invoiceLines';
+import BrandInvoiceItemsEditor from './BrandInvoiceItemsEditor';
 import { Manager, Restaurant, InvoiceCategory, AdditionalChargeConfig } from './types';
 import {
   Button,
@@ -12,7 +13,6 @@ import {
   FormGroup,
   FormLabel,
   FormInput,
-  FormTextarea,
   FormSelect,
   InvoiceSummary,
   SummaryRow,
@@ -70,7 +70,25 @@ const BrandInvoiceCreateModal: React.FC<BrandInvoiceCreateModalProps> = ({
   resetInvoiceForm,
 }) => {
   const { t } = useTranslation('brand');
-  const detailError = parseDetailLines(newInvoice.detailLines || '').error;
+  // 항목 편집기(2026-11-28 Fable 설계 §7-3 ②) — 합계는 sumGroups 로 newInvoice.amount 에 넣어 할인·세금·요약 코드는 그대로 읽는다
+  const groups: InvoiceGroup[] = Array.isArray(newInvoice.groups) && newInvoice.groups.length ? newInvoice.groups : [emptyGroup()];
+  const groupsError = validateGroups(groups).error;
+  const onGroupsChange = (next: InvoiceGroup[]) => {
+    const amount = sumGroups(next);
+    const discountVal = parseFloat(newInvoice.discountValue) || 0;
+    const discountAmt = newInvoice.discountType === 'percentage' ? amount * (discountVal / 100) : newInvoice.discountType === 'fixed' ? discountVal : 0;
+    const afterDiscount = Math.max(0, amount - discountAmt);
+    const totalChargeRate = additionalCharges.filter(c => c.enabled && c.rate > 0).reduce((sum, c) => sum + c.rate, 0);
+    const tax = afterDiscount * (totalChargeRate / 100);
+    const total = afterDiscount + tax;
+    const first = next[0]?.description || '';
+    const anyAmount = next.some(g => String(g.amount ?? '').trim() !== '');
+    setNewInvoice({
+      ...newInvoice, groups: next, amount: anyAmount ? String(amount) : '', tax: tax.toFixed(2), total: total.toFixed(2),
+      // 머리 칸(설명·메모) = 첫 항목 설명 — 지금과 같은 뜻
+      ...(newInvoice.invoiceCategory === 'others' ? { customDescription: first } : { serviceDescription: first }),
+    });
+  };
 
   const handleClose = () => {
     onClose();
@@ -78,7 +96,7 @@ const BrandInvoiceCreateModal: React.FC<BrandInvoiceCreateModalProps> = ({
   };
 
   return (
-    <CommonModal isOpen={true} onClose={handleClose} title="Create Invoice" footer={<><Button variant="secondary" onClick={handleClose}> Cancel </Button> {paymentMethodWarning && ( <div style={{ padding: '10px 16px', background: '#FEF3C7', border: '1px solid #F59E0B', borderRadius: '8px', fontSize: '13px', color: '#92400E', marginBottom: '12px', flex: '1 1 100%' }}> {paymentMethodWarning} </div> )} <Button variant="primary" onClick={onSubmit} disabled={!!detailError || (payerMode === 'member' ? (!selectedTarget || !newInvoice.amount || !newInvoice.dueDate) : (!externalPayer.name || !externalPayer.email || !newInvoice.amount || !newInvoice.dueDate))} > Create Invoice </Button></>}>
+    <CommonModal isOpen={true} onClose={handleClose} title="Create Invoice" footer={<><Button variant="secondary" onClick={handleClose}> Cancel </Button> {paymentMethodWarning && ( <div style={{ padding: '10px 16px', background: '#FEF3C7', border: '1px solid #F59E0B', borderRadius: '8px', fontSize: '13px', color: '#92400E', marginBottom: '12px', flex: '1 1 100%' }}> {paymentMethodWarning} </div> )} <Button variant="primary" onClick={onSubmit} disabled={!!groupsError || (payerMode === 'member' ? (!selectedTarget || !newInvoice.amount || !newInvoice.dueDate) : (!externalPayer.name || !externalPayer.email || !newInvoice.amount || !newInvoice.dueDate))} > Create Invoice </Button></>}>
 
       <FormGroup>
         <div style={{ display: 'flex', gap: '12px', marginBottom: '16px' }}>
@@ -255,27 +273,6 @@ const BrandInvoiceCreateModal: React.FC<BrandInvoiceCreateModalProps> = ({
       </FormGroup>
       <FormRow>
         <FormGroup>
-          <FormLabel>Amount (RM) *</FormLabel>
-          <FormInput
-            type="number"
-            step="0.01"
-            min="0"
-            value={newInvoice.amount}
-            onChange={(e) => {
-              const amount = parseFloat(e.target.value) || 0;
-              const discountVal = parseFloat(newInvoice.discountValue) || 0;
-              const discountAmt = newInvoice.discountType === 'percentage' ? amount * (discountVal / 100) : newInvoice.discountType === 'fixed' ? discountVal : 0;
-              const afterDiscount = Math.max(0, amount - discountAmt);
-              const totalChargeRate = additionalCharges.filter(c => c.enabled && c.rate > 0).reduce((sum, c) => sum + c.rate, 0);
-              const tax = afterDiscount * (totalChargeRate / 100);
-              const total = afterDiscount + tax;
-              setNewInvoice({ ...newInvoice, amount: e.target.value, tax: tax.toFixed(2), total: total.toFixed(2) });
-            }}
-            placeholder="0.00"
-            required
-          />
-        </FormGroup>
-        <FormGroup>
           <FormLabel>Due Date *</FormLabel>
           <DateField
             value={newInvoice.dueDate}
@@ -366,40 +363,8 @@ const BrandInvoiceCreateModal: React.FC<BrandInvoiceCreateModalProps> = ({
         </FormSelect>
       </FormGroup>
 
-      {/* Show item/description input for all categories */}
-      <FormGroup>
-        <FormLabel>{t('brand:brandInvoicesPage.itemdescription')}</FormLabel>
-        <FormTextarea
-          value={newInvoice.invoiceCategory === 'others' ? (newInvoice.customDescription || '') : (newInvoice.serviceDescription || '')}
-          onChange={(e) => {
-            if (newInvoice.invoiceCategory === 'others') {
-              setNewInvoice({...newInvoice, customDescription: e.target.value});
-            } else {
-              setNewInvoice({...newInvoice, serviceDescription: e.target.value});
-            }
-          }}
-          placeholder={`Enter ${newInvoice.invoiceCategory || 'service'} description...`}
-          rows={3}
-        />
-      </FormGroup>
-      {/* 세부 내용(금액 없는 줄) — 한 줄에 하나, 항목 밑에 «- 내용» 으로 보임 (2026-11-28 Fable 설계 §3-3) */}
-      <FormGroup>
-        <FormLabel>{t('brand:brandInvoicesPage.detailLines', 'Details (optional)')}</FormLabel>
-        <FormTextarea
-          value={newInvoice.detailLines || ''}
-          onChange={(e) => setNewInvoice({ ...newInvoice, detailLines: e.target.value })}
-          placeholder={t('brand:brandInvoicesPage.detailLinesPlaceholder', 'e.g. On-site installation and setup')}
-          rows={4}
-        />
-        <div style={{ fontSize: '12px', color: '#6B7280', marginTop: '4px' }}>{t('brand:brandInvoicesPage.detailLinesHelp', 'One per line. Shown under the item, without an amount.')}</div>
-        {detailError && (
-          <div style={{ fontSize: '12px', color: '#DC2626', marginTop: '4px' }}>
-            {detailError === 'too_long'
-              ? t('brand:brandInvoicesPage.detailLinesTooLong', { max: DETAIL_MAX_LEN, defaultValue: 'Each line must be {{max}} characters or fewer.' })
-              : t('brand:brandInvoicesPage.detailLinesTooMany', { max: DETAIL_MAX_LINES, defaultValue: 'Up to {{max}} lines.' })}
-          </div>
-        )}
-      </FormGroup>
+      {/* 항목 — 항목마다 설명·금액·세부 내용, 합계 자동 (2026-11-28 Fable 설계 §7) */}
+      <BrandInvoiceItemsEditor groups={groups} onChange={onGroupsChange} currency={newInvoice.currency || operationSettings.currency} />
       <InvoiceSummary>
         <SummaryRow>
           <span>Subtotal:</span>

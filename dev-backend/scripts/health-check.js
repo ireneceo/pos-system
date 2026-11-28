@@ -12954,6 +12954,38 @@ function defineInvoiceBoundaryTests() {
       await sweep().catch(() => {}); F = null;
     }
   });
+  // 항목 편집기(2026-11-28 Fable 설계 §7-4 ⑤) — 브랜드 «수정» 의 통째 교체 본문
+  test('invoice-boundary', '⑫ replaceItems 금액 줄 3 + 세부 줄 → 합계 = 금액 줄 합 · 순서 그대로', async () => {
+    const f = await fixtures(); if (!f) return skip();
+    try {
+      const id = await mkDetailInvoice(f, 'DL3', [['service', 'Old', 10]]);
+      const A = (d, a) => ({ itemType: 'service', description: d, rawDescription: d, quantity: 1, unitPrice: a, total: a });
+      const D = (d) => ({ itemType: 'line_detail', description: d, quantity: 1 });
+      const r = await request('PUT', `/invoices/${id}`, { replaceItems: true, items: [A('Printed', 1128.93), D('Booklet'), D('Banner'), A('Delivery', 70), D('Second — FREE'), A('Install', 200), D('Setup')] }, f.bg);
+      if (r.status !== 200) return say(`PUT ${r.status}`);
+      const { sequelize } = require('../config/database');
+      const [[h]] = await sequelize.query('SELECT total_amount FROM invoices WHERE id = ?', { replacements: [id] });
+      const rows = JSON.parse(await itemDump(id));
+      const shape = rows.map(x => x.item_type === 'line_detail' ? 'D' : 'A').join('');
+      const ok = Number(h.total_amount) === 1398.93 && shape === 'ADDADAD' && rows.map(x => x.description).join('|') === 'Printed|Booklet|Banner|Delivery|Second — FREE|Install|Setup';
+      return ok || say(`합계 ${h.total_amount} · ${shape}`);
+    } finally {
+      await sweep().catch(() => {}); F = null;
+    }
+  });
+  test('invoice-boundary', '⑬ replaceItems 인데 금액 줄 0개 → 400 · 줄 그대로', async () => {
+    const f = await fixtures(); if (!f) return skip();
+    try {
+      const id = await mkDetailInvoice(f, 'DL4', [['service', 'Keep', 40], ['line_detail', 'Keep detail', 0]]);
+      const before = await itemDump(id);
+      const r1 = await request('PUT', `/invoices/${id}`, { replaceItems: true, items: [{ itemType: 'line_detail', description: 'only detail', quantity: 1 }] }, f.bg);
+      const r2 = await request('PUT', `/invoices/${id}`, { replaceItems: true }, f.bg);
+      if (r1.status !== 400 || r2.status !== 400) return say(`상태 ${r1.status} / ${r2.status}`);
+      return (await itemDump(id)) === before || say('줄 바뀜');
+    } finally {
+      await sweep().catch(() => {}); F = null;
+    }
+  });
 }
 
 // ============================================

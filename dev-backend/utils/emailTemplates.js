@@ -387,7 +387,7 @@ function entityPlanInvoiceEmail(data) {
       </tr>` : `
       <tr>
         <td style="padding:10px 20px;border-bottom:1px solid #F3F4F6;">
-          <span style="color:#4B5563;font-size:14px;">${item.description}</span>
+          <span style="color:#4B5563;font-size:14px;white-space:pre-line;">${item.description}</span>
         </td>
         <td style="padding:10px 20px;border-bottom:1px solid #F3F4F6;text-align:right;">
           <span style="color:#0A2540;font-size:14px;">${sym} ${parseFloat(item.calculated_amount).toFixed(2)}</span>

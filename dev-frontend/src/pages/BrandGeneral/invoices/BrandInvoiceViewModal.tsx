@@ -1,5 +1,5 @@
 import React from 'react';
-import { invoiceLineCells, DETAIL_CELL_STYLE, DETAIL_ROW_PADDING } from '../../../utils/invoiceLines';
+import { invoiceLineCells, DETAIL_CELL_STYLE, DESC_CELL_STYLE, DETAIL_ROW_PADDING } from '../../../utils/invoiceLines';
 import { useTranslation } from 'react-i18next';
 import { Modal as CommonModal } from '../../../components/UI';
 import { formatCurrency } from '../../../utils/currency';
@@ -267,7 +267,7 @@ const BrandInvoiceViewModal: React.FC<BrandInvoiceViewModalProps> = ({
                 const pad = c.detail ? DETAIL_ROW_PADDING : '12px 8px';
                 return (
                   <tr key={index} style={{ borderBottom: '1px solid #F1F4F8' }}>
-                    <td style={{ padding: pad, fontSize: '14px', color: '#1F2937', ...(c.detail ? DETAIL_CELL_STYLE : {}) }}>{c.description}</td>
+                    <td style={{ padding: pad, fontSize: '14px', color: '#1F2937', ...(c.detail ? DETAIL_CELL_STYLE : DESC_CELL_STYLE) }}>{c.description}</td>
                     <td style={{ padding: pad, fontSize: '14px', color: '#1F2937', textAlign: 'center' }}>{c.qty}</td>
                     <td style={{ padding: pad, fontSize: '14px', color: '#1F2937', textAlign: 'right', whiteSpace: 'nowrap' }}>{c.unitPrice}</td>
                     <td style={{ padding: pad, fontSize: '14px', color: '#1F2937', textAlign: 'right', whiteSpace: 'nowrap' }}>{c.amount}</td>

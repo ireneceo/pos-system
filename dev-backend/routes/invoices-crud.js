@@ -446,6 +446,10 @@ router.put('/:id', authenticateToken, async (req, res) => {
       await transaction.rollback();
       return res.status(400).json({ success: false, message, error: { message, code: 'VALIDATION_ERROR', fieldErrors } });
     };
+    // 통째 교체는 금액 줄이 1개 이상이어야 한다(2026-11-28 Fable 설계 §7-3 ④)
+    if (replaceAll && (!Array.isArray(items) || items.filter(it => !isDetailItem(it)).length === 0)) {
+      return badRequest('With replaceItems, send at least one priced line in items.', { items: 'At least one priced line' });
+    }
     let detailLines;
     if (details !== undefined) {
       const cleaned = cleanDetailLines(details);
