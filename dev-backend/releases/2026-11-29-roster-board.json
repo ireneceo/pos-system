@@ -1,0 +1,46 @@
+{
+  "tag": "roster-board",
+  "sw_version": "6.32-roster-board-20261129",
+  "date": "2026-11-29",
+  "in_progress": [
+    "근무표 2단계(오너·브랜드가 여러 매장을 한 화면에 · 주간 기본에 근무지)는 1단계를 보신 뒤"
+  ],
+  "completed": [
+    "근무표가 참고 근무표처럼: 칸이 «Open 09:30–20:30» 같은 색 칩으로 · 사람마다 «60 h work / 66 h incl. meals · 6 days»",
+    "근무표 «Timeline» 보기: 날마다 직원별 시간 막대 + 식사 칸 + «Off: …» · «At 다른 매장: …» · 막대를 누르면 그 날만 고치기",
+    "«Shift rules»: 매장마다 근무 이름(Open/Close · 퇴근 전 할 일) · 식사 시간 규칙 · 매장 메모 · 근무 넣을 때 이름 단추로 시간 채우기",
+    "근무표 A4 가로 인쇄(1쪽 주 표·주간 시간·규칙 · 2쪽부터 시간 막대) · 폰·태블릿에서도 가로 넘침 없이",
+    "직원 «내 출퇴근» 일정에 근무 이름 · 식사 시간 한 줄"
+  ],
+  "issues": [
+    "근무표를 보면서 누가 언제 일하는지 한눈에 보기 어렵던 문제(시간 글자만 있음)",
+    "근무 시간에서 식사 시간을 뺀 주간 근무시간을 따로 계산해야 하던 문제"
+  ],
+  "upcoming": [
+    "오너·브랜드 «Staff roster» — 여러 매장을 한 표에(두 매장 오가는 직원은 한 줄에 매장 색으로)",
+    "«Yuki 는 매주 화~금 Cafe» 처럼 주간 기본에 근무지"
+  ],
+  "behavior_changes": [
+    "operation_settings.attendance 에 shift_presets·meal_breaks·roster_notes (PUT /settings 검사 utils/rosterRules · 다른 설정 키 그대로)",
+    "근무 구간 JSON 에 선택 칸 shift(근무 이름 id) — 모르는 id 는 저장 때 뗌 · 옛 코드는 무시",
+    "GET /schedule 에 store·presets·breaks·notes·hours·staff[].week(식사 뺀 계획 시간 — utils/workSchedule plannedMinutes·weekTotals) · GET /me/schedule 에 breaks · 구간에 label·duty",
+    "새 화면 경로 /restaurant/:id/attendance/roster-print (앱 틀 없는 전체 화면 · RA·SA · staff_attendance 모듈)",
+    "근무표 Week 표는 1025px 이상에서만 표 · 그 아래는 요일 붙은 카드(공용 표가 1024px 이하에서 상자로 바뀌어 요일 이름이 사라지던 것)",
+    "마이그 0 · 새 API 주소 0 · 출퇴근 찍기·지각 판정·기록·합계 무변경"
+  ],
+  "check_areas": [
+    "매장 관리자 Attendance › Schedule — 칸 칩·오른쪽 Week 칸(식사 뺀 시간)·아래 Meals/Store notes 카드",
+    "Schedule › Timeline — 날마다 막대·식사 칸·«Off: …»·막대 누르면 그 날만 창",
+    "Schedule › Shift rules — 근무 이름·식사·메모 저장 · 주간 창/그 날만 창 위에 근무 이름 단추",
+    "Schedule › Print — A4 가로 미리보기(1쪽 표·규칙, 2쪽부터 막대)",
+    "직원 My Attendance — My schedule 에 근무 이름·식사 한 줄"
+  ],
+  "verification": {
+    "sw_version": "6.32-roster-board-20261129",
+    "api": "jest work-schedule 42/42(Fable 검산 12줄 그대로) · health-check 새 2건(규칙 저장·읽기·다른 설정 키 그대로·근무 이름·주간 계획 시간·직원 보기 / 규칙 검사 400 6개·직원 403) · 고장주입 3/3(F1 식사 겹침 · F2 이름 중복 · F3 shift 검사)",
+    "browser": "e2e roster-board(Week·Timeline 1280/820/390 넘침 0 · 폰 단추 44px · 규칙 창 · 막대 눌러 Rest · 인쇄 1쪽 표+규칙 · 근무지원 2↔3 · 직원 일정)"
+  },
+  "notes": "근무표 보드 1단계 — Fable 설계 .claude/fable-design-20261129-roster-board.md · 마이그 0 · 새 API 0 · 보호 파일 0",
+  "irene_actions_after_deploy": [],
+  "fable_note": "근무표 보드: Fable 설계 1 + 화면 점검 1(진행)"
+}

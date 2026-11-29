@@ -126,6 +126,8 @@ const StaffPage = React.lazy(() => import('./pages/Staff/StaffPage'));
 const AttendancePage = React.lazy(() => import('./pages/Attendance/AttendancePage'));
 const MyAttendancePage = React.lazy(() => import('./pages/Attendance/MyAttendancePage'));
 const TimeClockPage = React.lazy(() => import('./pages/Attendance/TimeClockPage'));
+// 근무표 인쇄(A4 가로 · 앱 틀 없는 전체 화면 · fable-design-20261129-roster-board §4-6)
+const RosterPrintPage = React.lazy(() => import('./pages/Attendance/RosterPrintPage'));
 // 수익성 분석 1단계 (2026-10-29 · .claude/fable-design-20261029-brand-profitability.md)
 const StoreProfitabilityPage = React.lazy(() => import('./pages/Profitability/StoreProfitabilityPage'));
 const OwnerProfitabilityPage = React.lazy(() => import('./pages/Profitability/OwnerProfitabilityPage'));
@@ -607,6 +609,11 @@ function App() {
                       <Route path="/restaurant/:restaurantId/time-clock" element={
                         <ProtectedRoute requireRestaurantMatch={true} requiredRole={['Restaurant Admin', 'Staff']}>
                           <TimeClockPage />
+                        </ProtectedRoute>
+                      } />
+                      <Route path="/restaurant/:restaurantId/attendance/roster-print" element={
+                        <ProtectedRoute requireRestaurantMatch={true} requiredRole={['System Admin', 'Restaurant Admin']}>
+                          <RosterPrintPage />
                         </ProtectedRoute>
                       } />
                       <Route path="/restaurant/:restaurantId/kitchen" element={

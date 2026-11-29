@@ -54,6 +54,10 @@ const DEFAULT_SETTINGS = Object.freeze({
   open_session_flag_hours: 16,
   pin_override_registers_network: true,
   late_grace_minutes: 5, // 근무표 연동(2026-11-28 · D1) — 시작+이 분 안이면 제시간
+  // 근무표 보드(2026-11-29 · fable-design-20261129-roster-board §2-1) — 검사·정리는 utils/rosterRules
+  shift_presets: [],
+  meal_breaks: [],
+  roster_notes: '',
 });
 
 function readSettings(operationSettings) {

@@ -7,18 +7,38 @@ import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Modal } from '../../components/UI/Modal';
 import { Button } from '../../components/UI/Button';
-import { attendanceApi, ScheduleStaff, Segment, WEEKDAY_KEYS } from './attendanceApi';
+import { attendanceApi, ScheduleStaff, Segment, ShiftPreset, WEEKDAY_KEYS } from './attendanceApi';
 import { ErrorBox, Muted, Row, TextInput } from './attendanceStyles';
 
-/** 시간 구간 1–2개 입력 줄 — 주간 창·«이 날만» 창 공용 */
-export const SegmentsEditor: React.FC<{ value: Segment[]; onChange: (v: Segment[]) => void; testId?: string }> = ({ value, onChange, testId }) => {
+/**
+ * 시간 구간 1–2개 입력 줄 — 주간 창·«이 날만» 창 공용.
+ * presets(매장 근무 이름)가 있으면 구간마다 위에 이름 단추 줄 — 누르면 시간 채움 + 이름 붙임 · 고른 것을 다시 누르면 이름만 뗌
+ * (근무표 보드 2026-11-29 · fable-design-20261129-roster-board §4-5). 시간을 손으로 바꿔도 이름은 남는다.
+ */
+export const SegmentsEditor: React.FC<{ value: Segment[]; onChange: (v: Segment[]) => void; testId?: string; presets?: ShiftPreset[] }> = ({ value, onChange, testId, presets = [] }) => {
   const { t } = useTranslation('attendance');
   const segs = value.length ? value : [{ start: '', end: '' }];
   const set = (i: number, k: 'start' | 'end', v: string) => onChange(segs.map((s, j) => (j === i ? { ...s, [k]: v } : s)));
+  const pick = (i: number, p: ShiftPreset) => onChange(segs.map((s, j) => {
+    if (j !== i) return s;
+    if (s.shift === p.id) { const { shift: _drop, ...rest } = s; return rest; }
+    return { start: p.start, end: p.end, shift: p.id };
+  }));
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
       {segs.map((s, i) => (
-        <Row key={i} gap={6} style={{ flexWrap: "nowrap" }}>
+        <React.Fragment key={i}>
+        {presets.length > 0 && (
+          <Row gap={6} data-testid={testId ? `${testId}-presets-${i}` : undefined}>
+            {presets.map(p => (
+              <Button key={p.id} size="small" type="button" variant={s.shift === p.id ? 'primary' : 'outline'} onClick={() => pick(i, p)}
+                title={`${p.start}–${p.end}`} data-testid={testId ? `${testId}-preset-${i}-${p.label}` : undefined}>
+                {p.label}
+              </Button>
+            ))}
+          </Row>
+        )}
+        <Row gap={6} style={{ flexWrap: "nowrap" }}>
           <TextInput type="time" step={300} value={s.start} onChange={e => set(i, 'start', e.target.value)} style={{ width: 118 }} aria-label={t('schedule.start', 'Start')} data-testid={testId ? `${testId}-start-${i}` : undefined} />
           <span>–</span>
           <TextInput type="time" step={300} value={s.end} onChange={e => set(i, 'end', e.target.value)} style={{ width: 118 }} aria-label={t('schedule.end', 'End')} data-testid={testId ? `${testId}-end-${i}` : undefined} />
@@ -26,6 +46,7 @@ export const SegmentsEditor: React.FC<{ value: Segment[]; onChange: (v: Segment[
             <Button size="small" variant="outline" type="button" onClick={() => onChange([segs[0]])} title={t('schedule.removeSplit', 'Remove second block')}>✕</Button>
           )}
         </Row>
+        </React.Fragment>
       ))}
       {segs.length === 1 && (
         <div>
@@ -37,7 +58,7 @@ export const SegmentsEditor: React.FC<{ value: Segment[]; onChange: (v: Segment[
 };
 
 /** 빈 칸 없는 구간만 — 하나도 없으면 «시간 미정» */
-export const filledSegments = (segs: Segment[]) => segs.filter(s => s.start && s.end).map(s => ({ start: s.start, end: s.end }));
+export const filledSegments = (segs: Segment[]) => segs.filter(s => s.start && s.end).map(s => (s.shift ? { start: s.start, end: s.end, shift: s.shift } : { start: s.start, end: s.end }));
 export const hasHalfFilled = (segs: Segment[]) => segs.some(s => (!!s.start) !== (!!s.end));
 
 const ORDER = [1, 2, 3, 4, 5, 6, 0]; // 월 → 일
@@ -49,14 +70,15 @@ interface Props {
   staff: ScheduleStaff;
   onClose: () => void;
   onSaved: () => void;
+  presets?: ShiftPreset[];
 }
 
-const WeeklyHoursModal: React.FC<Props> = ({ restaurantId, staff, onClose, onSaved }) => {
+const WeeklyHoursModal: React.FC<Props> = ({ restaurantId, staff, onClose, onSaved, presets = [] }) => {
   const { t } = useTranslation('attendance');
   const [days, setDays] = useState<Record<number, DayDraft>>(() => Object.fromEntries(
     [0, 1, 2, 3, 4, 5, 6].map(d => [d, {
       rest: staff.rest_days.includes(d),
-      segs: (staff.shift_times[String(d)] || []).map(s => ({ start: s.start, end: s.end })),
+      segs: (staff.shift_times[String(d)] || []).map(s => (s.shift ? { start: s.start, end: s.end, shift: s.shift } : { start: s.start, end: s.end })),
     }])
   ));
   const [error, setError] = useState('');
@@ -113,7 +135,7 @@ const WeeklyHoursModal: React.FC<Props> = ({ restaurantId, staff, onClose, onSav
             <div style={{ flex: 1, minWidth: 220 }}>
               {days[d].rest
                 ? <Muted style={{ paddingTop: 8 }}>{t('schedule.restDay', 'Rest day')}</Muted>
-                : <SegmentsEditor value={days[d].segs} onChange={v => setDay(d, { segs: v })} testId={`weekly-${d}`} />}
+                : <SegmentsEditor value={days[d].segs} onChange={v => setDay(d, { segs: v })} testId={`weekly-${d}`} presets={presets} />}
             </div>
           </div>
         ))}

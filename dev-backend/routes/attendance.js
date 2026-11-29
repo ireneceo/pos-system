@@ -30,6 +30,7 @@ const {
   resolvePlace, placeNames, findClockTarget,
 } = require('./attendance-shared');
 const { isSupportStore } = require('../utils/supportStores');
+const RR = require('../utils/rosterRules');
 
 const IDEMPOTENT_MS = 60 * 1000;
 
@@ -644,6 +645,15 @@ router.put('/settings', ...admin, async (req, res) => {
       const g = Number(body.late_grace_minutes);
       if (!Number.isInteger(g) || g < 0 || g > 60) return fail(res, 400, 'VALIDATION_ERROR', 'late_grace_minutes must be 0–60');
       next.late_grace_minutes = g;
+    }
+    // 근무표 보드 «Shift rules» 세 키(fable-design-20261129-roster-board §2-1) — 검사는 utils/rosterRules 한 곳
+    {
+      for (const [k, fn] of [['shift_presets', RR.cleanPresets], ['meal_breaks', RR.cleanBreaks], ['roster_notes', RR.cleanNotes]]) {
+        if (!(k in body)) continue;
+        const c = fn(body[k]);
+        if (c.error) return fail(res, 400, c.error.code, c.error.message);
+        next[k] = c.value;
+      }
     }
     const saved = await sequelize.transaction(async (transaction) => {
       const [[row]] = await sequelize.query('SELECT operation_settings FROM restaurants WHERE id = :id FOR UPDATE', { replacements: { id: rid(req) }, transaction });

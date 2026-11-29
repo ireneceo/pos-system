@@ -16018,6 +16018,68 @@ function defineAttendanceTests() {
         && other.status === 200 && (other.body?.data?.records || []).length === 0;
     } finally { await cleanup(); }
   });
+
+  // ── 근무표 보드 «Shift rules» · 계획 시간 (2026-11-29 · .claude/fable-design-20261129-roster-board.md §6-2) ──
+  //   데모 38 · 설정·시험 직원 근무표는 rosterSnap 으로 떠 두고 끝에 그대로 되돌린다.
+  const RULES = {
+    shift_presets: [{ label: 'Open', start: '09:30', end: '20:30', duty: '1st clean + tidy ingredients' }, { label: 'Close', start: '11:00', end: '22:00' }],
+    meal_breaks: [{ from: '14:00', to: '17:00', minutes: 40 }, { from: '20:00', to: '22:00', minutes: 20 }],
+    roster_notes: 'One person eating at a time.\nOpening staff do the first clean.',
+  };
+  test('pos', '근무표 보드 — 규칙 저장·읽기(다른 설정 키 그대로) · 근무 이름 붙여 저장·모르는 id 뗌·이름 지우면 시간 그대로 · 주간 계획 시간 · 직원 보기', async () => {
+    const { a, m } = await ensure();
+    const { sequelize } = require('../config/database');
+    const snap = await rosterSnap();
+    try {
+      const before = JSON.parse(snap.os || '{}');
+      const put = await request('PUT', `${P}/settings`, RULES, auth(m));
+      const [[row]] = await sequelize.query('SELECT operation_settings FROM restaurants WHERE id = :r', { replacements: { r: R } });
+      const after = JSON.parse(row.operation_settings || '{}');
+      const othersSame = Object.keys(before).filter(k => k !== 'attendance').every(k => JSON.stringify(before[k]) === JSON.stringify(after[k]));
+      const presets = put.body?.data?.shift_presets || [];
+      const open = presets.find(p => p.label === 'Open');
+      // 주(2030-01-07 월~): 월~금 Open · 토 시간 미정 · 일 쉼 → net 600×5 = 3000 · unset 1
+      const days = { 0: { off: true }, 6: null };
+      for (const d of [1, 2, 3, 4, 5]) days[d] = { segments: [{ start: '09:30', end: '20:30', shift: open?.id }] };
+      days[5] = { segments: [{ start: '09:30', end: '20:30', shift: 'zz99' }] }; // 모르는 id → 뗌
+      const wk = await request('PUT', `${P}/schedule/weekly/${a}`, { days }, auth(m));
+      const sch = await request('GET', `${P}/schedule?week=2030-01-07`, null, auth(m));
+      const me = (sch.body?.data?.staff || []).find(s => s.user_id === a);
+      const mon = me?.days?.[0];
+      const fri = me?.days?.[4];
+      const okRead = sch.body?.data?.presets?.length === 2 && sch.body.data.breaks.length === 2 && sch.body.data.notes === RULES.roster_notes;
+      const okLabel = mon?.segments?.[0]?.label === 'Open' && mon.segments[0].duty === '1st clean + tidy ingredients' && fri?.segments?.[0] && !fri.segments[0].shift;
+      const okWeek = me?.week?.net_minutes === 3000 && me.week.gross_minutes === 3300 && me.week.work_days === 5 && me.week.unset_days === 1;
+      const my = await request('GET', `/restaurants/${R}/attendance/me/schedule?from=2030-01-07&to=2030-01-13`, null, auth(a));
+      const okMe = my.status === 200 && my.body?.data?.breaks?.length === 2 && my.body.data.days?.[0]?.segments?.[0]?.label === 'Open' && !('presets' in my.body.data) && !('notes' in my.body.data);
+      // 근무 이름을 지우면 시간은 그대로 · 이름 안 보임
+      await request('PUT', `${P}/settings`, { shift_presets: [] }, auth(m));
+      const sch2 = await request('GET', `${P}/schedule?week=2030-01-07`, null, auth(m));
+      const mon2 = (sch2.body?.data?.staff || []).find(s => s.user_id === a)?.days?.[0];
+      const okGone = mon2?.segments?.[0]?.start === '09:30' && !mon2.segments[0].label;
+      return put.status === 200 && othersSame && wk.status === 200 && okRead && okLabel && okWeek && okMe && okGone;
+    } finally { await rosterRestore(snap); }
+  });
+
+  test('security', '근무표 보드 — 규칙 검사 400(이름 9개·이름 중복·식사 끝<=시작·식사 분>구간·식사 겹침·메모 1501자) · 직원 저장 403', async () => {
+    const { a, m } = await ensure();
+    const snap = await rosterSnap();
+    try {
+      const p = (label) => ({ label, start: '09:00', end: '17:00' });
+      const cases = [
+        { shift_presets: Array.from({ length: 9 }, (_, i) => p(`S${i}`)) },
+        { shift_presets: [p('Open'), p('open')] },
+        { meal_breaks: [{ from: '17:00', to: '14:00', minutes: 40 }] },
+        { meal_breaks: [{ from: '14:00', to: '14:30', minutes: 40 }] },
+        { meal_breaks: [{ from: '14:00', to: '17:00', minutes: 40 }, { from: '16:00', to: '18:00', minutes: 20 }] },
+        { roster_notes: 'x'.repeat(1501) },
+      ];
+      const codes = [];
+      for (const c of cases) codes.push((await request('PUT', `${P}/settings`, c, auth(m))).status);
+      const staff = await request('PUT', `${P}/settings`, RULES, auth(a));
+      return codes.every(s => s === 400) && staff.status === 403;
+    } finally { await rosterRestore(snap); }
+  });
 }
 
 // ============================================

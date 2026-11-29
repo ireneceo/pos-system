@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { Modal } from '../../components/UI/Modal';
 import { Button } from '../../components/UI/Button';
 import DateField from '../../components/Common/DateField';
-import { attendanceApi, ScheduleDay, ScheduleStaff, Segment, StoreRef, WEEKDAY_KEYS, weekdayOf, dayLabel, addDays } from './attendanceApi';
+import { attendanceApi, ScheduleDay, ScheduleStaff, Segment, ShiftPreset, StoreRef, WEEKDAY_KEYS, weekdayOf, dayLabel, addDays } from './attendanceApi';
 import { ErrorBox, Field, InfoBox, Muted, Select, TextInput, Toggle } from './attendanceStyles';
 import { SegmentsEditor, filledSegments, hasHalfFilled } from './WeeklyHoursModal';
 
@@ -22,14 +22,16 @@ interface Props {
   onOpenWeekly: () => void;
   /** 직원을 보낼 수 있는 매장(같은 브랜드·같은 오너) — 비어 있으면 근무지 칸을 그리지 않는다 */
   supportStores?: StoreRef[];
+  /** 매장 근무 이름(보드) — 있으면 시간 칸 위에 이름 단추 */
+  presets?: ShiftPreset[];
 }
 
 
-const DayShiftModal: React.FC<Props> = ({ restaurantId, staff, day, onClose, onSaved, onOpenWeekly, supportStores = [] }) => {
+const DayShiftModal: React.FC<Props> = ({ restaurantId, staff, day, onClose, onSaved, onOpenWeekly, supportStores = [], presets = [] }) => {
   const { t } = useTranslation('attendance');
   const baseKind = day.kind === 'leave' ? day.base_kind : day.kind;
   const [off, setOff] = useState(baseKind === 'rest' || baseKind === 'holiday');
-  const [segs, setSegs] = useState<Segment[]>((day.kind === 'leave' ? [] : day.segments).map(s => ({ start: s.start, end: s.end })));
+  const [segs, setSegs] = useState<Segment[]>((day.kind === 'leave' ? [] : day.segments).map(s => (s.shift ? { start: s.start, end: s.end, shift: s.shift } : { start: s.start, end: s.end })));
   const [note, setNote] = useState(day.override?.note || '');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -91,7 +93,7 @@ const DayShiftModal: React.FC<Props> = ({ restaurantId, staff, day, onClose, onS
       {day.holiday && <InfoBox>{t('schedule.holidayInfo', 'Store holiday: {{name}}. Add working hours only if this person works that day.', { name: day.holiday.name })}</InfoBox>}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <Toggle><input type="radio" checked={!off} onChange={() => setOff(false)} data-testid="day-working" />{t('schedule.working', 'Working')}</Toggle>
-        {!off && <div style={{ paddingLeft: 26 }}><SegmentsEditor value={segs} onChange={setSegs} testId="day" /></div>}
+        {!off && <div style={{ paddingLeft: 26 }}><SegmentsEditor value={segs} onChange={setSegs} testId="day" presets={presets} /></div>}
         <Toggle><input type="radio" checked={off} onChange={() => setOff(true)} data-testid="day-off" />{t('schedule.restDay', 'Rest day')}</Toggle>
         {canSupport && !off && (
           <Field>

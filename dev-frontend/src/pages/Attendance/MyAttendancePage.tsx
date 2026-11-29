@@ -13,7 +13,7 @@ import { Container, Header, Title, Content } from '../../components/UI/PageCompo
 import { DataTableContainer, DataTable, DataTableHead, DataTableHeaderCell, DataTableRow, DataTableCell, DataTableEmpty } from '../../components/UI/DataTable';
 import { Button } from '../../components/UI/Button';
 import { formatTime, formatDateTime } from '../../utils/dateFormat';
-import { attendanceApi, AttendanceRecord, LeaveBalance, LeaveRequestRow, formatMinutes, formatPeriod, todayIn, ShiftInfo, LateNotice, ScheduleDay, StoreRef, formatSegments, dayText, dayLabel, lateNowMinutes, clockInBlockedByReason } from './attendanceApi';
+import { attendanceApi, AttendanceRecord, LeaveBalance, LeaveRequestRow, formatMinutes, formatPeriod, todayIn, ShiftInfo, LateNotice, ScheduleDay, StoreRef, MealBreak, formatSegments, dayText, dayLabel, lateNowMinutes, clockInBlockedByReason } from './attendanceApi';
 import LateNoticeModal from './LateNoticeModal';
 import LateReasonPicker, { LateBadge } from './LateReasonPicker';
 import { Card, CardTitle, Muted, Row, Spacer, Badge, Dot, ErrorBox, InfoBox, TextInput, PersonGrid, PersonCard, PersonName } from './attendanceStyles';
@@ -70,6 +70,7 @@ const MyAttendancePage: React.FC = () => {
   const [lateOpen, setLateOpen] = useState(false);
   const [lateReason, setLateReason] = useState<string | null>(null);
   const [schedule, setSchedule] = useState<ScheduleDay[]>([]);
+  const [mealBreaks, setMealBreaks] = useState<MealBreak[]>([]);
   const tz = status?.time_zone || 'Asia/Kuala_Lumpur';
 
   const load = useCallback(async () => {
@@ -84,9 +85,9 @@ const MyAttendancePage: React.FC = () => {
       attendanceApi<{ records: AttendanceRecord[]; total_minutes: number }>(restaurantId, `/me?from=${d.slice(0, 8)}01&to=${d}`),
       attendanceApi<{ balances: LeaveBalance[] }>(restaurantId, `/leave/balance?year=${d.slice(0, 4)}`),
       attendanceApi<LeaveRequestRow[]>(restaurantId, '/leave/requests'),
-      attendanceApi<{ days: ScheduleDay[] }>(restaurantId, '/me/schedule'),
+      attendanceApi<{ days: ScheduleDay[]; breaks?: MealBreak[] }>(restaurantId, '/me/schedule'),
     ]);
-    if (sc.ok) setSchedule(sc.data.days || []);
+    if (sc.ok) { setSchedule(sc.data.days || []); setMealBreaks(sc.data.breaks || []); }
     if (td.ok) setToday(td.data.records || []);
     if (mo.ok) setMonth(mo.data);
     if (bal.ok) setBalances((bal.data.balances || []).filter(b => b.is_active));
@@ -236,7 +237,9 @@ const MyAttendancePage: React.FC = () => {
                 <Row key={d.date} style={{ padding: '6px 8px', borderBottom: '1px solid #F3F4F6', background: isToday ? '#F5F3FF' : undefined, borderRadius: isToday ? 6 : 0 }}>
                   <span style={{ width: 110, fontWeight: isToday ? 600 : 400 }}>{dayLabel(t, d.date)}</span>
                   <span style={{ color: d.kind === 'work' ? '#111827' : '#6B7280' }}>
-                    {d.kind === 'leave' && <Dot color={d.leave?.color} />}{dayText(t, d)}
+                    {d.kind === 'leave' && <Dot color={d.leave?.color} />}
+                    {d.kind === 'work' && d.segments.some(g => g.label) && <b>{Array.from(new Set(d.segments.map(g => g.label).filter(Boolean))).join(' · ')} </b>}
+                    {dayText(t, d)}
                     {d.place && <span style={{ color: '#635BFF', fontWeight: 600 }}> → {d.place.name || `#${d.place.id}`}</span>}
                   </span>
                   <Spacer />
@@ -244,6 +247,11 @@ const MyAttendancePage: React.FC = () => {
                 </Row>
               );
             })}
+            {mealBreaks.length > 0 && (
+              <Muted style={{ marginTop: 8 }} data-testid="my-meals">
+                {t('roster.mealsLine', 'Meals: {{list}}', { list: mealBreaks.map(b => t('roster.mealBetween', '{{min}} min between {{from}}–{{to}}', { min: b.minutes, from: b.from, to: b.to })).join(' · ') })}
+              </Muted>
+            )}
             <Muted style={{ marginTop: 8 }}>{t('my.scheduleHelp', 'Your manager sets your hours. Ask them if something is wrong.')}</Muted>
           </Card>
         )}

@@ -20,6 +20,7 @@ const {
   placeNames,
 } = require('./attendance-shared');
 const { listSupportStores, isSupportStore } = require('../utils/supportStores');
+const RR = require('../utils/rosterRules');
 
 const SEG_ERRORS = {
   SEGMENTS_REQUIRED: 'Add working hours', TOO_MANY_SEGMENTS: 'At most 2 time blocks a day',
@@ -30,9 +31,9 @@ const SEG_ERRORS = {
 };
 
 /** 직원 한 명의 날짜 목록 → 화면 모양 (names = 근무지 이름 Map · 근무지원 2026-11-29) */
-function dayView(date, day, names) {
+function dayView(date, day, names, presets) {
   return {
-    date, kind: day.kind, source: day.source, segments: day.segments || [],
+    date, kind: day.kind, source: day.source, segments: RR.decorateSegments(day.segments || [], presets),
     place: day.place ? (names?.get(Number(day.place)) || { id: day.place, name: null }) : null,
     leave: day.leave || null,
     override: day.override || null,
@@ -68,8 +69,25 @@ router.get('/schedule', ...admin, async (req, res) => {
       if (!supportIn.has(u.id)) supportIn.set(u.id, { user_id: u.id, name: u.full_name || u.username, home_store: homeNames.get(Number(o.restaurant_id)) || null, days: dates.map(() => null) });
       supportIn.get(u.id).days[dates.indexOf(o.date)] = { date: o.date, segments: o.segments, note: o.note };
     }
+    // 근무표 보드(fable-design-20261129-roster-board §3-3) — 매장 규칙 · 영업시간(읽기만) · 사람마다 계획 시간
+    const presets = store.settings.shift_presets || [];
+    const breaks = store.settings.meal_breaks || [];
+    let hours = null;
+    try {
+      const os = typeof store.row.getDataValue('operation_settings') === 'string' ? JSON.parse(store.row.getDataValue('operation_settings') || '{}') : (store.row.getDataValue('operation_settings') || {});
+      const bh = os && os.businessHours;
+      if (bh && bh.enabled && bh.days) {
+        hours = {};
+        for (const k of ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']) {
+          const d = bh.days[k] || {};
+          hours[k] = { closed: !!d.closed, open: d.open || null, close: d.close || null };
+        }
+      }
+    } catch { hours = null; }
     return res.json({ success: true, data: {
       week_start: week, dates, today, grace: graceOf(store.settings),
+      store: { id: store.row.id, name: store.row.name },
+      presets, breaks, notes: store.settings.roster_notes || '', hours,
       support_in: [...supportIn.values()].sort((a, b) => String(a.name).localeCompare(String(b.name))),
       holidays: ctx.holidays.map(h => ({ date: h.date, name: h.name, kind: h.kind })),
       staff: staff.map(u => {
@@ -77,7 +95,8 @@ router.get('/schedule', ...admin, async (req, res) => {
         return {
           user_id: u.id, name: u.full_name || u.username, role: u.role,
           rest_days: x.rest_days, shift_times: x.shift_times,
-          days: dates.map(d => dayView(d, x.days.get(d), names)),
+          days: dates.map(d => dayView(d, x.days.get(d), names, presets)),
+          week: W.weekTotals(dates.map(d => x.days.get(d)), breaks),
         };
       }),
     } });
@@ -91,6 +110,9 @@ router.put('/schedule/weekly/:userId', ...admin, async (req, res) => {
     if (!target || !isActiveUser(target)) return fail(res, 404, 'NOT_FOUND', 'Staff not found in this store');
     const w = W.buildWeekly(req.body?.days);
     if (w.error) return fail(res, 400, w.error, SEG_ERRORS[w.error] || w.error);
+    // 그 매장 근무 이름에 없는 shift id 는 조용히 뗀다(보드 §2-2)
+    const presets = (await loadStore(rid(req))).settings.shift_presets || [];
+    for (const k of Object.keys(w.shift_times)) w.shift_times[k] = RR.stripUnknownShift(w.shift_times[k], presets);
     const data = await saveWeekly(rid(req), target.id, { rest_days: w.rest_days, shift_times: w.shift_times });
     return res.json({ success: true, data: { user_id: target.id, rest_days: data.rest_days, shift_times: data.shift_times } });
   } catch (e) { return serverError(res, e, 'schedule weekly'); }
@@ -150,7 +172,7 @@ router.put('/schedule/overrides', ...admin, async (req, res) => {
       else {
         const n = W.normalizeSegments(body.segments);
         if (n.error) return fail(res, 400, n.error, SEG_ERRORS[n.error] || n.error);
-        segments = n.segments;
+        segments = RR.stripUnknownShift(n.segments, store.settings.shift_presets || []);
       }
     }
     const note = body.note ? String(body.note).trim().slice(0, 200) || null : null;
@@ -205,7 +227,8 @@ router.get('/me/schedule', ...common, requireOwnStaff, async (req, res) => {
     const names = await placeNames(ctx.placeIds);
     return res.json({ success: true, data: {
       from, to, today, rest_days: x.rest_days, shift_times: x.shift_times,
-      days: dates.map(d => dayView(d, x.days.get(d), names)),
+      breaks: store.settings.meal_breaks || [],
+      days: dates.map(d => dayView(d, x.days.get(d), names, store.settings.shift_presets || [])),
     } });
   } catch (e) { return serverError(res, e, 'me/schedule'); }
 });

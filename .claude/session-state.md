@@ -1,5 +1,35 @@
 ## 현재 작업 상태
 
+### ✅ 완료 (2026-11-29) — 청구서 «세부 내용»·«항목» 편집기 마무리 확인: 이미 끝나 있었음 · 할 것 0 [Claude Code · 백그라운드 작업방 f0f189d9]
+- 커밋: 62c1b702b(세부 내용 줄 + 마이그·레지스트리) · 0bf24c251(항목 편집기) — 폴더에 남은 청구서 변경 0(미커밋 = 다른 방 session-state 수정·oneoff 스크립트뿐)
+- Fable: `.claude/fable-gate-20261128-invoice-detail-lines.md` PASS(조건 2) + 재판정 PASS · 배포 전 조건 830 대조 15·0·0·0 충족 · 배포 막음 r12cf1568 풀림(5d89ac)
+- 통과 표시: 지금 마커 유효(커밋 9686ae8b7 뒤 재등록) — 9b2ceb4e 를 막던 것은 지금 없음
+
+### ✅ 완료 (2026-11-29) — 근무표 보드 1단계: 매장 근무표를 참고 근무표(PDF) 모양으로 [Claude Code · 작업방 cc96b3d6]
+- Fable 화면 점검 `.claude/fable-review-20261129-roster-board.md` — 보완 7(M1~M7 · 전부 표시) 반영 → «다시 확인» 숫자 충족 = 통과(Fable 재호출 없음 · 설계 1 + 점검 1 다 씀)
+- 다시 확인: 빌드 1회 · verify-all --full 24/24 · e2e roster-board 3회 연속 + 출퇴근 e2e 3개 함께 통과 · i18n 오류 0 · 디자인 신규 0 · print-guard 8/8 · 타입 신규 0
+- 운영 반영: 다음 배포 때 · 2단계(오너·브랜드 여러 매장 한 화면 · 주간 근무지)는 Irene 가 1단계를 본 뒤
+- 확인 못 함: 실제 종이 인쇄 · 실기기 폰·태블릿 · 인쇄 회색 덩어리의 정확한 원인(높이·바탕 풀어 사라짐은 확인)
+
+### (이전) 진행 중: 근무표를 PDF 모양으로 — 1단계(매장) 구현·검증 끝 · Fable 화면 점검 1회 남음 [Claude Code · 작업방 cc96b3d6 · 2026-11-29]
+- Fable 설계 `.claude/fable-design-20261129-roster-board.md`(Irene 질문 0) · 요지 `docs/STAFF_ATTENDANCE_DESIGN.md` §14
+- 만든 것: 칩·Week 칸(식사 뺀 계획 시간) · Timeline · Shift rules · A4 인쇄(전체 화면 경로) · 근무 이름 단추 · 직원 일정 이름·식사 · SW 6.32 · 배포 기록 `dev-backend/releases/2026-11-29-roster-board.json`(새 파일 — 11/29 배포가 옛 기록을 보관함으로 옮김)
+- 검증: jest 42/42 · health-check pos 75·security 116(새 2) · 고장주입 3/3 · 타입 신규 0 · 디자인 신규 0 · print-guard 8/8 · e2e 3개 함께 통과 + 보드 3회 연속 · verify-all --full(진행)
+- 설계와 다르게 한 것(Fable 점검 때 넘김): 인쇄는 앱 틀 없는 전체 화면 경로 · 검사 함수는 utils/rosterRules · Week 표 1024px 이하 카드 · 인쇄 «정확히 2쪽» → «1쪽 표+규칙, 2쪽부터 막대» · 확인용 직원 Sara 새로(Mei 는 다른 시험이 «시간 미정» 으로 씀)
+- 참고: 12:18 UTC 운영 배포(커밋 9686ae8b7 · 근무지원까지 · sw 6.31) — 그때 dev 빌드가 그 커밋으로 다시 만들어져 6.31 이 되었고 이 방이 6.32 로 다시 빌드함. 보관함 `releases/archive/2026-11-28-supplier-custom-product.json`(작업 폴더본)에 근무표 보드 줄이 섞여 있음 — 운영에 쓰인 커밋본은 6.31·보드 줄 없음(배포 방 몫 · 이 방은 안 건드림)
+
+### (이전) 답 기다림: 이 PDF 모양(주 표 + 시간 막대 + 식사·규칙)을 우리 근무표에 넣는 일, 두 단계로 시작할까요? [Claude Code · 백그라운드 작업방 cc96b3d6 · 2026-11-29] → Irene «권고대로 진행해 줘»
+- Irene «내가 참고하라고 준거 이거 맞아? 제대로 코딩하고 반응형 잡고 우리 기능에 접목할 수 있어?» + PDF — 앞 HTML 과 같은 내용(IOI Mall 만 보이게 뽑은 인쇄본 2쪽: 1쪽 주 표·주간 시간·규칙 / 2쪽 날마다 시간 막대·식사 칸)
+- 참고 자료 보관: `docs/reference-roster/ioi-mall-staff-roster.{html,pdf}`
+- 답이 오면: Fable 화면·데이터 설계 1회 → 구현(우리 디자인 기준 RA · 폰은 막대 대신 글 줄) → 검증
+
+### (이전) 답 기다림: 첨부한 «주간 근무표(IOI Mall Staff Roster)» 모양으로 근무표 화면을 새로 만들까요? [Claude Code · 백그라운드 작업방 cc96b3d6 · 2026-11-29] → Irene «이거 맞아? … 접목할 수 있어?» → 위
+- Irene «지금 첨부한 스타일로 제대로 스케줄표까지 확인하면서 관리하게 가능해?» + 첨부 `.claude/attach-tmp/2026-11-29/…IOI Mall Staff Roster.html`(7일 뒤 지워짐 · 만들기로 하면 docs 쪽으로 복사)
+- 사실: 지금 있는 것 = 매장별 주 표(사람×요일·시간) · 이 날만 · 근무지원 «→ 매장» · 쉬는 날·휴일·휴가 · 실제 출퇴근 월 합계 · 영업시간(businessHours) / 없는 것 = 두 매장을 한 화면(오너·브랜드) · 시간 막대(타임라인) · 식사 시간 규칙(40분 14–17 · 20분 20–22)과 «식사 뺀 주간 시간» · 이름 붙은 근무(Open/Close) · «손님 있으면 22:00까지» 선택 연장 · 직원 색 · 근무 규칙 메모 · A4 인쇄
+- 선택지: 가) 두 단계로 — 1) 매장 근무표를 첨부 모양으로(주 표 칩·시간 막대·식사 규칙·근무 이름·주간 시간·규칙 메모·인쇄) 2) 오너·브랜드 «여러 매장 한 화면» / 나) 1)만 / 다) 지금은 두기
+- Opus 의견: 가) — Fable 화면·데이터 설계 1회 먼저(새 화면·새 칸)
+- 답이 오면: 가)·나) Fable 설계 → 구현 → 검증 / 다) 후속 후보에
+
 ### ✅ 완료 (2026-11-29) — 다른 매장 근무지원(같은 브랜드·같은 오너 매장으로 «그 날만») [Claude Code · 백그라운드 작업방 cc96b3d6]
 - Fable gate PASS(`.claude/fable-gate-20261129-attendance-support.md` · 막는 결함 0 · 내가 정한 11가지 전부 승인 · 경계 독립 실호출 17건 · 매장 33곳 전수 데모/실매장 섞인 쌍 0)
 - 배포 조건: ① 미커밋 — 지금 준비된 11/29 배포분(1c5c98427 · sw 6.30)에 안 들어 있음 → 커밋 뒤 배포 준비를 다시 거쳐 다음 배포에(6.30 준비분과 섞지 않음) ② 실기기 두 매장 와이파이 폰 출근 1회(막지 않음)
@@ -1209,7 +1239,13 @@
 - ✔ Irene 할 일 todomw55wovg 완료 — Irene 가 방에 붙여 넣어 운영 문의 확인(2026-11-07 · prod-query 읽기 전용): 새 시스템 문의 0(마지막 09-17) · 후속 글(14일) 0 · 랜딩 문의 0 · 열린 3건(SUPP-2026-6842-103·1886-062 /pos/purchase-orders TDZ 9/17 · 2401-270 /pos/recipes React #31 9/10) 이미 해결 그대로 · 운영 문의 closed 4 / in-progress 1.
 
 
-### Irene 할 일 — 운영에서 withmin1 계정에 gitconsulting 브랜드마다 «브랜드 매니저» 붙이기 (메뉴 7개 전부) [작업방 7db3db81]
+### ✅ 완료 (2026-11-29 · Irene «with MIN 하나만 · 나머지 2개 안 붙임») — 답 기다림 (이전): withmin1 에 나머지 gitconsulting 브랜드 2개(K-DINE with MIN · K-DINE Noodles)도 브랜드 매니저를 붙일까요? [Claude Code · 작업방 d8631733]
+- 운영 읽기 확인(prod-query, 읽기 전용): withmin1 = 사용자 22(Restaurant Admin · 매장 10). user_contexts 4번 = brand 1 «with MIN» · Brand Manager · 메뉴 7개 전부 · 부여자 4 → Irene 가 한 것 됨.
+- gitconsulting(사용자 23) 브랜드는 3개: 1 with MIN(붙음) · 2 K-DINE with MIN(안 붙음) · 13 K-DINE Noodles(안 붙음) — 모두 active · 매장 1개씩.
+- 결론: with MIN(1번) 하나만 붙임이 맞음 · K-DINE with MIN(2)·K-DINE Noodles(13) 안 붙임 · 코드 변경 0 · 운영 쓰기 0 · Fable 안 씀(운영 읽기 확인만).
+- withmin1 로그인 후 전환 확인은 Irene 가 직접(비밀번호) — 할 일로 안 올림.
+
+### Irene 할 일 (이전) — 운영에서 withmin1 계정에 gitconsulting 브랜드마다 «브랜드 매니저» 붙이기 (메뉴 7개 전부) [작업방 7db3db81]
 - 시스템 관리자 → https://purplehere.com/pos/admin/staff → withmin1 수정 → «Store & brand access» → Brand · Brand manager · 브랜드 고르기 · 메뉴 7개 · Grant (브랜드마다). 상황판 카드로 올림. 코드 변경 0.
 - 소유자 전용(결제 설정·브랜드 수정·매니저 관리)까지 필요해지면 (B) BG·공급업체 역할 요청을 Fable 설계로.
 

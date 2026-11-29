@@ -63,7 +63,8 @@ const RESTAURANT_MODULE_GATED: Array<{ suffix: string; module: string }> = [
   // 직원 출퇴근·휴가(2026-10-16) — 서버 requireRestaurantModule('staff_attendance') 와 같은 모듈
   { suffix: '/attendance', module: 'staff_attendance' },
   { suffix: '/my-attendance', module: 'staff_attendance' },
-  { suffix: '/time-clock', module: 'staff_attendance' }
+  { suffix: '/time-clock', module: 'staff_attendance' },
+  { suffix: '/attendance/roster-print', module: 'staff_attendance' } // 근무표 인쇄(2026-11-29 보드)
 ];
 
 interface ProtectedRouteProps {

@@ -161,3 +161,46 @@ describe('근무지원 place (2026-11-29)', () => {
     expect(W.resolveDay(base).place).toBeNull();
   });
 });
+
+describe('근무표 보드 — 계획 시간(식사 뺀 것) · .claude/fable-design-20261129-roster-board.md §3-2', () => {
+  const B = [{ from: '14:00', to: '17:00', minutes: 40 }, { from: '20:00', to: '22:00', minutes: 20 }];
+  const seg = (a, b) => ({ start: a, end: b });
+  test.each([
+    ['09:30–20:30 Open', [seg('09:30', '20:30')], 660, 600],
+    ['11:00–22:00 Close', [seg('11:00', '22:00')], 660, 600],
+    ['11:00–21:30', [seg('11:00', '21:30')], 630, 570],
+    ['11:00–21:00', [seg('11:00', '21:00')], 600, 540],
+    ['09:30–13:00 겹침 0', [seg('09:30', '13:00')], 210, 210],
+    ['14:00–14:30 겹침 30<40', [seg('14:00', '14:30')], 30, 30],
+    ['11:00–20:10 20분 안 뺌', [seg('11:00', '20:10')], 550, 510],
+    ['10–15 + 17–22', [seg('10:00', '15:00'), seg('17:00', '22:00')], 600, 540],
+    ['18:00–02:00 자정 넘김', [seg('18:00', '02:00')], 480, 460],
+  ])('%s', (_n, segs, gross, net) => {
+    expect(W.plannedMinutes(segs, B)).toEqual({ gross, net });
+  });
+  test('식사 규칙 없음 → net = gross', () => {
+    expect(W.plannedMinutes([seg('09:30', '20:30')], [])).toEqual({ gross: 660, net: 660 });
+  });
+  const work = (segs) => ({ kind: 'work', segments: segs });
+  const off = { kind: 'rest', segments: [] };
+  test('주: Yuki(Open×2 + 11–21:30×4 + Off) = 58 h · 64 h incl. meals · 6 days', () => {
+    const days = [work([seg('09:30', '20:30')]), work([seg('11:00', '21:30')]), work([seg('11:00', '21:30')]), work([seg('11:00', '21:30')]), work([seg('11:00', '21:30')]), off, work([seg('09:30', '20:30')])];
+    expect(W.weekTotals(days, B)).toEqual({ work_days: 6, gross_minutes: 3840, net_minutes: 3480, unset_days: 0 });
+  });
+  test('주: Shakill(Open×5 + Close×1 + Off) = 60 h · 66 h · 6 days', () => {
+    const o = work([seg('09:30', '20:30')]);
+    const days = [off, o, o, o, o, o, work([seg('11:00', '22:00')])];
+    expect(W.weekTotals(days, B)).toEqual({ work_days: 6, gross_minutes: 3960, net_minutes: 3600, unset_days: 0 });
+  });
+  test('weekTotals: 휴가·휴일·쉬는 날 0 · 시간 미정 근무 = unset · 다른 매장 날 포함', () => {
+    const days = [{ kind: 'leave', segments: [] }, { kind: 'holiday', segments: [] }, off, work([]), { kind: 'work', segments: [seg('09:30', '20:30')], place: 39 }];
+    expect(W.weekTotals(days, B)).toEqual({ work_days: 1, gross_minutes: 660, net_minutes: 600, unset_days: 1 });
+  });
+  test('normalizeSegments: shift 없음 → 키 start,end 뿐 · 형식 맞으면 유지 · 이상하면 버림', () => {
+    expect(Object.keys(W.normalizeSegments([seg('09:30', '20:30')]).segments[0])).toEqual(['start', 'end']);
+    expect(W.normalizeSegments([{ ...seg('09:30', '20:30'), shift: 'p3k9' }]).segments[0].shift).toBe('p3k9');
+    for (const bad of ['<b>', 12, 'abcdefghijklm', 'A1', 'x']) {
+      expect(W.normalizeSegments([{ ...seg('09:30', '20:30'), shift: bad }]).segments[0]).toEqual(seg('09:30', '20:30'));
+    }
+  });
+});

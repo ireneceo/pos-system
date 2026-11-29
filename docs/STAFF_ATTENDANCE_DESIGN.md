@@ -270,3 +270,15 @@ PIN 4자리 → 직원 이름·현재 상태 확인 → «출근»/«퇴근» �
 - 찍기: 자기 폰 = 집 매장 계정 그대로, 네트워크 검사는 근무지 매장 설정·주소(관리자 PIN 도 근무지 매장 관리자) · B 태블릿 = 그 날(어제·오늘) B 로 배정된 직원 PIN 도 통함, 같은 PIN 이면 409 `PIN_AMBIGUOUS` → 이름 고름 · 집 매장 태블릿 = 언제나(근무지 null). 지각은 집 매장 근무표·grace.
 - «늦어요» 알림 = 집 매장 관리자 ∪ 근무지 매장 관리자(사람마다 자기 매장 주소 · 메일에 «Work location» 줄).
 - 비범위(다음): 하루를 두 매장으로 쪼개기 · 두 매장 정식 소속 · B 가 지원 요청/승인 · 오너·브랜드 화면에서 여러 매장 근무표 · 매장 간 인건비 정산(지금은 `/summary.support_minutes` 숫자만).
+
+## 14. 근무표 보드 — 참고 근무표 모양으로 보고·관리·인쇄 (2026-11-29 · [Claude Code] 작업방 cc96b3d6 · 1단계)
+> 원본 설계 `.claude/fable-design-20261129-roster-board.md`(Fable · Irene «권고대로 진행해 줘» · Irene 질문 0). 참고 자료 `docs/reference-roster/ioi-mall-staff-roster.{html,pdf}`.
+- 매장 «Shift rules» = `operation_settings.attendance` 의 `shift_presets`(근무 이름 ≤8) · `meal_breaks`(식사 ≤3) · `roster_notes`(≤1500자). 검사 한 곳 `utils/rosterRules.js`, 저장은 기존 `PUT /settings`. 마이그 0.
+- 근무 구간 JSON 에 선택 칸 `shift`(근무 이름 id) — `normalizeSegments` 가 형식 맞을 때만 통과, 저장 때 그 매장에 없는 id 는 뗌. 근무 이름의 시간을 바꿔도 이미 넣은 근무표 시간은 그대로.
+- **계획 시간(식사 뺀 것)은 `utils/workSchedule.js` `plannedMinutes`·`weekTotals` 한 곳** — 식사 구간과 그 날 근무가 식사 분 이상 겹칠 때만 뺀다(첫 구간 하나에서). 실제 출퇴근 기록·월 합계는 안 뺀다. jest 에 Fable 검산 12줄.
+- 화면: Schedule 탭 [Week][Timeline] · Shift rules 창 · Print(`/restaurant/:id/attendance/roster-print` — 앱 틀 없는 전체 화면 경로, `MainLayout` 무접촉) · 칩·주간 시간·규칙 카드는 `RosterParts.tsx`(화면·인쇄 공용) · 색은 `rosterColors.ts` 한 곳 · 시간 막대 `RosterTimeline.tsx`(폰은 글 줄 + 얇은 막대).
+- Week 표는 1025px 이상에서만(공용 표가 1024px 이하에서 상자로 바뀌어 요일 이름이 사라짐) — 그 아래는 요일 붙은 카드.
+- 인쇄: 1쪽 = 주 표(요일이 줄 · 직원 6명씩)·주간 시간·규칙(넘치지 않음) · 2쪽부터 시간 막대(하루 인원이 많으면 여러 쪽). 한 주 내내 시간 미정인 직원은 인쇄 표 칸·시간 막대 날마다에서 빼고 한 줄로(«Hours not set this week: …»).
+- Fable 화면 점검(`.claude/fable-review-20261129-roster-board.md`) 보완 M1~M7 반영: 폰 윗줄(‹ 짧은 날짜 › 한 줄 · 단추 2×2) · 식사 카드의 «Every shift» 줄 삭제 · 시 눈금 끝 글자 · 인쇄 마지막 쪽 회색 · 주 내내 미정 한 줄 · Week 칸 줄마다 짧게(단·복수 키) · 인쇄 2쪽 주 범위.
+- 확인용 데이터 `scripts/seed-roster-board-demo.js`(개발만 · 데모 38 규칙 + «Sara (test roster)» 화~토 Open · 일 Close · 월 Off = 60 h work · 66 h incl. meals · 6 days).
+- 2단계(다음 · Irene 확인 뒤): 주간 기본에 근무지(`shift_places`) · 오너·브랜드 «Staff roster» 보드(보기·인쇄만).

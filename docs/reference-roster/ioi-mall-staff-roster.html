@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IOI Mall Staff Roster</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, practical back-of-house document — readable at a glance by staff
+   IDEA: the shift board pinned by the kitchen door
+   PICTURE: the week grid itself (who / where / when), then hour-bar timelines per branch
+   COLOUR and TYPE: deep green header band, white page, per-staff colours kept from the original; Schibsted Grotesk
+   LAYOUT: header → week at a glance → IOI Mall timeline → Cafe timeline → notes */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#111714);--ink:light-dark(#1d2622,#e7ece9);--mute:light-dark(#66736c,#9aa8a0);
+--line:light-dark(#e3e8e4,#28322d);--soft:light-dark(#f4f6f4,#18201c);--band:light-dark(#1f3a32,#0c1a15);
+--ioi:light-dark(#e2ecf5,#1c2a36);--ioiK:light-dark(#3f6f96,#8db7da);
+--cafe:light-dark(#f7eadb,#33261a);--cafeK:light-dark(#9a6a3c,#e0b386);
+--off:light-dark(#f1efec,#1d1f1e);--meal:light-dark(#fff3d6,#3a2f12);--mealK:light-dark(#c9962a,#d8ad4f);--mealT:light-dark(#7a5a12,#f0d38f);--rest:light-dark(#dff3ee,#12302a);--restK:light-dark(#3d9b85,#5cc0a6);--restT:light-dark(#1f6152,#a6e3d2);--peak:light-dark(rgba(61,155,133,.10),rgba(92,192,166,.12));--peakL:light-dark(#cdebe3,#1d4a40);--offK:light-dark(#a17d77,#c59d96)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,48px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:auto}
+header.band{background:var(--band);color:#f2f6f3}
+header h1{font-size:clamp(30px,4.4vw,46px);line-height:1.05;margin:0 0 10px;font-weight:800;text-wrap:balance}
+header p{margin:0;color:#c3d3cb;max-width:62ch}
+.facts{display:flex;flex-wrap:wrap;gap:10px 28px;margin-top:22px;font-size:14px;color:#dbe6e0}
+.facts b{display:block;font-size:22px;color:#fff;font-variant-numeric:tabular-nums}
+nav.scroll{display:flex;gap:8px;padding:12px max(5vw,16px);border-bottom:1px solid var(--line);background:var(--bg);white-space:nowrap}
+nav a{flex:none;color:var(--ink);text-decoration:none;font-size:14px;font-weight:500;padding:10px 14px;border-radius:999px;border:1px solid var(--line);min-height:44px;display:inline-flex;align-items:center}
+nav a:hover,nav a:focus-visible{background:var(--soft);outline:2px solid var(--ioiK);outline-offset:1px}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+h2{font-size:28px;line-height:1.1;margin:0 0 6px}
+.sub{color:var(--mute);margin:0 0 20px;font-size:15px}
+.scroll{overflow-x:auto}
+html{scroll-padding-top:72px}
+/* week grid */
+table.week{width:100%;min-width:820px;border-collapse:separate;border-spacing:0;font-size:14px}
+.week th,.week td{border-bottom:1px solid var(--line);padding:8px 6px;text-align:left;vertical-align:middle}
+.week thead th{font-size:13px;color:var(--mute);font-weight:500;padding-bottom:10px}
+.week th.who{width:128px;font-size:15px}
+.who i,.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:8px;vertical-align:-1px}
+.week td.tot{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;width:150px}
+.week td.tot small{display:block;color:var(--mute);font-size:13px}
+.chip{border-radius:8px;padding:6px 8px;line-height:1.3;border-left:3px solid}
+.chip b{display:block;font-size:13px}
+.chip span{font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.chip.ioi{background:var(--ioi);border-color:var(--ioiK)}.chip.ioi b{color:var(--ioiK)}
+.chip.cafe{background:var(--cafe);border-color:var(--cafeK)}.chip.cafe b{color:var(--cafeK)}
+.chip.off{background:var(--off);border-color:transparent;color:var(--offK);text-align:center;font-size:13px;font-weight:700}
+.chip.none{background:none;border-color:transparent;color:var(--mute);text-align:center}
+.legend{display:flex;flex-wrap:wrap;gap:8px 20px;font-size:14px;margin:0 0 16px;color:var(--mute)}
+/* timelines */
+.tl{border-top:1px solid var(--line)}
+.axis,.day{display:grid;grid-template-columns:132px minmax(0,1fr);gap:14px}
+.axis{position:sticky;top:0;background:var(--bg);z-index:2;padding:8px 0;font-size:13px;color:var(--mute)}
+@media(min-width:900px){.axis{top:68px}}
+.ticks{position:relative;height:40px}
+.ticks span{position:absolute;transform:translateX(-50%);font-variant-numeric:tabular-nums}
+.day{padding:12px 0;border-bottom:1px solid var(--line)}
+.dl b{display:block;font-size:16px}
+.dl small{display:block;color:var(--mute);font-size:13px;line-height:1.45}
+.dl .offn{color:var(--offK)}
+.track{position:relative;display:grid;gap:6px;padding:2px 0;
+background:repeating-linear-gradient(90deg,var(--line) 0 1px,transparent 1px calc(100%/13))}
+.row{position:relative}.viz{position:relative;height:34px}.txt{display:none}
+.bar{position:absolute;top:0;bottom:0;border-radius:7px;color:#1d2622;font-size:13px;display:flex;align-items:center;gap:6px;padding:0 10px;white-space:nowrap;overflow:hidden}
+.bar b{font-weight:700}
+.bar .ext{position:absolute;top:0;bottom:0;right:0;background:repeating-linear-gradient(135deg,transparent 0 5px,rgba(0,0,0,.22) 5px 7px)}
+.row.has .viz{height:60px}.row.has .bar{bottom:auto;height:34px}
+.ticks .pa{position:absolute;top:20px;height:18px;transform:none;background:var(--peakL);color:var(--ink);border-radius:4px;font-size:12px;line-height:18px;text-align:center;overflow:hidden;white-space:nowrap}
+.brk{position:absolute;top:39px;height:20px;left:0;right:0}
+.win{position:absolute;top:0;bottom:0;border-radius:5px;border:1.5px dashed;font-size:12px;line-height:17px;padding:0 5px;white-space:nowrap;overflow:hidden;font-weight:500}
+.win.m,.legend .m{background:var(--meal);border-color:var(--mealK);color:var(--mealT)}
+.win.r,.legend .r{background:var(--rest);border-color:var(--restK);color:var(--restT)}
+.legend i.m,.legend i.r{border:1.5px dashed}
+.peak{position:absolute;top:0;bottom:0;background:var(--peak);pointer-events:none}
+.legend i.pk{background:var(--peakL)}
+.track>.row{z-index:1}
+.bar .tag{margin-left:auto;font-size:12px;font-weight:500;background:rgba(255,255,255,.55);border-radius:4px;padding:1px 6px}
+.legend i.hx{background:#e8b7c1 repeating-linear-gradient(135deg,transparent 0 3px,rgba(0,0,0,.25) 3px 5px)}
+.closed{height:34px;border-radius:7px;background:var(--off);color:var(--offK);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;letter-spacing:.08em}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
+.note{background:var(--soft);border-radius:12px;padding:18px 20px}
+.note h3{margin:0 0 8px;font-size:17px}
+.note ul{margin:0;padding-left:18px;color:var(--mute);font-size:15px}
+.note li+li{margin-top:4px}
+@media(max-width:900px){
+ .axis,.day{grid-template-columns:minmax(0,1fr);gap:8px}
+ .axis>span:first-child{display:none}
+ .dl{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline}
+ .dl b{font-size:17px}
+ .track{gap:14px}
+ .txt{display:block;font-size:14px;line-height:1.5;margin-bottom:6px}
+ .txt b{font-size:15px}
+ .txt .ln{display:block;color:var(--mute)}
+ .txt .dt{color:var(--ink);font-weight:500}
+ .row.has .viz{height:28px}
+ .row.has .bar{height:16px;font-size:0;padding:0}
+ .bar .ext{font-size:0}.bar .tag{display:none}
+ .brk{top:19px;height:9px}.win{border-width:1px}.win span{display:none}
+ .closed{height:28px}
+}
+@media(max-width:600px){.ticks span:not(.pa):nth-child(even){display:none}h2{font-size:24px}}
+@media print{nav{display:none}header.band{background:#fff;color:#000}header p,.facts,.facts b{color:#000}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}.axis{position:static}section{break-inside:avoid-page}}
+@page{size:A4 landscape;margin:10mm}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+<h1 id="ttl">with MIN weekly staff roster</h1>
+<p id="lede">Who works where, and when, at IOI Mall and with MIN Cafe. Yuki splits the week between both branches.</p>
+<div class="facts" id="facts"></div>
+</div></header>
+
+<nav class="scroll" aria-label="Sections">
+<a href="#week">Week at a glance</a><a href="#ioi" data-b="ioi">IOI Mall</a><a href="#cafe" data-b="cafe">with MIN Cafe</a><a href="#notes">Shift rules</a>
+</nav>
+
+<section class="band" id="week"><div class="wrap">
+<h2>Week at a glance</h2>
+<p class="sub">One row per person. Work hours exclude 1 hour of meals per shift (40 minutes in the afternoon, 20 minutes in the evening).</p>
+<div class="legend"><span><i style="background:var(--ioiK)"></i>IOI Mall</span><span><i style="background:var(--cafeK)"></i>with MIN Cafe</span><span><i style="background:var(--offK)"></i>Day off</span></div>
+<div class="scroll"><table class="week" id="weekTable"></table></div>
+</div></section>
+
+<section class="band" id="ioi" data-b="ioi"><div class="wrap">
+<h2>IOI Mall</h2>
+<p class="sub">Two shifts a day: opening 09:30–20:30 and closing 11:00–22:00. Opening staff do the first clean and tidy the ingredients before leaving.</p>
+<div class="legend" id="lgIoi"></div>
+<div class="tl" id="tlIoi"></div>
+</div></section>
+
+<section class="band" id="cafe" data-b="cafe"><div class="wrap">
+<h2>with MIN Cafe</h2>
+<p class="sub">Closed Monday. Standard shift 11:00–21:30. Hatched: Vina stays until 22:00 only if customers are still in.</p>
+<div class="legend" id="lgCafe"></div>
+<div class="tl" id="tlCafe"></div>
+</div></section>
+
+<section class="band" id="notes"><div class="wrap">
+<h2>Shift rules</h2>
+<p class="sub">Things to remember when swapping or covering a shift.</p>
+<div class="notes">
+<div class="note"><h3>Meals</h3><ul>
+<li>Every shift: two meals, 1 hour in total.</li>
+<li>40-minute meal between 14:00 and 17:00.</li>
+<li>20-minute meal between 20:00 and 22:00.</li>
+<li>The exact time is decided on the day.</li>
+<li>One person eating at a time.</li>
+</ul></div>
+<div class="note" data-b="ioi"><h3>IOI Mall</h3><ul>
+<li>Opening 09:30–20:30, closing 11:00–22:00.</li>
+<li>Sam closes Monday to Saturday and is off Sunday.</li>
+<li>Shakill opens Tuesday to Saturday, closes Sunday, and is off Monday.</li>
+<li>Opening staff: do the first clean and tidy the ingredients before leaving at 20:30.</li>
+<li>Closing staff may take the 20-minute meal late, after 20:30.</li>
+<li>Yuki opens Sunday and Monday.</li>
+</ul></div>
+<div class="note" data-b="cafe"><h3>with MIN Cafe</h3><ul>
+<li>Closed Monday; Vina and Protim are off that day.</li>
+<li>Standard shift 11:00–21:30.</li>
+<li>Vina stays until 22:00 only if customers are still in (hatched).</li>
+<li>Yuki works Tuesday to Friday and is off Saturday.</li>
+<li>Part-time covers Saturday and Sunday.</li>
+</ul></div>
+</div>
+</div></section>
+
+<script>
+{
+const DAYS=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+const FULL={Mon:'Monday',Tue:'Tuesday',Wed:'Wednesday',Thu:'Thursday',Fri:'Friday',Sat:'Saturday',Sun:'Sunday'};
+const STAFF=[
+ {n:'Shakill',c:'#ebc3a4'},{n:'Sam',c:'#a9c9e2'},{n:'Yuki',c:'#a9d3bd'},
+ {n:'Vina',c:'#e8b7c1'},{n:'Protim',c:'#e6d29c'},{n:'Part-time',c:'#c7bbe3',pt:true}];
+const COL=Object.fromEntries(STAFF.map(s=>[s.n,s.c]));
+const SHIFT={
+ open:{s:9.5,e:20.5,label:'Open'},close:{s:11,e:22,label:'Close'},
+ cafe:{s:11,e:21.5,label:''},pt:{s:11,e:21,label:''},cafeV:{s:11,e:21.5,x:22,label:''}};
+const VIEW='ioi';
+const WIN=[[14,17,40],[20,22,20]];
+const BRKH=1;
+const IOI={Mon:[['Yuki','open'],['Sam','close']],Sun:[['Yuki','open'],['Shakill','close']]};
+['Tue','Wed','Thu','Fri','Sat'].forEach(d=>IOI[d]=[['Shakill','open'],['Sam','close']]);
+const CAFE={Mon:null};
+['Tue','Wed','Thu','Fri'].forEach(d=>CAFE[d]=[['Vina','cafeV'],['Yuki','cafe'],['Protim','cafe']]);
+['Sat','Sun'].forEach(d=>CAFE[d]=[['Vina','cafeV'],['Protim','cafe'],['Part-time','cafe']]);
+const BR={ioi:{name:'IOI Mall',data:IOI},cafe:{name:'Cafe',data:CAFE}};
+
+const fmt=h=>String(Math.floor(h)).padStart(2,'0')+':'+(h%1?'30':'00');
+const esc=t=>String(t).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const find=(who,d)=>{for(const k of ['ioi','cafe']){const list=BR[k].data[d];const f=list&&list.find(r=>r[0]===who);if(f)return{br:k,sh:SHIFT[f[1]]}}return null};
+
+/* week table */
+let head='<thead><tr><th>Staff</th>'+DAYS.map(d=>`<th>${d}</th>`).join('')+'<th style="text-align:right">Week</th></tr></thead>';
+const inB=(n,b)=>DAYS.some(d=>(BR[b].data[d]||[]).some(r=>r[0]===n));
+const SHOWN=VIEW==='all'?STAFF:STAFF.filter(p=>inB(p.n,VIEW));
+let body='<tbody>'+SHOWN.map(p=>{
+ let days=0,hrs=0,ext=0;
+ const cells=DAYS.map(d=>{
+  const a=find(p.n,d);
+  if(!a)return `<td><div class="chip ${p.pt?'none':'off'}">${p.pt?'–':'Off'}</div></td>`;
+  days++;hrs+=a.sh.e-a.sh.s;if(a.sh.x)ext+=a.sh.x-a.sh.e;
+  const end=fmt(a.sh.e);
+  const title=a.br==='ioi'?`IOI · ${a.sh.label}`:'Cafe';
+  return `<td><div class="chip ${a.br}"><b>${title}</b><span>${fmt(a.sh.s)}–${end}</span>${a.sh.x?`<small style="display:block;font-size:12px;opacity:.8">to ${fmt(a.sh.x)} if customers</small>`:''}</div></td>`;
+ }).join('');
+ const net=hrs-BRKH*days;
+ return `<tr><th class="who" scope="row"><i style="background:${p.c}"></i>${esc(p.n)}</th>${cells}<td class="tot">${net}${ext?'–'+(net+ext):''} h work<small>${hrs}${ext?'–'+(hrs+ext):''} h incl. meals · ${days} days</small></td></tr>`;
+}).join('')+'</tbody>';
+document.getElementById('weekTable').innerHTML=head+body;
+
+/* header facts */
+const ioiDays=DAYS.filter(d=>IOI[d]).length,cafeDays=DAYS.filter(d=>CAFE[d]).length;
+document.getElementById('facts').innerHTML=(VIEW==='all'?[
+ [STAFF.length,'staff'],[2,'locations'],[ioiDays,'IOI days open'],[cafeDays,'Cafe days open']]
+ :[[SHOWN.length,'staff'],[VIEW==='ioi'?ioiDays:cafeDays,'days open a week'],[VIEW==='ioi'?'09:30–22:00':'11:00–22:00','staffed hours']]).map(([v,l])=>`<div><b>${v}</b>${l}</div>`).join('');
+
+/* timelines */
+const pos=h=>((h-9)/13*100).toFixed(3)+'%';
+const ticks='<div class="ticks">'+Array.from({length:14},(_,i)=>`<span style="left:${(i/13*100).toFixed(3)}%">${String(9+i).padStart(2,'0')}</span>`).join('')+WIN.map(([a,b])=>`<span class="pa" style="left:${pos(a)};width:${((b-a)/13*100).toFixed(3)}%">Meals</span>`).join('')+'</div>';
+const hs=h=>h%1?Math.floor(h)+':30':String(h);
+function timeline(key,el,lg){
+ const data=BR[key].data,other=key==='ioi'?'cafe':'ioi';
+ const names=[...new Set(DAYS.flatMap(d=>(data[d]||[]).map(r=>r[0])))];
+ document.getElementById(lg).innerHTML=names.map(n=>`<span><i style="background:${COL[n]}"></i>${esc(n)}</span>`).join('')+'<span><i class="m"></i>40-min meal</span><span><i class="r"></i>20-min meal</span>'+(key==='cafe'?'<span><i class="hx"></i>Vina: only if customers are in</span>':'');
+ let h=`<div class="axis"><span>Day</span>${ticks}</div>`;
+ h+=DAYS.map(d=>{
+  const list=data[d];
+  const off=names.filter(n=>n!=='Part-time'&&!(list||[]).some(r=>r[0]===n)&&!find(n,d));
+  const away=names.filter(n=>!(list||[]).some(r=>r[0]===n)&&find(n,d)&&find(n,d).br===other);
+  let meta=`<small>${list?list.length+' staff':'Closed'}</small>`;
+  if(off.length)meta+=`<small class="offn">Off: ${off.map(esc).join(', ')}</small>`;
+  if(away.length)meta+=`<small>At ${BR[other].name}: ${away.map(esc).join(', ')}</small>`;
+  const rows=list?list.map(([n,k])=>{
+   const s=SHIFT[k],e=s.x||s.e,w=(e-s.s)/13*100,xw=s.x?((s.x-s.e)/(e-s.s)*100).toFixed(2)+'%':0;
+   const wins=WIN.map(([a,b,m])=>[Math.max(a,s.s),Math.min(b,e),m]).filter(([a,b])=>b>a).map(([a,b,m])=>`<div class="win ${m===40?'m':'r'}" style="left:${pos(a)};width:${((b-a)/13*100).toFixed(3)}%" title="${m}-minute meal · between ${fmt(a)} and ${fmt(b)}"><span>${b-a<1?m+'m':'Meal '+m+'m'}${b-a>=2||(m===40&&b-a>=1.5)?' · '+hs(a)+'–'+hs(b):''}</span></div>`).join('');
+   const mt=WIN.map(([a,b,m])=>[Math.max(a,s.s),Math.min(b,e),m]).filter(([a,b])=>b>a).map(([a,b,m])=>`Meal ${m} min ${fmt(a)}–${fmt(b)}`).join(' · ');
+   const txt=`<div class="txt"><b>${esc(n)}</b> ${s.label?s.label+' ':''}${fmt(s.s)}–${fmt(s.e)}${s.x?` <span class="ln">Stays to ${fmt(s.x)} only if customers are in</span>`:''}<span class="ln">${mt}</span>${k==='open'?'<span class="ln dt">Before leaving: 1st clean + tidy ingredients</span>':''}</div>`;
+   return `<div class="row has">${txt}<div class="viz"><div class="bar" style="left:${pos(s.s)};width:${w.toFixed(3)}%;background:${COL[n]}" title="${FULL[d]} · ${esc(n)} · ${fmt(s.s)}–${fmt(e)}"><b>${esc(n)}</b>${s.label?`<span class="lab">${s.label}</span>`:''}<span>${fmt(s.s)}–${fmt(s.e)}</span>${k==='open'?'<span class="tag">1st clean + tidy ingredients</span>':''}${s.x?`<span class="ext" style="width:${xw}"></span>`:''}</div><div class="brk">${wins}</div></div></div>`;
+  }).join(''):'<div class="closed">CLOSED</div>';
+  return `<div class="day"><div class="dl"><b>${FULL[d]}</b>${meta}</div><div class="track">${list?WIN.map(([a,b])=>`<div class="peak" style="left:${pos(a)};width:${((b-a)/13*100).toFixed(3)}%"></div>`).join(''):''}${rows}</div></div>`;
+ }).join('');
+ document.getElementById(el).innerHTML=h;
+}
+timeline('ioi','tlIoi','lgIoi');
+timeline('cafe','tlCafe','lgCafe');
+if(VIEW!=='all'){
+ document.querySelectorAll('[data-b]').forEach(el=>{if(el.dataset.b!==VIEW)el.remove()});
+ const T={ioi:['IOI Mall weekly staff roster','Opening 09:30–20:30, closing 11:00–22:00. Check your shift, meal times and the closing duties.'],
+  cafe:['with MIN Cafe weekly staff roster','Shift 11:00–21:30, closed Monday. Check your shift and meal times.']}[VIEW];
+ document.getElementById('ttl').textContent=T[0];document.getElementById('lede').textContent=T[1];
+}
+}
+</script>
+</body>
+</html>

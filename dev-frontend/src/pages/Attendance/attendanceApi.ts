@@ -172,7 +172,22 @@ export const WEEKDAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as
 
 // ───────── 근무표 연동 (2026-11-28 · .claude/fable-design-20261128-attendance-roster.md) ─────────
 
-export interface Segment { start: string; end: string; start_at?: string; end_at?: string; matched?: boolean; date?: string; place_id?: number | null; }
+export interface Segment { start: string; end: string; start_at?: string; end_at?: string; matched?: boolean; date?: string; place_id?: number | null;
+  /** 근무 이름 id(매장 shift_presets) · label·duty 는 서버가 붙여 줌(보드 2026-11-29) */
+  shift?: string; label?: string; duty?: string; }
+
+/** 매장 «Shift rules» — 근무 이름 · 식사 · 메모 (operation_settings.attendance) */
+export interface ShiftPreset { id?: string; label: string; start: string; end: string; duty?: string; }
+export interface MealBreak { from: string; to: string; minutes: number; }
+/** 사람의 주간 계획 시간(서버 weekTotals — 화면은 계산하지 않음) */
+export interface WeekTotals { work_days: number; gross_minutes: number; net_minutes: number; unset_days: number; }
+export type StoreHours = Record<'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun', { closed: boolean; open: string | null; close: string | null }>;
+
+/** 분 → «57.5 h» (소수 한 자리 · 0 은 떼기) */
+export function hoursText(min: number): string {
+  const h = Math.round((min / 60) * 10) / 10;
+  return `${Number.isInteger(h) ? h : h.toFixed(1)} h`;
+}
 
 /** 서버가 정한 하루(utils/workSchedule.resolveDay) — 화면은 따로 계산하지 않는다 */
 export interface ScheduleDay {
@@ -216,6 +231,7 @@ export interface ScheduleStaff {
   rest_days: number[];
   shift_times: ShiftTimes;
   days: ScheduleDay[];
+  week?: WeekTotals;
 }
 
 /** 오늘 근무(me/status · pin-lookup 의 shift) */

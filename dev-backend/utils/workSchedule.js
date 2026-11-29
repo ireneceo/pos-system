@@ -18,6 +18,7 @@ const MAX_SEGMENT_MIN = 16 * 60;
 const MAX_DAY_MIN = 20 * 60;
 const MAX_SEGMENTS = 2;
 const LATE_REASONS = ['traffic', 'transport', 'health', 'family', 'other'];
+const SHIFT_ID_RE = /^[a-z0-9]{2,12}$/;
 
 const toMin = (hhmm) => { const m = TIME_RE.exec(hhmm); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
 
@@ -41,7 +42,9 @@ function normalizeSegments(input) {
     if (prevEnd != null && s < prevEnd) return { error: 'SEGMENTS_OVERLAP' };
     prevEnd = e;
     total += len;
-    out.push({ start: seg.start, end: seg.end });
+    // 근무 이름(보드 2026-11-29 · .claude/fable-design-20261129-roster-board.md §2-2) — 형식이 맞을 때만, 없으면 {start,end} 그대로
+    const shift = typeof seg.shift === 'string' && SHIFT_ID_RE.test(seg.shift) ? seg.shift : null;
+    out.push(shift ? { start: seg.start, end: seg.end, shift } : { start: seg.start, end: seg.end });
   }
   if (total > MAX_DAY_MIN) return { error: 'DAY_TOO_LONG' };
   return { segments: out };
@@ -194,7 +197,46 @@ function liveState({ instants, matchedStarts, now, graceMin, hasOpen }) {
   return { state: 'not_in', late_by: Math.floor((t - start) / 60000), segment: cur };
 }
 
+/**
+ * 계획 시간(분) — 식사 뺀 것(보드 설계 §3-2 · 계산은 이 함수 한 곳 · 화면은 계산하지 않는다).
+ * gross = 구간 길이 합(끝<=시작 = 자정 넘김). 식사 b(from,to,minutes) 마다 그 날 구간을 앞에서부터 보며
+ * [from,to) 와의 겹침(자정 넘김 구간은 다음 날 [from+1440,to+1440) 겹침도 더함)이 minutes 이상인 첫 구간 하나에서만 뺀다.
+ */
+function plannedMinutes(segments, breaks) {
+  let gross = 0;
+  const spans = [];
+  for (const g of segments || []) {
+    const s = toMin(g.start); const e0 = toMin(g.end);
+    if (s == null || e0 == null) continue;
+    const e = e0 <= s ? e0 + 1440 : e0;
+    gross += e - s;
+    spans.push([s, e]);
+  }
+  let off = 0;
+  for (const b of breaks || []) {
+    const f = toMin(b.from); const t = toMin(b.to); const m = Number(b.minutes);
+    if (f == null || t == null || !(m > 0)) continue;
+    const overlap = ([s, e], a, z) => Math.max(0, Math.min(e, z) - Math.max(s, a));
+    const hit = spans.find(sp => overlap(sp, f, t) + overlap(sp, f + 1440, t + 1440) >= m);
+    if (hit) off += m;
+  }
+  return { gross, net: Math.max(0, gross - off) };
+}
+
+/** 한 주(그 사람의 날 7개) 계획 시간 — 근무 날만(쉬는 날·휴일·휴가 0) · 시간 미정 근무 날 = unset_days · 다른 매장 날 포함 */
+function weekTotals(days, breaks) {
+  const out = { work_days: 0, gross_minutes: 0, net_minutes: 0, unset_days: 0 };
+  for (const d of days || []) {
+    if (!d || d.kind !== 'work') continue;
+    if (!d.segments || !d.segments.length) { out.unset_days++; continue; }
+    const p = plannedMinutes(d.segments, breaks);
+    out.work_days++; out.gross_minutes += p.gross; out.net_minutes += p.net;
+  }
+  return out;
+}
+
 module.exports = {
+  plannedMinutes, weekTotals, SHIFT_ID_RE,
   normalizeSegments, buildWeekly, cleanShiftTimes, baseDay, resolveDay, segmentInstants, matchSegment,
   weekStart, addDays, shiftView, liveState, lateFrom, isValidDate,
   EARLY_MATCH_MIN, LATE_REASONS, TIME_RE,
