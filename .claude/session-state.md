@@ -1,6 +1,11 @@
 ## 현재 작업 상태
 
-### 답 기다림: 운영 청구서 830 읽기 대조 명령을 이 방에 붙여 넣어 주실래요? [Claude Code · 배포 준비 작업방 12cf1568 · 2026-11-29]
+### 답 기다림: 상황판 PurpleHere 카드에서 «막음 풀기» 를 눌러 주실래요? [배포 준비 작업방 12cf1568 · 2026-11-29]
+- 운영 830 대조 결과(Irene «!» 실행): 조건 일치 15 · line_detail 카테고리 0 · line_detail 줄 0 · «Service: » 시작 0 → Fable 조건 1 충족 · 금액 줄 3개 item_type service = invoice_category service(같음)
+- §7-5 사실: service_description·notes 에 Irene 긴 글 같은 내용 · custom_description null · modification_history [] · 18줄 전부 11:58:24Z(청구서 생성 11:44:47Z) · 요청 기록 grep 0건(로그 형식이 달라 못 찾았을 수 있음 — «DB 직접 쓰기» 확정 못 함) · 줄 문구 «Installation &amp; …» 처럼 & 가 &amp; 로 저장돼 있음(배포 뒤 Irene 가 수정 창에서 고칠 수 있음 · 방은 안 고침)
+- 막음(hid r12cf1568)은 주인만 풂 → Irene 가 풀면 상황판이 배포
+
+### (이전) 답 기다림: 운영 청구서 830 읽기 대조 명령을 이 방에 붙여 넣어 주실래요? [Claude Code · 배포 준비 작업방 12cf1568 · 2026-11-29]
 - 무엇: Fable 게이트 조건 1(`.claude/fable-gate-20261128-invoice-detail-lines.md`) — 운영 INV-BR13261128001 조건 일치 줄 15 · 카테고리 line_detail 0 · line_detail 줄 0 · «Service: » 시작 0 + §7-5 읽기(머리 칸·18줄 문구·11:44~11:59Z 요청 기록) + 금액 줄 item_type·invoice_category
 - 왜: 배포 마이그가 이 청구서 줄을 바꾸고 줄 수를 스스로 검사 안 함 · 배포 준비 방은 운영 접속 안 함 → `/api/deploy-hold` 로 막음(hid r12cf1568)
 - 명령(이 방 `claude attach 12cf1568` 입력칸): `! bash /var/www/.claude/run-inv830-predeploy-read.sh` (읽기 전용)
