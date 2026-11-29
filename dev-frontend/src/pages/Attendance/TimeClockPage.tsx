@@ -4,6 +4,7 @@
  * 로그인 세션(관리자 또는 POS 권한 직원) 위에서 돈다 — PIN 은 토큰을 새로 만들지 않고 «누가 찍나» 만 정한다.
  * 설계 .claude/fable-design-20261016-staff-attendance.md §4-3 (Q1=A).
  * 근무표 연동(2026-11-28 · fable-design-20261128-attendance-roster §4-3): 오늘 근무 시간 · 늦었으면 큰 터치 버튼으로 사유(글 입력 없음).
+ * 근무지원(2026-11-29 · fable-design-20261129-attendance-support §4): 같은 PIN 이 둘이면 이름 단추로 고름(키보드 없음) · «Support from 매장».
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import styled from 'styled-components';
@@ -11,7 +12,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/UI/Button';
 import { formatTime } from '../../utils/dateFormat';
-import { attendanceApi, AttendanceRecord, formatMinutes, ShiftInfo, LateNotice, formatSegments, dayText, lateNowMinutes, clockInBlockedByReason } from './attendanceApi';
+import { attendanceApi, AttendanceRecord, formatMinutes, ShiftInfo, LateNotice, StoreRef, formatSegments, dayText, lateNowMinutes, clockInBlockedByReason } from './attendanceApi';
 import LateReasonPicker from './LateReasonPicker';
 import NetworkStatus from './NetworkStatus';
 
@@ -109,7 +110,9 @@ const Help = styled.div`
   margin: -2px 0 6px;
 `;
 
-type Step = 'pin' | 'confirm' | 'admin' | 'done';
+type Step = 'pin' | 'pick' | 'confirm' | 'admin' | 'done';
+
+interface Candidate { user_id: number; name: string; home_store: StoreRef | null; }
 
 const TimeClockPage: React.FC = () => {
   const { t } = useTranslation('attendance');
@@ -120,7 +123,8 @@ const TimeClockPage: React.FC = () => {
   const [step, setStep] = useState<Step>('pin');
   const [pin, setPin] = useState('');
   const [adminPin, setAdminPin] = useState('');
-  const [person, setPerson] = useState<{ id: number; name: string; open: AttendanceRecord | null; shift: ShiftInfo | null; notice: LateNotice | null } | null>(null);
+  const [person, setPerson] = useState<{ id: number; name: string; open: AttendanceRecord | null; shift: ShiftInfo | null; notice: LateNotice | null; support: StoreRef | null } | null>(null);
+  const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [lateReason, setLateReason] = useState<string | null>(null);
   const [message, setMessage] = useState<{ tone?: 'ok' | 'err'; text: string } | null>(null);
   const [disabled, setDisabled] = useState(false);
@@ -137,7 +141,7 @@ const TimeClockPage: React.FC = () => {
 
   const reset = useCallback(() => {
     if (resetTimer.current) window.clearTimeout(resetTimer.current);
-    setStep('pin'); setPin(''); setAdminPin(''); setPerson(null); setMessage(null); setLateReason(null);
+    setStep('pin'); setPin(''); setAdminPin(''); setPerson(null); setMessage(null); setLateReason(null); setCandidates([]);
   }, []);
 
   // 아무 것도 안 하면 20초 뒤 처음으로(다음 직원이 남의 이름을 보지 않게)
@@ -148,14 +152,19 @@ const TimeClockPage: React.FC = () => {
     return () => { if (resetTimer.current) window.clearTimeout(resetTimer.current); };
   }, [step, pin, adminPin, lateReason, reset]);
 
-  const lookup = async (code: string) => {
-    const r = await attendanceApi<{ user: { id: number; name: string }; open: AttendanceRecord | null; shift?: ShiftInfo | null; late_notice?: LateNotice | null }>(restaurantId, '/pin-lookup', { method: 'POST', body: { pin_code: code } });
+  const lookup = async (code: string, userId?: number) => {
+    const r = await attendanceApi<{ user: { id: number; name: string; home_store?: StoreRef | null }; work_place?: StoreRef | null; open: AttendanceRecord | null; shift?: ShiftInfo | null; late_notice?: LateNotice | null; candidates?: Candidate[] }>(restaurantId, '/pin-lookup', { method: 'POST', body: { pin_code: code, ...(userId ? { user_id: userId } : {}) } });
+    if (r.code === 'PIN_AMBIGUOUS' && r.data?.candidates?.length) {
+      // 이 매장 직원과 지원 온 직원이 같은 PIN — 이름을 골라 다시
+      setCandidates(r.data.candidates); setMessage(null); setStep('pick');
+      return;
+    }
     if (!r.ok) {
       setPin('');
       setMessage({ tone: 'err', text: r.code === 'TOO_MANY_PIN_ATTEMPTS' ? t('clock.tooMany', 'Too many tries. Wait a minute.') : `${t('clock.wrongPin', 'PIN not recognised. Try again.')} ${t('clock.wrongPinHint', 'New staff? Ask a manager to add you in Staff with a 4-digit PIN.')}` });
       return;
     }
-    setPerson({ id: r.data.user.id, name: r.data.user.name, open: r.data.open, shift: r.data.shift || null, notice: r.data.late_notice || null });
+    setPerson({ id: r.data.user.id, name: r.data.user.name, open: r.data.open, shift: r.data.shift || null, notice: r.data.late_notice || null, support: r.data.work_place ? (r.data.user.home_store || null) : null });
     setLateReason(r.data.late_notice?.reason_code || null);
     setMessage(null);
     setStep('confirm');
@@ -180,7 +189,7 @@ const TimeClockPage: React.FC = () => {
   const doClock = async (withAdmin?: string) => {
     if (!person) return;
     const action = person.open ? 'out' : 'in';
-    const body: Record<string, unknown> = { action, method: 'pos_pin', pin_code: pin };
+    const body: Record<string, unknown> = { action, method: 'pos_pin', pin_code: pin, user_id: person.id };
     if (withAdmin) body.admin_pin = withAdmin;
     if (action === 'in' && lateReason) body.late_reason_code = lateReason;
     const r = await attendanceApi<{ record: AttendanceRecord }>(restaurantId, '/clock', { method: 'POST', body });
@@ -230,6 +239,11 @@ const TimeClockPage: React.FC = () => {
             {(step === 'confirm' || step === 'done') && person && (
               <>
                 <Name>{person.name}</Name>
+                {person.support && (
+                  <Sub style={{ marginBottom: 4, color: '#635BFF', fontWeight: 600 }} data-testid="clock-support">
+                    {t('support.supportFrom', 'Support from {{name}}', { name: person.support.name || '' })}
+                  </Sub>
+                )}
                 {step === 'confirm' && (
                   <Sub style={{ marginBottom: 0 }}>
                     {person.open
@@ -251,6 +265,18 @@ const TimeClockPage: React.FC = () => {
                   </div>
                 )}
               </>
+            )}
+
+            {step === 'pick' && (
+              <div data-testid="clock-pick">
+                <Sub style={{ marginBottom: 12 }}>{t('support.pickName', 'This PIN is used by more than one person here — tap your name')}</Sub>
+                {candidates.map(c => (
+                  <BigAction key={c.user_id} variant="secondary" style={{ marginTop: 10 }} onClick={() => lookup(pin, c.user_id)} data-testid={`clock-pick-${c.user_id}`}>
+                    {c.name}{c.home_store?.name ? ` · ${c.home_store.name}` : ''}
+                  </BigAction>
+                ))}
+                <Button variant="cancel" fullWidth style={{ marginTop: 10 }} onClick={reset}>{t('actions.cancel', 'Cancel')}</Button>
+              </div>
             )}
 
             {showPad && (

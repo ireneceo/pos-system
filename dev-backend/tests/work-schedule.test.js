@@ -143,3 +143,21 @@ describe('computeLeaveDays dayOverrides', () => {
     expect(computeLeaveDays({ ...base, dayOverrides: { '2026-12-02': 'work' } }).days).toBe(5);
   });
 });
+
+describe('근무지원 place (2026-11-29)', () => {
+  const base = { date: '2026-12-01', restDays: [], shiftTimes: { 2: [{ start: '10:00', end: '18:00' }] } };
+  test('override + work_restaurant_id → place 나옴', () => {
+    const d = W.resolveDay({ ...base, override: { is_off: false, segments: [{ start: '10:00', end: '18:00' }], work_restaurant_id: 3 } });
+    expect(d.kind).toBe('work'); expect(d.place).toBe(3);
+  });
+  test('is_off + work_restaurant_id → place null', () => {
+    expect(W.resolveDay({ ...base, override: { is_off: true, segments: [], work_restaurant_id: 3 } }).place).toBeNull();
+  });
+  test('승인 휴가 + override place → null', () => {
+    const d = W.resolveDay({ ...base, override: { is_off: false, segments: [], work_restaurant_id: 3 }, leave: { id: 1 } });
+    expect(d.kind).toBe('leave'); expect(d.place).toBeNull();
+  });
+  test('주간 기본 = place null', () => {
+    expect(W.resolveDay(base).place).toBeNull();
+  });
+});

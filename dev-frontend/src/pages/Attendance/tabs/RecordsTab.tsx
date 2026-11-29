@@ -4,7 +4,7 @@ import { DataTableContainer, DataTable, DataTableHead, DataTableHeaderCell, Data
 import { Button } from '../../../components/UI/Button';
 import DateRangeField from '../../../components/Common/DateRangeField';
 import { formatTime } from '../../../utils/dateFormat';
-import { attendanceApi, AttendanceRecord, StaffProfile, formatMinutes, todayIn } from '../attendanceApi';
+import { attendanceApi, AttendanceRecord, StaffProfile, StoreRef, formatMinutes, todayIn } from '../attendanceApi';
 import { Card, CardTitle, Muted, Row, Spacer, Badge, ErrorBox, Select, Field, Toggle } from '../attendanceStyles';
 import CorrectRecordModal from '../CorrectRecordModal';
 import { LateBadge } from '../LateReasonPicker';
@@ -12,7 +12,7 @@ import { networkTone } from './TodayTab';
 
 interface Props { restaurantId: string; timeZone: string; }
 
-interface SummaryRow { user_id: number; user_name: string; minutes: number; days: number; records: number; open: number; overdue: number; late_count?: number; late_minutes?: number; }
+interface SummaryRow { user_id: number; user_name: string; minutes: number; days: number; records: number; open: number; overdue: number; late_count?: number; late_minutes?: number; support_minutes?: number; }
 
 
 
@@ -34,10 +34,15 @@ const RecordsTab: React.FC<Props> = ({ restaurantId, timeZone }) => {
   const [error, setError] = useState('');
   const [editing, setEditing] = useState<AttendanceRecord | null>(null);
   const [adding, setAdding] = useState(false);
+  // 근무지원(2026-11-29): 'home' = 이 매장 직원 기록 · 'support_in' = 다른 매장에서 지원 와서 여기서 일한 기록(읽기만)
+  const [scope, setScope] = useState<'home' | 'support_in'>('home');
+  const [linked, setLinked] = useState(false);
+  const foreign = scope === 'support_in';
 
   const load = useCallback(async () => {
     const q = new URLSearchParams({ from, to });
-    if (userId) q.set('user_id', userId);
+    if (foreign) q.set('scope', 'support_in');
+    else if (userId) q.set('user_id', userId);
     if (lateOnly) q.set('late', '1');
     const [r, s] = await Promise.all([
       attendanceApi<{ records: AttendanceRecord[] }>(restaurantId, `/records?${q}`),
@@ -47,22 +52,25 @@ const RecordsTab: React.FC<Props> = ({ restaurantId, timeZone }) => {
     setError('');
     setRecords(r.data.records || []);
     setSummary(s.ok ? (s.data.staff || []) : []);
-  }, [restaurantId, from, to, userId, lateOnly, month, t]);
+  }, [restaurantId, from, to, userId, lateOnly, month, foreign, t]);
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
     attendanceApi<StaffProfile[]>(restaurantId, '/profiles').then(r => { if (r.ok) setStaff(r.data || []); });
+    attendanceApi<{ stores: StoreRef[] }>(restaurantId, '/support/stores').then(r => setLinked(!!(r.ok && r.data?.stores?.length)));
   }, [restaurantId]);
+  const anySupport = summary.some(s => (s.support_minutes || 0) > 0);
 
   const total = useMemo(() => records.reduce((s, r) => s + (r.is_open ? 0 : r.minutes), 0), [records]);
 
   const exportCsv = () => {
-    const head = ['Date', 'Staff', 'Clock in', 'Clock out', 'Minutes', 'Method', 'Network', 'Corrected', 'Reason', 'Scheduled start', 'Late minutes', 'Late reason'];
+    const head = ['Date', 'Staff', 'Clock in', 'Clock out', 'Minutes', 'Method', 'Network', 'Corrected', 'Reason', 'Scheduled start', 'Late minutes', 'Late reason', 'Work location', 'Home store'];
     const lines = records.map(r => [
       r.work_date, r.user_name || '', formatTime(r.clock_in_at, timeZone), r.clock_out_at ? formatTime(r.clock_out_at, timeZone) : '',
       r.is_open ? '' : String(r.minutes), r.clock_in_method, r.clock_in_network || '', r.corrected ? 'yes' : '', r.correction_reason || '',
       r.scheduled_start_at ? formatTime(r.scheduled_start_at, timeZone) : '', r.late_minutes == null ? '' : String(r.late_minutes),
       [r.late_reason_code || '', r.late_reason_text || ''].filter(Boolean).join(' — '),
+      r.work_restaurant_name || '', r.home_store?.name || '',
     ]);
     const csv = [head, ...lines].map(l => l.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
     const url = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
@@ -90,6 +98,7 @@ const RecordsTab: React.FC<Props> = ({ restaurantId, timeZone }) => {
                     <DataTableHeaderCell align="left">{t('fields.staff', 'Staff')}</DataTableHeaderCell>
                     <DataTableHeaderCell align="right">{t('records.days', 'Days')}</DataTableHeaderCell>
                     <DataTableHeaderCell align="right">{t('records.hours', 'Hours')}</DataTableHeaderCell>
+                    {anySupport && <DataTableHeaderCell align="right">{t('support.supportHours', 'At other stores')}</DataTableHeaderCell>}
                     <DataTableHeaderCell align="right">{t('records.lateCol', 'Late')}</DataTableHeaderCell>
                     <DataTableHeaderCell align="right">{t('records.openCount', 'Not clocked out')}</DataTableHeaderCell>
                   </tr>
@@ -100,6 +109,7 @@ const RecordsTab: React.FC<Props> = ({ restaurantId, timeZone }) => {
                       <DataTableCell>{s.user_name}</DataTableCell>
                       <DataTableCell align="right">{s.days}</DataTableCell>
                       <DataTableCell align="right">{formatMinutes(s.minutes)}</DataTableCell>
+                      {anySupport && <DataTableCell align="right">{s.support_minutes ? formatMinutes(s.support_minutes) : '—'}</DataTableCell>}
                       <DataTableCell align="right">{s.late_count ? t('records.lateSummary', '{{count}}× · {{minutes}}', { count: s.late_count, minutes: formatMinutes(s.late_minutes || 0) }) : '—'}</DataTableCell>
                       <DataTableCell align="right">{s.overdue ? <Badge tone="amber">{s.overdue}</Badge> : (s.open || '—')}</DataTableCell>
                     </DataTableRow>
@@ -117,21 +127,33 @@ const RecordsTab: React.FC<Props> = ({ restaurantId, timeZone }) => {
             {t('records.period', 'Period')}
             <DateRangeField startDate={from} endDate={to} onChange={(s, e) => { setFrom(s); setTo(e || s); }} />
           </Field>
-          <Field>
-            {t('fields.staff', 'Staff')}
-            <Select value={userId} onChange={e => setUserId(e.target.value)}>
-              <option value="">{t('records.allStaff', 'All staff')}</option>
-              {staff.map(s => <option key={s.user_id} value={s.user_id}>{s.name}</option>)}
-            </Select>
-          </Field>
+          {linked && (
+            <Field>
+              {t('support.view', 'Show')}
+              <Select value={scope} onChange={e => setScope(e.target.value as 'home' | 'support_in')} data-testid="records-scope">
+                <option value="home">{t('support.viewHome', 'Our staff')}</option>
+                <option value="support_in">{t('support.viewReceived', 'Support received')}</option>
+              </Select>
+            </Field>
+          )}
+          {!foreign && (
+            <Field>
+              {t('fields.staff', 'Staff')}
+              <Select value={userId} onChange={e => setUserId(e.target.value)}>
+                <option value="">{t('records.allStaff', 'All staff')}</option>
+                {staff.map(s => <option key={s.user_id} value={s.user_id}>{s.name}</option>)}
+              </Select>
+            </Field>
+          )}
           <Toggle style={{ alignSelf: 'flex-end' }}>
             <input type="checkbox" checked={lateOnly} onChange={e => setLateOnly(e.target.checked)} data-testid="records-late-only" />
             {t('records.lateOnly', 'Late only')}
           </Toggle>
           <Spacer />
           <Button variant="secondary" onClick={exportCsv} disabled={!records.length}>{t('records.exportCsv', 'Export CSV')}</Button>
-          <Button variant="primary" onClick={() => setAdding(true)}>{t('records.add', 'Add record')}</Button>
+          {!foreign && <Button variant="primary" onClick={() => setAdding(true)}>{t('records.add', 'Add record')}</Button>}
         </Row>
+        {foreign && <Muted style={{ marginTop: 10 }}>{t('support.receivedHelp', 'Staff from linked stores who worked here. Only their home store can correct these records.')}</Muted>}
         <Muted style={{ marginTop: 10 }}>
           {t('records.totalLine', '{{count}} records · {{hours}} worked (open records not counted)', { count: records.length, hours: formatMinutes(total) })}
         </Muted>
@@ -148,18 +170,23 @@ const RecordsTab: React.FC<Props> = ({ restaurantId, timeZone }) => {
               <tr>
                 <DataTableHeaderCell align="left">{t('records.date', 'Date')}</DataTableHeaderCell>
                 <DataTableHeaderCell align="left">{t('fields.staff', 'Staff')}</DataTableHeaderCell>
+                {foreign && <DataTableHeaderCell align="left">{t('support.homeStore', 'Home store')}</DataTableHeaderCell>}
                 <DataTableHeaderCell align="center">{t('fields.clockIn', 'Clock in')}</DataTableHeaderCell>
                 <DataTableHeaderCell align="center">{t('fields.clockOut', 'Clock out')}</DataTableHeaderCell>
                 <DataTableHeaderCell align="right">{t('records.hours', 'Hours')}</DataTableHeaderCell>
                 <DataTableHeaderCell align="center">{t('records.how', 'How')}</DataTableHeaderCell>
-                <DataTableHeaderCell align="right">{t('records.actions', 'Actions')}</DataTableHeaderCell>
+                {!foreign && <DataTableHeaderCell align="right">{t('records.actions', 'Actions')}</DataTableHeaderCell>}
               </tr>
             </DataTableHead>
             <tbody>
               {records.map(r => (
                 <DataTableRow key={r.id}>
                   <DataTableCell>{r.work_date} <LateBadge r={r} /></DataTableCell>
-                  <DataTableCell>{r.user_name}</DataTableCell>
+                  <DataTableCell>
+                    {r.user_name}
+                    {!foreign && r.work_restaurant_id && <div style={{ fontSize: 12, color: '#635BFF', fontWeight: 600 }}>@ {r.work_restaurant_name || `#${r.work_restaurant_id}`}</div>}
+                  </DataTableCell>
+                  {foreign && <DataTableCell>{r.home_store?.name || '—'}</DataTableCell>}
                   <DataTableCell align="center">{formatTime(r.clock_in_at, timeZone)}</DataTableCell>
                   <DataTableCell align="center">{r.clock_out_at ? formatTime(r.clock_out_at, timeZone) : <Badge tone="blue">{t('records.working', 'Working')}</Badge>}</DataTableCell>
                   <DataTableCell align="right">{r.is_open ? '—' : formatMinutes(r.minutes)}</DataTableCell>
@@ -170,9 +197,11 @@ const RecordsTab: React.FC<Props> = ({ restaurantId, timeZone }) => {
                       {r.corrected && <Badge tone="purple" title={r.correction_reason || ''}>{t('records.corrected', 'Corrected')}</Badge>}
                     </Row>
                   </DataTableCell>
-                  <DataTableCell align="right">
-                    <Button size="small" variant="secondary" onClick={() => setEditing(r)}>{t('records.correct', 'Correct')}</Button>
-                  </DataTableCell>
+                  {!foreign && (
+                    <DataTableCell align="right">
+                      <Button size="small" variant="secondary" onClick={() => setEditing(r)}>{t('records.correct', 'Correct')}</Button>
+                    </DataTableCell>
+                  )}
                 </DataTableRow>
               ))}
             </tbody>

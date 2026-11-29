@@ -1,13 +1,14 @@
 {
   "tag": "supplier-custom-product",
-  "sw_version": "6.30-invoice-items-editor-20261128",
+  "sw_version": "6.31-attendance-support-20261129",
   "date": "2026-11-28",
   "in_progress": [
     "맞춤 제작(견적) 루트 2단계 «맞춤 제작 의뢰» 입구·의뢰함은 아직 — 이번은 1단계(공급업체 전용 상품·주문제작)만",
     "작업 폴더 미커밋(playwright 설정 · .claude/oneoff-*·run-*.sh 운영 읽기 스크립트)은 다른 방 몫",
     "금액 줄 여러 개를 화면에서 만드는 줄 편집기는 아직 — 이번은 «세부 내용(금액 없는 줄)» 만",
     "시스템 관리자·푸드코트 청구서 작성 화면의 «세부 내용» 칸은 아직(보이는 모양은 이번에 같이 바뀜)",
-    "근무표: 지난 달 «결근 며칠» 집계 · 안 온 사람 자동 알림 · 조퇴/초과근무 표시는 아직 — 이번은 오늘 지각·안 옴 · 미리 «늦어요» 알림까지"
+    "근무표: 지난 달 «결근 며칠» 집계 · 안 온 사람 자동 알림 · 조퇴/초과근무 표시는 아직 — 이번은 오늘 지각·안 옴 · 미리 «늦어요» 알림까지",
+    "근무지원: 하루를 두 매장으로 쪼개기 · 두 매장 정식 소속 · 받는 매장의 요청·승인 · 오너/브랜드 화면 여러 매장 근무표는 아직"
   ],
   "completed": [
     "공급업체 상품에 «상품 종류» 칸: 재고 상품 / 주문제작 / 서비스 — 브랜드 상품과 같은 세 가지",
@@ -24,7 +25,12 @@
     "직원 My Attendance 에 오늘 근무 · 앞으로 14일 «My schedule» · 휴가 신청 일수에 «그 날만 쉼/근무» 반영",
     "프로필 «Work Schedule» 이 진짜 근무표를 보여 줌(매장 직원만)",
     "브랜드 청구서 작성·수정 창에 «항목» 편집기 — 항목마다 설명·금액·세부 내용, «+ Add item», 합계 자동 (가격 있는 항목 여러 개 + 각 항목 밑 «- » 줄)",
-    "청구서 설명 칸에 여러 줄로 적은 글이 줄바꿈 그대로 보임(화면·인쇄·PDF·메일)"
+    "청구서 설명 칸에 여러 줄로 적은 글이 줄바꿈 그대로 보임(화면·인쇄·PDF·메일)",
+    "출퇴근 «근무지원»: 같은 브랜드·같은 오너 매장으로 직원을 그 날만 보냄 — 근무표 «이 날만» 창에 «근무지» 칸 · «언제까지» 로 여러 날 한 번에(최대 31일)",
+    "지원 날 직원은 자기 폰(그 매장 와이파이 기준)이나 그 매장 태블릿 PIN 으로 찍음 · 같은 PIN 이 둘이면 이름을 골라 누름",
+    "원래 매장: 근무표 «→ 매장» · 오늘 현황 «○○에서 근무» · 기록 «@ 매장» · 월 합계 «다른 매장 근무» 시간",
+    "지원 받는 매장(읽기만): 오늘 «지원 온 직원» · 근무표 아래 «다른 매장에서 오는 지원» · 기록 «지원 받은 기록» 보기",
+    "«늦어요» 알림이 원래 매장과 그 날 근무하는 매장 관리자 둘 다에게 감"
   ],
   "issues": [
     "공급업체는 주문을 받아 만드는 상품도 보낼 때마다 재고가 깎여 마이너스가 되던 문제",
@@ -33,7 +39,8 @@
     "금액 줄이 여러 개인 청구서를 «수정 → 저장» 하면 줄 설명 앞에 «Service: » 가 한 번 더 붙고 비어 있던 단가가 0 으로 바뀌던 문제",
     "프로필 «Work Schedule» 이 저장도 안 되는 고정값(매일 09–18)을 보여 주던 문제 · 근무 시각이 없어 지각·안 옴을 알 수 없던 문제",
     "브랜드 청구서 «수정» 에서 금액을 바꿔도 반영되지 않던 문제(항목 편집기로 저장하면 반영)",
-    "항목이 여러 개인 청구서를 화면에서 만들 방법이 없던 문제"
+    "항목이 여러 개인 청구서를 화면에서 만들 방법이 없던 문제",
+    "같은 브랜드·같은 오너의 다른 매장에 도와주러 가면 그 매장 와이파이·태블릿에서 출퇴근을 못 찍던 문제"
   ],
   "upcoming": [
     "2단계: 발주 화면 «맞춤 제작 의뢰» 입구 · 판매자 의뢰함(대화·파일) · «견적 상품 만들기» · 알림",
@@ -61,7 +68,10 @@
     "새 알림 카테고리 staff_late(매장 관리자 · 직원이 «I'll be late» 보낼 때만 푸시+메일 · 알림은 근무 구간당 처음 1번, 도착 예정이 10분 넘게 바뀌면 앞 알림 10분 뒤 다시 · 요청은 직원당 시간당 60회)",
     "운영 attendance 설정에 late_grace_minutes(기본 5)",
     "브랜드 «수정» 저장(수동 청구서): replaceItems:true + 항목 순서대로 금액 줄·세부 줄 — 줄 전체 교체 · 합계는 항목 금액 합 · 자동 발행 청구서는 이전 동작 그대로",
-    "PUT /api/invoices/:id replaceItems:true 인데 금액 줄 0개(또는 items 없음) → 400"
+    "PUT /api/invoices/:id replaceItems:true 인데 금액 줄 0개(또는 items 없음) → 400",
+    "근무지원: staff_shift_overrides.work_restaurant_id · attendance_records.work_restaurant_id 칸(NULL = 원래 매장 · 추가만 · 마이그 migrate-attendance-support.js)",
+    "새 API GET /api/restaurants/:id/attendance/support/stores · PUT /schedule/overrides 에 work_restaurant_id·to · clock/pin-lookup 에 user_id(같은 PIN 둘 = 409 PIN_AMBIGUOUS) · live·schedule 에 support_in · records ?scope=support_in · summary support_minutes",
+    "지원 매장이 없는 매장은 화면·동작 그대로(근무지 칸 안 보임)"
   ],
   "check_areas": [
     "공급업체 상품 화면 — 상품 등록 창에서 «주문제작» 고르면 재고 칸이 사라짐 · «고른 손님만» 고르면 손님 목록 · 저장 뒤 카드에 «전용 · 1곳»",
@@ -81,10 +91,10 @@
     "browser": "실브라우저 e2e supplier-custom-product.spec.js 15/15(3회) + Fable 재실행 5/5 — 등록 창 1440·390 · zh·ms · 매장 발주 카드. 전체 mount sweep 은 이번에 판정 불능: 개발 사이트 로그인 관문(11-28 09:49Z 켬) 때문에 sweep 이 어떤 화면도 못 엶(도구 문제 · 이 변경과 무관) — 운영 배포 전 sweep 도구를 고쳐 전체 1회 통과 필요 → 11-28 검사 도구 수리 뒤(관문 시험 표식 · 막히면 GATE_BLOCKED 즉시 실패 · 실패 줄 전부 표시 · 반증 2건) verify-all --full mount sweep 전체 통과(845초). 같은 실행의 번들 신선도 실패 1건은 다른 방(3a95bda0 인보이스)의 미커밋 소스 때문 — 이 묶음 화면은 서빙 번들에 들어 있음 ‖ [인보이스 세부 줄] verify-all --full 실브라우저 mount sweep 통과(크래시 0) · 세부 줄 모양을 눈으로 본 확인은 못 함(Irene 확인할 곳) ‖ [근무표] e2e attendance-roster.spec.js 3/3 연속 통과(근무표 저장·그 날만·늦어요·사유 관문·Time Clock·프로필·폰 390 넘침 0)",
     "printer": "인쇄 동작 무변경 — print-guard 8/8 변경 0 ‖ [인보이스 세부 줄] 인쇄 동작 무변경 — print-guard 8/8 변경 0 (청구서 인쇄 HTML 은 보호 파일 아님) ‖ [근무표] print-guard 8/8 변경 0 · MainLayout 무접촉",
     "migrations": "migrate-supplier-product-kind-audience.js (deploy · 칸 2개 + 표 1개 추가만 · 멱등 2회 확인 · 기존 116행 stock/all) ‖ [인보이스 세부 줄] migrate-invoice-detail-lines-br13261128001.js (deploy · 청구서 번호 한정 UPDATE 1문장 · 개발 0줄 · 시험 사본으로 4줄→두 번째 0줄 증명 · 운영 기대 15줄 — 운영 읽기 대조는 배포 방 몫(Irene «권고대로»)) ‖ [근무표] migrate-attendance-roster.js (deploy · 칸 4개 + 표 2개 추가만 · 멱등 2회)",
-    "sw_version": "6.30-invoice-items-editor-20261128",
+    "sw_version": "6.31-attendance-support-20261129",
     "fable_note": "Fable 설계 .claude/fable-design-20261128-quote-custom-product-route.md (Irene «권고대로») · 게이트 .claude/fable-gate-20261128-supplier-custom-product.md 1차 보완 필요(F1~F4·S1~S3) → 재판정 PASS(F1~F3 실호출 21/21 · 고장주입 1건 직접 재현 · 조건: 배포 전 mount sweep 도구 수리 후 전체 1회 통과) ‖ [인보이스 세부 줄] Fable 설계 .claude/fable-design-20261128-invoice-detail-lines.md · 게이트 판정은 .claude/fable-gate-20261128-invoice-detail-lines.md"
   },
-  "notes": "맞춤 제작(견적) 루트 1단계 — 공급업체 상품 종류 칸 + 전용 상품 · 마이그 1 · 민감(주문 무결성·DB 스키마·보이는 범위) → Fable 게이트 대상 · 보호 파일 0 ‖ 인보이스 세부 내용 줄 — 돈 경로(PUT·금액 계산) 접촉 · 마이그 1 → Fable 게이트 대상 · 보호 파일 0 ‖ 근무표↔출퇴근 — 새 표 2·칸 4 · 새 메일 카테고리 → Fable 게이트 대상 · 보호 파일 0 ‖ 청구서 항목 편집기(Fable §7 · 돈 경로 · 게이트 대상)",
+  "notes": "맞춤 제작(견적) 루트 1단계 — 공급업체 상품 종류 칸 + 전용 상품 · 마이그 1 · 민감(주문 무결성·DB 스키마·보이는 범위) → Fable 게이트 대상 · 보호 파일 0 ‖ 인보이스 세부 내용 줄 — 돈 경로(PUT·금액 계산) 접촉 · 마이그 1 → Fable 게이트 대상 · 보호 파일 0 ‖ 근무표↔출퇴근 — 새 표 2·칸 4 · 새 메일 카테고리 → Fable 게이트 대상 · 보호 파일 0 ‖ 청구서 항목 편집기(Fable §7 · 돈 경로 · 게이트 대상) ‖ 근무지원(다른 매장에서 일하는 날) — 칸 2·인덱스 2 · 매장 경계 넘는 기록 → Fable 게이트 대상 · 보호 파일 0",
   "irene_actions_after_deploy": [],
-  "fable_note": "Fable 설계 1 + 게이트 2(1차 보완 필요 → 재판정 PASS · 배포 전 mount sweep 수리·통과 조건) ‖ 인보이스 세부 줄: Fable 설계 1 + 게이트 1 ‖ 근무표: Fable 설계 1 + 게이트 1(진행)"
+  "fable_note": "Fable 설계 1 + 게이트 2(1차 보완 필요 → 재판정 PASS · 배포 전 mount sweep 수리·통과 조건) ‖ 인보이스 세부 줄: Fable 설계 1 + 게이트 1 ‖ 근무표: Fable 설계 1 + 게이트 1(진행) ‖ 근무지원: Fable 설계 1 + 게이트 1(진행)"
 }

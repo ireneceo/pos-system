@@ -298,6 +298,7 @@
       "body": "{{name}} memaklumkan bahawa mereka akan lewat untuk syif.",
       "shift": "Syif",
       "expected": "Jangkaan tiba",
+      "workAt": "Lokasi kerja",
       "reason": "Sebab",
       "cta": "Buka kehadiran hari ini",
       "pushTitle": "{{name}} akan lewat",

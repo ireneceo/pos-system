@@ -62,13 +62,13 @@ function reasonLabel(code, lang) {
   return code ? getEmailText(lang, 'attendance.lateNotice.reasons.' + code) : '—';
 }
 
-function lateNoticeEmail({ staffName, notice, expected, restaurantId, link }, lang = 'en') {
+function lateNoticeEmail({ staffName, notice, expected, restaurantId, link, placeName = null }, lang = 'en') {
   const t = (k, p) => getEmailText(lang, 'attendance.lateNotice.' + k, p);
   const title = t('heading');
   const reason = reasonLabel(notice.reason_code, lang) + (notice.reason_text ? ` — ${notice.reason_text}` : '');
   const body = `
     <p style="color:#374151;font-size:16px;margin:0 0 16px;">${esc(t('body', { name: staffName }))}</p>
-    ${rows([[t('shift'), `${notice.work_date} ${notice.shift_start}`], [t('expected'), expected || '—'], [t('reason'), reason]])}
+    ${rows([[t('shift'), `${notice.work_date} ${notice.shift_start}`], ...(placeName ? [[t('workAt'), placeName]] : []), [t('expected'), expected || '—'], [t('reason'), reason]])}
     ${button(t('cta'), link || `${BASE_URL}/restaurant/${restaurantId}/attendance?tab=today`)}`;
   return withRenderMeta({
     subject: t('subject', { name: staffName }),
@@ -78,11 +78,11 @@ function lateNoticeEmail({ staffName, notice, expected, restaurantId, link }, la
 }
 
 /** 같은 알림의 푸시 한 줄 */
-function latePushText({ staffName, shiftStart, expected, reasonCode }, lang = 'en') {
+function latePushText({ staffName, shiftStart, expected, reasonCode, placeName = null }, lang = 'en') {
   const t = (k, p) => getEmailText(lang, 'attendance.lateNotice.' + k, p);
   return {
     title: t('pushTitle', { name: staffName }),
-    body: t('pushBody', { shift: shiftStart, expected: expected || '—', reason: reasonLabel(reasonCode, lang) }),
+    body: t('pushBody', { shift: shiftStart, expected: expected || '—', reason: reasonLabel(reasonCode, lang) }) + (placeName ? ` · @ ${placeName}` : ''),
   };
 }
 

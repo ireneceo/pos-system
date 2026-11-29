@@ -32,6 +32,8 @@ const AttendanceRecord = sequelize.define('AttendanceRecord', {
   scheduled_start_at: { type: DataTypes.DATE, allowNull: true },
   scheduled_end_at: { type: DataTypes.DATE, allowNull: true },
   late_minutes: { type: DataTypes.INTEGER, allowNull: true },
+  // 근무지원(2026-11-29 · .claude/fable-design-20261129-attendance-support.md §2) — NULL = 집 매장 · 값 = 그 날 일하는 매장
+  work_restaurant_id: { type: DataTypes.INTEGER, allowNull: true },
 }, {
   tableName: 'attendance_records',
   timestamps: true,

@@ -134,6 +134,7 @@
     "migrate-faq-refresh-20261011.js",
     "migrate-create-staff-attendance.js",
     "migrate-attendance-roster.js",
+    "migrate-attendance-support.js",
     "migrate-create-profitability.js",
     "migrate-po-schedules-20261022.js",
     "migrate-po-payment-mirror-backfill.js",

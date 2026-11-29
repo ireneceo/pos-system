@@ -298,6 +298,7 @@
       "body": "{{name}} 님이 근무에 늦는다고 알려 왔습니다.",
       "shift": "근무",
       "expected": "도착 예정",
+      "workAt": "근무지",
       "reason": "사유",
       "cta": "오늘 출퇴근 보기",
       "pushTitle": "{{name}} 님이 늦습니다",

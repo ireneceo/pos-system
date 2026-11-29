@@ -60,7 +60,15 @@ export interface AttendanceRecord {
   late_minutes?: number | null;
   late_reason_code?: string | null;
   late_reason_text?: string | null;
+  // 근무지원(2026-11-29) — null = 집 매장에서 일함
+  work_restaurant_id?: number | null;
+  work_restaurant_name?: string | null;
+  foreign?: boolean;
+  home_store?: StoreRef | null;
 }
+
+/** 매장 이름표 {id,name} */
+export interface StoreRef { id: number; name: string | null; }
 
 export interface LeaveTypeRow {
   id: number;
@@ -164,7 +172,7 @@ export const WEEKDAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as
 
 // ───────── 근무표 연동 (2026-11-28 · .claude/fable-design-20261128-attendance-roster.md) ─────────
 
-export interface Segment { start: string; end: string; start_at?: string; end_at?: string; matched?: boolean; date?: string; }
+export interface Segment { start: string; end: string; start_at?: string; end_at?: string; matched?: boolean; date?: string; place_id?: number | null; }
 
 /** 서버가 정한 하루(utils/workSchedule.resolveDay) — 화면은 따로 계산하지 않는다 */
 export interface ScheduleDay {
@@ -173,9 +181,30 @@ export interface ScheduleDay {
   source: 'weekly' | 'override' | 'holiday' | 'leave';
   segments: Segment[];
   leave: { id: number; type: string | null; color: string | null; half_day: string | null } | null;
-  override: { id: number; note: string | null; is_off: boolean } | null;
+  override: { id: number; note: string | null; is_off: boolean; work_restaurant_id?: number | null } | null;
   holiday: { name: string; kind: string } | null;
   base_kind?: string;
+  /** 그 날 일하는 다른 매장(근무지원) — null = 이 매장 */
+  place?: StoreRef | null;
+}
+
+/** 다른 매장에서 이 매장으로 오는 지원(읽기만) — 오지 않는 날은 null */
+export interface SupportInRow {
+  user_id: number;
+  name: string;
+  home_store: StoreRef | null;
+  days: ({ date: string; segments: Segment[]; note: string | null } | null)[];
+}
+
+/** 오늘 이 매장에 지원 온 직원(/live.support_in) */
+export interface SupportLiveRow {
+  user_id: number;
+  name: string;
+  home_store: StoreRef | null;
+  segments: Segment[];
+  state: 'upcoming' | 'due' | 'not_in' | 'missed' | 'working' | 'done' | 'no_time';
+  late_by: number | null;
+  open: { id: number; clock_in_at: string } | null;
 }
 
 export type ShiftTimes = Record<string, Segment[]>;
@@ -199,6 +228,7 @@ export interface ShiftInfo {
   late_now_minutes: number | null;
   can_notify_late: boolean;
   grace: number;
+  place_id?: number | null;
 }
 
 export interface LateNotice {

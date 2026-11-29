@@ -21,6 +21,8 @@ const StaffShiftOverride = sequelize.define('StaffShiftOverride', {
     set(v) { this.setDataValue('segments', Array.isArray(v) && v.length ? JSON.stringify(v) : null); },
   },
   note: { type: DataTypes.STRING(200), allowNull: true },
+  // 근무지원(2026-11-29 · .claude/fable-design-20261129-attendance-support.md §2) — NULL = 집 매장 · 값 = 그 날 일하는 매장
+  work_restaurant_id: { type: DataTypes.INTEGER, allowNull: true },
   created_by: { type: DataTypes.INTEGER, allowNull: true },
 }, {
   tableName: 'staff_shift_overrides',

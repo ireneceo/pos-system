@@ -17,7 +17,9 @@ const { localClockToUTC } = require('../utils/dateTimeHelper');
 const {
   STAFF_ROLES, common, admin, rid, fail, isActiveUser, serverError,
   loadStore, localDate, findStoreStaff, requireOwnStaff, graceOf, loadDayContext, saveWeekly, shiftFor, noticeView, dateRange,
+  placeNames,
 } = require('./attendance-shared');
+const { listSupportStores, isSupportStore } = require('../utils/supportStores');
 
 const SEG_ERRORS = {
   SEGMENTS_REQUIRED: 'Add working hours', TOO_MANY_SEGMENTS: 'At most 2 time blocks a day',
@@ -27,10 +29,11 @@ const SEG_ERRORS = {
   INVALID_DAY: 'Invalid day', DAYS_REQUIRED: 'days is required',
 };
 
-/** 직원 한 명의 날짜 목록 → 화면 모양 */
-function dayView(date, day) {
+/** 직원 한 명의 날짜 목록 → 화면 모양 (names = 근무지 이름 Map · 근무지원 2026-11-29) */
+function dayView(date, day, names) {
   return {
     date, kind: day.kind, source: day.source, segments: day.segments || [],
+    place: day.place ? (names?.get(Number(day.place)) || { id: day.place, name: null }) : null,
     leave: day.leave || null,
     override: day.override || null,
     holiday: day.holiday || null,
@@ -51,15 +54,30 @@ router.get('/schedule', ...admin, async (req, res) => {
       attributes: ['id', 'full_name', 'username', 'role', 'is_active'], order: [['full_name', 'ASC']],
     })).filter(isActiveUser);
     const ctx = await loadDayContext(rid(req), staff.map(u => u.id), dates[0], dates[6]);
+    const names = await placeNames(ctx.placeIds);
+    // 다른 매장에서 이 매장으로 오는 지원(읽기만) — 그 직원의 다른 날은 null(남의 매장 근무표를 보여 주지 않는다 · 근무지원 §3-5)
+    const ins = await StaffShiftOverride.findAll({
+      where: { work_restaurant_id: rid(req), restaurant_id: { [Op.ne]: rid(req) }, date: { [Op.between]: [dates[0], dates[6]] }, is_off: false },
+      include: [{ model: User, as: 'user', attributes: ['id', 'full_name', 'username', 'restaurant_id', 'is_active'], required: false }],
+    });
+    const homeNames = await placeNames(ins.map(o => o.restaurant_id));
+    const supportIn = new Map();
+    for (const o of ins) {
+      const u = o.user;
+      if (!u || !isActiveUser(u) || Number(u.restaurant_id) !== Number(o.restaurant_id)) continue;
+      if (!supportIn.has(u.id)) supportIn.set(u.id, { user_id: u.id, name: u.full_name || u.username, home_store: homeNames.get(Number(o.restaurant_id)) || null, days: dates.map(() => null) });
+      supportIn.get(u.id).days[dates.indexOf(o.date)] = { date: o.date, segments: o.segments, note: o.note };
+    }
     return res.json({ success: true, data: {
       week_start: week, dates, today, grace: graceOf(store.settings),
+      support_in: [...supportIn.values()].sort((a, b) => String(a.name).localeCompare(String(b.name))),
       holidays: ctx.holidays.map(h => ({ date: h.date, name: h.name, kind: h.kind })),
       staff: staff.map(u => {
         const x = ctx.byUser.get(u.id);
         return {
           user_id: u.id, name: u.full_name || u.username, role: u.role,
           rest_days: x.rest_days, shift_times: x.shift_times,
-          days: dates.map(d => dayView(d, x.days.get(d))),
+          days: dates.map(d => dayView(d, x.days.get(d), names)),
         };
       }),
     } });
@@ -78,7 +96,32 @@ router.put('/schedule/weekly/:userId', ...admin, async (req, res) => {
   } catch (e) { return serverError(res, e, 'schedule weekly'); }
 });
 
-/** 이 날만 바꾸기 — 직원·날짜당 1줄(있으면 고침) */
+/** 근무지원 — 이 매장에서 직원을 보낼 수 있는 매장(같은 브랜드·같은 오너 · 빈 배열이면 화면이 근무지 칸을 숨긴다) */
+router.get('/support/stores', ...admin, async (req, res) => {
+  try {
+    return res.json({ success: true, data: { stores: await listSupportStores(rid(req)) } });
+  } catch (e) { return serverError(res, e, 'support stores'); }
+});
+
+const MAX_REPEAT_DAYS = 31;
+
+/** 이 날만 바꾸기 줄 1개 upsert — 직원·날짜당 1줄(있으면 고침) */
+async function upsertOverride(data, transaction) {
+  const where = { user_id: data.user_id, date: data.date };
+  const existing = await StaffShiftOverride.findOne({ where, transaction });
+  try {
+    if (existing) return await existing.update(data, { transaction });
+    return await StaffShiftOverride.create(data, { transaction });
+  } catch (e) {
+    // 동시에 두 번 눌러 UNIQUE(user_id,date) — 다시 읽어 고친다
+    if (e.name !== 'SequelizeUniqueConstraintError' || transaction) throw e;
+    return (await StaffShiftOverride.findOne({ where })).update(data);
+  }
+}
+
+const overrideView = (row) => ({ id: row.id, user_id: row.user_id, date: row.date, is_off: !!row.is_off, segments: row.segments, note: row.note, work_restaurant_id: row.work_restaurant_id || null });
+
+/** 이 날만 바꾸기 — 직원·날짜당 1줄(있으면 고침). 근무지원: work_restaurant_id(지원 매장) · to(그 날까지 매일 · 최대 31일 · 쉬는 요일 건너뜀) */
 router.put('/schedule/overrides', ...admin, async (req, res) => {
   try {
     const body = req.body || {};
@@ -87,27 +130,54 @@ router.put('/schedule/overrides', ...admin, async (req, res) => {
     if (!W.isValidDate(body.date)) return fail(res, 400, 'VALIDATION_ERROR', 'date must be YYYY-MM-DD');
     const store = await loadStore(rid(req));
     const today = localDate(new Date(), store.tz);
-    if (body.date < W.addDays(today, -31) || body.date > W.addDays(today, 366)) return fail(res, 400, 'DATE_OUT_OF_RANGE', 'Date must be within the last month or the next year');
+    const inRange = (d) => d >= W.addDays(today, -31) && d <= W.addDays(today, 366);
+    if (!inRange(body.date)) return fail(res, 400, 'DATE_OUT_OF_RANGE', 'Date must be within the last month or the next year');
     const isOff = body.is_off === true;
+
+    // 근무지 — 없음/null/자기 매장 = 집 매장
+    const wr = body.work_restaurant_id;
+    let placeId = null;
+    if (wr != null && wr !== '' && Number(wr) !== rid(req)) {
+      if (isOff) return fail(res, 400, 'VALIDATION_ERROR', 'A day off cannot have a work location');
+      if (!(await isSupportStore(rid(req), wr))) return fail(res, 400, 'NOT_SUPPORT_STORE', 'That store is not linked to this store (same brand or owner)');
+      placeId = Number(wr);
+    }
+
     let segments = [];
     if (!isOff) {
-      const n = W.normalizeSegments(body.segments);
-      if (n.error) return fail(res, 400, n.error, SEG_ERRORS[n.error] || n.error);
-      segments = n.segments;
+      // 지원 날만 시간 비움 허용(= 근무·시간 미정 → 지각 판정 안 함)
+      if (placeId && (body.segments == null || (Array.isArray(body.segments) && !body.segments.length))) segments = [];
+      else {
+        const n = W.normalizeSegments(body.segments);
+        if (n.error) return fail(res, 400, n.error, SEG_ERRORS[n.error] || n.error);
+        segments = n.segments;
+      }
     }
     const note = body.note ? String(body.note).trim().slice(0, 200) || null : null;
-    const existing = await StaffShiftOverride.findOne({ where: { user_id: target.id, date: body.date } });
-    const data = { restaurant_id: rid(req), user_id: target.id, date: body.date, is_off: isOff, segments, note, created_by: req.user.id };
-    let row;
-    try {
-      if (existing) row = await existing.update(data);
-      else row = await StaffShiftOverride.create(data);
-    } catch (e) {
-      // 동시에 두 번 눌러 UNIQUE(user_id,date) — 다시 읽어 고친다
-      if (e.name !== 'SequelizeUniqueConstraintError') throw e;
-      row = await (await StaffShiftOverride.findOne({ where: { user_id: target.id, date: body.date } })).update(data);
+    const base = { restaurant_id: rid(req), user_id: target.id, is_off: isOff, segments, note, created_by: req.user.id, work_restaurant_id: placeId };
+
+    if (body.to != null && body.to !== '') {
+      if (!W.isValidDate(body.to) || body.to < body.date) return fail(res, 400, 'VALIDATION_ERROR', 'to must be YYYY-MM-DD on or after date');
+      if (body.to > W.addDays(body.date, MAX_REPEAT_DAYS - 1)) return fail(res, 400, 'RANGE_TOO_LONG', `At most ${MAX_REPEAT_DAYS} days at once`);
+      if (!inRange(body.to)) return fail(res, 400, 'DATE_OUT_OF_RANGE', 'Date must be within the last month or the next year');
+      const { sequelize } = require('../config/database');
+      const { StaffWorkProfile } = require('../models');
+      const profile = await StaffWorkProfile.findByPk(target.id);
+      const rest = new Set((profile?.rest_days || []).map(Number));
+      const { weekdayOf } = require('../utils/leaveDays');
+      const saved = []; const skipped = [];
+      await sequelize.transaction(async (transaction) => {
+        for (let d = body.date; d <= body.to; d = W.addDays(d, 1)) {
+          if (rest.has(weekdayOf(d))) { skipped.push(d); continue; }
+          const row = await upsertOverride({ ...base, date: d }, transaction);
+          saved.push({ id: row.id, date: row.date });
+        }
+      });
+      return res.json({ success: true, data: { user_id: target.id, work_restaurant_id: placeId, saved, skipped } });
     }
-    return res.json({ success: true, data: { id: row.id, user_id: row.user_id, date: row.date, is_off: !!row.is_off, segments: row.segments, note: row.note } });
+
+    const row = await upsertOverride({ ...base, date: body.date });
+    return res.json({ success: true, data: overrideView(row) });
   } catch (e) { return serverError(res, e, 'schedule override'); }
 });
 
@@ -132,9 +202,10 @@ router.get('/me/schedule', ...common, requireOwnStaff, async (req, res) => {
     const ctx = await loadDayContext(rid(req), [req.user.id], from, to);
     const x = ctx.byUser.get(Number(req.user.id));
     const dates = [...x.days.keys()];
+    const names = await placeNames(ctx.placeIds);
     return res.json({ success: true, data: {
       from, to, today, rest_days: x.rest_days, shift_times: x.shift_times,
-      days: dates.map(d => dayView(d, x.days.get(d))),
+      days: dates.map(d => dayView(d, x.days.get(d), names)),
     } });
   } catch (e) { return serverError(res, e, 'me/schedule'); }
 });
@@ -150,7 +221,7 @@ const lateLimiter = rateLimit({
 });
 
 const RENOTIFY_MS = 10 * 60 * 1000;
-async function notifyLate(restaurantId, notice, staffName, tz, { isNew, moved }) {
+async function notifyLate(restaurantId, notice, staffName, tz, { isNew, moved, placeId = null }) {
   if (!isNew && !moved) return;
   if (!isNew && notice.notified_at && Date.now() - new Date(notice.notified_at).getTime() < RENOTIFY_MS) return;
   try {
@@ -158,18 +229,29 @@ async function notifyLate(restaurantId, notice, staffName, tz, { isNew, moved })
     const { lateNoticeEmail, latePushText } = require('../utils/attendanceEmail');
     const { goLink } = require('../utils/notificationLinks');
     const pushService = require('../services/pushService');
-    const ids = (await getRestaurantAdminIds(restaurantId)).filter(id => id !== notice.user_id);
+    // 받는 사람 = 집 매장 관리자 ∪ 그 날 근무지 매장 관리자(근무지원 §3-5) — 사람마다 자기 매장 주소
+    const storeOf = new Map();
+    for (const id of await getRestaurantAdminIds(restaurantId)) storeOf.set(id, restaurantId);
+    let placeName = null;
+    if (placeId && Number(placeId) !== Number(restaurantId)) {
+      for (const id of await getRestaurantAdminIds(placeId)) if (!storeOf.has(id)) storeOf.set(id, Number(placeId));
+      placeName = (await placeNames([placeId])).get(Number(placeId))?.name || null;
+    }
+    storeOf.delete(notice.user_id);
+    const ids = [...storeOf.keys()];
     if (!ids.length) return;
     const expected = notice.expected_at ? new Date(notice.expected_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: tz }) : null;
     const users = await User.findAll({ where: { id: ids }, attributes: ['id', 'preferred_language'] });
     for (const u of users) {
-      const p = latePushText({ staffName, shiftStart: notice.shift_start, expected, reasonCode: notice.reason_code }, u.preferred_language || 'en');
-      pushService.sendPushToUser(u.id, { category: 'staff_late', title: p.title, body: p.body, url: `/restaurant/${restaurantId}/attendance?tab=today` }, { storeScope: restaurantId })
+      const sid = storeOf.get(u.id);
+      const p = latePushText({ staffName, shiftStart: notice.shift_start, expected, reasonCode: notice.reason_code, placeName }, u.preferred_language || 'en');
+      pushService.sendPushToUser(u.id, { category: 'staff_late', title: p.title, body: p.body, url: `/restaurant/${sid}/attendance?tab=today` }, { storeScope: sid })
         .catch(e => console.error('[attendance] late push:', e.message));
     }
     await sendNotificationBatch(ids, 'staff_late', async (user) => {
-      const a = await getUserAddressee(user.id, 'restaurant', restaurantId);
-      return Object.assign(lateNoticeEmail({ staffName, notice, expected, restaurantId, link: goLink(a, 'attendance_today') }, user.preferred_language || 'en'), { _addressee: a });
+      const sid = storeOf.get(user.id) || restaurantId;
+      const a = await getUserAddressee(user.id, 'restaurant', sid);
+      return Object.assign(lateNoticeEmail({ staffName, notice, expected, restaurantId: sid, placeName, link: goLink(a, 'attendance_today') }, user.preferred_language || 'en'), { _addressee: a });
     });
     await notice.update({ notified_at: new Date() });
   } catch (e) { console.error('[attendance] notifyLate:', e.message); }
@@ -223,7 +305,7 @@ router.post('/late-notices', ...common, requireOwnStaff, lateLimiter, async (req
         await row.update({ expected_at: expectedAt, reason_code: code, reason_text: text, source: 'advance' });
       }
     }
-    notifyLate(rid(req), row, user?.full_name || user?.username || '', store.tz, { isNew, moved });
+    notifyLate(rid(req), row, user?.full_name || user?.username || '', store.tz, { isNew, moved, placeId: shift.next.place_id || null });
     return res.status(isNew ? 201 : 200).json({ success: true, data: noticeView(row) });
   } catch (e) { return serverError(res, e, 'late notice'); }
 });

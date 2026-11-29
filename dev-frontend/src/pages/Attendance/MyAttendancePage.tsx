@@ -3,6 +3,7 @@
  * 큰 버튼 하나로 출근 ↔ 퇴근, 매장 네트워크가 아니면 관리자 PIN 칸. 아래: 오늘·이번 달 기록, 휴가 잔여·신청·내 신청.
  * 설계 .claude/fable-design-20261016-staff-attendance.md §4-2.
  * 근무표 연동(2026-11-28 · fable-design-20261128-attendance-roster §4-2): 오늘 근무 줄 · «I'll be late» · 늦게 찍을 때 사유 · My schedule 14일.
+ * 근무지원(2026-11-29 · fable-design-20261129-attendance-support §4): 오늘 근무지 한 줄 · 네트워크 문구는 근무지 매장 · 내 일정 «→ 매장».
  */
 import React, { useCallback, useEffect, useState } from 'react';
 import styled from 'styled-components';
@@ -12,7 +13,7 @@ import { Container, Header, Title, Content } from '../../components/UI/PageCompo
 import { DataTableContainer, DataTable, DataTableHead, DataTableHeaderCell, DataTableRow, DataTableCell, DataTableEmpty } from '../../components/UI/DataTable';
 import { Button } from '../../components/UI/Button';
 import { formatTime, formatDateTime } from '../../utils/dateFormat';
-import { attendanceApi, AttendanceRecord, LeaveBalance, LeaveRequestRow, formatMinutes, formatPeriod, todayIn, ShiftInfo, LateNotice, ScheduleDay, formatSegments, dayText, dayLabel, lateNowMinutes, clockInBlockedByReason } from './attendanceApi';
+import { attendanceApi, AttendanceRecord, LeaveBalance, LeaveRequestRow, formatMinutes, formatPeriod, todayIn, ShiftInfo, LateNotice, ScheduleDay, StoreRef, formatSegments, dayText, dayLabel, lateNowMinutes, clockInBlockedByReason } from './attendanceApi';
 import LateNoticeModal from './LateNoticeModal';
 import LateReasonPicker, { LateBadge } from './LateReasonPicker';
 import { Card, CardTitle, Muted, Row, Spacer, Badge, Dot, ErrorBox, InfoBox, TextInput, PersonGrid, PersonCard, PersonName } from './attendanceStyles';
@@ -46,6 +47,8 @@ interface Status {
   on_store_network?: boolean | null;
   shift?: ShiftInfo | null;
   late_notice?: LateNotice | null;
+  /** 오늘 다른 매장에서 일함(근무지원) — 네트워크 검사도 그 매장 기준 */
+  work_place?: StoreRef | null;
 }
 
 
@@ -103,7 +106,12 @@ const MyAttendancePage: React.FC = () => {
     if (action === 'in' && lateReason) body.late_reason_code = lateReason;
     const r = await attendanceApi<{ record: AttendanceRecord }>(restaurantId, '/clock', { method: 'POST', body });
     if (!r.ok) {
-      if (r.code === 'NETWORK_MISMATCH') { setNeedPin(true); setError(t('my.networkMismatch', 'You are not on the store network. Connect to the store Wi-Fi, or ask a manager to enter their PIN.')); }
+      if (r.code === 'NETWORK_MISMATCH') {
+        setNeedPin(true);
+        setError(status.work_place
+          ? t('support.networkMismatch', 'Today you work at {{name}} — connect to the {{name}} Wi-Fi, or ask a {{name}} manager to enter their PIN.', { name: status.work_place.name || '' })
+          : t('my.networkMismatch', 'You are not on the store network. Connect to the store Wi-Fi, or ask a manager to enter their PIN.'));
+      }
       else if (r.code === 'INVALID_ADMIN_PIN') setError(t('my.invalidAdminPin', 'Manager PIN is not correct.'));
       else setError(r.message || t('errors.save', 'Could not save'));
       return;
@@ -142,6 +150,11 @@ const MyAttendancePage: React.FC = () => {
           {showTodayShift && shift && (
             <div style={{ marginTop: 6, fontWeight: 600, color: '#0A2540' }} data-testid="my-today-shift">
               {shift.kind === 'work' ? t('my.todayShift', "Today's shift {{hours}}", { hours: formatSegments(shift.segments) }) : dayText(t, shift)}
+            </div>
+          )}
+          {status?.work_place && (
+            <div style={{ marginTop: 6, fontWeight: 600, color: '#635BFF' }} data-testid="my-work-place">
+              {t('support.todayAt', 'Today you work at {{name}}', { name: status.work_place.name || '' })}
             </div>
           )}
           {status && (
@@ -191,7 +204,13 @@ const MyAttendancePage: React.FC = () => {
                   )}
                 </div>
               )}
-              {status?.settings.network_restriction && <Muted style={{ marginTop: 10 }}>{t('my.networkNote', 'This store only allows clocking on the store Wi-Fi.')}</Muted>}
+              {status?.settings.network_restriction && (
+                <Muted style={{ marginTop: 10 }}>
+                  {status.work_place
+                    ? t('support.networkNote', '{{name}} only allows clocking on its Wi-Fi.', { name: status.work_place.name || '' })
+                    : t('my.networkNote', 'This store only allows clocking on the store Wi-Fi.')}
+                </Muted>
+              )}
               <NetworkStatus onStoreNetwork={status?.on_store_network} style={{ marginTop: 8 }} />
             </>
           )}
@@ -208,7 +227,7 @@ const MyAttendancePage: React.FC = () => {
           ))}
         </Card>
 
-        {schedule.some(d => d.kind !== 'work' || d.segments.length) && (
+        {schedule.some(d => d.kind !== 'work' || d.segments.length || d.place) && (
           <Card data-testid="my-schedule">
             <CardTitle>{t('my.scheduleTitle', 'My schedule')}</CardTitle>
             {schedule.map(d => {
@@ -218,6 +237,7 @@ const MyAttendancePage: React.FC = () => {
                   <span style={{ width: 110, fontWeight: isToday ? 600 : 400 }}>{dayLabel(t, d.date)}</span>
                   <span style={{ color: d.kind === 'work' ? '#111827' : '#6B7280' }}>
                     {d.kind === 'leave' && <Dot color={d.leave?.color} />}{dayText(t, d)}
+                    {d.place && <span style={{ color: '#635BFF', fontWeight: 600 }}> → {d.place.name || `#${d.place.id}`}</span>}
                   </span>
                   <Spacer />
                   {d.override && <Badge tone="purple" title={d.override.note || ''}>{t('my.changed', 'Changed')}</Badge>}

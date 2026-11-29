@@ -1,5 +1,45 @@
 ## 현재 작업 상태
 
+### ✅ 완료 (2026-11-29) — 다른 매장 근무지원(같은 브랜드·같은 오너 매장으로 «그 날만») [Claude Code · 백그라운드 작업방 cc96b3d6]
+- Fable gate PASS(`.claude/fable-gate-20261129-attendance-support.md` · 막는 결함 0 · 내가 정한 11가지 전부 승인 · 경계 독립 실호출 17건 · 매장 33곳 전수 데모/실매장 섞인 쌍 0)
+- 배포 조건: ① 미커밋 — 지금 준비된 11/29 배포분(1c5c98427 · sw 6.30)에 안 들어 있음 → 커밋 뒤 배포 준비를 다시 거쳐 다음 배포에(6.30 준비분과 섞지 않음) ② 실기기 두 매장 와이파이 폰 출근 1회(막지 않음)
+- 확인 못 함: 실기기 와이파이 · 실메일 · 운영 DB · 같은 브랜드 양성 API 실호출(함수 단위·전수 대조만)
+- 운영 반영: 다음 배포 때
+- 다음 할 일(Fable 뒷일 · 막지 않음 · 다음 출퇴근 작업 때 묶음): ① 배정 뒤 휴가 승인된 날 받는 매장 support_in 에서 빼기 ② 태블릿 PIN 경로에도 isSupportStore 재확인 ③ 주간 근무표가 아예 없는 직원 빈 칸은 주간 창 먼저 ④ loadStore(근무지) null 이면 self 퇴근·me/status 500 → 집 매장으로 · 그 밖: 받는 매장에 집 매장 note 보임 · «Support received» 는 지금 연결된 매장만
+
+### (이전) 답 기다림: 다른 매장 근무지원 — 멈춘 Fable 완료 검증을 다시 돌려도 될까요? [Claude Code · 백그라운드 작업방 cc96b3d6 · 2026-11-29] → 같은 Fable 이 이어서 끝냄(PASS) · 질문 거둠
+- 무엇: 구현·검증은 다 끝남(아래). 마지막 단계 Fable 완료 검증(gate) 중 Fable 이 허락 창을 띄웠고 3분 넘게 답이 없어 상황판이 창을 닫음 — 그 명령은 실행 안 함 · 판정 파일 `.claude/fable-gate-20261129-attendance-support.md` 는 아직 없음(또는 미완)
+- 왜 Irene: 허락 창을 넘기는 것은 Irene 만 · 반쯤 고친 코드 없음(파일은 전부 완성 상태)
+- 선택지: 가) 다시 돌림 — 같은 사실로 Fable 검증 1회 다시(허락 창이 또 뜨면 Irene 가 «예») / 나) 지금은 두고 다음 정기 점검·배포 준비 방에서 검증 · 그때까지 운영 배포 안 나감(마커 없음)
+- Opus 의견: 가)
+- 답이 오면: 가) Fable gate 다시 → PASS 면 마커(note 에 판정 요지) → ✅ 보고 / 나) 이대로 «다음 할 일» 로
+
+### 다른 매장 근무지원 — 구현 기록 · Irene «fable이 하게 해» → Fable 설계 확정(`.claude/fable-design-20261129-attendance-support.md` · 방식 «근무지원 배정» · Irene 질문 0) [Claude Code · 작업방 cc96b3d6 · 2026-11-29]
+- 화면 끝: DayShiftModal(근무지·언제까지) · ScheduleTab(«→ 매장» · 다른 매장에서 오는 지원) · TodayTab(지원 온 직원) · RecordsTab(지원 받은 기록 · 다른 매장 근무 시간) · MyAttendance(오늘 근무지) · TimeClock(같은 PIN 이름 고르기) · i18n support 29키 4언어 · SW 6.31-attendance-support-20261129 · 배포 기록 합침
+- 화면 검증: 타입 신규 0 · 빌드 1회 · verify-all --full 24/24(deploy-ready 는 기록 sw 칸 고친 뒤 단독 통과) · e2e attendance-support 3회 연속 3/3 · 기존 attendance-roster 1/1 · print-guard 8/8 · design-guard 신규 0
+- 시험 데이터(남김): 매장 2 «Support Test Aina» 오늘·내일 → 매장 3 Sunset Cafe(note Support demo)
+- 백엔드 끝: 마이그 `migrate-attendance-support.js`(칸 2·인덱스 2 · deploy 등록 · dev 적용) · `utils/supportStores.js` · workSchedule place · shared(resolvePlace·placeNames·findClockTarget) · clock/pin-lookup · 근무표 API(support/stores · overrides work_restaurant_id·to) · live/records/summary · 늦어요 받는 사람 두 매장
+- 검증(빌드 없이): 임시 실호출 39/39 · 늦어요 받는 사람(발송 가로챔) 통과 · 고장주입 3/3 · health-check security 115/115(새 1건 · 고장주입으로 실패 확인) · pos 74/74 · jest work-schedule 28/28
+- 남은 것: 화면(DayShiftModal·ScheduleTab·TodayTab·RecordsTab·MyAttendance·NetworkStatus·TimeClock) + i18n → 빌드 1회 → verify-all --full → Fable gate
+
+### (이전) 답 기다림: 다른 매장 근무지원을 어느 방식으로 만들까요? (가 «표시만» / 나 «근무지원 배정» / 다 «두 매장 정식 소속») [Claude Code · 백그라운드 작업방 cc96b3d6 · 2026-11-29]
+- Irene «출퇴근 … 근무지(다른 레스토랑에도 가능하게 표시 연동 가능? 그냥 표시만? 출퇴근 어떻게 표시하게 하지? 근무지원... 같은 브랜드나 같은 레스토랑 오너면...) 가능한지 검토»
+- 사실(코드 읽기): 직원은 users.restaurant_id 매장 1곳 소속 · 근무표(staff_work_profiles)도 사람당 1매장 · 출퇴근 기록은 매장별 줄 · «열린 출근 1개» 는 매장 상관없이 사람당 1개(두 매장 동시 출근 불가 — 이미 보장)
+- 이미 있는 것: «Staff 모자»(user_contexts — 다른 매장 직원 자격, 그 매장 관리자가 승인 · 개발 1건) · 매장 사람 목록 listRestaurantPeopleIds(소속 ∪ 모자)
+- 지금 빠진 곳: 모자로 B 매장에 들어가도 출퇴근 쪽 직원 찾기(findStoreStaff)가 소속 칸만 봐서 B 에서 못 찍음 · B 태블릿 PIN 도 B 소속만 찾음 · 근무표도 B 에 안 보임 · 같은 브랜드/같은 오너 자동 판정 없음
+- 선택지: 가) 표시만 — 집 매장 근무표 그 날에 «→ B 매장 지원» 글자 · 출퇴근은 그대로 집 매장(B 와이파이면 매장 네트워크 검사에 막힘) / 나) 근무지원 배정 — 집 매장 관리자가 날짜+B 매장 지정(같은 브랜드·같은 오너만) → 그 날 B 에서 폰·B 태블릿 PIN 으로 찍힘, 기록은 집 매장 시간 합계에 «@B» 표시, B «Today» 에 «지원 온 직원» / 다) 두 매장 정식 소속 — 이미 있는 Staff 모자로 B 에도 소속 · 매장마다 근무표·기록 따로(근무표 표 구조 바꿈 · 가장 큼)
+- Opus 의견: 나) — «근무지원» 말 그대로이고 시간은 집 매장 한 곳에 모임(나중 급여) · 매장마다 일정 두 벌 안 생김. 고정으로 두 매장 일하는 사람이 많아지면 그때 다)
+- 답이 오면: 고른 방식을 Fable 설계(새 칸·권한 경계·PIN 겹침·네트워크 검사) → 구현 → 검증
+
+### ✅ 완료 (2026-11-29) — PurpleHere 배포 막음(r12cf1568 · 청구서 830) 풀림 [Claude Code · 백그라운드 작업방 5d89ac]
+- Irene 가 이 방에서 `! bash …/unhold-purplehere.sh` 실행 → 상황판 state.json deployHold.purplehere = {} 읽기 확인 · 다음 정기 점검·«배포» 버튼으로 나감
+- (AI 가 직접 풀기: 상황판 API ROLE 403 · 파일 직접 수정은 안전장치가 거부 → Irene 실행으로)
+
+### (이전) 답 기다림: 상황판에서 PurpleHere 배포 막음(배포 준비 · 청구서 830)을 풀고 «했어요» 라고 답해 주실래요? [Claude Code · 백그라운드 작업방 5d89ac · 2026-11-29]
+- 무엇: 830 대조 15·0·0·0 으로 풀림 조건 충족(아래 ✅ · 이 방도 같은 읽기 스크립트로 같은 숫자 확인) · 배포 준비 방 ✅ 끝남
+- 왜 Irene: 막음 풀기(`deploy-unhold`)는 주인만 — AI 방은 막기만 가능
+- 답이 오면: 상황판 막음 표식이 0 인지 읽기로 확인 → 다음 정기 점검·«배포» 버튼으로 나감(이 방은 배포 안 함)
+
 ### ✅ 완료 (2026-11-29) — 배포 준비 · 운영 청구서 830 대조 15·0·0·0 [배포 준비 작업방 12cf1568] — 막음 풀기는 Irene(상황판 · 답 방 5d89ac 가 안내)
 - 운영 830 대조 결과(Irene «!» 실행): 조건 일치 15 · line_detail 카테고리 0 · line_detail 줄 0 · «Service: » 시작 0 → Fable 조건 1 충족 · 금액 줄 3개 item_type service = invoice_category service(같음)
 - §7-5 사실: service_description·notes 에 Irene 긴 글 같은 내용 · custom_description null · modification_history [] · 18줄 전부 11:58:24Z(청구서 생성 11:44:47Z) · 요청 기록 grep 0건(로그 형식이 달라 못 찾았을 수 있음 — «DB 직접 쓰기» 확정 못 함) · 줄 문구 «Installation &amp; …» 처럼 & 가 &amp; 로 저장돼 있음(배포 뒤 Irene 가 수정 창에서 고칠 수 있음 · 방은 안 고침)
@@ -32,6 +72,8 @@
 - 없음 — 지시 대기
 
 ### 후속 후보 (아이디어 메모, 확정 X — /개발시작 자동 추천 대상 아님)
+- (근무지원 · Fable 비차단 뒷일 4) ① 배정 뒤 휴가 승인된 날 받는 매장 support_in 에서 빼기 ② 태블릿 PIN 경로 isSupportStore 재확인 ③ 주간 근무표 없는 직원 빈 칸은 주간 창 먼저 ④ loadStore(근무지) null → 집 매장으로(지금 500) · 그 밖: 받는 매장에 집 매장 note 보임 · «Support received» 는 지금 연결된 매장만
+- (근무지원 다음 범위) 하루 두 매장 쪼개기 · 두 매장 정식 소속 · 받는 매장 요청/승인 · 오너·브랜드 여러 매장 근무표 · 매장 간 인건비 정산
 - (근무표 · Fable 비차단 뒷일) e2e attendance-roster 소음 필터에서 /api/ 5xx 따로 잡기 · 출퇴근 안내 카드가 펼쳐져 있으면 근무표가 첫 화면 아래로 밀림
 - (근무표 다음 범위) 지난 달 결근 집계 · 안 온 사람 자동 알림 · 조퇴/초과근무 · 지각 인정 처리 · 동료 일정 보기
 - (Fable 권고 · 묶어서 작은 일 하나) ① `routes/invoices-list.js` GET /invoices include attributes 에 id·quantity·unit·unit_price·fixed_amount 추가(발행자 화면 수량 늘 1 · 세부 줄 수량 빈칸) — 화면 전후 대조와 함께 ② PUT `incomingRows`: 표식 없는 items(줄 수 = 기존)를 보내면 세부 줄이 0원 service 줄로 한 벌 더 생김 — 같은 자리 기존 줄 종류로 먼저 채운 뒤 거르기(우리 화면 3곳은 표식을 실어 안 일어남)

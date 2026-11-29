@@ -260,3 +260,13 @@ PIN 4자리 → 직원 이름·현재 상태 확인 → «출근»/«퇴근» �
 - 설계에 더한 것 1: 어제의 자정 넘김 구간도 오늘 출근 후보(18:00–02:00 근무자 01:00 출근 · D7).
 - 비범위(다음): 지난 달 결근 집계 · 안 온 사람 자동 알림 · 조퇴/초과근무 표시 · 지각 인정 처리 · 동료 일정 · 교대 맞바꾸기 · 급여.
 - 시험 데이터: `scripts/seed-attendance-roster-demo.js`(개발만·멱등) — 데모 38 Aina 월~토 10–18 · Bala 2구간 · Mei 시간 미정.
+
+## 13. 근무지원 — 다른 매장에서 일하는 날 (2026-11-29 · [Claude Code] 작업방 cc96b3d6)
+> 원본 설계 `.claude/fable-design-20261129-attendance-support.md`(Fable · Irene «fable이 하게 해» · Irene 질문 0). 방식 = «근무지원 배정»(표시만·두 매장 정식 소속은 기각 — 이유는 원본 §0-1).
+- Irene 원문: «근무지(다른 레스토랑에도 가능하게 표시 연동 가능? 그냥 표시만? 출퇴근 어떻게 표시하게 하지? 근무지원... 같은 브랜드나 같은 레스토랑 오너면...)»
+- **소속·주간 근무표·휴가·합계는 집 매장 한 곳.** 바뀌는 것은 그 «날» 의 근무지뿐 — `staff_shift_overrides.work_restaurant_id`(이 날만 바꾸기에 근무지 한 칸) · 기록 `attendance_records.work_restaurant_id`(출근 순간 박고 다시 계산 안 함). 두 표 모두 `restaurant_id` = 집 매장 그대로. 마이그 `migrate-attendance-support.js`(칸 2·인덱스 2 · 추가만).
+- 지원 갈 수 있는 매장 = `utils/supportStores.js` 한 곳: 같은 브랜드 OR 같은 오너(`restaurant_managers` ownership) AND 같은 시간대 · demo/test 표식 같음 · 상대 영업 상태(active·trial·overdue). **사람의 매장 접근 판정이 아님**(접근 판정 4곳 무접촉).
+- 배정 = 집 매장 관리자(근무표 «이 날만» 창의 Work location · Repeat until 최대 31일 · 쉬는 요일 건너뜀 · 지원 날은 시간 비워도 됨). B 매장 관리자는 읽기만(Today «Support staff today» · Schedule «Support from other stores» — 그 직원의 다른 날은 안 보임 · Records «Support received»). 고치기는 집 매장만(B 의 PATCH = 404).
+- 찍기: 자기 폰 = 집 매장 계정 그대로, 네트워크 검사는 근무지 매장 설정·주소(관리자 PIN 도 근무지 매장 관리자) · B 태블릿 = 그 날(어제·오늘) B 로 배정된 직원 PIN 도 통함, 같은 PIN 이면 409 `PIN_AMBIGUOUS` → 이름 고름 · 집 매장 태블릿 = 언제나(근무지 null). 지각은 집 매장 근무표·grace.
+- «늦어요» 알림 = 집 매장 관리자 ∪ 근무지 매장 관리자(사람마다 자기 매장 주소 · 메일에 «Work location» 줄).
+- 비범위(다음): 하루를 두 매장으로 쪼개기 · 두 매장 정식 소속 · B 가 지원 요청/승인 · 오너·브랜드 화면에서 여러 매장 근무표 · 매장 간 인건비 정산(지금은 `/summary.support_minutes` 숫자만).

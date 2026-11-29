@@ -15976,6 +15976,48 @@ function defineAttendanceTests() {
       await rosterRestore(snap);
     }
   });
+
+  // ── 근무지원 (2026-11-29 · .claude/fable-design-20261129-attendance-support.md §6-13) ──
+  //   같은 오너 데모 쌍 2↔3 · 연결 없는 38. 시험 계정은 [확인용] 대신 영어 이름(화면에 보임) · is_test · 관리자는 @example.com.
+  //   이 시험이 만든 이 날만 바꾸기·기록만 지운다(남겨 둔 «Support demo» 줄은 손대지 않는다 — 날짜·note 로 가림).
+  test('security', '근무지원 — 연결 없는 매장 배정 400 · 배정 없는 PIN 다른 매장 태블릿 401 · 지원 받은 매장 기록 고치기 404 · 연결 없는 매장 0줄', async () => {
+    const { User } = require('../models');
+    const { sequelize } = require('../config/database');
+    const mk = async (username, full_name, role, rid, pin) => (await User.findOrCreate({ where: { username }, defaults: {
+      username, full_name, role, restaurant_id: rid, pin_code: pin, permissions: role === 'Staff' ? ['access_pos'] : [], is_active: true, is_test: true,
+      email_verified: false, email: role === 'Restaurant Admin' ? `${username.replace(/[^a-z0-9]/gi, '-')}@example.com` : null,
+      password: 'Hc' + require('crypto').randomBytes(8).toString('hex') + '9A',
+    } }))[0].id;
+    const { a: a38, m: m38 } = await ensure();
+    const sa = await mk('r2:chk-sup-a', 'Support Test Aina', 'Staff', 2, '7201');
+    const sc = await mk('r2:chk-sup-c', 'Support Test Chen', 'Staff', 2, '7203');
+    const m2 = await mk('r2:chk-sup-m', 'Support Test Manager Two', 'Restaurant Admin', 2, '7200');
+    const m3 = await mk('r3:chk-sup-m', 'Support Test Manager Three', 'Restaurant Admin', 3, '7300');
+    const n = await storeNow(m38);
+    const D = n.today;
+    const mine = "note = 'hc-support'";
+    const cleanup = async () => {
+      await sequelize.query(`DELETE FROM staff_shift_overrides WHERE user_id IN (:u) AND ${mine}`, { replacements: { u: [sa, sc, a38] } });
+      await sequelize.query("DELETE FROM attendance_records WHERE user_id IN (:u) AND note = 'hc-support'", { replacements: { u: [sa, sc] } });
+    };
+    await cleanup();
+    try {
+      const bad = await request('PUT', `/restaurants/38/attendance/schedule/overrides`, { user_id: a38, date: D, segments: [{ start: '10:00', end: '18:00' }], work_restaurant_id: 39, note: 'hc-support' }, auth(m38));
+      await request('PUT', `/restaurants/2/attendance/schedule/overrides`, { user_id: sc, date: D, segments: [{ start: '09:00', end: '17:00' }], note: 'hc-support' }, auth(m2));
+      const pin = await request('POST', `/restaurants/3/attendance/clock`, { action: 'in', method: 'pos_pin', pin_code: '7203' }, auth(m3));
+      // 지원 받은 기록 1줄(집 매장 2 · 근무지 3)을 직접 만들어 매장 3 이 고치지 못하는지
+      const [ins] = await sequelize.query("INSERT INTO attendance_records (restaurant_id,user_id,work_date,clock_in_at,clock_out_at,clock_in_method,clock_out_method,status,work_restaurant_id,note,created_at,updated_at) VALUES (2,:u,:d,DATE_SUB(NOW(),INTERVAL 2 HOUR),DATE_SUB(NOW(),INTERVAL 1 HOUR),'admin','admin','closed',3,'hc-support',NOW(),NOW())", { replacements: { u: sa, d: D } });
+      const recId = ins;
+      const seen = await request('GET', `/restaurants/3/attendance/records?scope=support_in&from=${D}&to=${D}`, null, auth(m3));
+      const patch = await request('PATCH', `/restaurants/3/attendance/records/${recId}`, { reason: 'hc', clock_out_at: new Date().toISOString() }, auth(m3));
+      const other = await request('GET', `/restaurants/38/attendance/records?scope=support_in&from=${D}&to=${D}`, null, auth(m38));
+      return bad.status === 400 && bad.body?.code === 'NOT_SUPPORT_STORE'
+        && pin.status === 401 && pin.body?.code === 'INVALID_PIN'
+        && (seen.body?.data?.records || []).some(r => r.id === recId && r.foreign === true)
+        && patch.status === 404
+        && other.status === 200 && (other.body?.data?.records || []).length === 0;
+    } finally { await cleanup(); }
+  });
 }
 
 // ============================================

@@ -298,6 +298,7 @@
       "body": "{{name}} 通知您将会迟到。",
       "shift": "班次",
       "expected": "预计到达",
+      "workAt": "工作地点",
       "reason": "原因",
       "cta": "查看今日考勤",
       "pushTitle": "{{name}} 会迟到",

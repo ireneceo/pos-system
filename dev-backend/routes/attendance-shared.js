@@ -80,6 +80,7 @@ async function loadDayContext(restaurantId, userIds, from, to, transaction) {
   const hm = new Map();
   for (const h of holidays) if (!hm.has(h.date)) hm.set(h.date, h);
   const byUser = new Map();
+  const placeIds = new Set(); // 등장한 근무지(근무지원 · 2026-11-29)
   for (const uid of ids) {
     const p = pm.get(uid);
     const restDays = p?.rest_days || [];
@@ -90,17 +91,18 @@ async function loadDayContext(restaurantId, userIds, from, to, transaction) {
       const lv = leaves.find(l => l.user_id === uid && l.start_date <= date && l.end_date >= date);
       const day = W.resolveDay({
         date, restDays, shiftTimes,
-        override: o ? { is_off: !!o.is_off, segments: o.segments } : null,
+        override: o ? { is_off: !!o.is_off, segments: o.segments, work_restaurant_id: o.work_restaurant_id || null } : null,
         isHoliday: hm.has(date),
         leave: lv ? { id: lv.id, type: lv.leaveType?.name || null, color: lv.leaveType?.color || null, half_day: lv.half_day } : null,
       });
-      if (o) day.override = { id: o.id, note: o.note, is_off: !!o.is_off };
+      if (o) day.override = { id: o.id, note: o.note, is_off: !!o.is_off, work_restaurant_id: o.work_restaurant_id || null };
+      if (day.place) placeIds.add(day.place);
       if (hm.has(date)) day.holiday = { name: hm.get(date).name, kind: hm.get(date).kind };
       days.set(date, day);
     }
     byUser.set(uid, { rest_days: restDays, shift_times: shiftTimes, days });
   }
-  return { byUser, holidays, overrides };
+  return { byUser, holidays, overrides, placeIds };
 }
 
 /**
@@ -129,12 +131,12 @@ async function loadTodayShifts(restaurantId, userIds, store, now = new Date(), t
       for (const s of yday.segments) {
         const i = W.segmentInstants(yesterday, s, store.tz);
         const overnight = String(s.end) <= String(s.start); // 'HH:MM' 문자열 비교 = 분 비교
-        if (overnight && i.end_at.getTime() > t) instants.push({ ...i, date: yesterday });
+        if (overnight && i.end_at.getTime() > t) instants.push({ ...i, date: yesterday, place_id: yday.place || null });
       }
     }
-    if (day && day.kind === 'work') for (const s of day.segments) instants.push({ ...W.segmentInstants(today, s, store.tz), date: today });
+    if (day && day.kind === 'work') for (const s of day.segments) instants.push({ ...W.segmentInstants(today, s, store.tz), date: today, place_id: day.place || null });
     const matchedStarts = new Set(recs.filter(r => r.user_id === uid && r.scheduled_start_at).map(r => new Date(r.scheduled_start_at).getTime()));
-    out.set(uid, { day: day || { kind: 'work', segments: [], source: 'weekly' }, instants, matchedStarts, hasOpen: openSet.has(uid), date: today });
+    out.set(uid, { day: day || { kind: 'work', segments: [], source: 'weekly', place: null }, instants, matchedStarts, hasOpen: openSet.has(uid), date: today, place_id: (day && day.place) || null });
   }
   return out;
 }
@@ -212,3 +214,53 @@ module.exports.saveWeekly = saveWeekly;
 module.exports.shiftFor = shiftFor;
 module.exports.noticeView = noticeView;
 module.exports.dateRange = dateRange;
+
+// ───────────────────────── 근무지원 (2026-11-29 · .claude/fable-design-20261129-attendance-support.md §3-3) ─────────────────────────
+
+/**
+ * 지금 찍는 출근의 근무지 — loadTodayShifts 한 사람 결과에서.
+ * 붙을 구간(matchSegment)이 있으면 그 구간의 place_id, 없으면 오늘 day.place(시간 미정 지원 날), 둘 다 없으면 null(집 매장).
+ */
+function resolvePlace(u, at, graceMin) {
+  if (!u) return null;
+  const m = W.matchSegment({ at, instants: u.instants, matchedStarts: u.matchedStarts, graceMin });
+  if (m) {
+    const seg = u.instants.find(i => new Date(i.start_at).getTime() === new Date(m.start_at).getTime());
+    if (seg) return seg.place_id || null;
+  }
+  return u.place_id || null;
+}
+
+/** 매장 이름 묶음 → Map<id, {id,name}> */
+async function placeNames(ids, transaction) {
+  const list = [...new Set([...(ids || [])].map(Number).filter(Boolean))];
+  if (!list.length) return new Map();
+  const rows = await Restaurant.findAll({ where: { id: list }, attributes: ['id', 'name'], transaction });
+  return new Map(rows.map(r => [r.id, { id: r.id, name: r.name }]));
+}
+
+const PIN_ATTRS = ['id', 'full_name', 'username', 'role', 'restaurant_id', 'permissions', 'is_active', 'preferred_language'];
+
+/**
+ * 태블릿 PIN 후보 — ① 이 매장 소속 ② 어제·오늘 이 매장으로 배정된 지원 직원 ③ 이 매장에서 열린 기록이 있는 지원 직원(자정 넘겨 퇴근).
+ * 활성 계정만 · id 로 중복 제거. 호출처: 0명 = INVALID_PIN · 1명 = 그 사람 · 2명 이상 = PIN_AMBIGUOUS.
+ */
+async function findClockTarget(tabletStoreId, pin, today, yesterday, transaction) {
+  const tid = Number(tabletStoreId);
+  const own = await User.findAll({ where: { restaurant_id: tid, role: STAFF_ROLES, pin_code: String(pin) }, attributes: PIN_ATTRS, transaction });
+  const [ov, open] = await Promise.all([
+    StaffShiftOverride.findAll({ where: { work_restaurant_id: tid, date: [yesterday, today], is_off: false }, attributes: ['user_id', 'restaurant_id'], transaction }),
+    AttendanceRecord.findAll({ where: { work_restaurant_id: tid, open_user_id: { [Op.ne]: null } }, attributes: ['user_id', 'restaurant_id'], transaction }),
+  ]);
+  // 지원 직원은 «그 줄의 집 매장 = 지금 소속» 일 때만(소속을 옮긴 뒤 남은 배정 줄로 PIN 이 열리지 않게)
+  const pairs = [...ov, ...open].map(r => ({ user_id: r.user_id, home: r.restaurant_id }));
+  const ids = [...new Set(pairs.map(p => p.user_id))];
+  const guests = ids.length ? await User.findAll({ where: { id: ids, role: STAFF_ROLES, pin_code: String(pin) }, attributes: PIN_ATTRS, transaction }) : [];
+  const okGuests = guests.filter(u => pairs.some(p => p.user_id === u.id && Number(p.home) === Number(u.restaurant_id)) && Number(u.restaurant_id) !== tid);
+  const seen = new Set();
+  return [...own, ...okGuests].filter(u => isActiveUser(u) && !seen.has(u.id) && seen.add(u.id));
+}
+
+module.exports.resolvePlace = resolvePlace;
+module.exports.placeNames = placeNames;
+module.exports.findClockTarget = findClockTarget;

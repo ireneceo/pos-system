@@ -85,21 +85,22 @@ function cleanShiftTimes(restDays, shiftTimes) {
 
 /** 휴가·주간·이 날만·휴일로 하루를 정한다(휴가 제외) */
 function baseDay({ date, restDays = [], shiftTimes = {}, override = null, isHoliday = false }) {
+  // place = 그 날 일하는 매장(근무지원 · 2026-11-29 · .claude/fable-design-20261129-attendance-support.md §3-2) — null = 집 매장
   if (override) {
-    if (override.is_off) return { kind: 'rest', segments: [], source: 'override' };
-    return { kind: 'work', segments: Array.isArray(override.segments) ? override.segments : [], source: 'override' };
+    if (override.is_off) return { kind: 'rest', segments: [], source: 'override', place: null };
+    return { kind: 'work', segments: Array.isArray(override.segments) ? override.segments : [], source: 'override', place: Number(override.work_restaurant_id) || null };
   }
-  if (isHoliday) return { kind: 'holiday', segments: [], source: 'holiday' };
+  if (isHoliday) return { kind: 'holiday', segments: [], source: 'holiday', place: null };
   const wd = weekdayOf(date);
-  if ((restDays || []).map(Number).includes(wd)) return { kind: 'rest', segments: [], source: 'weekly' };
+  if ((restDays || []).map(Number).includes(wd)) return { kind: 'rest', segments: [], source: 'weekly', place: null };
   const segs = (shiftTimes || {})[String(wd)];
-  return { kind: 'work', segments: Array.isArray(segs) ? segs : [], source: 'weekly' };
+  return { kind: 'work', segments: Array.isArray(segs) ? segs : [], source: 'weekly', place: null };
 }
 
-/** 승인 휴가가 있으면 그것이 먼저 */
+/** 승인 휴가가 있으면 그것이 먼저(근무지도 없음) */
 function resolveDay(input) {
   const base = baseDay(input);
-  if (input.leave) return { kind: 'leave', segments: [], source: 'leave', leave: input.leave, base };
+  if (input.leave) return { kind: 'leave', segments: [], source: 'leave', leave: input.leave, base, place: null };
   return base;
 }
 
@@ -155,6 +156,7 @@ function shiftView({ date, day, instants, matchedStarts, now, graceMin, hasOpen 
   const t = new Date(now).getTime();
   const segs = (instants || []).map(i => ({
     start: i.start, end: i.end, start_at: i.start_at, end_at: i.end_at, date: i.date,
+    place_id: i.place_id || null,
     matched: matchedStarts.has(new Date(i.start_at).getTime()),
   }));
   const next = segs.find(s => !s.matched && t < new Date(s.end_at).getTime()) || null;
@@ -167,7 +169,8 @@ function shiftView({ date, day, instants, matchedStarts, now, graceMin, hasOpen 
   return {
     date, kind: day.kind, source: day.source, segments: segs,
     leave: day.leave || null,
-    next: next ? { start: next.start, end: next.end, start_at: next.start_at, end_at: next.end_at, date: next.date } : null,
+    next: next ? { start: next.start, end: next.end, start_at: next.start_at, end_at: next.end_at, date: next.date, place_id: next.place_id } : null,
+    place_id: day.place || null,
     late_now_minutes: lateNow, can_notify_late: canNotify, grace: Number(graceMin || 0),
   };
 }

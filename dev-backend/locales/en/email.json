@@ -298,6 +298,7 @@
       "body": "{{name}} told you they will be late for their shift.",
       "shift": "Shift",
       "expected": "Expected arrival",
+      "workAt": "Work location",
       "reason": "Reason",
       "cta": "Open today's attendance",
       "pushTitle": "{{name}} will be late",

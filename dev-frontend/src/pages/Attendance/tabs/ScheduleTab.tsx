@@ -2,6 +2,7 @@
  * RA «Schedule» 탭 — 주 단위 근무표(근무표 설계 .claude/fable-design-20261128-attendance-roster.md §4-1).
  * 직원 × 요일. 연필 = 주간 기본 창, 칸 클릭 = «이 날만» 창. 칸 내용은 서버가 정한 하루(GET /schedule) 그대로.
  * 폰(<768px)은 표 대신 직원 카드(가로 스크롤 없음).
+ * 근무지원(2026-11-29 · .claude/fable-design-20261129-attendance-support.md §4): 칸에 «→ 매장» · 표 아래 «Support from other stores»(읽기만).
  */
 import React, { useCallback, useEffect, useState } from 'react';
 import styled from 'styled-components';
@@ -10,7 +11,7 @@ import { useNavigate } from 'react-router-dom';
 import { DataTableContainer, DataTable, DataTableHead, DataTableHeaderCell, DataTableRow, DataTableCell, DataTableEmpty } from '../../../components/UI/DataTable';
 import { IconButton } from '../../../components/UI/TableComponents';
 import { Button } from '../../../components/UI/Button';
-import { attendanceApi, ScheduleDay, ScheduleStaff, addDays, todayIn, WEEKDAY_KEYS, weekdayOf, dayLabel } from '../attendanceApi';
+import { attendanceApi, ScheduleDay, ScheduleStaff, SupportInRow, StoreRef, addDays, todayIn, WEEKDAY_KEYS, weekdayOf, dayLabel, formatSegments } from '../attendanceApi';
 import { Card, Muted, Row, Spacer, ErrorBox, InfoBox, Dot, PersonCard, PersonName } from '../attendanceStyles';
 import WeeklyHoursModal from '../WeeklyHoursModal';
 import DayShiftModal from '../DayShiftModal';
@@ -22,6 +23,7 @@ interface ScheduleData {
   grace: number;
   holidays: { date: string; name: string; kind: string }[];
   staff: ScheduleStaff[];
+  support_in?: SupportInRow[];
 }
 
 // 칸 하나 — 표 칸 안을 채우는 단추 모양(클릭 = «이 날만» 창). 공용 Button 은 칸 전체 채우기·색 구분이 안 돼 div+role 로 둔다.
@@ -45,6 +47,14 @@ const Mark = styled.span`
   left: 4px;
   font-size: 9px;
   color: #635BFF;
+`;
+// 다른 매장에서 일하는 날 표시 — 글자 칩(색은 «이 날만» 표시 계열)
+const PlaceChip = styled.div`
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #635BFF;
+  overflow-wrap: anywhere;
 `;
 const Desktop = styled.div`
   @media (max-width: 767px) { display: none; }
@@ -78,6 +88,10 @@ const ScheduleTab: React.FC<{ restaurantId: string; timeZone: string }> = ({ res
   const [error, setError] = useState('');
   const [weekly, setWeekly] = useState<ScheduleStaff | null>(null);
   const [dayEdit, setDayEdit] = useState<{ staff: ScheduleStaff; day: ScheduleDay } | null>(null);
+  const [supportStores, setSupportStores] = useState<StoreRef[]>([]);
+  useEffect(() => {
+    attendanceApi<{ stores: StoreRef[] }>(restaurantId, '/support/stores').then(r => setSupportStores(r.ok ? (r.data?.stores || []) : []));
+  }, [restaurantId]);
 
   const load = useCallback(async () => {
     const r = await attendanceApi<ScheduleData>(restaurantId, `/schedule?week=${week}`);
@@ -89,14 +103,16 @@ const ScheduleTab: React.FC<{ restaurantId: string; timeZone: string }> = ({ res
   const anyHours = !!data?.staff.some(s => Object.keys(s.shift_times || {}).length || s.days.some(d => d.source === 'override' && d.kind === 'work'));
 
   const cell = (s: ScheduleStaff, d: ScheduleDay) => {
-    const unset = d.kind === 'work' && !d.segments.length;
+    const unset = d.kind === 'work' && !d.segments.length && !d.place;
     let content: React.ReactNode;
     if (d.kind === 'leave') content = <><Dot color={d.leave?.color} />{t('schedule.leaveCell', 'Leave · {{type}}', { type: d.leave?.type || '' })}{d.leave?.half_day ? ` (${d.leave.half_day.toUpperCase()})` : ''}</>;
     else if (d.kind === 'holiday') content = t('schedule.holiday', 'Holiday');
     else if (d.kind === 'rest') content = t('schedule.rest', 'Rest');
     else if (unset) content = <span style={{ color: '#B45309' }}>{t('schedule.setHours', 'Set hours')}</span>;
+    else if (d.kind === 'work' && !d.segments.length) content = <span style={{ color: '#6B7280' }}>{t('support.hoursNotSet', 'Hours not set')}</span>;
     else content = d.segments.map((g, i) => <div key={i}>{g.start}–{g.end}</div>);
-    const open = () => (unset && d.source === 'weekly' ? setWeekly(s) : setDayEdit({ staff: s, day: d }));
+    // 지원 매장이 있으면 시간 없는 칸도 «이 날만» 창으로(근무지를 고를 수 있게 · 창 안에 주간 창 단추가 있다)
+    const open = () => (unset && d.source === 'weekly' && !supportStores.length ? setWeekly(s) : setDayEdit({ staff: s, day: d }));
     return (
       <DayBox
         role="button" tabIndex={0} $kind={d.kind} $today={d.date === data?.today} $unset={unset}
@@ -106,6 +122,7 @@ const ScheduleTab: React.FC<{ restaurantId: string; timeZone: string }> = ({ res
       >
         {d.override && <Mark aria-label={t('schedule.changedDay', 'Changed for this day')}>●</Mark>}
         {content}
+        {d.place && <PlaceChip data-testid={`sched-place-${s.user_id}-${d.date}`}>→ {d.place.name || `#${d.place.id}`}</PlaceChip>}
       </DayBox>
     );
   };
@@ -195,6 +212,20 @@ const ScheduleTab: React.FC<{ restaurantId: string; timeZone: string }> = ({ res
               </PersonCard>
             ))}
           </Phone>
+          {!!data.support_in?.length && (
+            <Card style={{ marginTop: 12 }} data-testid="support-in">
+              <strong style={{ color: '#0A2540' }}>{t('support.fromOtherStores', 'Support from other stores')}</strong>
+              <Muted style={{ margin: '4px 0 8px' }}>{t('support.fromOtherStoresHelp', 'Staff sent here by a linked store. Their home store manages their hours and records.')}</Muted>
+              {data.support_in.map(r => (
+                <PhoneDay key={r.user_id} style={{ display: 'block' }}>
+                  <div style={{ fontWeight: 600 }}>{r.name} <span style={{ color: '#6B7280', fontWeight: 400 }}>· {t('support.fromStore', 'from {{name}}', { name: r.home_store?.name || '' })}</span></div>
+                  <div style={{ fontSize: 13, color: '#374151', marginTop: 2 }}>
+                    {r.days.filter(Boolean).map(x => `${dayLabel(t, x!.date)} ${x!.segments.length ? formatSegments(x!.segments) : t('support.hoursNotSet', 'Hours not set')}`).join(' · ')}
+                  </div>
+                </PhoneDay>
+              ))}
+            </Card>
+          )}
           <Muted style={{ marginTop: 4 }}>
             {t('schedule.legend', '● = changed for that day only · Holiday = store holiday (not a working day unless you add hours) · Lateness counts after {{grace}} min.', { grace: data.grace })}
           </Muted>
@@ -209,6 +240,7 @@ const ScheduleTab: React.FC<{ restaurantId: string; timeZone: string }> = ({ res
           restaurantId={restaurantId} staff={dayEdit.staff} day={dayEdit.day}
           onClose={() => setDayEdit(null)} onSaved={() => { setDayEdit(null); load(); }}
           onOpenWeekly={() => { const s = dayEdit.staff; setDayEdit(null); setWeekly(s); }}
+          supportStores={supportStores}
         />
       )}
     </>

@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../../components/UI/Button';
 import { formatTime, formatDateTime } from '../../../utils/dateFormat';
-import { attendanceApi, AttendanceRecord, formatMinutes, formatSegments, Segment } from '../attendanceApi';
+import { attendanceApi, AttendanceRecord, formatMinutes, formatSegments, Segment, StoreRef, SupportLiveRow } from '../attendanceApi';
 import { LateBadge } from '../LateReasonPicker';
 import { Card, CardTitle, Muted, PersonGrid, PersonCard, PersonName, Row, Spacer, Badge, Dot, ErrorBox } from '../attendanceStyles';
 import CorrectRecordModal from '../CorrectRecordModal';
@@ -17,6 +17,8 @@ interface Expected {
   late_by: number | null;
   segment: { start: string; end: string; start_at: string } | null;
   notice: { expected_at: string | null; reason_code: string | null; reason_text: string | null } | null;
+  /** 오늘 다른 매장에서 일함(근무지원) */
+  place?: StoreRef | null;
 }
 
 interface LiveData {
@@ -28,6 +30,7 @@ interface LiveData {
   expected?: Expected[];
   schedule_in_use?: boolean;
   grace?: number;
+  support_in?: SupportLiveRow[];
 }
 
 export const networkTone = (n: string | null) => (n === 'ok' ? 'green' : n === 'override' ? 'amber' : 'gray');
@@ -59,6 +62,9 @@ const TodayTab: React.FC<Props> = ({ restaurantId, timeZone, onOpenLeave, onOpen
         {t('today.since', 'In since {{time}}', { time: warn ? formatDateTime(r.clock_in_at, timeZone) : formatTime(r.clock_in_at, timeZone) })}
         {' · '}{formatMinutes(r.minutes)}
       </Muted>
+      {r.work_restaurant_id && (
+        <Muted style={{ color: '#635BFF', fontWeight: 600 }}>{t('support.atStore', 'At {{name}}', { name: r.work_restaurant_name || `#${r.work_restaurant_id}` })}</Muted>
+      )}
       {r.scheduled_start_at && (
         <Muted>{t('today.shiftLine', 'Shift {{hours}}', { hours: `${formatTime(r.scheduled_start_at, timeZone)}–${r.scheduled_end_at ? formatTime(r.scheduled_end_at, timeZone) : ''}` })}</Muted>
       )}
@@ -75,6 +81,18 @@ const TodayTab: React.FC<Props> = ({ restaurantId, timeZone, onOpenLeave, onOpen
   const expected = data.expected || [];
   const lateList = expected.filter(e => e.state === 'not_in' || e.state === 'missed');
   const later = expected.filter(e => e.state === 'upcoming' || e.state === 'due');
+  const placeLine = (e: Expected) => e.place && (
+    <Muted style={{ color: '#635BFF', fontWeight: 600 }}>{t('support.atStore', 'At {{name}}', { name: e.place.name || `#${e.place.id}` })}</Muted>
+  );
+  const supportIn = data.support_in || [];
+  const supportState = (r: SupportLiveRow) => {
+    if (r.state === 'working') return <Badge tone="green">{t('support.stateWorking', 'Working now')}</Badge>;
+    if (r.state === 'done') return <Badge>{t('support.stateDone', 'Done')}</Badge>;
+    if (r.state === 'not_in') return <Badge tone="amber">{t('today.lateBy', 'Shift {{start}} · {{min}} min late', { start: r.segments[0]?.start || '', min: r.late_by || 0 })}</Badge>;
+    if (r.state === 'missed') return <Badge tone="red">{t('support.stateMissed', 'Did not clock in')}</Badge>;
+    if (r.state === 'no_time') return <Badge>{t('support.hoursNotSet', 'Hours not set')}</Badge>;
+    return <Badge tone="blue">{t('support.stateLater', 'Coming later')}</Badge>;
+  };
   const noticeLine = (e: Expected) => e.notice && (
     <Muted style={{ color: '#4338CA' }}>
       {e.notice.expected_at
@@ -117,6 +135,7 @@ const TodayTab: React.FC<Props> = ({ restaurantId, timeZone, onOpenLeave, onOpen
                     ? t('today.missed', 'Did not clock in · shift {{hours}}', { hours: formatSegments(e.segments) })
                     : t('today.lateBy', 'Shift {{start}} · {{min}} min late', { start: e.segment?.start || '', min: e.late_by || 0 })}
                 </Muted>
+                {placeLine(e)}
                 {noticeLine(e)}
               </PersonCard>
             ))}
@@ -147,7 +166,28 @@ const TodayTab: React.FC<Props> = ({ restaurantId, timeZone, onOpenLeave, onOpen
               <PersonCard key={e.user_id} data-testid={`today-later-${e.user_id}`}>
                 <PersonName>{e.name}</PersonName>
                 <Muted>{t('today.shiftLine', 'Shift {{hours}}', { hours: formatSegments(e.segments) })}</Muted>
+                {placeLine(e)}
                 {noticeLine(e)}
+              </PersonCard>
+            ))}
+          </PersonGrid>
+        </Card>
+      )}
+
+      {supportIn.length > 0 && (
+        <Card data-testid="today-support-in">
+          <CardTitle>{t('support.todayTitle', 'Support staff today')} ({supportIn.length})</CardTitle>
+          <Muted style={{ marginBottom: 12 }}>{t('support.todayHelp', 'Sent here by a linked store. Their home store manages their records.')}</Muted>
+          <PersonGrid>
+            {supportIn.map(r => (
+              <PersonCard key={r.user_id} data-testid={`today-support-${r.user_id}`}>
+                <PersonName>{r.name}</PersonName>
+                <Muted>{t('support.fromStore', 'from {{name}}', { name: r.home_store?.name || '' })}</Muted>
+                <Muted>
+                  {r.segments.length ? t('today.shiftLine', 'Shift {{hours}}', { hours: formatSegments(r.segments) }) : t('support.hoursNotSet', 'Hours not set')}
+                  {r.open ? ` · ${t('today.since', 'In since {{time}}', { time: formatTime(r.open.clock_in_at, timeZone) })}` : ''}
+                </Muted>
+                <Row gap={6} style={{ marginTop: 8 }}>{supportState(r)}</Row>
               </PersonCard>
             ))}
           </PersonGrid>
