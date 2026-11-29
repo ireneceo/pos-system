@@ -1,5 +1,12 @@
 ## 현재 작업 상태
 
+### 답 기다림: 운영 청구서 830 읽기 대조 명령을 이 방에 붙여 넣어 주실래요? [Claude Code · 배포 준비 작업방 12cf1568 · 2026-11-29]
+- 무엇: Fable 게이트 조건 1(`.claude/fable-gate-20261128-invoice-detail-lines.md`) — 운영 INV-BR13261128001 조건 일치 줄 15 · 카테고리 line_detail 0 · line_detail 줄 0 · «Service: » 시작 0 + §7-5 읽기(머리 칸·18줄 문구·11:44~11:59Z 요청 기록) + 금액 줄 item_type·invoice_category
+- 왜: 배포 마이그가 이 청구서 줄을 바꾸고 줄 수를 스스로 검사 안 함 · 배포 준비 방은 운영 접속 안 함 → `/api/deploy-hold` 로 막음(hid r12cf1568)
+- 명령(이 방 `claude attach 12cf1568` 입력칸): `! bash /var/www/.claude/run-inv830-predeploy-read.sh` (읽기 전용)
+- 답이 오면: 15·0·0·0 이면 막음 풀기 요청(상황판) + §7-5 사실 보고 · 다르면 막음 유지하고 숫자를 Fable 에
+- 배포 전 검사(11-29): 인스펙션 84/102 신규 0 · health-check 522/522 · 배포 기록 2026-11-28-supplier-custom-product.json sw 6.30 = sw.js 6.30 (이미 커밋됨)
+
 ### ✅ 완료 (2026-11-29) — 청구서 «항목» 편집기(항목마다 설명·금액·세부 내용) + 설명 칸 줄바꿈 유지 [Claude Code · 백그라운드 작업방 3a95bda0]
 - Irene «가격은 어떻게 알아? 커스텀은 항목이 여러 개면 어떻게 추가하는 거야? 너가 판단하지마. Fable이 하게 해.» → Fable §7 판단(`.claude/fable-design-20261128-invoice-detail-lines.md` · Irene 질문 0 — 아래 (가)/(나) 질문은 거둠): 앱은 글을 안 나눔 · 830 18줄은 DB 직접 쓰기 추정 · 항목 편집기를 이번에 만듦 · 830 은 마이그 그대로 · 자동 쪼개기 안 만듦
 - 구현: 브랜드 작성·수정 «항목» 편집기(`BrandInvoiceItemsEditor.tsx`) · 수정 저장 replaceItems 통째 교체(수동 청구서 «금액 미반영» 고침) · 설명 줄바꿈 유지 · PUT 금액 줄 0개 교체 400 · SW 6.30-invoice-items-editor-20261128(다른 방 6.29 위로)
