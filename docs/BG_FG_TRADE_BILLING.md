@@ -306,3 +306,5 @@ Irene 원문: «with MIN Cafe는 GIT CONSULTING 브랜드제너럴이 운영하�
 - **알려진 빈틈:** 직영 매장이 입고 전 «Receive & Pay» 로 현금을 고르면 드로어에서 돈이 나가고 청구서는 cash 로 paid(이번 범위 밖).
 - 회귀 박제: health-check `payment` «직영 INTERNAL ①~④».
 
+
+- **2026-11-29 정산서 수집 범위:** 브랜드·푸드코트 정산서는 거래 청구서에 더해 그 매장에 손으로 넣은 청구서(`type='manual'` · 서비스 등 · 보낸 미납분)도 묶는다. 요금제·임대료(자동)는 제외. 상세 `docs/INVOICE_SYSTEM.md` §11-7.

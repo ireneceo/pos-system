@@ -1068,3 +1068,13 @@ ALTER TABLE invoices ADD COLUMN parent_soa_invoice_id INT NULL;
 - 판매자가 확정 뒤(배송완료·수령 뒤 포함) 결제 전 주문을 취소하면 거래 청구서는 `cancelled` 로 남는다(번호·줄·총액 그대로 · 수정 이력 `source:'seller_cancel'`) — 지우지 않는다. `po.trade_invoice_id` 는 그대로라 청구서가 다시 생기지 않는다.
 - 정산서에 묶였으면 풀고 합계를 다시 계산한다(`soaChildSum` 은 취소 청구서를 원래 뺀다). 남은 청구서가 0장이면 정산서도 `cancelled`(`externalSoa.closeSoaIfEmpty` · 0원 연체 메일 방지).
 - 결제된 주문은 취소를 막고 반품→환불로 보낸다(낸 청구서·정산서는 건드리지 않고 `purchase_order_refunds` 에 환불할 금액). 상세 `docs/SELLER_ORDER_MANAGEMENT_SYSTEM.md` «주문 취소 · 결제 후 반품 환불».
+
+## 11-7. 정산서에 들어가는 청구서 — 손으로 넣은 청구서도 (2026-11-29 · Fable 설계 `.claude/fable-design-20261129-soa-include-service.md`) [Claude Code]
+- Irene «별도로 넣은 인보이스도 SOA로 묶여야 하는데 왜 안되는 거야? … 기능이 연결되지 않았어» — 전에는 판정·수집이 `invoice_category='trade'` 만 봐서, 브랜드가 «Create invoice» 로 넣은 서비스 청구서는 월 정산 매장에서도 «Pay» 가 뜨고 정산서에 안 들어갔다.
+- **정의(단일 소스 `utils/payViaSoa.js` `soaBundleKind`):** (가) 거래 청구서 — 규칙 그대로 / (나) 손 청구서 — `type='manual'` · 카테고리 soa/credit_note/trade 아님 · 발행자 brand/foodcourt · 낼 쪽 restaurant · 금액 > 0 · 그 매장 소속 + 청구 조건 `monthly_soa`. 요금제(`brand_plan`)·임대료 같은 `type='automatic'` 은 묶지 않는다(따로 냄). 카테고리 목록이 아니라 `type` 으로 가른다.
+- **수집(`soaScheduler.issueSoaForPair`):** 손 청구서는 `pending_payment`·`overdue` 만(`manualBundleWhere`) — draft·payment_submitted 제외. 거래 청구서 수집 조건은 그대로(개발 DB 15쌍 회귀 0).
+- **묶인 뒤:** 살아 있는 정산서 안 손 청구서는 PUT·PATCH status·DELETE · `confirm-payment`·`reject-payment` 400 `in_soa`(`lockedInLiveSoa`) — 응답에 발행자 화면이 읽는 `error` 글자도 같이 준다(없으면 «Unknown error»). 바로잡기 = 정산서 취소(풀림) → 수정 → 다시 발행. 상태는 정산서를 따라간다(`soaChildSync` 그대로).
+- **판매자 «Trade Invoices» 목록**(`/brand/trade-invoices` · `/foodcourt/trade-invoices`)에 묶인 손 청구서도 보인다(정산서 총액 = 보이는 줄 합).
+- 옛 길: `soa/current` · `remind` 는 여전히 거래 청구서만 본다(화면에서 부르지 않음).
+- 이미 발행된 이번 주기 정산서에는 끼워지지 않는다 — 다음 정산서에 들어감.
+- 회귀 박제: health-check `payment` «월 정산 매장의 손 청구서 …» · 인스펙션 `invoice-soa` I-SOA-002(미납 정산서 안 따로 결제 완료 0).

@@ -10,9 +10,11 @@
     "근무표 «Timeline» 보기: 날마다 직원별 시간 막대 + 식사 칸 + «Off: …» · «At 다른 매장: …» · 막대를 누르면 그 날만 고치기",
     "«Shift rules»: 매장마다 근무 이름(Open/Close · 퇴근 전 할 일) · 식사 시간 규칙 · 매장 메모 · 근무 넣을 때 이름 단추로 시간 채우기",
     "근무표 A4 가로 인쇄(1쪽 주 표·주간 시간·규칙 · 2쪽부터 시간 막대) · 폰·태블릿에서도 가로 넘침 없이",
-    "직원 «내 출퇴근» 일정에 근무 이름 · 식사 시간 한 줄"
+    "직원 «내 출퇴근» 일정에 근무 이름 · 식사 시간 한 줄",
+    "월 정산(SOA) 매장: 브랜드·푸드코트가 따로 넣은 청구서(서비스 등)도 월 정산서에 함께 묶임 — 매장 화면에 «Pay» 대신 «Pay via SOA»"
   ],
   "issues": [
+    "따로 넣은 서비스 청구서가 월 정산서에 안 묶이고 낱개 «Pay» 가 뜨던 문제(INV-BR13261128001)",
     "근무표를 보면서 누가 언제 일하는지 한눈에 보기 어렵던 문제(시간 글자만 있음)",
     "근무 시간에서 식사 시간을 뺀 주간 근무시간을 따로 계산해야 하던 문제"
   ],
@@ -26,19 +28,24 @@
     "GET /schedule 에 store·presets·breaks·notes·hours·staff[].week(식사 뺀 계획 시간 — utils/workSchedule plannedMinutes·weekTotals) · GET /me/schedule 에 breaks · 구간에 label·duty",
     "새 화면 경로 /restaurant/:id/attendance/roster-print (앱 틀 없는 전체 화면 · RA·SA · staff_attendance 모듈)",
     "근무표 Week 표는 1025px 이상에서만 표 · 그 아래는 요일 붙은 카드(공용 표가 1024px 이하에서 상자로 바뀌어 요일 이름이 사라지던 것)",
-    "마이그 0 · 새 API 주소 0 · 출퇴근 찍기·지각 판정·기록·합계 무변경"
+    "마이그 0 · 새 API 주소 0 · 출퇴근 찍기·지각 판정·기록·합계 무변경",
+    "정산서 묶음 정의 utils/payViaSoa.soaBundleKind — 거래 + 손 청구서(type manual · 브랜드/푸드코트 → 소속 매장 · monthly_soa · 금액>0 · 보낸 미납분). 요금제·임대료(자동)는 제외 · 거래 수집 무변경",
+    "월 정산 매장의 미납 손 청구서는 배포 순간 «Pay» → «Pay via SOA» · 낱개 결제 400 pay_via_soa · 다음 정산서에 지난 미납분까지 들어감(이미 나온 정산서엔 안 끼워짐)",
+    "살아 있는 정산서에 묶인 손 청구서: PUT·PATCH status·DELETE·confirm/reject-payment 400 in_soa (정산서 취소 → 수정 → 다시 발행) · 판매자 Trade Invoices 목록에 묶인 손 청구서도 보임"
   ],
   "check_areas": [
     "매장 관리자 Attendance › Schedule — 칸 칩·오른쪽 Week 칸(식사 뺀 시간)·아래 Meals/Store notes 카드",
     "Schedule › Timeline — 날마다 막대·식사 칸·«Off: …»·막대 누르면 그 날만 창",
     "Schedule › Shift rules — 근무 이름·식사·메모 저장 · 주간 창/그 날만 창 위에 근무 이름 단추",
     "Schedule › Print — A4 가로 미리보기(1쪽 표·규칙, 2쪽부터 막대)",
-    "직원 My Attendance — My schedule 에 근무 이름·식사 한 줄"
+    "직원 My Attendance — My schedule 에 근무 이름·식사 한 줄",
+    "월 정산 매장 Invoices — 따로 넣은 서비스 청구서에 «Pay via SOA» · 브랜드 Billing › 정산서 상세에 그 청구서 줄"
   ],
   "verification": {
     "sw_version": "6.32-roster-board-20261129",
     "api": "jest work-schedule 42/42(Fable 검산 12줄 그대로) · health-check 새 2건(규칙 저장·읽기·다른 설정 키 그대로·근무 이름·주간 계획 시간·직원 보기 / 규칙 검사 400 6개·직원 403) · 고장주입 3/3(F1 식사 겹침 · F2 이름 중복 · F3 shift 검사)",
-    "browser": "e2e roster-board(Week·Timeline 1280/820/390 넘침 0 · 폰 단추 44px · 규칙 창 · 막대 눌러 Rest · 인쇄 1쪽 표+규칙 · 근무지원 2↔3 · 직원 일정)"
+    "browser": "e2e roster-board(Week·Timeline 1280/820/390 넘침 0 · 폰 단추 44px · 규칙 창 · 막대 눌러 Rest · 인쇄 1쪽 표+규칙 · 근무지원 2↔3 · 직원 일정)",
+    "fable_note": "정산서 손 청구서 묶기: Fable gate PASS(.claude/fable-gate-20261129-soa-include-service.md) — 실호출 26/26+보충 12/12 · 고장주입 6 · 거래 수집 회귀 15쌍 이상 0 · health 526/526 · 배포 전 운영 읽기(830·매장 28·영향 건수·payment_intent) 배포 방 몫"
   },
   "notes": "근무표 보드 1단계 — Fable 설계 .claude/fable-design-20261129-roster-board.md · 마이그 0 · 새 API 0 · 보호 파일 0",
   "irene_actions_after_deploy": [],

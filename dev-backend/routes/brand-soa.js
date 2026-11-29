@@ -296,7 +296,11 @@ router.get(
     try {
       const brandIds = brandIdsFromScope(req);
       const where = {
-        invoice_category: { [Op.in]: ['trade', 'soa'] },
+        // 정산서에 묶인 손 청구서(서비스 등)도 보여야 정산서 총액 = 보이는 줄 합 (2026-11-29 Fable 설계 §3-⑤)
+        [Op.or]: [
+          { invoice_category: { [Op.in]: ['trade', 'soa'] } },
+          { parent_soa_invoice_id: { [Op.ne]: null } }
+        ],
         issuer_type: 'brand'
       };
       if (brandIds) where.issuer_id = brandIds;

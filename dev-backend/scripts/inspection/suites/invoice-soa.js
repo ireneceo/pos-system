@@ -16,6 +16,16 @@ module.exports = {
       Number(c) === 0,
       Number(c) ? `${c}건 — 예: ${rows.map((r) => `${r.soa}(${r.soa_status})↔${r.child}(${r.child_status})`).join(', ')}` : '');
 
+    // I-SOA-002 (2026-11-29 Fable 설계 soa-include-service §5-1) — 미납 정산서 아래 «낱개로 결제 완료» 된 자식.
+    //   열어 둔 카드 결제창이 묶인 뒤 결제되면 자식만 paid 가 되고 정산서 총액엔 그 금액이 남는다(두 번 청구).
+    const paidUnder = await q(`SELECT p.invoice_number soa, c.invoice_number child FROM invoices c JOIN invoices p ON p.id = c.parent_soa_invoice_id
+      WHERE p.invoice_category = 'soa' AND p.status NOT IN ('paid','cancelled') AND c.status = 'paid' LIMIT 5`);
+    const [{ pc }] = await q(`SELECT COUNT(*) pc FROM invoices c JOIN invoices p ON p.id = c.parent_soa_invoice_id
+      WHERE p.invoice_category = 'soa' AND p.status NOT IN ('paid','cancelled') AND c.status = 'paid'`);
+    add('I-SOA-002 미납 정산서 안에 따로 결제 완료된 청구서가 없다',
+      Number(pc) === 0,
+      Number(pc) ? `${pc}건 — 예: ${paidUnder.map((r) => `${r.soa}↔${r.child}`).join(', ')}` : '');
+
     // I-HW-001 (2026-10-07 Fable 판정 [2]) — 견적 청구서의 «매장» 종류에 사람 번호. 술어는 utils/hardwarePayerMismatch
     //   하나(보정 마이그 migrate-hardware-invoice-payer 와 같은 SQL).
     const { HW_PAYER_MISMATCH_FROM_SQL } = require('../../../utils/hardwarePayerMismatch');

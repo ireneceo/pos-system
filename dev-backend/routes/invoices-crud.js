@@ -42,6 +42,15 @@ const {
 } = require('./invoices-helpers');
 const { invoiceInBranch, DETAIL_ITEM_TYPE, isDetailItem, cleanDetailLines } = require('./invoices-helpers');
 const { currencySymbol } = require('../utils/currency');
+const { lockedInLiveSoa } = require('../utils/payViaSoa');
+// 정산서에 묶인 손 청구서 낱개 변경 거절 글 — 바로잡는 길: 정산서 취소 → 수정 → 다시 발행 (2026-11-29 Fable 설계 §2-3)
+const IN_SOA_BODY = {
+  success: false,
+  code: 'in_soa',
+  message: 'This invoice is in a statement (SOA). Cancel the statement first, then change the invoice.',
+  // 발행자 화면(Brand·Foodcourt InvoicesPage)의 실패 창은 `error` 글자만 읽는다 — 없으면 «Unknown error» 로 뜬다 (2026-11-29 Fable 게이트)
+  error: 'This invoice is in a statement (SOA). Cancel the statement first, then change the invoice.'
+};
 
 router.post('/categories', authenticateToken, async (req, res) => {
   try {
@@ -359,6 +368,12 @@ router.put('/:id', authenticateToken, async (req, res) => {
       return res.status(400).json({ error: `Cannot edit invoice with status: ${invoice.status}` });
     }
 
+    // 살아 있는 정산서에 묶인 손 청구서는 낱개로 못 바꾼다 — 정산서 합계가 따라가지 않는다 (2026-11-29 Fable 설계 §2-3)
+    if (await lockedInLiveSoa(invoice)) {
+      await transaction.rollback();
+      return res.status(400).json(IN_SOA_BODY);
+    }
+
     // For automatic invoices, modification reason is required
     const { modificationReason } = req.body;
     if (invoice.type === 'automatic' && !modificationReason) {
@@ -653,6 +668,11 @@ router.patch('/:id/status', authenticateToken, async (req, res) => {
       return res.status(403).json({ success: false, error: { message: 'Not authorized to modify this invoice', code: 'FORBIDDEN' } });
     }
 
+    // 살아 있는 정산서에 묶인 손 청구서 — 상태는 정산서를 따라간다(soaChildSync) · 낱개로 못 바꾼다 (2026-11-29 Fable 설계 §2-3)
+    if (await lockedInLiveSoa(invoice)) {
+      return res.status(400).json(IN_SOA_BODY);
+    }
+
     const previousStatus = invoice.status;
     const updateData = { status };
     if (status === 'paid') {
@@ -738,6 +758,11 @@ router.delete('/:id', authenticateToken, async (req, res) => {
     if (mgrScope.scoped && mgrScope.branch_id) {
       const inBranch = await invoiceInBranch(invoice, mgrScope.branch_id);
       if (!inBranch) return res.status(403).json({ success: false, message: 'No access to this invoice' });
+    }
+
+    // 살아 있는 정산서에 묶인 손 청구서는 못 지운다 — 정산서 합계가 남는다 (2026-11-29 Fable 설계 §2-3)
+    if (await lockedInLiveSoa(invoice)) {
+      return res.status(400).json(IN_SOA_BODY);
     }
 
     // If the invoice was paid, reverse any referral commission BEFORE destroying

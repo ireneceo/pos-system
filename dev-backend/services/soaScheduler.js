@@ -189,18 +189,25 @@ async function issueSoaForPair({
     ? { [Op.lte]: periodEnd }
     : { [Op.between]: [periodStart, periodEnd] };
 
+  // 무엇을 묶나 (2026-11-29 Fable 설계 `.claude/fable-design-20261129-soa-include-service.md` §2)
+  //   (가) 거래 청구서 — 규칙 그대로.
+  //   🔴 이미 낸 것·취소된 것은 묶지 않는다 (2026-09-07 Fable).
+  //      종전엔 status 를 안 봐서, `receive-and-pay` 로 그 자리에서 현금 낸 건이
+  //      **다음 달 정산서에 또 실렸다**. 정산서는 "아직 안 낸 것의 묶음"이다.
+  //   (나) 브랜드·푸드코트가 손으로 넣은 청구서(서비스 등) — 매장에 낼 때만 · 보낸 미납분만(utils/payViaSoa 단일 정의).
+  const bundleKinds = [{ invoice_category: 'trade', status: { [Op.notIn]: ['paid', 'cancelled'] } }];
+  if ((issuerType === 'brand' || issuerType === 'foodcourt') && payer.payer_type === 'restaurant') {
+    bundleKinds.push(require('../utils/payViaSoa').manualBundleWhere());
+  }
+
   const invoices = await Invoice.findAll({
     where: {
-      invoice_category: 'trade',
+      [Op.or]: bundleKinds,
       issuer_type: issuerType,
       issuer_id: issuerId,
       payer_type: payer.payer_type,
       payer_id: payer.payer_id,
       parent_soa_invoice_id: null,
-      // 🔴 이미 낸 것·취소된 것은 묶지 않는다 (2026-09-07 Fable).
-      //   종전엔 status 를 안 봐서, `receive-and-pay` 로 그 자리에서 현금 낸 건이
-      //   **다음 달 정산서에 또 실렸다**. 정산서는 "아직 안 낸 것의 묶음"이다.
-      status: { [Op.notIn]: ['paid', 'cancelled'] },
       createdAt: createdAtWhere
     },
     include: [{ model: InvoiceItem, as: 'items' }],
@@ -254,7 +261,7 @@ async function issueSoaForPair({
       billing_period_start: periodStart,
       billing_period_end: periodEnd,
       service_description: `Monthly Statement of Account — ${invoices.length} invoices`,
-      notes: `Bundled SOA for ${invoices.length} trade invoices (${periodLabelOf(periodStartDay, periodEndDay)})`
+      notes: `Bundled SOA for ${invoices.length} invoices (${periodLabelOf(periodStartDay, periodEndDay)})`
     }, { transaction: t });
 
     await Invoice.update(

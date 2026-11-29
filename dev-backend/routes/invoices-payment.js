@@ -654,6 +654,11 @@ router.post('/:id/confirm-payment', authenticateToken, async (req, res) => {
       return res.status(403).json({ success: false, error: { message: 'You do not have permission to confirm this invoice', code: 'FORBIDDEN' } });
     }
 
+    // 살아 있는 정산서에 묶인 손 청구서는 낱개로 확인하지 않는다 — 정산서를 확인하면 같이 간다 (2026-11-29 Fable 게이트 · 설계 §2-3)
+    if (await require('../utils/payViaSoa').lockedInLiveSoa(invoice)) {
+      return res.status(400).json({ success: false, code: 'in_soa', message: 'This invoice is in a statement (SOA). Confirm or reject the statement instead.' });
+    }
+
     // Update invoice as paid + cascade to SOA children if this is a SOA invoice (B1 재설계)
     const { sequelize: _seq } = require('../config/database');
     await _seq.transaction(async (t) => {
@@ -753,6 +758,11 @@ router.post('/:id/reject-payment', authenticateToken, async (req, res) => {
     const canReject = await checkConfirmPermission(req.user, invoice);
     if (!canReject) {
       return res.status(403).json({ success: false, error: { message: 'You do not have permission to reject this invoice', code: 'FORBIDDEN' } });
+    }
+
+    // 살아 있는 정산서에 묶인 손 청구서는 낱개로 반려하지 않는다 — 정산서를 반려하면 같이 간다 (2026-11-29 Fable 게이트 · 설계 §2-3)
+    if (await require('../utils/payViaSoa').lockedInLiveSoa(invoice)) {
+      return res.status(400).json({ success: false, code: 'in_soa', message: 'This invoice is in a statement (SOA). Confirm or reject the statement instead.' });
     }
 
     // Update invoice back to pending with rejection reason — 정산서면 묶인 청구서도 함께 «대기» 로 (2026-10-05 Fable)

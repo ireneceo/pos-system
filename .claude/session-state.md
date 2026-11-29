@@ -1,5 +1,24 @@
 ## 현재 작업 상태
 
+### ✅ 완료 (2026-11-29) — 따로 넣은 서비스 청구서(INV-BR13261128001)도 월 정산서(SOA)에 묶이게 [Claude Code · 백그라운드 작업방 f382085b]
+- Irene «별도로 넣은 인보이스도 SOA로 묶여야 하는데 왜 안되는 거야? … 기능이 연결되지 않았어»
+- 원인: 고장 아니라 처음부터 없던 연결 — 정산서 판정·수집이 invoice_category='trade' 만 봄
+- Fable 설계 `.claude/fable-design-20261129-soa-include-service.md` · Fable gate PASS `.claude/fable-gate-20261129-soa-include-service.md`(Fable 이 빈틈 2개 메움: in_soa 글 error 칸 · 묶인 자식 confirm/reject 400)
+- 바꾼 것(백엔드만 · 마이그 0 · 프론트 0): utils/payViaSoa(soaBundleKind·manualBundleWhere·lockedInLiveSoa) · soaScheduler 수집 · invoices-list·owner 판정 · invoices-crud/invoices-payment 잠금 · brand/foodcourt-soa 판매자 목록 · health-check 1건 + 소스 검사 1건 수정 · 인스펙션 I-SOA-002 · docs INVOICE_SYSTEM §11-7 · 배포 기록 roster-board.json 에 줄 추가
+- 검증: 실호출 26/26 + Fable 보충 12/12 · 고장주입 6 · 거래 수집 회귀 15쌍 이상 0 · health-check 526/526 · print-guard 8/8
+- 운영 반영: 다음 배포 때 · 배포 전 운영 읽기(SELECT · 배포 방 몫): 830 type·payer·status · 매장 28 brand_id·청구 조건 · 월 정산 매장 미납 손 청구서 건수·합계 · 그중 payment_intent_id 있음(0 아니면 Fable 에 되묻기)
+- 확인 못 함: 실브라우저(정산서 상세 표·PDF·배지·in_soa 글 창) · 오너 목록 실호출 · 운영 데이터
+- 남긴 것(범위 밖): 거래 자식도 «자식만 따로 확인» 길 원래 있음 · 제출됨 정산서 취소 시 풀린 손 자식이 «제출됨» 으로 남음 · 다브랜드 계정 정산서 confirm 403(방 423086a0 과 같은 뿌리)
+- 시험 중 데모 매장 38 에 거래 청구서 2건(57268·57269)이 «지금 만들기» 버튼 원래 동작으로 새로 생김 — 남겨 둠
+
+### 답 기다림: 운영 청구서 830 을 읽기만 하는 확인(서버 접속 1회)을 해도 될까요? [Claude Code · 백그라운드 작업방 423086a0 · 2026-11-29]
+- Irene «인보이스 발행된 거 수정하려는데 에러가 나(/api/invoices/830 403). 발행된 거 받는 사람이 왜 레스토랑 관리자가 아니고 스탭이름이 나와? … 보내기 할 때 나오는 이름 확인 좀 해줘» (purplehere.com/pos/brand/invoices?tab=issued)
+- 코드에서 찾은 것(고친 파일 없음):
+  - 403: `dev-backend/routes/invoices-crud.js:337` — 수정은 «청구서 발행 브랜드 번호 = 로그인 계정의 brand_id 하나» 일 때만 허용. 계정이 여러 브랜드를 갖거나(830 = 브랜드 13) 다른 브랜드 번호로 로그인돼 있으면 막힘 → 운영 자료로 확정 필요
+  - 받는 사람 이름: `routes/invoices-list.js:362` — 이름 = 청구서 payer_id 사람의 full_name 이 먼저, 매장 관리자 이름은 그다음. 보내기 창 «Recipient» 도 같은 값(`BrandInvoicesPage.tsx:1751`). 발행 때 사람이 스탭으로 들어갔으면 스탭 이름이 나옴 → 830 의 payer_id 가 누구인지 확인 필요
+- 막힌 것: 운영 읽기 스크립트(`$CLAUDE_JOB_DIR/tmp/read830.js` — SELECT 만 · 쓰기 없음) 실행 허락 창이 3분 넘어 닫힘 · 실행 안 함
+- 답이 오면: 가) 읽기 1회 → 원인 확정 → 개발서버에서 수정(수정 권한 = 브랜드 소유·배정 범위로 · 받는 사람 = 매장 관리자 우선) → 검증(돈·권한 → Fable gate 1회) / 나) 운영은 안 보고 코드만으로 고침(원인 추정이라 빗나갈 수 있음)
+
 ### ✅ 완료 (2026-11-29) — 청구서 «세부 내용»·«항목» 편집기 마무리 확인: 이미 끝나 있었음 · 할 것 0 [Claude Code · 백그라운드 작업방 f0f189d9]
 - 커밋: 62c1b702b(세부 내용 줄 + 마이그·레지스트리) · 0bf24c251(항목 편집기) — 폴더에 남은 청구서 변경 0(미커밋 = 다른 방 session-state 수정·oneoff 스크립트뿐)
 - Fable: `.claude/fable-gate-20261128-invoice-detail-lines.md` PASS(조건 2) + 재판정 PASS · 배포 전 조건 830 대조 15·0·0·0 충족 · 배포 막음 r12cf1568 풀림(5d89ac)

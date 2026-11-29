@@ -696,12 +696,13 @@ async function attachOwnerInvoicePurchaseOrders(invoices, transformed) {
   const poMap = await attachPurchaseOrders(invoices.map((i) => i.id));
   const byId = new Map(invoices.map((i) => [String(i.id), i]));
   // 월결제(정산서로만 내는) 청구서 — 매장 목록과 같은 판정(utils/payViaSoa). 외부 공급업체 월별도 포함(2026-10-07 ⑩)
-  const { payViaSoa } = require('../utils/payViaSoa');
+  const { payViaSoa, soaBundleKind } = require('../utils/payViaSoa');
   const pvMemo = new Map();
   const payViaSoaOf = async (inv) => {
     if (!inv) return false;
     if (inv.parent_soa_invoice_id) return true;
-    const key = `${inv.invoice_category}:${inv.issuer_type}:${inv.issuer_id}:${inv.payer_type}:${inv.payer_id}`;
+    // 0원·type 은 행마다 다르다 — 키에 묶음 종류를 넣어 답이 번지지 않게 (2026-11-29 Fable 설계 §3-③)
+    const key = `${soaBundleKind(inv)}:${inv.invoice_category}:${inv.issuer_type}:${inv.issuer_id}:${inv.payer_type}:${inv.payer_id}`;
     if (!pvMemo.has(key)) pvMemo.set(key, await payViaSoa(inv));
     return pvMemo.get(key);
   };

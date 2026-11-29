@@ -1661,6 +1661,60 @@ function defineSecurityTests({ customerToken, member, restId, adminToken }) {
     }
   });
 
+  // 2026-11-29 Irene «별도로 넣은 인보이스도 SOA로 묶여야 하는데 왜 안되는 거야?» — 월 정산 매장에 브랜드가 손으로 넣은
+  //   청구서(서비스 등)도 정산서로만 낸다(낱개 결제 400 pay_via_soa) · 살아 있는 정산서에 묶이면 낱개 변경 400 in_soa.
+  //   Fable 설계 `.claude/fable-design-20261129-soa-include-service.md` §4-4. 데모 브랜드 17 → 데모 매장 38 · 만든 것 전부 지우고 조건 원복.
+  test('payment', '월 정산 매장의 손 청구서 — 낱개 결제 400 pay_via_soa · 정산서에 묶이면 상태 변경·삭제 400 in_soa', async () => {
+    const { sequelize } = require('../config/database');
+    const Invoice = require('../models/Invoice');
+    const [[r]] = await sequelize.query('SELECT id, brand_id, is_demo, brand_billing_terms t FROM restaurants WHERE id = 38');
+    const [[ra]] = await sequelize.query("SELECT id FROM users WHERE role = 'Restaurant Admin' AND restaurant_id = 38 AND is_active = 1 LIMIT 1");
+    const [[bg]] = await sequelize.query("SELECT id FROM users WHERE email = 'demo-brand@purplehere.com' LIMIT 1");
+    if (!r || !r.is_demo || Number(r.brand_id) !== 17 || !ra || !bg) { console.log(c.gray('      (건너뜀: 데모 매장 38·브랜드 17 픽스처 없음)')); return true; }
+    const sign = (id) => ({ Authorization: `Bearer ${require('jsonwebtoken').sign({ userId: id }, process.env.JWT_SECRET, { expiresIn: '5m' })}` });
+    const fail = (m) => { console.log(c.gray(`      (${m})`)); return false; };
+    const original = r.t === undefined ? null : r.t;
+    const made = [];
+    const stamp = `HC-SOASVC-${Date.now()}`;
+    const base = { issued_by: bg.id, issuer_type: 'brand', issuer_id: 17, payer_type: 'restaurant', payer_id: 38, restaurant_id: 38,
+      currency: 'MYR', paid_amount: 0, tax_amount: 0, issued_at: new Date(), due_date: new Date(Date.now() + 15 * 86400000), notes: 'health-check soa service' };
+    try {
+      await sequelize.query('UPDATE restaurants SET brand_billing_terms = :v WHERE id = 38', { replacements: { v: JSON.stringify({ ...(original && typeof original === 'object' ? original : {}), invoice_cycle: 'monthly_soa' }) } });
+      const inv = await Invoice.create({ ...base, invoice_number: `${stamp}-1`, invoice_category: 'service', type: 'manual', subtotal: 9, total_amount: 9, status: 'pending_payment' });
+      made.push(inv.id);
+      const pay = await request('POST', `/invoices/${inv.id}/submit-payment`, { payment_method: 'bank_transfer', reference: 'hc' }, sign(ra.id));
+      if (pay.status !== 400 || pay.body?.code !== 'pay_via_soa') return fail(`낱개 결제 ${pay.status} ${pay.body?.code}`);
+      const soa = await Invoice.create({ ...base, invoice_number: `${stamp}-S`, invoice_category: 'soa', type: 'manual', subtotal: 9, total_amount: 9, status: 'pending_payment' });
+      made.push(soa.id);
+      await inv.update({ parent_soa_invoice_id: soa.id });
+      const st = await request('PATCH', `/invoices/${inv.id}/status`, { status: 'cancelled' }, sign(bg.id));
+      if (st.status !== 400 || st.body?.code !== 'in_soa') return fail(`묶인 뒤 상태 변경 ${st.status} ${st.body?.code}`);
+      // 발행자 화면 실패 창이 읽는 `error` 글자가 있어야 «Unknown error» 가 안 뜬다 (2026-11-29 Fable 게이트)
+      if (typeof st.body?.error !== 'string' || !/statement/i.test(st.body.error)) return fail('in_soa 응답에 화면이 읽는 error 글자 없음');
+      // 정산서가 제출돼 자식이 «제출됨» 으로 따라간 상태 — 자식만 따로 확인·반려 못 한다
+      await inv.update({ status: 'payment_submitted' });
+      const adminH = { Authorization: `Bearer ${adminToken}` };
+      const cf = await request('POST', `/invoices/${inv.id}/confirm-payment`, {}, adminH);
+      if (cf.status !== 400 || cf.body?.code !== 'in_soa') return fail(`묶인 자식 낱개 확인 ${cf.status} ${cf.body?.code}`);
+      const rj = await request('POST', `/invoices/${inv.id}/reject-payment`, { reason: 'hc' }, adminH);
+      if (rj.status !== 400 || rj.body?.code !== 'in_soa') return fail(`묶인 자식 낱개 반려 ${rj.status} ${rj.body?.code}`);
+      await inv.update({ status: 'pending_payment' });
+      const del = await request('DELETE', `/invoices/${inv.id}`, null, sign(bg.id));
+      if (del.status !== 400 || del.body?.code !== 'in_soa') return fail(`묶인 뒤 삭제 ${del.status} ${del.body?.code}`);
+      const [[after]] = await sequelize.query('SELECT status FROM invoices WHERE id = :id', { replacements: { id: inv.id } });
+      if (!after || after.status !== 'pending_payment') return fail(`청구서가 바뀜 ${after && after.status}`);
+      return true;
+    } catch (e) { return fail(`예외: ${e.message}`); }
+    finally {
+      if (made.length) {
+        await sequelize.query('DELETE FROM invoice_items WHERE invoice_id IN (:ids)', { replacements: { ids: made } }).catch(() => {});
+        await sequelize.query('DELETE FROM invoices WHERE id IN (:ids)', { replacements: { ids: made } }).catch((e) => console.log(c.gray(`      (청구서 정리 실패: ${e.message})`)));
+      }
+      await sequelize.query('UPDATE restaurants SET brand_billing_terms = :v WHERE id = 38', { replacements: { v: original === null ? null : JSON.stringify(original) } })
+        .catch((e) => console.log(c.gray(`      (매장 조건 원복 실패: ${e.message})`)));
+    }
+  });
+
   // 2026-10-04 Irene «월 결제라 인보이스에도 페이 버튼이 안 나오는데 왜 주문 내역엔 나와?» — 월결제(monthly SOA) 거래는
   //   발주 단위 결제가 막히고(400 PAY_VIA_SOA) 목록이 pay_via_soa 로 알려야 한다. 데모 매장 계약을 잠깐 월결제로 바꿔 확인 후 원복.
   test('payment', '월결제 공급업체 발주 — 목록 pay_via_soa · 발주 Pay 400 PAY_VIA_SOA (SOA 로만)', async () => {
@@ -14133,9 +14187,16 @@ function definePrintTests({ adminToken, demoRestId, demoRaToken, demoBgToken }) 
   test('pos', '거래청구서: 월간 정산서는 이미 결제된 청구서를 묶지 않는다', async () => {
     // soaScheduler 의 자식 조회 조건을 그대로 재현한다 — 필터가 빠지면 여기서 갈린다.
     const src = require('fs').readFileSync(require('path').join(__dirname, '../services/soaScheduler.js'), 'utf8');
-    const block = src.slice(src.indexOf('const invoices = await Invoice.findAll'), src.indexOf('if (invoices.length === 0)'));
-    return /parent_soa_invoice_id:\s*null/.test(block)
-      && /status:\s*\{\s*\[Op\.notIn\]:\s*\[[^\]]*'paid'/.test(block);
+    // 2026-11-29: 거래 조건은 bundleKinds 로 옮겨졌고 손 청구서 조건은 utils/payViaSoa.manualBundleWhere — 둘 다 본다.
+    const start = src.indexOf('const bundleKinds');
+    const block = src.slice(start, src.indexOf('if (invoices.length === 0)'));
+    const { MANUAL_BUNDLE_STATUSES } = require('../utils/payViaSoa');
+    return start > -1
+      && /parent_soa_invoice_id:\s*null/.test(block)
+      && /invoice_category:\s*'trade',\s*status:\s*\{\s*\[Op\.notIn\]:\s*\[[^\]]*'paid'/.test(block)
+      && /manualBundleWhere\(\)/.test(block)
+      && Array.isArray(MANUAL_BUNDLE_STATUSES) && MANUAL_BUNDLE_STATUSES.length > 0
+      && !MANUAL_BUNDLE_STATUSES.includes('paid') && !MANUAL_BUNDLE_STATUSES.includes('cancelled');
   });
 
   // ── 판매자 브랜드 범위 (2026-09-07) ────────────────────────────────────────

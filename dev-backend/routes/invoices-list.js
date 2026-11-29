@@ -62,13 +62,15 @@ const EXTERNAL_ISSUER_TTL_MS = 60 * 1000;
  * 판정 자체는 utils/payViaSoa 단일 소스 (2026-09-29 soa2 §5-B).
  */
 function payViaSoaMemo() {
-  const { monthlySoaTermsFor } = require('../utils/payViaSoa');
+  const { monthlySoaTermsFor, soaBundleKind } = require('../utils/payViaSoa');
   const memo = new Map();
   return async (inv) => {
     if (!inv) return false;
     if (inv.parent_soa_invoice_id) return true;
-    if (inv.invoice_category !== 'trade') return false;
-    const key = `${inv.issuer_type}:${inv.issuer_id}:${inv.payer_type}:${inv.payer_id}`;
+    // 정산서에 들어가는 청구서 = 거래 + 브랜드·푸드코트 손 청구서 (2026-11-29 Fable 설계 §3-③)
+    const kind = soaBundleKind(inv);
+    if (!kind) return false;
+    const key = `${kind}:${inv.issuer_type}:${inv.issuer_id}:${inv.payer_type}:${inv.payer_id}`;
     if (!memo.has(key)) memo.set(key, !!(await monthlySoaTermsFor(inv)));
     return memo.get(key);
   };
