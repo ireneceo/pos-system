@@ -661,7 +661,12 @@ function defineContextRequestTests({ adminToken }) {
     const { sequelize } = require('../config/database');
     const [[r39]] = await sequelize.query('SELECT brand_id, foodcourt_id FROM restaurants WHERE id = 39');
     const pending = async (type, id) => {
-      const [[a]] = await sequelize.query(`SELECT COUNT(*) n FROM invoices WHERE invoice_category='trade' AND issuer_type=? AND issuer_id=? AND payer_type='restaurant' AND payer_id=39 AND parent_soa_invoice_id IS NULL AND status NOT IN ('paid','cancelled')`, { replacements: [type, id] });
+      // 2026-11-29 정산서는 손 청구서(utils/payViaSoa manualBundleWhere)도 묶는다 — 그것도 «묶을 것» 으로 센다.
+      //   안 세면 이 검사가 «없음» 으로 보고 this_month 발행을 실제로 해 버려, 남아 있는 손 청구서를 정산서로 묶는다.
+      const { MANUAL_EXCLUDED_CATEGORIES: ex, MANUAL_BUNDLE_STATUSES: st } = require('../utils/payViaSoa');
+      const [[a]] = await sequelize.query(`SELECT COUNT(*) n FROM invoices WHERE issuer_type=? AND issuer_id=? AND payer_type='restaurant' AND payer_id=39 AND parent_soa_invoice_id IS NULL
+        AND ((invoice_category='trade' AND status NOT IN ('paid','cancelled'))
+          OR (type='manual' AND invoice_category NOT IN (?) AND total_amount > 0 AND status IN (?)))`, { replacements: [type, id, ex, st] });
       const [[b]] = await sequelize.query(`SELECT COUNT(*) n FROM purchase_orders WHERE seller_type=? AND seller_entity_id=? AND entity_type='restaurant' AND entity_id=39 AND trade_invoice_id IS NULL AND status IN ('confirmed','shipped','in_transit','delivered','partial_received','received','closed')`, { replacements: [type, id] });
       return Number(a.n) + Number(b.n);
     };
