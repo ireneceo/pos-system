@@ -762,6 +762,7 @@
   "back": "Kembali",
   "retry": "Cuba semula",
   "clear": "Kosongkan",
+  "clearAllNotifications": "Kosongkan semua ({{count}})",
   "payment": {
     "orderNote": "Nota Pesanan (Pilihan)",
     "orderNotePlaceholder": "cth. maklumat alahan, tiada kutleri, hari jadi…"

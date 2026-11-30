@@ -325,7 +325,7 @@ function initialsOf(name: string | null | undefined): string {
 }
 
 const SupplierProfilePage: React.FC = () => {
-  const { t, i18n } = useTranslation(['supplierDirectory', 'common']);
+  const { t, i18n } = useTranslation(['supplierDirectory', 'common', 'supplier']);
   const { supplierId } = useParams<{ supplierId: string }>();
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -466,6 +466,37 @@ const SupplierProfilePage: React.FC = () => {
   const [productError, setProductError] = useState<string | null>(null);
   const [deletingProduct, setDeletingProduct] = useState<ProductRow | null>(null);
 
+  // 외부 업체 «기본 정보» — 이름·전화·이메일 (2026-11-30 Irene «공급업체 이름을 수정할 수가 없어»)
+  //   목록의 Edit 단추가 이 화면으로 오는데, 여기 이름 고치는 칸이 없었다. 저장은 배송 조건과 같은 PUT.
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [detailsForm, setDetailsForm] = useState({ name: '', phone: '', email: '' });
+  const [detailsSaving, setDetailsSaving] = useState(false);
+  const [detailsError, setDetailsError] = useState<string | null>(null);
+  const openDetails = () => {
+    if (!profile) return;
+    setDetailsError(null);
+    setDetailsForm({ name: profile.name || '', phone: profile.phone || '', email: profile.email || '' });
+    setDetailsOpen(true);
+  };
+  const saveDetails = async () => {
+    if (!profile || detailsSaving) return;
+    const name = detailsForm.name.trim();
+    if (!name) { setDetailsError(t('details.nameRequired', { defaultValue: 'Enter the supplier name.' }) as string); return; }
+    setDetailsSaving(true); setDetailsError(null);
+    try {
+      const res = await fetch(S(`/api/external-suppliers/${profile.id}`), {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getAuthToken()}` },
+        body: JSON.stringify({ name, phone: detailsForm.phone.trim(), email: detailsForm.email.trim() }),
+      });
+      const j = await res.json().catch(() => null);
+      if (!res.ok || !j?.success) { setDetailsError(j?.message || (t('billing.saveFailed', { defaultValue: 'Could not save. Please try again.' }) as string)); return; }
+      setProfile(p => p ? { ...p, name: j.data?.name ?? name, phone: j.data?.phone ?? null, email: j.data?.email ?? null } : p);
+      setDetailsOpen(false);
+    } catch {
+      setDetailsError(t('billing.saveFailed', { defaultValue: 'Could not save. Please try again.' }) as string);
+    } finally { setDetailsSaving(false); }
+  };
   const openBilling = () => {
     setBillingError(null);
     setBillingForm({
@@ -724,7 +755,14 @@ const SupplierProfilePage: React.FC = () => {
         </HeroCard>
 
         <Section>
-          <SectionTitle>{t('profile.about')}</SectionTitle>
+          {isOwnedExternal ? (
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+              <SectionTitle>{t('profile.about')}</SectionTitle>
+              <ThemedButton variant="secondary" onClick={openDetails}>{t('common:button.edit', { defaultValue: 'Edit' })}</ThemedButton>
+            </div>
+          ) : (
+            <SectionTitle>{t('profile.about')}</SectionTitle>
+          )}
           {(profile.public_description || profile.description) && (
             <Description>{profile.public_description || profile.description}</Description>
           )}
@@ -961,6 +999,34 @@ const SupplierProfilePage: React.FC = () => {
               ? t('billing.monthlyExplain', { defaultValue: 'On the statement day, all unpaid invoices from this supplier are bundled into one statement. Attach the SOA the supplier sends, check the difference, then mark the statement paid once.' })
               : t('billing.immediateExplain', { defaultValue: 'Each delivery invoice is marked paid on its own.' })}
           </InfoBox>
+        </CommonModal>
+      )}
+
+      {/* 외부 업체 «기본 정보» (2026-11-30) */}
+      {detailsOpen && (
+        <CommonModal
+          isOpen
+          onClose={() => !detailsSaving && setDetailsOpen(false)}
+          title={t('details.editTitle', { defaultValue: 'Supplier details' }) as string}
+          size="small"
+          footer={<>
+            <ModalButton variant="secondary" onClick={() => setDetailsOpen(false)} disabled={detailsSaving}>{t('common:button.cancel', { defaultValue: 'Cancel' })}</ModalButton>
+            <ModalButton variant="primary" disabled={detailsSaving} onClick={saveDetails}>{detailsSaving ? '…' : t('common:button.save', { defaultValue: 'Save' })}</ModalButton>
+          </>}
+        >
+          {detailsError && <ErrorBox style={{ marginTop: 0, marginBottom: 12 }}>{detailsError}</ErrorBox>}
+          <UIFormGroup>
+            <FormLabel>{t('supplier:external.name', 'Supplier name')} *</FormLabel>
+            <FormInput type="text" value={detailsForm.name} maxLength={200} onChange={(e) => setDetailsForm({ ...detailsForm, name: e.target.value })} />
+          </UIFormGroup>
+          <UIFormGroup>
+            <FormLabel>{t('supplier:external.phone', 'Phone')}</FormLabel>
+            <FormInput type="text" value={detailsForm.phone} onChange={(e) => setDetailsForm({ ...detailsForm, phone: e.target.value })} />
+          </UIFormGroup>
+          <UIFormGroup>
+            <FormLabel>{t('supplier:external.email', 'Email')}</FormLabel>
+            <FormInput type="email" value={detailsForm.email} onChange={(e) => setDetailsForm({ ...detailsForm, email: e.target.value })} />
+          </UIFormGroup>
         </CommonModal>
       )}
 

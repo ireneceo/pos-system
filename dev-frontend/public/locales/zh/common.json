@@ -762,6 +762,7 @@
   "back": "返回",
   "retry": "重试",
   "clear": "清除",
+  "clearAllNotifications": "全部清除 ({{count}})",
   "payment": {
     "orderNote": "订单备注（可选）",
     "orderNotePlaceholder": "例如：过敏信息、不需餐具、生日…"

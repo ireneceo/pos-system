@@ -306,5 +306,9 @@
   },
   "ui.customers.viewPendingContracts": "Lihat Kontrak Belum Selesai",
   "ui.contracts.emptyHintPending": "Apabila pembeli menghantar permintaan kontrak, ia muncul di sini untuk kelulusan anda.",
-  "ui.contracts.emptyHintActive": "Kontrak aktif ialah pembeli yang anda bekalkan sekarang. Luluskan permintaan tertunggak untuk bermula."
+  "ui.contracts.emptyHintActive": "Kontrak aktif ialah pembeli yang anda bekalkan sekarang. Luluskan permintaan tertunggak untuk bermula.",
+  "details": {
+    "editTitle": "Butiran pembekal",
+    "nameRequired": "Masukkan nama pembekal."
+  }
 }

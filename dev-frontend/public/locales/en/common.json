@@ -762,6 +762,7 @@
   "back": "Back",
   "retry": "Retry",
   "clear": "Clear",
+  "clearAllNotifications": "Clear all ({{count}})",
   "payment": {
     "orderNote": "Order Note (Optional)",
     "orderNotePlaceholder": "e.g. allergy info, no cutlery, birthday…"

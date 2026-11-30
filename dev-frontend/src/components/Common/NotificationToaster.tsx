@@ -212,6 +212,29 @@ const NotificationToaster: React.FC = () => {
         maxWidth: 380
       }}
     >
+      {/* 한 번에 지우기 — 주문·주방 알림은 저절로 안 닫혀 여러 장 쌓인다(2026-11-30 Irene «한번에 삭제하기가 있어야 해»). 2장 이상일 때만. */}
+      {toasts.length >= 2 && (
+        <button
+          type="button"
+          data-notification-clear-all=""
+          onClick={() => setToasts([])}
+          style={{
+            alignSelf: 'flex-end',
+            background: '#fff',
+            border: '1px solid #C7CED6',
+            borderRadius: 999,
+            boxShadow: '0 2px 8px rgba(10,37,64,0.08)',
+            color: '#0A2540',
+            cursor: 'pointer',
+            fontSize: 13,
+            fontWeight: 600,
+            minHeight: 32,
+            padding: '6px 14px'
+          }}
+        >
+          {t('common:clearAllNotifications', { count: toasts.length, defaultValue: 'Clear all ({{count}})' })}
+        </button>
+      )}
       {toasts.map(item => (
         <div
           key={item.id}

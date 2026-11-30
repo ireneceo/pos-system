@@ -1,0 +1,79 @@
+{
+  "updatedAt": "2026-11-30",
+  "now": "외부 공급업체 이름 고치기·알림 모두 지우기 끝 · 11/29 이후 개발분(근무표 보드·손 청구서 정산서 묶음·폰 카드·공급업체 이름)은 다음 운영 배포 기다림",
+  "issues": [
+    "운영 청구서 830 수정 403 · 받는 사람에 스탭 이름 — 원인 확정 중(방 423086a0)",
+    "손 청구서 정산서 묶음: Fable 통과 표시가 기록 파일 변경으로 무효 — 배포 전 Fable 재확인 필요",
+    "매장 28 주방 인쇄 실패(«기본 프린터» 없음) · 자동 인쇄 기기 겹침 · 옛 앱 0.3.4 계속",
+    "공급업체 «담당자» 칸이 DB 에 없음 — 등록 창에 적어도 저장 안 됨(기존 문제 · 결정 대기 없음)"
+  ],
+  "tracks": [
+    {
+      "name": "폰 요약 카드 — 판매 주문·재고·상품 → 다른 목록",
+      "doc": ".claude/fable-design-20261130-mobile-sales-stock-products.md",
+      "steps": [
+        {
+          "title": "§3–§5 판매 주문·재고·상품 폰 카드",
+          "done": true,
+          "commit": "63a66a8a6"
+        },
+        {
+          "title": "§7 UI_DESIGN_GUIDE §2.5 «폰 요약 카드» 규칙",
+          "done": false
+        },
+        {
+          "title": "§7 발주·발주 내역·청구서·Stock Items·공급업체 목록에 적용",
+          "done": false
+        },
+        {
+          "title": "§5-3 상품 수정 창 묶음 재구성",
+          "done": false
+        }
+      ]
+    },
+    {
+      "name": "근무표 보드 (참고 근무표 모양)",
+      "doc": "docs/STAFF_ATTENDANCE_DESIGN.md",
+      "steps": [
+        {
+          "title": "§12 근무표 ↔ 출퇴근·지각 알림·휴가 연동",
+          "done": true,
+          "commit": "a6f59ccea"
+        },
+        {
+          "title": "§13 근무지원 — 다른 매장에서 일하는 날",
+          "done": true,
+          "commit": "9686ae8b7"
+        },
+        {
+          "title": "§14 1단계 — 매장 근무표 보드·Shift rules·A4 인쇄",
+          "done": true,
+          "commit": "b08340f52"
+        },
+        {
+          "title": "§14 2단계 — 근무지 · 오너·브랜드 Staff roster 보드",
+          "done": false
+        }
+      ]
+    },
+    {
+      "name": "맞춤 제작 루트 (견적 문의 → 전용 상품 → 발주)",
+      "doc": ".claude/fable-design-20261128-quote-custom-product-route.md",
+      "steps": [
+        {
+          "title": "1단계 — 공급업체 상품 종류·전용 상품",
+          "done": true,
+          "commit": "cecab1257"
+        },
+        {
+          "title": "2단계 — 의뢰함(발주 화면 입구·판매자 의뢰함)",
+          "done": false
+        },
+        {
+          "title": "3단계 — 공식 파트너 표시 · 운영사 공급업체 계정",
+          "done": false
+        }
+      ]
+    }
+  ]
+}

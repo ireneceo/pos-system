@@ -762,6 +762,7 @@
   "back": "뒤로",
   "retry": "다시 시도",
   "clear": "지우기",
+  "clearAllNotifications": "모두 지우기 ({{count}})",
   "payment": {
     "orderNote": "주문 메모 (선택)",
     "orderNotePlaceholder": "예: 알레르기, 수저 불필요, 생일…"

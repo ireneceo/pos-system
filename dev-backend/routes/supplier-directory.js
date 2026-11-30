@@ -1242,6 +1242,10 @@ router.put('/external-suppliers/:id', async (req, res) => {
     if (billingIn && billingIn.value.invoice_cycle === 'monthly_soa' && sc.registered_by_entity_type === 'owner') {
       return res.status(400).json({ success: false, code: 'OWNER_SUPPLIER_MONTHLY_UNSUPPORTED', message: 'Monthly statements are set per store. Register this supplier from the store to use monthly billing.' });
     }
+    // 이름은 비울 수 없다(빈 값이면 null 로 들어가 저장 오류 500 이 났다)
+    if (req.body.name !== undefined && !String(req.body.name || '').trim()) {
+      return res.status(400).json({ success: false, message: 'Supplier name is required' });
+    }
     const updates = {};
     const fields = ['name','phone','email','address','address_line_2','city','state','postal_code','website','contact_person','delivery_policy','description'];
     for (const f of fields) {

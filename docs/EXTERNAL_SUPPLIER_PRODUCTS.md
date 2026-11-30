@@ -33,6 +33,7 @@
 
 ## 5. 프론트 (RA)
 - **경로① — SupplierProfilePage.tsx**(`/pos/suppliers/directory/:id`): 소유 외부공급업체일 때 카탈로그 섹션에 "Add Product" + 상품 카드 Edit/Delete. 표준 Modal + Form* + ImageUploadDropzone, 단위 FormSelect(kg/g/L/ml/piece/pack/can/bottle), 단가 number.
+- **업체 기본 정보(2026-11-30)** — 같은 화면 «소개» 옆 «수정» → 이름*·전화·이메일 창 → `PUT /api/external-suppliers/:id` (소유 외부업체만 · 빈 이름 400). 공급업체 목록의 외부 업체 «Edit» 단추가 이 화면으로 온다. ⚠ `contact_person`(담당자)은 `supplier_companies` 에 컬럼이 없어 등록·수정 요청에 실어도 저장되지 않는다.
 - **경로② — IngredientsTab.tsx** Sellers 영역: "외부공급업체로 등록" → 소유 외부업체 SearchableSelect + 재고명/단위 prefill + 단가 → POST products → from-catalog 매핑.
 - 공용: Modal/ModalButton/Form*(components/UI/Modal), SearchableSelect, ConfirmModal(alert 금지), formatCurrency. 팔레트 #635BFF/#0A2540/#4B5563/#C7CED6(이웃 파일 일관). i18n=supplierDirectory ns(en/ko/zh/ms).
 
