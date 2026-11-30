@@ -731,7 +731,13 @@
     "fromStockHint": "{{name}} 从库存页面加入 · {{when}} · {{qty}} {{unit}}",
     "deliveryFee": "配送费 {{fee}}",
     "selfPickup": "自取（无配送费）",
-    "pickupNoFee": "自取 · 无配送费"
+    "pickupNoFee": "自取 · 无配送费",
+    "claim": {
+      "title": "需要老板批准",
+      "body": "以“已付款（{{method}}）”提交给老板批准？库存和付款将在批准后记录。",
+      "confirm": "提交审批",
+      "sent": "已提交给老板 — 标记为已付款。"
+    }
   },
   "unitCompat": {
     "diff": "{{a}} ↔ {{b}}：数量单位不一致 — 需手动输入",
@@ -787,7 +793,11 @@
     "revokeConfirmExternal": "撤销 \"{{po}}\" 的批准？采购单将回到待批准状态。如果您已通过 WhatsApp 或电子邮件发送，请自行通知供应商。",
     "revokeConfirmRegistered": "撤销 \"{{po}}\" 的批准？采购单将回到待批准状态，并从供应商应用中移除（会通知供应商）。",
     "revoked": "已撤销批准 — 采购单重新等待批准。",
-    "revokeFailed": "无法撤销批准。"
+    "revokeFailed": "无法撤销批准。",
+    "paidChip": "已支付 · {{method}}",
+    "receipt": "收据",
+    "approveConfirmClaim": "批准 {{po}}？员工已自购并付款（{{method}} · {{name}}）。批准后将记录收货和付款，不会发送给供应商。",
+    "justApprovedClaim": "已记录为已收货并付款。"
   },
   "newPo.viewMode": "显示方式",
   "newPo.viewCard": "卡片",
@@ -1234,5 +1244,10 @@
   "brandStockShort": {
     "error": "品牌目前无法接受超过库存的数量：{{items}}。请减少数量后继续。",
     "line": "{{name}}——最多 {{max}} {{unit}}（已订 {{qty}}）"
+  },
+  "claim": {
+    "chip": "已付款 · {{method}}",
+    "byLine": "{{name}} · {{date}}",
+    "banner": "员工已标记此订单为已自购并付款（{{method}} · {{name}}）。老板批准后才会记账。"
   }
 }

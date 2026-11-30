@@ -16,7 +16,7 @@ import AlertDialog from '../../components/Common/AlertDialog';
 import { Modal } from '../../components/UI/Modal';
 import { Button } from '../../components/UI/Button';
 import { getAuthToken } from '../../utils/auth';
-import { formatDate } from '../../utils/timezone';
+import { formatDate, formatDateTime } from '../../utils/timezone';
 import { formatQuantity } from '../../utils/unitConversion';
 import { renderIframeToPdf } from '../../utils/invoicePdf';
 import { sharePoViaWhatsApp, sharePoViaEmail, poShareText } from '../../utils/poShare';
@@ -51,6 +51,17 @@ interface PendingPO {
   tracking_info?: any;
   /** 발주 마감 (2026-10-27 Fable) — 늦게 승인하면 마감을 넘긴다. null = 판매자 일정 없음 */
   seller_order_windows?: OrderWindows | null;
+  /** 직원이 «이미 사 왔고 결제함» 으로 신고(2026-11-30 Fable 설계 po-approval-paid-flag) — 승인하면 입고·결제가 기록된다 */
+  direct_claim_method?: string | null;
+  direct_claim_at?: string | null;
+  direct_claim_note?: string | null;
+  direct_claim_by_name?: string | null;
+  /** 실제 결제 기록(드문 경우 — 판매자 인상 수정으로 되돌아온 결제된 발주) */
+  payment_status?: string | null;
+  payment_method?: string | null;
+  paid_at?: string | null;
+  paid_by_name?: string | null;
+  receipt_url?: string | null;
 }
 
 /** 정기 발주 발주의 마지막 «Standing order #N: …» 사유 — 서버 poScheduleService 가 tracking 에 남긴다. */
@@ -163,6 +174,10 @@ const OwnerPoApprovalsPage: React.FC = () => {
     return formatCurrency(n, currency || 'MYR');
   };
 
+  // 결제수단 이름 — 결제 창과 같은 키(pay.method.*). bank_transfer 만 키 이름이 bank 다.
+  const methodLabel = (m?: string | null) => (m ? t(`pay.method.${m === 'bank_transfer' ? 'bank' : m}`, m) as string : '');
+  const when = (d?: string | null) => (d ? formatDateTime(d, operationSettings, { year: undefined }) : '');
+
   const itemCount = (r: PendingPO) => r.item_count ?? (Array.isArray(r.items) ? r.items.length : 0);
 
   const doApprove = async () => {
@@ -196,7 +211,13 @@ const OwnerPoApprovalsPage: React.FC = () => {
         await load();
         return;
       }
-      if (!res.ok) throw new Error('approve failed');
+      if (!res.ok) {
+        // 신고 발주 승인 때 결제 기록이 거절되면(예: 열린 시프트 2개) 승인 전체가 되돌려진다 — 서버 문구를 그대로 보인다
+        let msg: string | null = null;
+        try { const j = await res.json(); msg = j && j.message ? String(j.message) : null; } catch { /* 본문 없음 */ }
+        setAlert({ title: t('ownerApprovals.approve'), message: msg || (t('ownerApprovals.actionFailed') as string) });
+        return;
+      }
       // 행을 지우지 않고 «방금 승인» 띠로 남긴다(목록 재조회 안 함 — 재조회하면 승인된 행이 빠진다)
       setApproved(prev => ({ ...prev, [target.id]: null }));
       try {
@@ -409,6 +430,35 @@ const OwnerPoApprovalsPage: React.FC = () => {
                     </DataTableCell>
                     <DataTableCell data-label={t('ownerApprovals.table.total') as string} align="right">
                       {formatMoney(row.total_amount, row.currency)}
+                      {row.direct_claim_method ? (
+                        <div style={{ marginTop: 4 }}>
+                          <DataTableStatus variant="info">{t('claim.chip', { method: methodLabel(row.direct_claim_method) })}</DataTableStatus>
+                          <div style={{ fontSize: 12, color: '#4B5563', marginTop: 2 }}>
+                            {t('claim.byLine', { name: row.direct_claim_by_name || '-', date: when(row.direct_claim_at) })}
+                          </div>
+                          {row.direct_claim_note && (
+                            <div title={row.direct_claim_note} style={{ fontSize: 12, color: '#6B7280', marginTop: 2, maxWidth: 220, marginLeft: 'auto', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {row.direct_claim_note}
+                            </div>
+                          )}
+                        </div>
+                      ) : row.payment_status === 'paid' ? (
+                        <div style={{ marginTop: 4 }}>
+                          <DataTableStatus variant="info">{t('ownerApprovals.paidChip', { method: methodLabel(row.payment_method) })}</DataTableStatus>
+                          {(row.paid_by_name || row.paid_at) && (
+                            <div style={{ fontSize: 12, color: '#4B5563', marginTop: 2 }}>
+                              {t('claim.byLine', { name: row.paid_by_name || '-', date: when(row.paid_at) })}
+                            </div>
+                          )}
+                        </div>
+                      ) : null}
+                      {row.receipt_url && (
+                        <div style={{ marginTop: 2 }}>
+                          <a href={row.receipt_url} target="_blank" rel="noopener noreferrer" style={{ fontSize: 12, color: '#635BFF' }}>
+                            {t('ownerApprovals.receipt')}
+                          </a>
+                        </div>
+                      )}
                     </DataTableCell>
                     <DataTableCell data-label={t('list.table.status') as string} align="center">
                       {isApproved
@@ -430,7 +480,7 @@ const OwnerPoApprovalsPage: React.FC = () => {
                         <ThemedButton size="small" variant="outline" disabled={pdfBusy} onClick={() => openPdfPreview(row)}>
                           {t('ownerApprovals.pdf')}
                         </ThemedButton>
-                        {row.is_external && (
+                        {row.is_external && !(isApproved && row.direct_claim_method) && (
                           <>
                             <ThemedButton
                               size="small"
@@ -488,7 +538,9 @@ const OwnerPoApprovalsPage: React.FC = () => {
                   {isApproved && (
                     <tr>
                       <td colSpan={8} style={{ padding: '8px 16px', background: '#ECFDF5', borderBottom: '1px solid #A7F3D0', fontSize: 13, color: '#065F46' }}>
-                        {row.is_external ? t('ownerApprovals.justApprovedExternal') : t('ownerApprovals.justApprovedSystem')}
+                        {row.direct_claim_method
+                          ? t('ownerApprovals.justApprovedClaim')
+                          : row.is_external ? t('ownerApprovals.justApprovedExternal') : t('ownerApprovals.justApprovedSystem')}
                       </td>
                     </tr>
                   )}
@@ -515,7 +567,13 @@ const OwnerPoApprovalsPage: React.FC = () => {
         }
       >
         <div style={{ fontSize: 14, color: '#374151', lineHeight: 1.5 }}>
-          {(approveTarget?.is_external
+          {(approveTarget?.direct_claim_method
+            ? t('ownerApprovals.approveConfirmClaim', {
+              po: approveTarget.po_number || '',
+              method: methodLabel(approveTarget.direct_claim_method),
+              name: approveTarget.direct_claim_by_name || '-'
+            })
+            : approveTarget?.is_external
             ? t('ownerApprovals.approveConfirmExternal', { po: approveTarget?.po_number || '' })
             : t('ownerApprovals.approveConfirm', { po: approveTarget?.po_number || '' })) as string}
         </div>

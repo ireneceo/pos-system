@@ -103,7 +103,13 @@
       "heading": "Purchase Order Awaiting Your Approval",
       "body": "<strong>{{buyer}}</strong> submitted a purchase order that needs your approval.",
       "cta": "Review & Approve",
-      "textFallback": "Purchase order {{poNumber}} needs your approval. Total: {{total}}."
+      "textFallback": "Purchase order {{poNumber}} needs your approval. Total: {{total}}.",
+      "alreadyPaid": "Payment",
+      "alreadyPaidValue": "Already bought and paid by staff — {{method}} · {{name}}. Approving records the goods as received and the payment.",
+      "method_cash": "Cash",
+      "method_bank_transfer": "Bank transfer",
+      "method_card": "Card",
+      "method_personal": "Personal money"
     },
     "approvalResult": {
       "subjectApproved": "Approved: {{poNumber}}",

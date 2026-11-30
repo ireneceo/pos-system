@@ -1136,6 +1136,15 @@ draft ──submit──▶ (오너승인 ON & 오너연결) pending_approval �
   ⛔ **초안을 `RECEIVABLE_STATUSES` 에 넣는 방식은 금지** — 그러면 mark-received·/receive·receive-and-pay 세 길이
   전부 초안을 받게 되어 2026-07-13 에 닫은 **오너 승인 우회**가 다시 열리고, 판매자 포털에 없는 주문이 received 로 나온다.
   승인이 켜진 매장(오너 연결 시 기본 ON)은 **400 `APPROVAL_REQUIRED` 로 통째 롤백** — 직접 구매도 지출 통제를 우회하지 않는다.
+  - **2026-11-30 «이미 결제함» 신고 (Irene «주문을 넣는 사람이 결제를 했다고 표시해서 넣으면 승인할 때 알아야 해» · Fable 설계
+    `.claude/fable-design-20261130-po-approval-paid-flag.md`)**: 400 을 받은 화면이 확인 창을 띄우고, `send_for_approval:true` 로
+    다시 보내면 `pending_approval` + 발주 행 `direct_claim_method/at/by_user_id/note`(ENUM 아님, PAYMENT_METHODS 검증)에 **신고만** 적는다
+    (재고·금고·payment_status 무접촉). 플래그 없으면 예전과 같다(400).
+    **돈·재고는 오너 승인 순간에** — approve 트랜잭션에서 `services/poDirectPurchase.completeDirectPurchase`(direct-purchase 와 같은 함수:
+    markAllReceived → recordPayment, 신고자=paid_by · 신고 시각=paid_at). 실패하면 승인 전체 롤백·문구 그대로. 통지는 «받았다» 묶음만.
+    반려하면 draft + 신고 칸 NULL. 오너 승인 화면 합계 칸 아래 «이미 결제함 · 수단» + 이름·시각, 승인 확인 창 문구, 승인 뒤 공유 단추 숨김,
+    발주 상세 배너, 오너 메일 한 줄. 계약 health-check inventory C2~C7(고장주입 3건 반증). 마이그 `migrate-po-direct-claim.js`(deploy).
+    한계: 현금으로 사 왔으면 승인 전까지 금고 실물이 장부보다 적다(전과 같음) · 출금 줄은 승인 시점 열린 시프트에 생긴다.
   커밋 뒤 알림은 「받았다」(`fireBuyerReceivedNotification`)만 — 이미 받은 주문에 「확인해 주세요」는 보내지 않는다.
 - 계약 고정: health-check `inventory` 3건(멱등 sweep · 정상 경로 상태·결제·재고 · 승인 매장 400 + 무변경). 고장주입 1회로 반증.
 - 「Receive only」·「Record payment」는 **외상**(받고 나중 결제)·**선불**(먼저 결제) 용도이며 이력 행·상세에 그대로 있다.

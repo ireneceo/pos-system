@@ -103,7 +103,13 @@
       "heading": "Pesanan Belian Menunggu Kelulusan Anda",
       "body": "<strong>{{buyer}}</strong> menghantar pesanan belian yang memerlukan kelulusan anda.",
       "cta": "Semak & Luluskan",
-      "textFallback": "Pesanan belian {{poNumber}} memerlukan kelulusan anda. Jumlah: {{total}}."
+      "textFallback": "Pesanan belian {{poNumber}} memerlukan kelulusan anda. Jumlah: {{total}}.",
+      "alreadyPaid": "Bayaran",
+      "alreadyPaidValue": "Staf sudah beli dan bayar — {{method}} · {{name}}. Kelulusan merekodkan penerimaan dan bayaran.",
+      "method_cash": "Tunai",
+      "method_bank_transfer": "Pindahan bank",
+      "method_card": "Kad",
+      "method_personal": "Wang peribadi"
     },
     "approvalResult": {
       "subjectApproved": "Diluluskan: {{poNumber}}",

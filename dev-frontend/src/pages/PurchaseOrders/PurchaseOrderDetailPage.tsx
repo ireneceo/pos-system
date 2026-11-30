@@ -1388,7 +1388,13 @@ const PurchaseOrderDetailPage: React.FC<PurchaseOrderDetailPageProps> = ({ embed
                 background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: 8,
                 padding: '12px 16px', marginBottom: 16, color: '#92400E', fontSize: 14
               }}>
-                {t('detail.awaitingApproval', 'This purchase order is awaiting Owner approval before it is sent to the supplier.')}
+                {(detail as any).direct_claim_method
+                  // 직원이 «이미 사 와서 결제함» 으로 신고한 발주 — 승인하면 입고·결제가 기록된다(2026-11-30 po-approval-paid-flag §3-2)
+                  ? t('claim.banner', {
+                    method: t(`pay.method.${(detail as any).direct_claim_method === 'bank_transfer' ? 'bank' : (detail as any).direct_claim_method}`, (detail as any).direct_claim_method),
+                    name: (detail as any).direct_claim_by_name || '-'
+                  })
+                  : t('detail.awaitingApproval', 'This purchase order is awaiting Owner approval before it is sent to the supplier.')}
               </div>
             )}
             {detail.status === 'draft' && detail.rejected_reason && (

@@ -51,7 +51,8 @@ const { issueTradeInvoiceAfterCommit, submitDraftInTx } = require('../services/p
 const { sendExternalPoEmail } = require('../services/poExternalEmail');
 
 // 결제·되돌리기 단일 소스 (P4-3) — 발주 행 기록 + 현금이면 드로어 이동. 마감 공식은 자동으로 잡는다.
-const { recordPayment, reversePayment, reimbursePersonalPayment } = require('../services/purchaseOrderPayment');
+const { recordPayment, reversePayment, reimbursePersonalPayment, PAYMENT_METHODS } = require('../services/purchaseOrderPayment');
+const { completeDirectPurchase } = require('../services/poDirectPurchase');
 const { removePoFileIfUnused } = require('../utils/poUploadedFile');
 
 // Path-level guards so unrelated /api/* fall-throughs aren't blocked by buyer-role.
@@ -869,6 +870,15 @@ router.post('/purchase-orders/:id/direct-purchase', async (req, res) => {
     const id = parseInt(req.params.id, 10);
     if (!Number.isFinite(id)) return res.status(404).json({ success: false, message: 'Purchase order not found' });
     const method = req.body && req.body.payment_method;
+    // 승인 매장의 «이미 사 왔고 결제함» 신고 (2026-11-30 Fable 설계 po-approval-paid-flag §2-1).
+    //   플래그가 없으면 지금과 100% 같다(승인 필요 → 400 APPROVAL_REQUIRED 롤백).
+    const sendForApproval = !!(req.body && req.body.send_for_approval === true);
+    const reasonIn = req.body && req.body.reason ? sanitizeString(String(req.body.reason)).slice(0, 255) : null;
+    if (sendForApproval && !PAYMENT_METHODS.includes(method)) {
+      // 상태를 바꾸기 전에 거절한다 — 잘못된 수단으로 승인 대기에 들어가면 승인 때 결제가 실패한다.
+      return res.status(400).json({ success: false, code: 'INVALID_PAYMENT_METHOD', message: `payment_method must be one of: ${PAYMENT_METHODS.join(', ')}` });
+    }
+    let claimed = false;
 
     const result = await database.sequelize.transaction(async (t) => {
       const po = await PurchaseOrder.findByPk(id, { lock: t.LOCK.UPDATE, transaction: t });
@@ -881,29 +891,45 @@ router.post('/purchase-orders/:id/direct-purchase', async (req, res) => {
       const itemCount = await PurchaseOrderItem.count({ where: { purchase_order_id: po.id }, transaction: t });
       if (itemCount === 0) { const e = new Error('Purchase order has no items'); e.code = 'EMPTY_ITEMS'; throw e; }
 
-      // ① 보냄 — 승인 게이트를 **거친다**(우회 금지). 승인 필요면 롤백.
-      const needsApproval = await applySubmitGate(po, t, (pp, st, note, _x, ev) =>
-        appendTrackingEvent(pp, st, note, { source: 'direct_purchase', method: method || 'manual' }, ev), req.user);
+      // ① 보냄 — 승인 게이트를 **거친다**(우회 금지). 승인 필요면 롤백(신고 플래그가 있으면 승인 대기로 신고만 남긴다).
+      const needsApproval = await applySubmitGate(po, t, (pp, st, note, _x, ev) => (
+        sendForApproval && st === 'pending_approval'
+          ? appendTrackingEvent(pp, st, `${note} — marked as already paid (${method})`,
+            { source: 'direct_purchase', method }, { ...(ev || {}), direct_claim: true })
+          : appendTrackingEvent(pp, st, note, { source: 'direct_purchase', method: method || 'manual' }, ev)
+      ), req.user);
       if (needsApproval) {
-        const e = new Error('이 매장은 발주에 오너 승인이 필요합니다. Mark as Sent → 승인 후 이력에서 Receive & pay 하세요.');
-        e.code = 'APPROVAL_REQUIRED'; throw e;
+        if (!sendForApproval) {
+          const e = new Error('이 매장은 발주에 오너 승인이 필요합니다. Mark as Sent → 승인 후 이력에서 Receive & pay 하세요.');
+          e.code = 'APPROVAL_REQUIRED'; throw e;
+        }
+        // 신고만 적는다 — 받음·결제(재고·금고·payment_status)는 오너 승인 순간에(approve 라우트가 같은 함수로) 기록한다.
+        await po.update({
+          direct_claim_method: method,
+          direct_claim_at: new Date(),
+          direct_claim_by_user_id: req.user.id,
+          direct_claim_note: reasonIn,
+        }, { transaction: t });
+        claimed = true;
+        return { po };
       }
 
-      // ② 받음 — mark-received 와 같은 함수(복제 금지)
-      const rcv = await markAllReceived(po, {
-        userId: req.user.id,
+      // ②③ 받음 + 결제 — 승인 때와 같은 함수(services/poDirectPurchase). 실패하면 ①까지 통째로 롤백된다.
+      return completeDirectPurchase(po, {
+        method,
+        userId: req.user && req.user.id,
+        reason: reasonIn,
         note: `PO ${po.po_number} direct-purchase`,
         trackingSource: 'direct_purchase',
       }, t);
-      if (!rcv.ok) { const e = new Error(rcv.message); e.code = 'BAD_STATUS'; throw e; }
-
-      // ③ 결제 — 실패하면 ①②까지 통째로 롤백된다(receive-and-pay 와 같은 이유)
-      return recordPayment(po, {
-        method,
-        userId: req.user && req.user.id,
-        reason: req.body && req.body.reason ? sanitizeString(String(req.body.reason)).slice(0, 255) : null,
-      }, t);
     });
+
+    if (claimed) {
+      // 승인 대기로 들어갔다 — 오너에게만 알린다(신고 한 줄은 메일이 direct_claim_* 을 보고 붙인다).
+      //   판매자 통지·seller-order-created 는 내보내지 않는다(§G-5 — 승인 전 발주는 판매자에게 없다).
+      setImmediate(() => fireOwnerApprovalPendingNotification(result.po));
+      return res.json({ success: true, data: result.po, approval_pending: true });
+    }
 
     // 커밋 뒤 — 판매자에게는 「받았다」만 알린다. 이미 받은 주문에 「확인해 주세요」는 무의미하므로
     //   fireSellerSubmittedNotification·fireBuyerConfirmNotification 은 보내지 않는다(Fable 판정).

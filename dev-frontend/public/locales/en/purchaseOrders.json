@@ -731,7 +731,13 @@
     "fromStockHint": "Added from Stock by {{name}} · {{when}} · {{qty}} {{unit}}",
     "deliveryFee": "Delivery fee {{fee}}",
     "selfPickup": "Self-pickup (no delivery fee)",
-    "pickupNoFee": "Self-pickup · no delivery fee"
+    "pickupNoFee": "Self-pickup · no delivery fee",
+    "claim": {
+      "title": "Owner approval needed",
+      "body": "Send this to the Owner marked as already paid ({{method}})? Stock and payment are recorded when the Owner approves.",
+      "confirm": "Send for approval",
+      "sent": "Sent to the Owner — marked as already paid."
+    }
   },
   "unitCompat": {
     "diff": "{{a}} ↔ {{b}}: unit mismatch — manual entry required",
@@ -787,7 +793,11 @@
     "revokeConfirmExternal": "Revoke the approval of \"{{po}}\"? The order goes back to awaiting approval. If you already sent it by WhatsApp or email, please let the supplier know yourself.",
     "revokeConfirmRegistered": "Revoke the approval of \"{{po}}\"? The order goes back to awaiting approval and is removed from the supplier's app (the supplier is notified).",
     "revoked": "Approval revoked — the order is awaiting approval again.",
-    "revokeFailed": "Could not revoke the approval."
+    "revokeFailed": "Could not revoke the approval.",
+    "paidChip": "Paid · {{method}}",
+    "receipt": "Receipt",
+    "approveConfirmClaim": "Approve {{po}}? Staff already bought and paid for this ({{method}}, {{name}}). Approving records the goods as received and the payment. Nothing is sent to the supplier.",
+    "justApprovedClaim": "Recorded as received and paid."
   },
   "newPo.viewMode": "View mode",
   "newPo.viewCard": "Card",
@@ -1234,5 +1244,10 @@
   "brandStockShort": {
     "error": "The brand can't accept more than its stock right now: {{items}}. Reduce the quantity to continue.",
     "line": "{{name}} — up to {{max}} {{unit}} (ordered {{qty}})"
+  },
+  "claim": {
+    "chip": "Already paid · {{method}}",
+    "byLine": "{{name}} · {{date}}",
+    "banner": "Staff marked this order as already bought and paid ({{method}}, {{name}}). It is recorded when the Owner approves."
   }
 }

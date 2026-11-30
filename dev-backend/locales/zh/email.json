@@ -103,7 +103,13 @@
       "heading": "有采购单等待您审批",
       "body": "<strong>{{buyer}}</strong> 提交了需要您审批的采购单。",
       "cta": "查看并审批",
-      "textFallback": "采购单 {{poNumber}} 需要您审批。合计：{{total}}。"
+      "textFallback": "采购单 {{poNumber}} 需要您审批。合计：{{total}}。",
+      "alreadyPaid": "付款",
+      "alreadyPaidValue": "员工已自购并付款 — {{method}} · {{name}}。批准后将记录收货和付款。",
+      "method_cash": "现金",
+      "method_bank_transfer": "银行转账",
+      "method_card": "银行卡",
+      "method_personal": "个人垫付"
     },
     "approvalResult": {
       "subjectApproved": "已批准：{{poNumber}}",

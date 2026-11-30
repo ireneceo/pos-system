@@ -785,6 +785,13 @@ router.get('/purchase-orders/:id', async (req, res) => {
       }
     }
 
+    // 직접 구매 신고자 이름 (2026-11-30 po-approval-paid-flag §2-4) — 상세 배너가 «누가 이미 결제했다고 했는지» 를 보인다
+    if (plain.direct_claim_by_user_id) {
+      const { User } = require('../models');
+      const cu = await User.findByPk(plain.direct_claim_by_user_id, { attributes: ['full_name', 'username'] });
+      plain.direct_claim_by_name = cu ? (cu.full_name || cu.username || null) : null;
+    }
+
     res.json({ success: true, data: plain });
   } catch (err) {
     console.error('GET /api/purchase-orders/:id error:', err);

@@ -143,6 +143,15 @@ async function fireOwnerApprovalPendingNotification(po) {
       currency: po.currency || 'MYR',
       items: await loadPoEmailItems(po.id)
     };
+    // 직접 구매 신고 한 줄 (2026-11-30 po-approval-paid-flag) — 승인 전에 «이미 결제함» 을 오너가 안다
+    if (po.direct_claim_method) {
+      let name = null;
+      try {
+        const u = await require('../models').User.findByPk(po.direct_claim_by_user_id, { attributes: ['full_name', 'username'] });
+        name = u ? (u.full_name || u.username) : null;
+      } catch (_) { /* name optional */ }
+      args.directClaim = { method: po.direct_claim_method, name };
+    }
     await sendNotificationBatch(ownerIds, 'po_approval_pending', mailFor(list, (a, user) =>
       poApprovalPendingEmail({ ...args, link: goLink(a, 'po_approvals') }, user.preferred_language || 'en')));
   } catch (e) {

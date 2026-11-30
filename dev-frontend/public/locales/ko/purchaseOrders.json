@@ -731,7 +731,13 @@
     "fromStockHint": "{{name}} 님이 재고 화면에서 담음 · {{when}} · {{qty}} {{unit}}",
     "deliveryFee": "배송비 {{fee}}",
     "selfPickup": "셀프픽업 (배송비 없음)",
-    "pickupNoFee": "셀프픽업 · 배송비 없음"
+    "pickupNoFee": "셀프픽업 · 배송비 없음",
+    "claim": {
+      "title": "오너 승인이 필요합니다",
+      "body": "«이미 결제함({{method}})» 으로 표시해 오너에게 승인 요청할까요? 재고와 결제는 오너가 승인하면 기록됩니다.",
+      "confirm": "승인 요청",
+      "sent": "오너에게 보냈습니다 — 이미 결제함으로 표시됨."
+    }
   },
   "unitCompat": {
     "diff": "{{a}} ↔ {{b}}: 수량 단위 차이 — 수동 입력 필요",
@@ -787,7 +793,11 @@
     "revokeConfirmExternal": "\"{{po}}\" 승인을 취소할까요? 발주는 승인 대기로 돌아갑니다. 이미 WhatsApp·이메일로 보냈다면 공급업체에 직접 알려 주세요.",
     "revokeConfirmRegistered": "\"{{po}}\" 승인을 취소할까요? 발주는 승인 대기로 돌아가고 공급업체 앱에서 주문이 빠집니다(공급업체에 알림).",
     "revoked": "승인을 취소했습니다 — 발주가 다시 승인 대기에 있습니다.",
-    "revokeFailed": "승인을 취소하지 못했습니다."
+    "revokeFailed": "승인을 취소하지 못했습니다.",
+    "paidChip": "결제됨 · {{method}}",
+    "receipt": "영수증",
+    "approveConfirmClaim": "{{po}} 을 승인할까요? 직원이 이미 사 와서 결제했습니다({{method}} · {{name}}). 승인하면 입고와 결제가 기록되고, 공급업체에는 보내지 않습니다.",
+    "justApprovedClaim": "입고·결제로 기록했습니다."
   },
   "newPo.viewMode": "보기 방식",
   "newPo.viewCard": "카드",
@@ -1234,5 +1244,10 @@
   "brandStockShort": {
     "error": "브랜드가 지금 재고보다 많이 받을 수 없습니다: {{items}}. 수량을 줄여 주세요.",
     "line": "{{name}} — 최대 {{max}} {{unit}} (주문 {{qty}})"
+  },
+  "claim": {
+    "chip": "이미 결제함 · {{method}}",
+    "byLine": "{{name}} · {{date}}",
+    "banner": "직원이 이미 사 와서 결제했다고 표시한 발주입니다({{method}} · {{name}}). 오너가 승인하면 기록됩니다."
   }
 }

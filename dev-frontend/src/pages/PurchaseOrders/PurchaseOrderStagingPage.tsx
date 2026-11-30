@@ -290,6 +290,34 @@ const PurchaseOrderStagingPage: React.FC = () => {
   // 받을 발주 (P4-5) — 보낸 뒤 아직 안 받은 발주를 여기서 바로 수령·결제한다.
   //   그전에는 이 화면이 draft 만 조회해서, 받는 동작을 하려면 발주 목록으로 나가야 했다.
   const [payModal, setPayModal] = useState<{ po: POStaging; mode: ReceivePayMode } | null>(null);
+  // 승인 매장의 «이미 결제함» 신고 확인 (2026-11-30 Fable 설계 po-approval-paid-flag §3-1) — Receive + pay 가 400 APPROVAL_REQUIRED 면 묻는다
+  const [claimAsk, setClaimAsk] = useState<{ po: POStaging; method: string; reason: string } | null>(null);
+  const [claimBusy, setClaimBusy] = useState(false);
+  const sendClaim = async () => {
+    if (!claimAsk || claimBusy) return;
+    const { po, method, reason } = claimAsk;
+    setClaimBusy(true);
+    try {
+      const res = await fetch(`/api/purchase-orders/${po.id}/direct-purchase`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getAuthToken()}` },
+        body: JSON.stringify({ payment_method: method, send_for_approval: true, ...(reason ? { reason } : {}) }),
+      });
+      const j = await res.json().catch(() => null);
+      setClaimAsk(null);
+      if (!res.ok || !j?.success) {
+        setAlertDlg({ title: t('common:error.title', 'Error') as string, message: j?.message || (t('pay.error.failed', 'Could not complete this action.') as string) });
+        return;
+      }
+      fetchDrafts({ silent: true });
+      setAlertDlg({ title: t('staging.claim.title', 'Owner approval needed') as string, message: t('staging.claim.sent', 'Sent to the Owner — marked as already paid.') as string });
+    } catch {
+      setClaimAsk(null);
+      setAlertDlg({ title: t('common:error.title', 'Error') as string, message: t('pay.error.network', 'Network error. Please try again.') as string });
+    } finally {
+      setClaimBusy(false);
+    }
+  };
   const [discarding, setDiscarding] = useState(false);
   const [submittingId, setSubmittingId] = useState<number | null>(null);
   // PDF 미리보기 — 열자마자 인쇄창이 뜨지 않고 문서를 먼저 보여준다(2026-07-12 Irene).
@@ -906,6 +934,7 @@ const PurchaseOrderStagingPage: React.FC = () => {
           navigate(`/pos/purchase-orders/${id}/reconcile`);
         } : undefined}
         onClose={() => setPayModal(null)}
+        onApprovalRequired={payModal ? ({ method, reason }) => setClaimAsk({ po: payModal.po, method, reason }) : undefined}
         onDone={({ drawerSkipped }) => {
           fetchDrafts({ silent: true });
           // 서버가 드로어에 못 넣었으면 **숨기지 않고 알린다** — 직원이 드로어를 잘못 센다.
@@ -916,6 +945,21 @@ const PurchaseOrderStagingPage: React.FC = () => {
             });
           }
         }}
+      />
+
+      {/* 승인 매장 — «이미 결제함» 으로 오너에게 승인 요청 (돈·재고는 오너 승인 순간에 기록) */}
+      <ConfirmModal
+        isOpen={!!claimAsk}
+        title={t('staging.claim.title', 'Owner approval needed') as string}
+        message={t('staging.claim.body', {
+          method: claimAsk ? t(`pay.method.${claimAsk.method === 'bank_transfer' ? 'bank' : claimAsk.method}`, claimAsk.method) : '',
+          defaultValue: 'Send this to the Owner marked as already paid ({{method}})? Stock and payment are recorded when the Owner approves.'
+        }) as string}
+        confirmText={t('staging.claim.confirm', 'Send for approval') as string}
+        cancelText={t('common:button.cancel', 'Cancel') as string}
+        type="info"
+        onConfirm={sendClaim}
+        onCancel={() => { if (!claimBusy) setClaimAsk(null); }}
       />
 
       {/* «Submit All» 마감 지남 경고 — 경고만, 버튼은 그대로(안내 전용 · M-0 ④) */}

@@ -925,6 +925,12 @@ const PurchaseOrdersPage: React.FC = () => {
                       <DataTableStatus variant={StatusVariantMap[row.status] || 'info'}>
                         {t(`status.${row.status}`)}
                       </DataTableStatus>
+                      {/* 승인 대기 + 직원의 «이미 결제함» 신고 — 승인하면 입고·결제가 기록된다(2026-11-30 po-approval-paid-flag §3-1) */}
+                      {row.status === 'pending_approval' && (row as any).direct_claim_method && (
+                        <div style={{ fontSize: '11px', fontWeight: 600, color: '#4338CA', marginTop: 2 }}>
+                          {t('claim.chip', { method: t(`pay.method.${(row as any).direct_claim_method === 'bank_transfer' ? 'bank' : (row as any).direct_claim_method}`, (row as any).direct_claim_method) })}
+                        </div>
+                      )}
                       {/* 2026-09-01(Q6): 업체가 배송완료로 표시했다는 사실을 구매자에게 보여준다.
                           수령 확인 버튼은 원래 자리 그대로 — 새 버튼을 만들지 않는다. */}
                       {(row.status === 'shipped' || row.status === 'delivered') && (

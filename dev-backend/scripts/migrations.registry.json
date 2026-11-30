@@ -32,6 +32,7 @@
     "migrate-stock-take-bg-warehouse.js",
     "migrate-po-item-shipped-at.js",
     "migrate-po-item-prepared-at.js",
+    "migrate-po-direct-claim.js",
     "migrate-menu-category-parent-tagline.js",
     "migrate-brand-account-payment-settings.js",
     "migrate-brand-menu-code.js",

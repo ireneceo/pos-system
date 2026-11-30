@@ -5434,6 +5434,120 @@ function defineInventoryTests({ demoRestId, demoRaToken, demoBgUserId, demoBgTok
     }
   });
 
+  // ── 승인 매장의 «이미 사 왔고 결제함» 신고 계약 (2026-11-30 Fable 설계 .claude/fable-design-20261130-po-approval-paid-flag.md §5-1)
+  //   C2 신고 넣기(돈·재고 무접촉) · C3 승인 대기 목록에 신고 · C4 승인 = 받음+결제(신고자·신고 시각) · C5 반려 = 신고 지움
+  //   C6 잘못된 수단 = 400·초안 그대로 · C7 개인금액 신고 승인 = 금고 무접촉. (C1 플래그 없음 400 = 바로 위 계약 · C8·C9 = 기존 계약)
+  async function dcWithApprovalStore(fn) {
+    const ctx2 = await dpCtx(true);
+    if (!ctx2) { console.log('      (준비물 없음 — 오너가 연결된 데모 매장이 없어 건너뜀)'); return true; }
+    const { sequelize } = require('../config/database');
+    const { Restaurant } = require('../models');
+    const rest = await Restaurant.findByPk(ctx2.restaurant_id);
+    const orig = rest.operation_settings ? JSON.parse(JSON.stringify(rest.operation_settings)) : {};
+    // 오너는 규칙을 치우기 **전에** 찾는다 — 여기서 던지면 치운 예외 규칙이 안 돌아온다(2026-11-30 첫 실행 실측)
+    const [[own]] = await sequelize.query(
+      `SELECT manager_id FROM restaurant_managers WHERE restaurant_id = ${ctx2.restaurant_id} AND relationship_type = 'ownership' LIMIT 1`);
+    if (!own) { console.log('      (오너 없음 — 건너뜀)'); return true; }
+    const ownerAuth = { Authorization: `Bearer ${jwt.sign({ userId: own.manager_id }, process.env.JWT_SECRET, { expiresIn: '5m' })}` };
+    const staffAuth = { Authorization: `Bearer ${ctx2.token}` };
+    const stashedRules = await hcStashApprovalRules(ctx2.restaurant_id);
+    try {
+      await rest.update({ operation_settings: { ...orig, requirePoOwnerApproval: true } });
+      return await fn({ ctx2, ownerAuth, staffAuth, sequelize });
+    } finally {
+      await rest.update({ operation_settings: orig });
+      await hcRestoreApprovalRules(stashedRules);
+      await dpCleanup();
+    }
+  }
+  const dcRow = async (sequelize, id) => (await sequelize.query(
+    `SELECT status, payment_status, payment_method, paid_at, paid_by_user_id, received_at, cash_movement_id,
+            direct_claim_method, direct_claim_at, direct_claim_by_user_id, direct_claim_note
+       FROM purchase_orders WHERE id = ${id}`))[0][0];
+  const dcStock = async (sequelize, ingId) => Number((await sequelize.query(`SELECT current_stock c FROM ingredients WHERE id=${ingId}`))[0][0].c);
+  test('inventory', '승인 매장 «이미 결제함» 신고 → 승인 대기 · 신고 칸 · 결제·재고·금고 무접촉 · 목록에 신고자 (C2·C3)', async () =>
+    dcWithApprovalStore(async ({ ctx2, ownerAuth, staffAuth, sequelize }) => {
+      const poId = await dpMakeDraft(ctx2);
+      if (!poId) return false;
+      const before = await dcStock(sequelize, ctx2.ingredient_id);
+      const r = await request('POST', `/purchase-orders/${poId}/direct-purchase`,
+        { payment_method: 'cash', send_for_approval: true, reason: 'hc claim' }, staffAuth);
+      const po = await dcRow(sequelize, poId);
+      const after = await dcStock(sequelize, ctx2.ingredient_id);
+      const okC2 = r.status === 200 && r.body?.approval_pending === true && po.status === 'pending_approval'
+        && po.direct_claim_method === 'cash' && !!po.direct_claim_at && !!po.direct_claim_by_user_id && po.direct_claim_note === 'hc claim'
+        && po.payment_status === 'unpaid' && !po.paid_at && !po.received_at && !po.cash_movement_id
+        && Math.abs(after - before) < 0.001;
+      if (!okC2) { console.log(c.gray(`      (C2 ${r.status} ${JSON.stringify(po)})`)); return false; }
+      const l = await request('GET', '/purchase-orders/pending-approval', null, ownerAuth);
+      const row = (l.body?.data || []).find(x => x.id === poId);
+      const okC3 = l.status === 200 && row && row.direct_claim_method === 'cash' && typeof row.direct_claim_by_name === 'string' && row.direct_claim_by_name.length > 0;
+      if (!okC3) console.log(c.gray(`      (C3 ${l.status} ${JSON.stringify(row && { m: row.direct_claim_method, n: row.direct_claim_by_name })})`));
+      return okC3;
+    }));
+
+  test('inventory', '신고 발주 승인 → 받음·결제(신고 수단·신고자·신고 시각) · 재고 증가 (C4)', async () =>
+    dcWithApprovalStore(async ({ ctx2, ownerAuth, staffAuth, sequelize }) => {
+      const poId = await dpMakeDraft(ctx2);
+      if (!poId) return false;
+      const before = await dcStock(sequelize, ctx2.ingredient_id);
+      // bank_transfer — cash 면 데모 매장 열린 시프트에 출금이 생겨 마감 기대금액이 어긋난다(금고 경로는 recordPayment 계약이 증명)
+      await request('POST', `/purchase-orders/${poId}/direct-purchase`, { payment_method: 'bank_transfer', send_for_approval: true }, staffAuth);
+      const claimed = await dcRow(sequelize, poId);
+      const a = await request('POST', `/purchase-orders/${poId}/approve`, {}, ownerAuth);
+      const po = await dcRow(sequelize, poId);
+      const after = await dcStock(sequelize, ctx2.ingredient_id);
+      const ok = a.status === 200 && a.body?.direct_claim_recorded === true
+        && po.status === 'received' && po.payment_status === 'paid' && po.payment_method === 'bank_transfer'
+        && Number(po.paid_by_user_id) === Number(claimed.direct_claim_by_user_id)
+        && new Date(po.paid_at).getTime() === new Date(claimed.direct_claim_at).getTime()
+        && !!po.received_at && po.direct_claim_method === 'bank_transfer'
+        && Math.abs((after - before) - ctx2.qty(2)) < 0.001;
+      if (!ok) console.log(c.gray(`      (C4 ${a.status} ${a.body?.message || ''} ${JSON.stringify(po)} Δ${after - before})`));
+      return ok;
+    }));
+
+  test('inventory', '신고 발주 반려 → 초안 · 신고 칸 NULL · 결제·재고 그대로 (C5)', async () =>
+    dcWithApprovalStore(async ({ ctx2, ownerAuth, staffAuth, sequelize }) => {
+      const poId = await dpMakeDraft(ctx2);
+      if (!poId) return false;
+      const before = await dcStock(sequelize, ctx2.ingredient_id);
+      await request('POST', `/purchase-orders/${poId}/direct-purchase`, { payment_method: 'cash', send_for_approval: true }, staffAuth);
+      const rj = await request('POST', `/purchase-orders/${poId}/reject`, { reason: 'hc reject' }, ownerAuth);
+      const po = await dcRow(sequelize, poId);
+      const after = await dcStock(sequelize, ctx2.ingredient_id);
+      const ok = rj.status === 200 && po.status === 'draft' && po.direct_claim_method === null && po.direct_claim_at === null
+        && po.direct_claim_by_user_id === null && po.direct_claim_note === null
+        && po.payment_status === 'unpaid' && !po.received_at && !po.cash_movement_id && Math.abs(after - before) < 0.001;
+      if (!ok) console.log(c.gray(`      (C5 ${rj.status} ${JSON.stringify(po)})`));
+      return ok;
+    }));
+
+  test('inventory', '신고 + 잘못된 결제수단 → 400 · 초안 그대로 (C6)', async () =>
+    dcWithApprovalStore(async ({ ctx2, staffAuth, sequelize }) => {
+      const poId = await dpMakeDraft(ctx2);
+      if (!poId) return false;
+      const r = await request('POST', `/purchase-orders/${poId}/direct-purchase`, { payment_method: 'bitcoin', send_for_approval: true }, staffAuth);
+      const po = await dcRow(sequelize, poId);
+      const ok = r.status === 400 && r.body?.code === 'INVALID_PAYMENT_METHOD' && po.status === 'draft' && po.direct_claim_method === null;
+      if (!ok) console.log(c.gray(`      (C6 ${r.status} ${JSON.stringify(po)})`));
+      return ok;
+    }));
+
+  test('inventory', '개인금액 신고 승인 → paid/personal · 금고 출금 없음 · 갚을 목록 대상 (C7)', async () =>
+    dcWithApprovalStore(async ({ ctx2, ownerAuth, staffAuth, sequelize }) => {
+      const poId = await dpMakeDraft(ctx2);
+      if (!poId) return false;
+      await request('POST', `/purchase-orders/${poId}/direct-purchase`, { payment_method: 'personal', send_for_approval: true }, staffAuth);
+      const a = await request('POST', `/purchase-orders/${poId}/approve`, {}, ownerAuth);
+      const po = await dcRow(sequelize, poId);
+      const [[pr]] = await sequelize.query(`SELECT reimbursed_at FROM purchase_orders WHERE id = ${poId}`);
+      const ok = a.status === 200 && po.status === 'received' && po.payment_status === 'paid' && po.payment_method === 'personal'
+        && !po.cash_movement_id && pr.reimbursed_at === null && !a.body?.cash_movement_id;
+      if (!ok) console.log(c.gray(`      (C7 ${a.status} ${JSON.stringify(po)})`));
+      return ok;
+    }));
+
 
 
   // ── 정기 발주(Standing order) 계약 7건 (2026-10-22 Fable 설계 recurring-po §9-1) ─────────────────

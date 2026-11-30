@@ -81,6 +81,14 @@ const PurchaseOrder = sequelize.define('PurchaseOrder', {
   receipt_uploaded_by_user_id: { type: DataTypes.INTEGER, allowNull: true },
   paid_at: { type: DataTypes.DATE, allowNull: true },
   paid_by_user_id: { type: DataTypes.INTEGER, allowNull: true },
+  // 승인 매장의 «이미 사 왔고 결제함» 신고 (2026-11-30 Fable 설계 po-approval-paid-flag §1).
+  //   직원이 초안 «Receive + pay» 를 승인 요청으로 보낼 때 적고, 오너 승인 순간에 받음·결제로 기록된다.
+  //   실제 결제 칸(payment_*)은 승인 전까지 그대로 unpaid — 칸을 섞지 않는다. 반려하면 NULL 로 지운다.
+  //   method 는 ENUM 아님(PAYMENT_METHODS 로 서버 검증).
+  direct_claim_method: { type: DataTypes.STRING(20), allowNull: true },
+  direct_claim_at: { type: DataTypes.DATE, allowNull: true },
+  direct_claim_by_user_id: { type: DataTypes.INTEGER, allowNull: true },
+  direct_claim_note: { type: DataTypes.STRING(255), allowNull: true },
   // 현금 결제로 만든 드로어 출금 이동. 취소·환불 때 **삭제가 아니라** 반대 방향 in 을 만들기 위해
   // 원본을 가리켜 둔다(감사 기록 보존 · 마감 기대금액 공식이 자동으로 잡는다).
   cash_movement_id: { type: DataTypes.INTEGER, allowNull: true },

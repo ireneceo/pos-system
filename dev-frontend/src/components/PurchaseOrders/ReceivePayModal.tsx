@@ -44,6 +44,9 @@ interface Props {
    *  권한이 청구서 payer 로 정해져 다매장 오너·BG 두 번째 브랜드도 같은 경로로 낸다. 안에서 쓰는 손은 같은 recordPayment.
    *  없으면(발주 목록·대조) 오늘과 동일하게 발주 문 `/purchase-orders/:id/pay`. */
   invoiceId?: number | string | null;
+  /** mode `direct_purchase` 에서 서버가 400 APPROVAL_REQUIRED(오너 승인 매장)를 주면 — 창을 닫고 고른 수단·사유를 넘긴다.
+   *  부모가 «이미 결제함으로 승인 요청» 확인 창을 띄운다(2026-11-30 Fable 설계 po-approval-paid-flag §3-1). 없으면 오류 문구 그대로. */
+  onApprovalRequired?: (claim: { method: string; reason: string }) => void;
 }
 
 // 2026-09-14 (Irene): 「기본적으로 은행송금이 먼저 나오게 해줘」 — 목록 맨 위 + 기본값.
@@ -67,7 +70,7 @@ const todayStr = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-export default function ReceivePayModal({ open, mode, po, buyerIsRestaurant = true, onDone, onClose, onGoReconcile, invoiceId }: Props) {
+export default function ReceivePayModal({ open, mode, po, buyerIsRestaurant = true, onDone, onClose, onGoReconcile, invoiceId, onApprovalRequired }: Props) {
   const { t } = useTranslation('purchaseOrders');
   const [method, setMethod] = useState(() => defaultMethodFor(mode));
   // 결제일 — 2026-09-14 (Irene): 「날짜도 넣게 해줘」. 기본은 오늘, 미래 날짜는 못 고르게 막는다.
@@ -117,6 +120,13 @@ export default function ReceivePayModal({ open, mode, po, buyerIsRestaurant = tr
       });
       const j = await res.json().catch(() => null);
       if (!res.ok || !j?.success) {
+        if (mode === 'direct_purchase' && j?.code === 'APPROVAL_REQUIRED' && onApprovalRequired) {
+          const claim = { method, reason: reason.trim() };
+          setBusy(false);
+          onClose();
+          onApprovalRequired(claim);
+          return;
+        }
         // 서버 사정을 그대로 보여 준다 — 특히 "열린 시프트가 둘 이상" 은 사람이 정리해야 풀린다.
         setError(j?.code === 'MULTIPLE_OPEN_SHIFTS'
           ? (t('pay.error.multipleShifts', 'More than one shift is open — close one before recording a cash payment.') as string)

@@ -1,5 +1,5 @@
 ## 현재 작업 상태
-**마지막 업데이트:** 2026-11-30 (/개발완료 · 작업방 3c4dfbf9)
+**마지막 업데이트:** 2026-11-30 (/개발완료 · 작업방 3bd5ff56)
 
 ### 진행 중인 작업
 - 청구서 830 수정 403 · 받는 사람 스탭 이름 — 작업방 423086a0 (답 기다림 상태 · 아래 기록)
@@ -10,7 +10,21 @@
 ### 후속 후보 (아이디어 메모, 확정 X)
 > 다음 사이클 결정은 Irene 지시 기준. /개발시작 에서 자동 추천 대상 아님.
 - 공급업체 «담당자»(contact_person) 저장 칸이 DB 에 없음 — 등록 창에 적어도 버려짐
+- 발주 «이미 결제함» 뒷일(Fable): C8 플래그 계약 · 신고 승인 drawerSkipped 안내 · 정기 발주 신고 승인 notePlaced · /pay 승인 대기 막기
 - 폰 요약 카드 다른 목록으로 확대(Fable 설계 §7) · 근무표 보드 2단계
+
+### ✅ 완료 (2026-11-30) — 오너 승인 화면에 «이미 결제함» 안내 + 승인 매장 직접 구매 신고 길 [Claude Code · 작업방 3bd5ff56]
+- Irene «주문을 넣는 사람이 결제를 했다고 표시해서 넣으면 승인할 때 알아야 해. 정보 나오게 할 수 없어? https://purplehere.com/pos/owner/po-approvals»
+- 원인: 승인 매장은 «결제함 표시해 넣는» 길 자체가 없었음(초안 Receive + pay = 400 APPROVAL_REQUIRED) — 승인 화면에 결제 칸도 없음
+- Fable 설계 `.claude/fable-design-20261130-po-approval-paid-flag.md` · Fable gate PASS `.claude/fable-gate-20261130-po-approval-paid-flag.md`(지문 e1bbf96557ee)
+- 바꾼 것: 발주 칸 direct_claim_*(마이그 migrate-po-direct-claim.js · deploy) · services/poDirectPurchase(받음+결제 한 함수) · direct-purchase send_for_approval · approve(신고면 같은 트랜잭션에서 입고·결제 — 신고자·신고 시각) · reject(신고 지움) · 오너 메일 한 줄 4언어 · 화면: 승인 화면 «Already paid · 수단»+이름·시각·승인 창 문구·승인 뒤 공유 단추 숨김 · 발주 대기 확인 창 · 상세 배너 · 이력 칩 · 4언어 · docs §H-1
+- Fable 권고: 돈·재고는 승인 순간에 기록(넣을 때는 신고만)
+- 검증: health-check 신규 C2~C7 · inventory 136/136 · 고장주입 3/3 · 빌드 1회 · e2e po-approval-paid-claim 3건×3회 · verify-all --full 24/24 · 타입 신규 0 · print-guard 8/8
+- 확인 못 함: 현금 신고 승인 때 열린 시프트 출금 줄(실호출 없음 · recordPayment 무변경) · 실제 메일 수신 모양 · 운영 DB
+- 시험 데이터(남김): 데모 매장 2 승인 대기 신고 발주 id 94258 (notes «Check: already-paid claim»)
+- 사고: 첫 health-check 실행 때 내 계약 버그로 데모 매장 2 오너 승인 예외 규칙이 치워진 채 안 돌아왔을 수 있음 — 매장 2 규칙 기록 없음(작업기록엔 매장 3 id 23 만, 남아 있음) · 단정 불가 · 계약 고침
+- 남긴 것(Fable 뒷일): ① C8 «승인 불필요 매장 + 플래그» 호출 한 줄 추가 ② 신고 승인 응답 drawerSkipped 를 오너 화면이 안 알림 ③ 정기 발주 반려→신고→승인 때 notePlaced 안 불림 ④ /pay 가 승인 대기 안 막음(신고 발주에 먼저 결제하면 승인 409)
+- 운영 반영: 다음 배포 때 (마이그 포함)
 
 ### ✅ 완료 (2026-11-30) — 외부 공급업체 이름 고치기 (directory/77) [Claude Code · 작업방 3c4dfbf9]
 - Irene «https://purplehere.com/pos/suppliers/directory/77 공급업체 이름을 수정할 수가 없어»

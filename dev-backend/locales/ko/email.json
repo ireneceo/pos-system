@@ -103,7 +103,13 @@
       "heading": "승인을 기다리는 발주가 있습니다",
       "body": "<strong>{{buyer}}</strong> 이(가) 승인이 필요한 발주를 제출했습니다.",
       "cta": "확인하고 승인하기",
-      "textFallback": "발주 {{poNumber}} 승인이 필요합니다. 합계: {{total}}."
+      "textFallback": "발주 {{poNumber}} 승인이 필요합니다. 합계: {{total}}.",
+      "alreadyPaid": "결제",
+      "alreadyPaidValue": "직원이 이미 사 와서 결제함 — {{method}} · {{name}}. 승인하면 입고와 결제가 기록됩니다.",
+      "method_cash": "현금",
+      "method_bank_transfer": "계좌이체",
+      "method_card": "카드",
+      "method_personal": "개인금액"
     },
     "approvalResult": {
       "subjectApproved": "승인됨: 발주 {{poNumber}}",

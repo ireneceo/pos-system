@@ -24,6 +24,7 @@ const { sanitizeString } = require('../middleware/validation');
 const { appendTrackingEvent, emitPoEvent } = require('../services/poRealtimeService');
 const { resolveOwnerRestaurantIds, canRevokeApproval, isApprovalRequiredForRestaurant, restaurantHasOwner } = require('../utils/poOwnerApproval');
 const { resolveSellers, getSeller, getSellerName, isExternalSeller } = require('../utils/sellerNames');
+const { completeDirectPurchase } = require('../services/poDirectPurchase');
 const {
   fireSellerSubmittedNotification,
   fireBuyerConfirmNotification,
@@ -250,9 +251,20 @@ router.get('/purchase-orders/pending-approval', authenticateToken, requireOwnerS
     // Seller 이름 (supplier/brand/foodcourt/system_admin) — 목록·상세·제안과 동일 해석기
     const sellerMap = await resolveSellers(rows);
 
+    // 신고자·결제자 이름 (2026-11-30 po-approval-paid-flag §2-4) — 승인 화면이 «누가 이미 결제했다고 했는지» 를 보인다
+    const uids = [...new Set(rows.flatMap(p => [p.direct_claim_by_user_id, p.paid_by_user_id]).filter(Boolean))];
+    const userNames = {};
+    if (uids.length) {
+      const { User } = require('../models');
+      (await User.findAll({ where: { id: { [Op.in]: uids } }, attributes: ['id', 'full_name', 'username'] }))
+        .forEach(u => { userNames[u.id] = u.full_name || u.username || null; });
+    }
+
     const data = rows.map(p => {
       const o = p.toJSON();
       o.restaurant_name = nameMap[p.entity_id] || null;
+      o.direct_claim_by_name = p.direct_claim_by_user_id ? (userNames[p.direct_claim_by_user_id] || null) : null;
+      o.paid_by_name = p.paid_by_user_id ? (userNames[p.paid_by_user_id] || null) : null;
       o.seller_name = getSellerName(sellerMap, p.seller_type, p.seller_entity_id);
       // 외부(앱 미사용) 공급업체 여부 — 승인 문구·보내기 버튼을 가른다. 목록·상세와 같은 해석기(2026-10-04 §5).
       o.is_external = isExternalSeller(sellerMap, p.seller_type, p.seller_entity_id);
@@ -273,6 +285,8 @@ router.get('/purchase-orders/pending-approval', authenticateToken, requireOwnerS
 router.post('/purchase-orders/:id/approve', authenticateToken, requireOwnerScope, async (req, res) => {
   let po;
   let scheduleForDispatch = null;
+  let isClaim = false;
+  let claimResult = null;
   try {
     const id = parseInt(req.params.id, 10);
     if (!Number.isFinite(id)) return res.status(404).json({ success: false, message: 'Purchase order not found' });
@@ -301,7 +315,10 @@ router.post('/purchase-orders/:id/approve', authenticateToken, requireOwnerScope
         }
       }
       const now = new Date();
-      const tracking = appendTrackingEvent(locked, 'submitted', 'Approved by Owner', null, { owner_signed: true });
+      // 직원이 «이미 사 왔고 결제함» 으로 신고한 발주인가 (2026-11-30 Fable 설계 po-approval-paid-flag §2-2)
+      isClaim = !!locked.direct_claim_method;
+      const tracking = appendTrackingEvent(locked, 'submitted',
+        isClaim ? 'Approved by Owner (already bought and paid)' : 'Approved by Owner', null, { owner_signed: true });
       await locked.update({
         status: 'submitted',
         submitted_at: now,
@@ -323,8 +340,37 @@ router.post('/purchase-orders/:id/approve', authenticateToken, requireOwnerScope
           scheduleForDispatch = sched;
         }
       }
+      if (isClaim) {
+        // 승인 = 받음 + 결제 기록(직접 구매와 같은 함수 · 복제 금지). 신고자가 결제한 사람, 신고 시각이 결제일.
+        //   하나라도 실패하면(예: 열린 시프트 2개) 승인 전체가 롤백되고 그 코드·문구를 그대로 돌려준다.
+        claimResult = await completeDirectPurchase(locked, {
+          method: locked.direct_claim_method,
+          userId: locked.direct_claim_by_user_id || req.user.id,
+          reason: locked.direct_claim_note || null,
+          paidAt: locked.direct_claim_at || null,
+          note: `PO ${locked.po_number} direct-purchase (owner approved)`,
+          trackingSource: 'direct_purchase',
+        }, t);
+      }
       return locked;
     });
+
+    if (isClaim) {
+      // 이미 받은 주문 — 판매자에겐 «받았다» 만, «확인해 주세요»(fireSellerSubmitted·fireBuyerConfirm)는 보내지 않는다(§H-1 과 같은 이유).
+      const { fireBuyerReceivedNotification } = require('../services/poNotifications');
+      const { issueTradeInvoiceAfterCommit } = require('../services/purchaseOrderService');
+      setImmediate(() => fireBuyerReceivedNotification(po));
+      issueTradeInvoiceAfterCommit(po);
+      emitPoEvent(req, po, 'seller-order-created');
+      setImmediate(() => fireOwnerApprovalResultNotification(po, { approved: true }));
+      return res.json({
+        success: true,
+        data: po,
+        direct_claim_recorded: true,
+        ...(claimResult && claimResult.movement ? { cash_movement_id: claimResult.movement.id } : {}),
+        ...(claimResult && claimResult.drawerSkipped ? { drawerSkipped: true } : {}),
+      });
+    }
 
     emitPoEvent(req, po, 'seller-order-created');
     // 승인 후 판매자 통지 + 작성자 결과 통지
@@ -343,6 +389,8 @@ router.post('/purchase-orders/:id/approve', authenticateToken, requireOwnerScope
     if (err.code === 'NOT_FOUND') return res.status(404).json({ success: false, message: 'Purchase order not found' });
     if (err.code === 'BAD_STATUS') return res.status(400).json({ success: false, message: err.message });
     if (err.code === 'PO_CHANGED') return res.status(409).json({ success: false, code: 'PO_CHANGED', message: err.message });
+    // 신고 발주 승인 중 받음·결제가 거절됨(열린 시프트 2개·이미 결제 등) — 승인은 롤백됐다, 문구 그대로
+    if (err.statusCode) return res.status(err.statusCode).json({ success: false, code: err.code, message: err.message });
     console.error('POST /api/purchase-orders/:id/approve error:', err);
     res.status(500).json({ success: false, message: 'Failed to approve purchase order' });
   }
@@ -383,6 +431,11 @@ router.post('/purchase-orders/:id/reject', authenticateToken, requireOwnerScope,
         rejected_by_user_id: req.user.id,
         rejected_at: now,
         rejected_reason: reason.slice(0, 1000),
+        // 직접 구매 신고는 반려와 함께 끊는다 — 초안이 나중에 일반 보냄으로 다시 나가도 낡은 신고가 따라가지 않게(§2-3).
+        direct_claim_method: null,
+        direct_claim_at: null,
+        direct_claim_by_user_id: null,
+        direct_claim_note: null,
         tracking_info: tracking
       }, { transaction: t });
       // 정기 발주에서 나온 발주를 반려 → 틀 일시정지(매주 같은 반려가 반복되지 않게 · recurring-po §4-4)

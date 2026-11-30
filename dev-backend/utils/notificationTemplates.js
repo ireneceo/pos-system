@@ -753,7 +753,8 @@ function sellerOrderReceivedEmail({ buyerName, poNumber, total, currency, link, 
 /**
  * PO Approval Pending — sent to connected Owner when a restaurant PO awaits approval (2026-06-21).
  */
-function poApprovalPendingEmail({ buyerName, poNumber, total, currency, link, items }, lang = 'en') {
+function poApprovalPendingEmail({ buyerName, poNumber, total, currency, link, items, directClaim }, lang = 'en') {
+  const escClaim = (v) => String(v == null ? '' : v).slice(0, 300).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const { getEmailText } = require('./i18n');
   const t = (k, p) => getEmailText(lang, 'po.approvalPending.' + k, p);
   const ts = (k, p) => getEmailText(lang, 'po.sellerReceived.' + k, p);
@@ -769,7 +770,14 @@ function poApprovalPendingEmail({ buyerName, poNumber, total, currency, link, it
       infoRow(ts('poNumber'), safePo) +
       infoRow(ts('buyer'), safeBuyer) +
       infoRow(ts('total'), `<span style="color:${BRAND_COLOR};font-weight:700;">${money}</span>`) +
-      infoRow(ts('status'), `<span style="color:#F59E0B;font-weight:600;">${ts('awaitingConfirmation')}</span>`)
+      infoRow(ts('status'), `<span style="color:#F59E0B;font-weight:600;">${ts('awaitingConfirmation')}</span>`) +
+      // 직원이 «이미 사 왔고 결제함» 으로 신고한 발주 (2026-11-30 po-approval-paid-flag §2-1 ④)
+      (directClaim && directClaim.method
+        ? infoRow(t('alreadyPaid'), escClaim(t('alreadyPaidValue', {
+          method: t('method_' + directClaim.method) || directClaim.method,
+          name: directClaim.name || '—'
+        })))
+        : '')
     )}
     ${poItemsTable(items, currency, total, lang)}
     ${ctaButton(t('cta'), link || `${BASE_URL}/pos/owner/po-approvals`)}`;

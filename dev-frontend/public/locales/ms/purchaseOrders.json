@@ -731,7 +731,13 @@
     "fromStockHint": "Ditambah dari Stok oleh {{name}} · {{when}} · {{qty}} {{unit}}",
     "deliveryFee": "Yuran penghantaran {{fee}}",
     "selfPickup": "Ambil sendiri (tiada yuran penghantaran)",
-    "pickupNoFee": "Ambil sendiri · tiada yuran penghantaran"
+    "pickupNoFee": "Ambil sendiri · tiada yuran penghantaran",
+    "claim": {
+      "title": "Kelulusan Pemilik diperlukan",
+      "body": "Hantar kepada Pemilik dengan tanda sudah dibayar ({{method}})? Stok dan bayaran direkodkan selepas diluluskan.",
+      "confirm": "Hantar untuk kelulusan",
+      "sent": "Dihantar kepada Pemilik — ditanda sudah dibayar."
+    }
   },
   "unitCompat": {
     "diff": "{{a}} ↔ {{b}}: unit tidak sepadan — kemasukan manual diperlukan",
@@ -787,7 +793,11 @@
     "revokeConfirmExternal": "Batalkan kelulusan \"{{po}}\"? Pesanan akan kembali menunggu kelulusan. Jika anda sudah menghantarnya melalui WhatsApp atau e-mel, sila maklumkan pembekal sendiri.",
     "revokeConfirmRegistered": "Batalkan kelulusan \"{{po}}\"? Pesanan akan kembali menunggu kelulusan dan dikeluarkan dari aplikasi pembekal (pembekal dimaklumkan).",
     "revoked": "Kelulusan dibatalkan — pesanan menunggu kelulusan semula.",
-    "revokeFailed": "Tidak dapat membatalkan kelulusan."
+    "revokeFailed": "Tidak dapat membatalkan kelulusan.",
+    "paidChip": "Dibayar · {{method}}",
+    "receipt": "Resit",
+    "approveConfirmClaim": "Luluskan {{po}}? Staf sudah beli dan bayar ({{method}} · {{name}}). Kelulusan merekodkan penerimaan dan bayaran. Tiada apa dihantar kepada pembekal.",
+    "justApprovedClaim": "Direkodkan sebagai diterima dan dibayar."
   },
   "newPo.viewMode": "Mod paparan",
   "newPo.viewCard": "Kad",
@@ -1234,5 +1244,10 @@
   "brandStockShort": {
     "error": "Jenama tidak boleh menerima lebih daripada stoknya sekarang: {{items}}. Kurangkan kuantiti untuk teruskan.",
     "line": "{{name}} — sehingga {{max}} {{unit}} (dipesan {{qty}})"
+  },
+  "claim": {
+    "chip": "Sudah dibayar · {{method}}",
+    "byLine": "{{name}} · {{date}}",
+    "banner": "Staf menanda pesanan ini sudah dibeli dan dibayar ({{method}} · {{name}}). Ia direkodkan apabila Pemilik meluluskan."
   }
 }
