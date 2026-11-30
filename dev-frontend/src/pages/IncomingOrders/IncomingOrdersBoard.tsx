@@ -12,6 +12,11 @@ import { calculatePeriodDateRange } from '../../components/Common/DatePeriodFilt
 import { lineQtyText } from '../../utils/unitConversion';
 import { supplierFacingName } from '../../utils/poShare';
 import { BOARD_COLUMNS, BoardColumn, boardColumnOf, lineCounts } from './boardColumn';
+import useIsPhone from '../../hooks/useIsPhone';
+import { MobileTag } from '../../components/UI/MobileListCard';
+import { MobilePill } from '../../components/UI/MobileControls';
+import { sellerOrderAlerts } from './sellerOrderActions';
+import { formatCurrency } from '../../utils/currency';
 
 // 화면이 읽는 칸만(목록 화면의 자료형과 같은 응답)
 export interface BoardItem {
@@ -199,6 +204,21 @@ const IncomingOrdersBoard: React.FC<Props> = ({
     }
   };
 
+  // 폰(≤768px) — 칸 4개를 세로로 잇지 않고 칸 고르기 줄(2026-11-30 Fable 설계 §3-5). 칸 배치(boardColumnOf)는 그대로.
+  const isPhone = useIsPhone();
+  const [phoneCol, setPhoneCol] = useState<BoardColumn | null>(null);
+  const firstFilledCol = (BOARD_COLUMNS.filter(c => c !== 'done') as BoardColumn[]).find(c => columns[c].length > 0) || 'new';
+  const shownPhoneCol: BoardColumn = phoneCol || firstFilledCol;
+  /** 가장 급한 경고 1개(재고 부족·반품 등) — 목록 카드와 같은 함수 */
+  const alertTag = (o: BoardOrder) => {
+    const a = sellerOrderAlerts(o as any).filter(x => x.id !== 'hold')[0];
+    if (!a) return null;
+    const text = tNs(a.labelKey, a.fallback)
+      .replace('{{count}}', String(a.count ?? ''))
+      .replace('{{amount}}', a.amount != null ? formatCurrency(a.amount, o.currency || 'MYR') : '');
+    return <MobileTag $tone={a.tone} style={{ alignSelf: 'flex-start' }} data-testid={`board-alert-${o.id}`}>{text}</MobileTag>;
+  };
+
   const itemName = (it: BoardItem) =>
     it.seller_product_name || supplierFacingName(it.ingredient?.name || it.description || `#${it.ingredient_id ?? it.id}`);
 
@@ -221,6 +241,8 @@ const IncomingOrdersBoard: React.FC<Props> = ({
           </div>
           <Ago>{timeAgo(o.ordered_at || o.created_at)}</Ago>
         </CardHead>
+
+        {alertTag(o)}
 
         {hold && (
           <Tag style={{ color: '#B45309' }}>{tNs('status.awaitingOwner', 'Awaiting owner approval')}</Tag>
@@ -305,8 +327,25 @@ const IncomingOrdersBoard: React.FC<Props> = ({
     <div data-testid="incoming-orders-board">
       {loadError && <ErrorLine>{tNs('orders.board.loadFailed', 'Could not load the board. It will retry on the next update.')}</ErrorLine>}
       {lineError && <ErrorLine role="alert">{lineError}</ErrorLine>}
+      {isPhone && (
+        <PhonePicker role="tablist" data-testid="board-phone-picker">
+          {BOARD_COLUMNS.filter(c => c !== 'done').map(col => (
+            <MobilePill
+              key={col}
+              type="button"
+              role="tab"
+              aria-selected={shownPhoneCol === col}
+              $on={shownPhoneCol === col}
+              $color={COL_ACCENT[col]}
+              onClick={() => setPhoneCol(col)}
+            >
+              {tNs(`orders.board.col.${col}`, COLUMN_FALLBACK[col])} <b>{columns[col].length}</b>
+            </MobilePill>
+          ))}
+        </PhonePicker>
+      )}
       <Board>
-        {BOARD_COLUMNS.filter(c => c !== 'done').map(col => (
+        {BOARD_COLUMNS.filter(c => c !== 'done' && (!isPhone || c === shownPhoneCol)).map(col => (
           <Column key={col} data-testid={`board-col-${col}`}>
             <ColumnHead $col={col}>
               <span>{tNs(`orders.board.col.${col}`, COLUMN_FALLBACK[col])}</span>
@@ -591,3 +630,14 @@ const ErrorLine = styled.div`
   color: #991B1B;
   font-size: 13px;
 `;
+
+/* 폰 칸 고르기 줄 (2026-11-30) */
+const PhonePicker = styled.div`
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  margin-bottom: 10px;
+  padding-bottom: 2px;
+  -webkit-overflow-scrolling: touch;
+`;
+

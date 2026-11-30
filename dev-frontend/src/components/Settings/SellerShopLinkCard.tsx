@@ -10,6 +10,7 @@
  * 판매자 종류마다 다른 화면을 만들지 않는다.
  */
 import React, { useCallback, useEffect, useState } from 'react';
+import useIsPhone from '../../hooks/useIsPhone';
 import styled from 'styled-components';
 import { useTranslation } from 'react-i18next';
 import { QRCodeCanvas, QRCodeSVG } from 'qrcode.react';
@@ -163,6 +164,8 @@ const SellerShopLinkCard: React.FC<Props> = ({ sellerType, disabled }) => {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  // 폰(≤768px) — 접힌 상자를 한 줄로(2026-11-30 Fable 설계 §5-2 · 250px → 한 줄)
+  const isPhone = useIsPhone();
 
   const readUrl = sellerType === 'supplier' ? '/api/supplier/company' : '/api/brands/company-info';
   const writeUrl = sellerType === 'supplier' ? '/api/supplier/company' : '/api/brands/company-info';
@@ -281,6 +284,27 @@ const SellerShopLinkCard: React.FC<Props> = ({ sellerType, disabled }) => {
   };
 
   if (loading) return null;
+
+  if (isPhone && !open) {
+    return (
+      <Card style={{ padding: '4px 4px 4px 12px', marginBottom: 4 }} data-testid="shop-link-phone">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: 14, fontWeight: 600, color: '#111827' }}>{t('common:shopLink.title')}</div>
+            {url && <div style={{ fontSize: 12, color: '#6B7280', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={url}>{url}</div>}
+          </div>
+          {url && (
+            <Button variant="secondary" size="small" type="button" onClick={copy} style={{ minHeight: 44 }}>
+              {copied ? t('common:shopLink.copied') : t('common:shopLink.copy')}
+            </Button>
+          )}
+          <Button variant="secondary" size="small" type="button" onClick={() => setOpen(true)} style={{ minHeight: 44 }}>
+            {url ? t('common:shopLink.expand') : `${t('common:shopLink.create')} ›`}
+          </Button>
+        </div>
+      </Card>
+    );
+  }
 
   return (
     <Card>

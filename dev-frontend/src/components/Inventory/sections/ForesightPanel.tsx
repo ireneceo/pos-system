@@ -5,6 +5,7 @@ import {
 } from '../../UI/StatCard';
 import { Button } from '../../UI/Button';
 import { ForesightSummary } from '../hooks/useBulkOrder';
+import useIsPhone from '../../../hooks/useIsPhone';
 
 /**
  * 재고 «발주할 것» 띠 (2026-11-03 Fable 설계 .claude/fable-design-20261103-stock-foresight-oneclick-po.md §5-1
@@ -38,10 +39,20 @@ const CARDS: Array<{ key: 'out' | 'order_now' | 'no_basis'; filter: ForesightFil
   { key: 'no_basis', filter: 'fs_no_basis', color: '#9CA3AF' },
 ];
 
+// 폰: «곧 부족» 도 같은 줄 4번째 칸(설명 한 줄 대신 — 목록이 더 위로)
+const PHONE_CARDS: Array<{ key: 'out' | 'order_now' | 'soon' | 'no_basis'; filter: ForesightFilter; color: string }> = [
+  { key: 'out', filter: 'fs_out', color: '#EF4444' },
+  { key: 'order_now', filter: 'fs_order_now', color: '#F59E0B' },
+  { key: 'soon', filter: 'fs_soon', color: '#FACC15' },
+  { key: 'no_basis', filter: 'fs_no_basis', color: '#9CA3AF' },
+];
+
 const ForesightPanel: React.FC<Props> = ({
   summary, neededCount, activeFilter, onFilter, onAddNeeded, onOpenSettings, isBrand, blocking, extraCounts,
 }) => {
   const { t } = useTranslation(['inventory']);
+  const isPhone = useIsPhone();
+  const [howOpen, setHowOpen] = React.useState(false);
   if (!summary) return null;
 
   const labels: Record<string, string> = {
@@ -56,6 +67,75 @@ const ForesightPanel: React.FC<Props> = ({
   };
   const soonActive = activeFilter === 'fs_soon';
   const count = (k: 'out' | 'order_now' | 'no_basis' | 'soon') => (Number(summary[k]) || 0) + (Number(extraCounts?.[k]) || 0);
+
+  // 폰(≤768px) — 설명은 접고(«How this works ▾»), 카드 3장은 한 줄 3칸(누르면 그 상태만) · 2026-11-30 Fable 설계 §4-2
+  if (isPhone) {
+    const short: Record<string, string> = {
+      out: t('foresight.outShort', 'Out'),
+      order_now: t('foresight.orderNow', 'Order now'),
+      soon: t('foresight.soonShort', 'Running low'),
+      no_basis: t('foresight.noBasisShort', 'No number'),
+    };
+    return (
+      <div style={{ margin: '0 0 12px' }} data-testid="foresight-phone">
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 }}>
+          <div style={{ fontSize: 16, fontWeight: 700, color: '#0A2540' }}>{t('foresight.title', 'What to order')}</div>
+          <button
+            type="button"
+            aria-expanded={howOpen}
+            onClick={() => setHowOpen(v => !v)}
+            style={{ background: 'none', border: 'none', color: '#635BFF', fontSize: 13, fontWeight: 600, cursor: 'pointer', minHeight: 44, padding: 0 }}
+          >
+            {t('foresight.howItWorks', 'How this works')} {howOpen ? '▴' : '▾'}
+          </button>
+        </div>
+        {howOpen && (
+          <div style={{ fontSize: 13, color: '#4B5563', lineHeight: 1.5, marginBottom: 8 }}>
+            {t('foresight.subtitle', 'An item shows “Order now” when its stock is at or below the reorder number you set for it. No number yet? We estimate one from the last 28 days of use.')}
+            {isBrand && <> {t('foresight.subtitleBrand', 'Store orders waiting to ship are taken off first.')}</>}
+            {summary.unlinked > 0 && <> · {t('foresight.unlinked', { count: summary.unlinked, defaultValue: '{{count}} need a supplier link' })}</>}
+          </div>
+        )}
+        <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
+          {onOpenSettings && (
+            <Button variant="secondary" onClick={onOpenSettings} style={{ minHeight: 44, flex: 1 }}>
+              {t('foresight.settings', 'Stock settings')}
+            </Button>
+          )}
+          <Button variant="primary" onClick={onAddNeeded} disabled={neededCount === 0} style={{ minHeight: 44, flex: 1 }}>
+            {t('foresight.addNeeded', { count: neededCount, defaultValue: 'Order these ({{count}})' })}
+          </Button>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }} role="group" aria-label={t('foresight.title', 'What to order') as string}>
+          {PHONE_CARDS.map(c => {
+            const active = activeFilter === c.filter;
+            return (
+              <button
+                key={c.key}
+                type="button"
+                aria-pressed={active}
+                data-testid={`foresight-phone-${c.key}`}
+                onClick={() => onFilter(active ? 'all' : c.filter)}
+                style={{
+                  minHeight: 48, padding: '4px 6px', borderRadius: 8, cursor: 'pointer', textAlign: 'center',
+                  border: `1px solid ${active ? '#635BFF' : '#C7CED6'}`, borderTop: `3px solid ${c.color}`,
+                  background: active ? '#EEF2FF' : 'white', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+                }}
+              >
+                <span style={{ fontSize: 18, fontWeight: 800, color: '#0A2540', lineHeight: 1.1 }}>{count(c.key)}</span>
+                <span style={{ fontSize: 12, fontWeight: 600, color: '#4B5563', whiteSpace: 'nowrap' }}>{short[c.key]}</span>
+              </button>
+            );
+          })}
+        </div>
+        {blocking && (
+          <div style={{ fontSize: 12, color: '#B91C1C', marginTop: 4 }}>
+            {t('foresight.blockingOn', 'Stores can\'t send orders beyond your available stock (blocking is on).')}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div style={{ margin: '0 0 20px' }}>

@@ -251,7 +251,9 @@
       "correct": "Betulkan kuantiti",
       "print": "Cetak",
       "returnItems": "Proses pemulangan",
-      "cancelOrder": "Batalkan pesanan"
+      "cancelOrder": "Batalkan pesanan",
+      "reviewReturn": "Semak pemulangan",
+      "refund": "Bayaran balik"
     },
     "confirm": {
       "title": "Sahkan Pesanan",
@@ -298,7 +300,9 @@
       "returnRequested": "Permintaan pulangan",
       "refundDue": "Bayaran balik perlu · {{amount}}",
       "refundDisputed": "Bayaran balik belum diterima · {{amount}}",
-      "refundSent": "Bayaran balik dihantar · {{amount}}"
+      "refundSent": "Bayaran balik dihantar · {{amount}}",
+      "stockShortShort": "Stok tak cukup · {{count}}",
+      "needsDispatchShort": "Perlu rekod penghantaran"
     },
     "amend": {
       "title": "Ubah item pesanan",
@@ -563,6 +567,20 @@
         "cash": "Tunai",
         "other": "Lain-lain"
       }
+    },
+    "phone": {
+      "more": "Lagi tindakan",
+      "toggle": "Tunjuk lagi",
+      "moreItems": "+{{count}} lagi",
+      "noAddress": "Tiada alamat penghantaran",
+      "details": "Butiran",
+      "clearPeriod": "Kosongkan tempoh",
+      "shortOnStock": "{{count}} kurang stok",
+      "needsAttention": "Perlu perhatian",
+      "total": "Jumlah",
+      "nothingNeedsAttention": "Tiada yang perlu perhatian.",
+      "share": "Kongsi",
+      "deliveryHistory": "Sejarah penghantaran"
     }
   },
   "tradeInvoicesPage": {

@@ -32,6 +32,7 @@ import GeneralStockReceiveModal from './modals/GeneralStockReceiveModal';
 import OrderModal from './modals/OrderModal';
 import BulkOrderModal from './modals/BulkOrderModal';
 import ForesightPanel from './sections/ForesightPanel';
+import useIsPhone from '../../hooks/useIsPhone';
 import { useParSuggestions, ParSuggestionsBadge, ParSuggestionsPanel } from '../PurchaseOrders/ParSuggestions';
 import { stockVerdict } from './stockVerdict';
 import StockSettingsModal, { StockSettings } from './modals/StockSettingsModal';
@@ -84,6 +85,7 @@ const InventoryManager: React.FC<InventoryManagerProps> = ({ mode, restaurantId:
   const linkBuyerBase = `/api/brands/${(user as any)?.brand_id || 0}`;
 
   const { t } = useTranslation(['inventory', 'common']);
+  const isPhone = useIsPhone();
   const authFetch = useAuthFetch();
 
   const data = useInventoryData({ mode, restaurantId, authFetch, includeUntracked: showUntracked });
@@ -232,7 +234,7 @@ const InventoryManager: React.FC<InventoryManagerProps> = ({ mode, restaurantId:
 
   return (
     <Container>
-      <Header>
+      <Header style={isPhone ? { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', gap: 8 } : undefined}>
         <Title>{t('inventory:manager.title', 'Inventory')}</Title>
         <ParSuggestionsBadge count={par.count} onClick={() => setParOpen(o => !o)} />
       </Header>

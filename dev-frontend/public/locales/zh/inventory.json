@@ -189,7 +189,11 @@
     "outHintBrand": "扣除门店待发订单后已无剩余",
     "soonLine": "另有 {{count}} 项将在7天内不足",
     "soonView": "查看",
-    "includeSoonModal": "同时加入7天内将不足的 {{count}} 项"
+    "includeSoonModal": "同时加入7天内将不足的 {{count}} 项",
+    "outShort": "缺货",
+    "noBasisShort": "未设定",
+    "howItWorks": "说明",
+    "soonShort": "即将不足"
   },
   "stockSettings": {
     "title": "库存设置",
@@ -242,7 +246,10 @@
     "autoHint": "根据最近28天用量估算。可在品项设置中自行设定。",
     "notSet": "未设",
     "set": "设置",
-    "edit": "修改订货点"
+    "edit": "修改订货点",
+    "phone": "补货点 {{qty}} {{unit}}",
+    "phoneAuto": "补货点约 {{qty}} {{unit}}（自动）",
+    "setNumber": "设定补货点"
   },
   "reorderSettings": {
     "title": "订货设置：{{name}}",
@@ -497,5 +504,17 @@
     "spices": "调味料",
     "beverages": "饮料",
     "other": "其他"
+  },
+  "phone": {
+    "more": "更多操作",
+    "code": "编码",
+    "category": "分类",
+    "delete": "删除",
+    "incoming": "在途",
+    "storeOrders": "门店订单",
+    "noSupplier": "无供应商",
+    "addGeneralStock": "添加库存",
+    "set": "设定",
+    "orderQty": "订货数量"
   }
 }

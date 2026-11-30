@@ -251,7 +251,9 @@
       "correct": "Correct quantities",
       "print": "Print",
       "returnItems": "Return items",
-      "cancelOrder": "Cancel order"
+      "cancelOrder": "Cancel order",
+      "reviewReturn": "Review return",
+      "refund": "Refund"
     },
     "confirm": {
       "title": "Confirm Order",
@@ -298,7 +300,9 @@
       "returnRequested": "Return requested",
       "refundDue": "Refund due · {{amount}}",
       "refundDisputed": "Refund not received · {{amount}}",
-      "refundSent": "Refund sent · {{amount}}"
+      "refundSent": "Refund sent · {{amount}}",
+      "stockShortShort": "Stock short · {{count}}",
+      "needsDispatchShort": "Record dispatch needed"
     },
     "amend": {
       "title": "Edit order items",
@@ -563,6 +567,20 @@
         "cash": "Cash",
         "other": "Other"
       }
+    },
+    "phone": {
+      "more": "More actions",
+      "toggle": "Show more",
+      "moreItems": "+{{count}} more",
+      "noAddress": "No delivery address",
+      "details": "Details",
+      "clearPeriod": "Clear period",
+      "shortOnStock": "{{count}} short on stock",
+      "needsAttention": "Needs attention",
+      "total": "Total",
+      "nothingNeedsAttention": "Nothing needs attention.",
+      "share": "Share",
+      "deliveryHistory": "Delivery history"
     }
   },
   "tradeInvoicesPage": {

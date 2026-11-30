@@ -189,7 +189,11 @@
     "outHintBrand": "Tiada baki selepas pesanan kedai yang menunggu",
     "soonLine": "{{count}} lagi akan hampir habis dalam 7 hari",
     "soonView": "Lihat",
-    "includeSoonModal": "Tambah juga {{count}} item yang hampir habis dalam 7 hari"
+    "includeSoonModal": "Tambah juga {{count}} item yang hampir habis dalam 7 hari",
+    "outShort": "Habis",
+    "noBasisShort": "Tiada nombor",
+    "howItWorks": "Cara ia berfungsi",
+    "soonShort": "Hampir habis"
   },
   "stockSettings": {
     "title": "Tetapan stok",
@@ -242,7 +246,10 @@
     "autoHint": "Dianggarkan daripada penggunaan 28 hari lepas. Tetapkan nombor sendiri dalam tetapan item.",
     "notSet": "Belum ditetapkan",
     "set": "Tetapkan",
-    "edit": "Tukar had pesanan"
+    "edit": "Tukar had pesanan",
+    "phone": "Pesan semula pada {{qty}} {{unit}}",
+    "phoneAuto": "Pesan semula ~{{qty}} {{unit}} (auto)",
+    "setNumber": "Tetapkan nombor pesanan semula"
   },
   "reorderSettings": {
     "title": "Tetapan pesanan: {{name}}",
@@ -497,5 +504,17 @@
     "spices": "Rempah",
     "beverages": "Minuman",
     "other": "Lain-lain"
+  },
+  "phone": {
+    "more": "Lagi tindakan",
+    "code": "Kod",
+    "category": "Kategori",
+    "delete": "Padam",
+    "incoming": "Dalam perjalanan",
+    "storeOrders": "Pesanan kedai",
+    "noSupplier": "Tiada pembekal",
+    "addGeneralStock": "Tambah stok",
+    "set": "Tetapkan",
+    "orderQty": "Kuantiti pesanan"
   }
 }

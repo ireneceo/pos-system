@@ -1280,5 +1280,10 @@
   "ui.searchableSelect.noOptions": "No options found",
   "ui.paymentSettings.paypalSecretPh": "Enter PayPal Client Secret",
   "ui.paymentSettings.notConfigured": "Not configured",
-  "ui.dateField.selectDate": "Select date"
+  "ui.dateField.selectDate": "Select date",
+  "mobileList": {
+    "filters": "Filters",
+    "clear": "Clear",
+    "done": "Done"
+  }
 }

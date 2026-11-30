@@ -189,7 +189,11 @@
     "outHintBrand": "Nothing left after store orders waiting",
     "soonLine": "{{count}} more will run low within 7 days",
     "soonView": "View",
-    "includeSoonModal": "Also add {{count}} items that will run low within 7 days"
+    "includeSoonModal": "Also add {{count}} items that will run low within 7 days",
+    "outShort": "Out",
+    "noBasisShort": "No number",
+    "howItWorks": "How this works",
+    "soonShort": "Running low"
   },
   "stockSettings": {
     "title": "Stock settings",
@@ -242,7 +246,10 @@
     "autoHint": "Estimated from the last 28 days of use. Set your own number in the item settings.",
     "notSet": "Not set",
     "set": "Set",
-    "edit": "Change the reorder number"
+    "edit": "Change the reorder number",
+    "phone": "Reorder at {{qty}} {{unit}}",
+    "phoneAuto": "Reorder at ~{{qty}} {{unit}} (auto)",
+    "setNumber": "Set reorder number"
   },
   "reorderSettings": {
     "title": "Reorder settings: {{name}}",
@@ -497,5 +504,17 @@
     "spices": "Spices",
     "beverages": "Beverages",
     "other": "Other"
+  },
+  "phone": {
+    "more": "More actions",
+    "code": "Code",
+    "category": "Category",
+    "delete": "Delete",
+    "incoming": "Incoming",
+    "storeOrders": "Store orders",
+    "noSupplier": "No supplier",
+    "addGeneralStock": "Add stock",
+    "set": "Set",
+    "orderQty": "Order qty"
   }
 }

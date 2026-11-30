@@ -10,7 +10,7 @@ import { StatusBadge } from '../../components/UI/CommonStyles';
 import { ThemedButton } from '../../components/Theme/ThemedButton';
 import { FilterBar, SearchInput, FilterSelect } from '../../components/Common/FilterComponents';
 import SortDropdown, { SortKey, sortItems } from '../../components/Common/SortDropdown';
-import { Modal, ModalButton, FormGroup as UIFormGroup, FormLabel, FormInput, FormSelect, FormTextArea } from '../../components/UI/Modal';
+import { Modal, ModalButton, FormGroup as UIFormGroup, FormLabel, FormInput, FormSelect, FormTextArea, FormRow } from '../../components/UI/Modal';
 import ImageUploadDropzone from '../../components/Common/ImageUploadDropzone';
 import ConfirmModal from '../../components/ConfirmModal';
 import SimilarNameDialog, { SimilarCandidate, candidatesFrom409 } from '../../components/UI/SimilarNameDialog';
@@ -19,6 +19,14 @@ import ConnectSellerModal from '../../components/Common/ConnectSellerModal';
 import { SellerSpecSummary, useSellerSpecCopy } from '../../components/Common/SellerProductSpecGuide';
 import RegisterExternalSupplierModal from '../../components/Common/RegisterExternalSupplierModal';
 import { useTranslation } from 'react-i18next';
+// 폰 요약 카드(2026-11-30 Fable 설계 .claude/fable-design-20261130-mobile-sales-stock-products.md §5)
+import useIsPhone from '../../hooks/useIsPhone';
+import MobileListCard, {
+  MobileCardList, MobileCardRow, MobileCardTitle, MobileCardValue, MobileCardMeta, MobileCardTags, MobileTag,
+  MobileDetailLine, MobileButtonRow,
+} from '../../components/UI/MobileListCard';
+import OverflowMenu from '../../components/UI/OverflowMenu';
+import FilterSheetButton from '../../components/UI/FilterSheetButton';
 
 import { getAuthToken } from '../../utils/auth';
 
@@ -1159,6 +1167,12 @@ const BrandProductsTab: React.FC<BrandProductsTabProps> = ({
     return matchesSearch && matchesCategory && matchesBrand && matchesStatus;
   }), sortKey);
 
+  // ── 폰(≤768px) ── 요약 카드 + Filters 창 (PC 는 그대로)
+  const isPhone = useIsPhone();
+  const [openProductIds, setOpenProductIds] = useState<Set<number>>(new Set());
+  const toggleProductOpen = (id: number) => setOpenProductIds(prev => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const noEvent = { stopPropagation: () => {} } as unknown as React.MouseEvent;
+
   if (loading) {
     return (
       <div style={{ textAlign: 'center', padding: '40px', color: '#4B5563' }}>
@@ -1167,8 +1181,91 @@ const BrandProductsTab: React.FC<BrandProductsTabProps> = ({
     );
   }
 
+  const categorySelectEl = (
+          <FilterSelect
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+          >
+            <option value="all">{t('productsTab.allCategories')}</option>
+            {categories.map(cat => (
+              <option key={cat.id} value={cat.id.toString()}>
+                {cat.emoji} {cat.name}
+              </option>
+            ))}
+          </FilterSelect>
+  );
+  const brandSelectEl = (
+          <FilterSelect
+            value={brandFilter}
+            onChange={(e) => setBrandFilter(e.target.value)}
+          >
+            <option value="all">{t('productsTab.allBrands')}</option>
+            {brands.map(brand => (
+              <option key={brand.id} value={brand.id.toString()}>
+                {brand.name}
+              </option>
+            ))}
+          </FilterSelect>
+  );
+  const statusSelectEl = (
+          <FilterSelect
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as 'active' | 'inactive' | 'all')}
+          >
+            <option value="active">{t('productsTab.activeOnly', { defaultValue: 'Active only' })}</option>
+            <option value="inactive">{t('productsTab.inactiveOnly', { defaultValue: 'Inactive only' })}</option>
+            <option value="all">{t('productsTab.allStatuses', { defaultValue: 'All statuses' })}</option>
+          </FilterSelect>
+  );
+
+  /** 폰 카드 문제 꼬리표 — 판정은 PC 카드와 같은 marginStateOf · 연결 칸 그대로 */
+  const phoneProblemTags = (product: Product) => {
+    const tags: React.ReactNode[] = [];
+    const noPrice = !product.unit_price || Number(product.unit_price) === 0;
+    if (noPrice) tags.push(<MobileTag key="np" $tone="danger">{t('brand:ui.brandProducts.noPrice')}</MobileTag>);
+    if (!product.product_ingredient_id && !product.product_recipe_id) tags.push(<MobileTag key="nl" $tone="warn">{t('common:link.notLinked', { defaultValue: 'Not linked' })}</MobileTag>);
+    const ms = marginStateOf(product);
+    if (ms.kind === 'noCost') tags.push(<MobileTag key="nc" $tone="warn">{t('brand:products.marginNoCost', { defaultValue: '원가 없음' })}</MobileTag>);
+    if (ms.kind === 'noConvert') tags.push(<MobileTag key="cv" $tone="warn">{t('brand:products.marginNoConvert', { defaultValue: '단위 환산 불가' })}</MobileTag>);
+    if (ms.kind === 'loss') tags.push(<MobileTag key="ls" $tone="danger">{t('brand:products.marginLoss', { defaultValue: '역마진' })}</MobileTag>);
+    if (ms.kind === 'thin') tags.push(<MobileTag key="th" $tone="warn">{t('brand:products.marginThin', { defaultValue: '마진 적음' })}</MobileTag>);
+    if (tags.length === 0 && (ms.kind === 'ok')) {
+      tags.push(<span key="ok" style={{ fontSize: 12, color: '#6B7280' }}>{t('brand:products.margin', { defaultValue: '마진' })} {(ms.rate * 100).toFixed(0)}%</span>);
+    }
+    return tags;
+  };
+  const marginText = (product: Product) => {
+    const ms = marginStateOf(product);
+    return ms.kind === 'ok' || ms.kind === 'thin' || ms.kind === 'loss' ? `RM ${ms.margin.toFixed(2)} (${(ms.rate * 100).toFixed(0)}%)` : '—';
+  };
+  const shownProducts = (showMissingPriceOnly ? filteredProducts.filter((p: any) => !p.unit_price || Number(p.unit_price) === 0) : filteredProducts) as unknown as Product[];
+
   return (
     <div>
+      {isPhone ? (
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }} data-testid="products-phone-toolbar">
+        <SearchInput
+          type="text"
+          placeholder={t('productsTab.searchPlaceholder')}
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+          style={{ minWidth: 0, maxWidth: 'none', flex: 1 }}
+        />
+        <FilterSheetButton
+          activeCount={(categoryFilter !== 'all' ? 1 : 0) + (brandFilter !== 'all' ? 1 : 0) + (statusFilter !== 'active' ? 1 : 0) + (sortKey !== 'newest' ? 1 : 0)}
+          onClear={() => { setCategoryFilter('all'); setBrandFilter('all'); setStatusFilter('active'); setSortKey('newest'); }}
+          data-testid="products-filters"
+        >
+          {categorySelectEl}
+          {brandSelectEl}
+          {statusSelectEl}
+          <SortDropdown value={sortKey} onChange={setSortKey} />
+        </FilterSheetButton>
+        <ThemedButton onClick={() => handleOpenModal()} style={{ flexShrink: 0, minHeight: 44, whiteSpace: 'nowrap' }}>
+          + {t('brand:productsTab.phoneAdd', { defaultValue: 'Add' })}
+        </ThemedButton>
+      </div>
+      ) : (
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '24px' }}>
         <FilterBar style={{ marginBottom: 0 }}>
           <SearchInput
@@ -1213,6 +1310,7 @@ const BrandProductsTab: React.FC<BrandProductsTabProps> = ({
           {t('productsTab.addProduct')}
         </ThemedButton>
       </div>
+      )}
 
       {(() => {
         const noPrice = filteredProducts.filter((p: any) => !p.unit_price || Number(p.unit_price) === 0).length;
@@ -1256,6 +1354,106 @@ const BrandProductsTab: React.FC<BrandProductsTabProps> = ({
             <ThemedButton onClick={() => handleOpenModal()}>{t('productsTab.addProduct')}</ThemedButton>
           )}
         </EmptyState>
+      ) : isPhone ? (
+        <MobileCardList data-testid="products-phone-list">
+          {shownProducts.map(product => {
+            const tags = phoneProblemTags(product);
+            const noPrice = !product.unit_price || Number(product.unit_price) === 0;
+            const notLinked = !product.product_ingredient_id && !product.product_recipe_id;
+            const ms = marginStateOf(product);
+            const accent = noPrice || ms.kind === 'loss' ? 'danger' as const : (notLinked || ms.kind === 'noCost' || ms.kind === 'noConvert') ? 'warn' as const : 'none' as const;
+            const active = product.is_active !== false;
+            return (
+              <MobileListCard
+                key={product.id}
+                data-testid={`phone-product-${product.id}`}
+                expanded={openProductIds.has(product.id)}
+                onToggle={() => toggleProductOpen(product.id)}
+                accent={accent}
+                dimmed={!active}
+                expandedContent={(
+                  <>
+                    {product.name.length > 28 && <div style={{ fontSize: 14, fontWeight: 700, color: '#0A2540', wordBreak: 'break-word' }}>{product.name}</div>}
+                    <MobileDetailLine><span>{t('brand:products.margin', { defaultValue: '마진' })}</span><span>{marginText(product)}</span></MobileDetailLine>
+                    <MobileDetailLine>
+                      <span>{t('brand:ui.brandProducts.linked')}</span>
+                      <span>
+                        {product.product_ingredient_id
+                          ? `${t('common:link.stockItemDirect', { defaultValue: 'Stock Item (direct)' })}${product.stockItem?.name ? ` · ${product.stockItem.name}` : ''}`
+                          : product.product_recipe_id
+                            ? `${t('common:link.recipe', { defaultValue: 'Recipe' })}: ${product.productRecipe?.name || product.product_recipe_id}`
+                            : t('common:link.notLinked', { defaultValue: 'Not linked' })}
+                      </span>
+                    </MobileDetailLine>
+                    {product.unit && (
+                      <MobileDetailLine><span>{t('brand:brandProductsTab.unit')}</span><span>{sellerSpecLabel({ seller_unit: product.unit, base_quantity: product.base_quantity, seller_package_unit: product.package_unit, order_mode: product.order_mode })}</span></MobileDetailLine>
+                    )}
+                    <MobileDetailLine><span>{t('brand:brandProductsTab.minOrder')}</span><span>{product.min_order_quantity}</span></MobileDetailLine>
+                    {product.brands && product.brands.length > 0 && (
+                      <MobileDetailLine><span>{t('productsTab.allBrands')}</span><span>{product.brands.map(b => b.name).join(', ')}</span></MobileDetailLine>
+                    )}
+                    {product.is_set_menu && product.set_items && product.set_items.length > 0 && (
+                      <MobileDetailLine><span>SET</span><span>{product.set_items.map(si => `${si.name} x${si.quantity}`).join(', ')}</span></MobileDetailLine>
+                    )}
+                    <MobileButtonRow>
+                      <ThemedButton onClick={() => handleOpenModal(product)} style={{ flex: 1 }}>{t('common:button.edit')}</ThemedButton>
+                      <OverflowMenu
+                        presentation="sheet"
+                      triggerSize={44}
+                      ariaLabel={t('brand:productsTab.phoneMore', { defaultValue: 'More actions' }) as string}
+                      sheetTitle={product.name}
+                      closeLabel={t('common:close', 'Close') as string}
+                      items={[
+                        { id: 'edit', label: t('common:button.edit') as string, onClick: () => handleOpenModal(product) },
+                        { id: 'copy', label: t('common:button.copy') as string, onClick: () => handleCopyProduct(product, noEvent) },
+                        { id: 'delete', label: t('common:button.delete') as string, variant: 'destructive', onClick: () => handleDeleteClick(product, noEvent) },
+                      ]}
+                    />
+                    </MobileButtonRow>
+                  </>
+                )}
+              >
+                <MobileCardRow style={{ alignItems: 'flex-start' }}>
+                  <div style={{ display: 'flex', gap: 10, minWidth: 0, flex: 1 }}>
+                    {(product.image_url || product.emoji) && (
+                      <div aria-hidden="true" style={{
+                        width: 44, height: 44, borderRadius: 8, flexShrink: 0, fontSize: 22,
+                        background: product.image_url ? `url(${product.image_url}) center/cover` : '#F1F4F8',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      }}>{!product.image_url && product.emoji}</div>
+                    )}
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <MobileCardTitle title={product.name}>{product.name}{product.is_set_menu ? ' · SET' : ''}</MobileCardTitle>
+                      <MobileCardMeta>
+                        {[product.sku, product.category?.name].filter(Boolean).join(' · ')}
+                        {!active && ` · ${t('common:status.inactive')}`}
+                      </MobileCardMeta>
+                    </div>
+                  </div>
+                  <MobileCardValue $color={noPrice ? '#B91C1C' : undefined}>RM {(Number(product.unit_price) || 0).toFixed(2)}</MobileCardValue>
+                </MobileCardRow>
+                <MobileCardRow>
+                  <MobileCardTags>{tags}</MobileCardTags>
+                  <span onClick={(e) => e.stopPropagation()} style={{ display: 'inline-flex' }}>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={active}
+                      aria-label={(active ? t('common:status.active') : t('common:status.inactive')) as string}
+                      onClick={(e) => handleToggleActive(product, e)}
+                      data-testid={`phone-product-toggle-${product.id}`}
+                      style={{ width: 52, height: 44, margin: '-10px 0', border: 'none', background: 'transparent', padding: 0, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', flexShrink: 0 }}
+                    >
+                      <span aria-hidden="true" style={{ position: 'relative', width: 40, height: 24, borderRadius: 999, background: active ? '#10B981' : '#C7CED6', transition: 'background 0.15s' }}>
+                        <span style={{ position: 'absolute', top: 3, left: active ? 19 : 3, width: 18, height: 18, borderRadius: '50%', background: 'white', transition: 'left 0.15s', boxShadow: '0 1px 2px rgba(0,0,0,0.2)' }} />
+                      </span>
+                    </button>
+                  </span>
+                </MobileCardRow>
+              </MobileListCard>
+            );
+          })}
+        </MobileCardList>
       ) : (
         <ProductsGrid>
           {(showMissingPriceOnly ? filteredProducts.filter((p: any) => !p.unit_price || Number(p.unit_price) === 0) : filteredProducts).map(product => (
@@ -1441,7 +1639,7 @@ const BrandProductsTab: React.FC<BrandProductsTabProps> = ({
           maxWidth="700px"
         >
           <form onSubmit={handleSubmit}>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+            <FormRow>{/* ≤640px 에서 한 칸(2026-11-30 설계 §5-3) */}
               <UIFormGroup>
                 <FormLabel>Name *</FormLabel>
                 <FormInput
@@ -1462,7 +1660,7 @@ const BrandProductsTab: React.FC<BrandProductsTabProps> = ({
                   placeholder="Product code"
                 />
               </UIFormGroup>
-            </div>
+            </FormRow>
 
             <UIFormGroup>
               <FormLabel>{'Category'}</FormLabel>
@@ -2040,7 +2238,10 @@ const BrandProductsTab: React.FC<BrandProductsTabProps> = ({
               </CheckboxLabel>
             </UIFormGroup>
 
-            <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end', marginTop: '24px' }}>
+            {/* 폰: 긴 폼에서도 저장·취소가 늘 아래에 보이게(2026-11-30 설계 §5-3) */}
+            <div style={isPhone
+              ? { display: 'flex', gap: '12px', justifyContent: 'flex-end', marginTop: '24px', position: 'sticky', bottom: -16, background: 'white', padding: '12px 0', borderTop: '1px solid #E5E7EB', zIndex: 1 }
+              : { display: 'flex', gap: '12px', justifyContent: 'flex-end', marginTop: '24px' }}>
               <ModalButton type="button" onClick={handleCloseModal} disabled={isSubmitting}>
                 Cancel
               </ModalButton>

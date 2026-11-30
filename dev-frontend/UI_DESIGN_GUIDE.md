@@ -255,6 +255,20 @@ type AdminCategory = {
 | 떠 있는 띠·알림 | 사이드바·하위 메뉴 창([data-sec-popover])·결제 줄을 덮지 않게 — 왼쪽 기준은 본문 칸 · ≤1024 는 한 줄로 접기 |
 | 폰 머리줄(≤480) | 매장·역할 전환은 아랫줄 전체(글자) · 새 CSS 문법(`:has`)에 기대지 않고 속성(`data-two-row`)으로 가름 |
 
+#### 2.5.2 «폰 요약 카드» 규칙 (2026-11-30 — Fable 설계 `.claude/fable-design-20261130-mobile-sales-stock-products.md` · 점검 `.claude/fable-review-20261130-mobile-sales-stock-products.md`)
+
+폰(≤768px · `hooks/useIsPhone`)에서 칸 많은 업무 목록은 표를 세로로 쌓지 않고 **요약 카드**로 그린다. 769px 이상은 표 그대로. 첫 적용: 판매 주문 · 재고 목록 · 브랜드 상품.
+
+| 항목 | 규칙 |
+|---|---|
+| 카드 | `components/UI/MobileListCard` — 요약 2~3줄(칸 이름 없이 위치·굵기로) · 누르면 그 자리에서 펼침 · 왼쪽 4px 띠 빨강(막힘)/주황(할 일) · 로컬 카드 새로 만들지 말 것 |
+| 중요한 것 | 가장 급한 경고 1개만 `MobileTag`(12px 굵게) + `+n` · 꼬리표 줄은 한 줄(넘치면 말줄임) |
+| 버튼 | «지금 할 일» 1개(44px) + `⋯`(`OverflowMenu presentation="sheet"`) · 못 하는 항목은 흐리게 + 이유를 글로(`description`) · 빨강은 맨 아래 |
+| 목록 위 | 첫 건이 첫 화면 40% 안 — 고르기 칸은 `FilterSheetButton` 하나로 · 설명·통계는 접기 · 한 줄 조각은 `components/UI/MobileControls` |
+| 상세 창 | `Modal phoneFullScreen`(켠 창만) · 아래 버튼 한 줄(≤80px) |
+| 기준 숫자 | 360×740 · 390×844 둘 다: 접힌 카드 ≤150px(버튼 줄 없으면 ≤110) · 첫 화면 3건 이상 · 가로 밀림 0 · 누르는 곳 44px · 글씨 12px 이상 |
+| 다음 적용 | 발주·발주 내역 · 청구서 · Stock Items · 공급업체 · 매장 쪽 같은 목록(폰 실측 한 건 높이 큰 순) |
+
 
 ## 3. 컬러 팔레트
 

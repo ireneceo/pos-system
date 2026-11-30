@@ -251,7 +251,9 @@
       "correct": "보낸 수량 정정",
       "print": "인쇄",
       "returnItems": "반품 처리",
-      "cancelOrder": "주문 취소"
+      "cancelOrder": "주문 취소",
+      "reviewReturn": "반품 확인",
+      "refund": "환불"
     },
     "confirm": {
       "title": "주문 확정",
@@ -298,7 +300,9 @@
       "returnRequested": "반품 신청 있음",
       "refundDue": "환불할 금액 · {{amount}}",
       "refundDisputed": "환불 못 받음 · {{amount}}",
-      "refundSent": "환불 보냄 · {{amount}}"
+      "refundSent": "환불 보냄 · {{amount}}",
+      "stockShortShort": "재고 부족 · {{count}}",
+      "needsDispatchShort": "출고 기록 필요"
     },
     "amend": {
       "title": "주문 품목 수정",
@@ -563,6 +567,20 @@
         "cash": "현금",
         "other": "기타"
       }
+    },
+    "phone": {
+      "more": "더 보기",
+      "toggle": "펼쳐 보기",
+      "moreItems": "외 {{count}}개",
+      "noAddress": "배송 주소 없음",
+      "details": "상세",
+      "clearPeriod": "기간 지우기",
+      "shortOnStock": "재고 부족 {{count}}건",
+      "needsAttention": "손볼 것",
+      "total": "합계",
+      "nothingNeedsAttention": "손볼 주문이 없습니다.",
+      "share": "공유",
+      "deliveryHistory": "배송 기록"
     }
   },
   "tradeInvoicesPage": {

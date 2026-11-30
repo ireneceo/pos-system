@@ -1123,5 +1123,7 @@
   "brandInvoicesPage.itemAmountInvalid": "금액을 넣어 주세요(0 이상).",
   "brandInvoicesPage.itemDescriptionRequired": "항목마다 설명을 넣어 주세요.",
   "brandInvoicesPage.itemDescriptionTooLong": "설명은 {{max}}자 이하로 적어 주세요.",
-  "brandInvoicesPage.tooManyItems": "항목은 최대 {{max}}개입니다."
+  "brandInvoicesPage.tooManyItems": "항목은 최대 {{max}}개입니다.",
+  "productsTab.phoneAdd": "추가",
+  "productsTab.phoneMore": "더 보기"
 }

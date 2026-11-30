@@ -1280,5 +1280,10 @@
   "ui.searchableSelect.noOptions": "찾는 항목이 없어요",
   "ui.paymentSettings.paypalSecretPh": "PayPal Client Secret 입력",
   "ui.paymentSettings.notConfigured": "설정 안 됨",
-  "ui.dateField.selectDate": "날짜 선택"
+  "ui.dateField.selectDate": "날짜 선택",
+  "mobileList": {
+    "filters": "필터",
+    "clear": "지우기",
+    "done": "완료"
+  }
 }

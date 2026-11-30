@@ -189,7 +189,11 @@
     "outHintBrand": "매장 주문을 빼면 남는 게 없음",
     "soonLine": "7일 안에 부족해질 품목 {{count}}개",
     "soonView": "보기",
-    "includeSoonModal": "7일 안에 부족해질 {{count}}개도 같이 담기"
+    "includeSoonModal": "7일 안에 부족해질 {{count}}개도 같이 담기",
+    "outShort": "재고 없음",
+    "noBasisShort": "기준 없음",
+    "howItWorks": "기준 설명",
+    "soonShort": "곧 부족"
   },
   "stockSettings": {
     "title": "재고 설정",
@@ -242,7 +246,10 @@
     "autoHint": "최근 28일 사용량으로 계산한 값입니다. 품목 설정에서 직접 정할 수 있습니다.",
     "notSet": "미정",
     "set": "정하기",
-    "edit": "발주 기준 바꾸기"
+    "edit": "발주 기준 바꾸기",
+    "phone": "발주 기준 {{qty}} {{unit}}",
+    "phoneAuto": "발주 기준 약 {{qty}} {{unit}} (자동)",
+    "setNumber": "발주 기준 정하기"
   },
   "reorderSettings": {
     "title": "발주 설정: {{name}}",
@@ -497,5 +504,17 @@
     "spices": "양념·향신료",
     "beverages": "음료",
     "other": "기타"
+  },
+  "phone": {
+    "more": "더 보기",
+    "code": "코드",
+    "category": "분류",
+    "delete": "삭제",
+    "incoming": "들어오는 중",
+    "storeOrders": "매장 주문",
+    "noSupplier": "공급처 없음",
+    "addGeneralStock": "재고 추가",
+    "set": "정하기",
+    "orderQty": "발주 수량"
   }
 }

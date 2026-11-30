@@ -20,6 +20,11 @@ export const ModalOverlay = styled.div`
   @media (max-width: 640px) {
     padding: 12px 0;
   }
+
+  /* phoneFullScreen 을 켠 창만 — 폰에서 화면 전체(2026-11-30 · 다른 창 모양은 그대로) */
+  @media (max-width: 768px) {
+    &[data-phone-full='1'] { padding: 0; align-items: stretch; }
+  }
 `;
 
 // 모달 컨텐츠
@@ -41,6 +46,24 @@ export const ModalContent = styled.div`
     width: calc(100% - 16px);
     max-height: calc(100vh - 24px);
     border-radius: 10px;
+  }
+
+  @media (max-width: 768px) {
+    &[data-phone-full='1'] {
+      width: 100%;
+      max-width: 100% !important;
+      height: 100vh;
+      height: 100dvh;
+      max-height: 100vh;
+      max-height: 100dvh;
+      margin: 0;
+      border-radius: 0;
+    }
+    &[data-phone-full='1'] > div:last-child[data-modal-footer='1'] {
+      padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px));
+      gap: 8px;
+      flex-wrap: nowrap;
+    }
   }
 `;
 
@@ -324,6 +347,8 @@ interface ModalComponentProps {
   size?: 'small' | 'medium' | 'large';
   headerActions?: React.ReactNode;
   zIndex?: number;
+  /** 폰(≤768px)에서 화면 전체로 연다 — 켠 창만(기본 꺼짐). 2026-11-30 판매 주문 상세 창 */
+  phoneFullScreen?: boolean;
 }
 
 const ModalComponentInternal: React.FC<ModalComponentProps> = ({
@@ -335,7 +360,8 @@ const ModalComponentInternal: React.FC<ModalComponentProps> = ({
   maxWidth,
   size = 'medium',
   headerActions,
-  zIndex
+  zIndex,
+  phoneFullScreen
 }) => {
   if (!isOpen) return null;
 
@@ -352,8 +378,8 @@ const ModalComponentInternal: React.FC<ModalComponentProps> = ({
   // React Portal을 사용하여 document.body에 직접 렌더링
   // 이렇게 하면 부모 컴포넌트의 CSS 리셋 영향을 받지 않음
   const modalContent = (
-    <ModalOverlay onClick={onClose} style={zIndex ? { zIndex } : undefined}>
-      <ModalContent style={{ maxWidth: getMaxWidth() }} onClick={e => e.stopPropagation()}>
+    <ModalOverlay onClick={onClose} style={zIndex ? { zIndex } : undefined} data-phone-full={phoneFullScreen ? '1' : undefined}>
+      <ModalContent style={{ maxWidth: getMaxWidth() }} onClick={e => e.stopPropagation()} data-phone-full={phoneFullScreen ? '1' : undefined}>
         <ModalHeader>
           <ModalTitle>{title}</ModalTitle>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -365,7 +391,7 @@ const ModalComponentInternal: React.FC<ModalComponentProps> = ({
           {children}
         </ModalBody>
         {footer && (
-          <ModalFooter>
+          <ModalFooter data-modal-footer={phoneFullScreen ? '1' : undefined}>
             {footer}
           </ModalFooter>
         )}

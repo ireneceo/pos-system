@@ -1280,5 +1280,10 @@
   "ui.searchableSelect.noOptions": "未找到选项",
   "ui.paymentSettings.paypalSecretPh": "输入 PayPal Client Secret",
   "ui.paymentSettings.notConfigured": "未配置",
-  "ui.dateField.selectDate": "选择日期"
+  "ui.dateField.selectDate": "选择日期",
+  "mobileList": {
+    "filters": "筛选",
+    "clear": "清除",
+    "done": "完成"
+  }
 }

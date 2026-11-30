@@ -251,7 +251,9 @@
       "correct": "更正发货数量",
       "print": "打印",
       "returnItems": "处理退货",
-      "cancelOrder": "取消订单"
+      "cancelOrder": "取消订单",
+      "reviewReturn": "处理退货",
+      "refund": "退款"
     },
     "confirm": {
       "title": "确认订单",
@@ -298,7 +300,9 @@
       "returnRequested": "有退货申请",
       "refundDue": "待退款 · {{amount}}",
       "refundDisputed": "退款未收到 · {{amount}}",
-      "refundSent": "已退款 · {{amount}}"
+      "refundSent": "已退款 · {{amount}}",
+      "stockShortShort": "库存不足 · {{count}}",
+      "needsDispatchShort": "需登记发货"
     },
     "amend": {
       "title": "修改订单项目",
@@ -563,6 +567,20 @@
         "cash": "现金",
         "other": "其他"
       }
+    },
+    "phone": {
+      "more": "更多操作",
+      "toggle": "展开",
+      "moreItems": "另 {{count}} 项",
+      "noAddress": "无收货地址",
+      "details": "详情",
+      "clearPeriod": "清除日期",
+      "shortOnStock": "{{count}} 单缺货",
+      "needsAttention": "需处理",
+      "total": "合计",
+      "nothingNeedsAttention": "没有需要处理的订单。",
+      "share": "分享",
+      "deliveryHistory": "配送记录"
     }
   },
   "tradeInvoicesPage": {

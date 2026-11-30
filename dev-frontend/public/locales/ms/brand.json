@@ -1123,5 +1123,7 @@
   "brandInvoicesPage.itemAmountInvalid": "Masukkan jumlah (0 atau lebih).",
   "brandInvoicesPage.itemDescriptionRequired": "Masukkan keterangan untuk setiap item.",
   "brandInvoicesPage.itemDescriptionTooLong": "Keterangan mesti {{max}} aksara atau kurang.",
-  "brandInvoicesPage.tooManyItems": "Sehingga {{max}} item."
+  "brandInvoicesPage.tooManyItems": "Sehingga {{max}} item.",
+  "productsTab.phoneAdd": "Tambah",
+  "productsTab.phoneMore": "Lagi tindakan"
 }

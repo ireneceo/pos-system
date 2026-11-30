@@ -30,6 +30,14 @@ import SellerReturnModal, { SellerReturnTarget } from './SellerReturnModal';
 import SellerCancelModal, { SellerCancelTarget } from './SellerCancelModal';
 import SellerRefundPanel from './SellerRefundPanel';
 import { effectiveDeliveryFee, DeliveryTerms } from '../../utils/deliveryFee';
+// 폰 요약 카드(2026-11-30 Fable 설계 .claude/fable-design-20261130-mobile-sales-stock-products.md §3)
+import useIsPhone from '../../hooks/useIsPhone';
+import OverflowMenu from '../../components/UI/OverflowMenu';
+import FilterSheetButton from '../../components/UI/FilterSheetButton';
+import { MobilePill, MobileSegment, MobileSegmentButton, MobileLineButton } from '../../components/UI/MobileControls';
+import { MobileTag, MobileTagTone } from '../../components/UI/MobileListCard';
+import IncomingOrdersPhoneList, { toMenuItems, actionLabel } from './IncomingOrdersPhoneList';
+import { sellerOrderButtons, sellerOrderActions, sellerOrderAlerts, SellerActionId } from './sellerOrderActions';
 
 // Layout / Form / ModalButton primitives are inlined here on purpose.
 // Importing them across chunks from `components/UI` triggered a TDZ runtime
@@ -42,7 +50,38 @@ const Container = styled.div`
 `;
 const Content = styled.div`
   padding: 32px;
-  @media (max-width: 768px) { padding: 20px 16px; }
+  @media (max-width: 768px) { padding: 12px 16px 20px; }
+`;
+
+/* ── 폰(≤768px) 전용 조각 (2026-11-30) ── */
+const PhoneTitleRow = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+`;
+const PhoneTabsWrap = styled.div`
+  position: relative;
+  & > div { margin-bottom: 10px !important; }
+  &::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 11px;
+    width: 28px;
+    pointer-events: none;
+    background: linear-gradient(to right, rgba(255,255,255,0), var(--pos-bg, #FFFFFF));
+  }
+`;
+const PhoneDetailItem = styled.div`
+  padding: 10px 12px;
+  border-top: 1px solid #F1F4F8;
+  font-size: 13px;
+  color: #0A2540;
+  .row2 { display: flex; justify-content: space-between; gap: 8px; margin-top: 2px; }
+  .sub { font-size: 12px; color: #4B5563; }
 `;
 const FormGroup = styled.div`margin-bottom: 20px;`;
 const FormLabel = styled.label`
@@ -661,6 +700,8 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
   const [detailLoading, setDetailLoading] = useState(false);
 
   const [detailReturns, setDetailReturns] = useState<any[]>([]);
+  /** 상세 창을 «반품·환불 자리» 로 열기(폰 카드의 «Review return»·«Refund») */
+  const [detailFocus, setDetailFocus] = useState<'returns' | 'refund' | null>(null);
   // 반품 (2026-11-17) — 판매자 직접 반품 창 · 승인/거절 확인 창 · 끝난 뒤 알림
   const [returnTarget, setReturnTarget] = useState<SellerReturnTarget | null>(null);
   const [returnNote, setReturnNote] = useState<string | null>(null);
@@ -685,7 +726,8 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
   const [isCustomDateRange, setIsCustomDateRange] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(() => localStorage.getItem('seller_sound_enabled') !== 'false');
 
-  const openDetail = async (row: IncomingOrderRow) => {
+  const openDetail = async (row: IncomingOrderRow, focus: 'returns' | 'refund' | null = null) => {
+    setDetailFocus(focus);
     setDetailRow(row);
     setDetailFull(null);
     setDetailLoading(true);
@@ -706,7 +748,15 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
       setDetailLoading(false);
     }
   };
-  const closeDetail = () => { setDetailRow(null); setDetailFull(null); setDetailReturns([]); };
+  const closeDetail = () => { setDetailRow(null); setDetailFull(null); setDetailReturns([]); setDetailFocus(null); };
+  // «Review return»·«Refund» 로 열었으면 그 자리로 굴린다
+  useEffect(() => {
+    if (!detailFocus || !detailFull) return;
+    const id = window.setTimeout(() => {
+      document.getElementById(`seller-detail-${detailFocus}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }, 80);
+    return () => window.clearTimeout(id);
+  }, [detailFocus, detailFull]);
 
   const reloadReturns = async () => {
     if (!detailRow) return;
@@ -1090,6 +1140,65 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
     fetchList(activeTab);
     fetchStats();
     setBoardReloadKey(k => k + 1);
+  };
+
+  // ── 폰 요약 카드 · 상세 창 · PC 목록이 같이 쓰는 버튼 실행(2026-11-30 Fable 설계 §3-1) ──
+  //   조건은 sellerOrderActions.ts 한 곳. 여기는 id → 기존 핸들러로 잇기만 한다.
+  const isPhone = useIsPhone();
+  const [needsAttention, setNeedsAttention] = useState(false);
+  const [statsOpen, setStatsOpen] = useState(false);
+  const actionReasons = (row: IncomingOrderRow) => ({
+    correct: correctBlockedText(row),
+    return: returnBlockedText(row.return_blocked),
+    cancel: cancelBlockedText(row.cancel_blocked),
+  });
+  const runAction = (row: IncomingOrderRow, id: SellerActionId, fromDetail = false) => {
+    const leave = () => { if (fromDetail) closeDetail(); };
+    switch (id) {
+      case 'view': openDetail(row); return;
+      case 'print': window.open(printUrlFor(row.id), '_blank'); return;
+      case 'confirm': leave(); setConfirmModalRow(row); setErrorMessage(null); return;
+      case 'reject': leave(); setRejectModalRow(row); setRejectReason(''); setErrorMessage(null); return;
+      case 'amend': leave(); openAmendModal(row); return;
+      case 'correct': leave(); openCorrectModal(row); return;
+      case 'return': leave(); setReturnTarget({ id: row.id, po_number: row.po_number, currency: row.currency }); return;
+      case 'cancel': leave(); setCancelTarget({ id: row.id, po_number: row.po_number, currency: row.currency }); return;
+      case 'complete': leave(); postSimpleAction(row.id, 'complete'); return;
+      case 'deliver': leave(); postSimpleAction(row.id, 'deliver'); return;
+      case 'ship':
+      case 'recordDispatch':
+      case 'shipRemaining': {
+        // 상세 창에서는 품목·발송 기록이 다 실린 상세 자료로 연다(예전 «Ship remaining» 과 같게)
+        const src = fromDetail && detailFull ? detailFull : row;
+        leave(); openShipModal(src); return;
+      }
+      case 'tracking': leave(); openShipModal(row, 'tracking'); return;
+      case 'reviewReturn':
+        if (fromDetail) document.getElementById('seller-detail-returns')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        else openDetail(row, 'returns');
+        return;
+      case 'refund':
+        if (fromDetail) document.getElementById('seller-detail-refund')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        else openDetail(row, 'refund');
+        return;
+    }
+  };
+  const toneOf = (v?: string): MobileTagTone =>
+    v === 'success' ? 'success' : v === 'warning' ? 'warn' : v === 'error' ? 'danger' : v === 'info' ? 'info' : 'neutral';
+  /** PC 상태 칸의 회색 안내 줄 — 폰 펼친 곳에 같은 글로 */
+  const infoLinesFor = (row: IncomingOrderRow): string[] => {
+    const out: string[] = [];
+    if (row.seller_hold) out.push(holdLine(row.seller_hold, row.currency));
+    if (row.status === 'confirmed' && !row.shipped_at && !row.is_service_only) out.push(tNs('orders.badge.notShippedYet', 'Not shipped yet'));
+    if (row.status === 'delivered' && row.auto_receive_at) out.push(tNs('orders.badge.autoCompletes', 'Auto-completes {{date}}').replace('{{date}}', formatDateTime(row.auto_receive_at)));
+    if (row.refund && !(row.refund.pending_amount > 0) && row.refund.sent_amount > 0) out.push(tNs('orders.badge.refundSent', 'Refund sent · {{amount}}').replace('{{amount}}', formatMoney(row.refund.sent_amount, row.currency)));
+    return out;
+  };
+  const periodIsDefault = activePeriod === 'all' && !isCustomDateRange;
+  const resetPeriod = () => {
+    setActivePeriod('all');
+    setIsCustomDateRange(false);
+    setDateRange(calculatePeriodDateRange('all', 'Asia/Kuala_Lumpur'));
   };
 
   const handleConfirm = async () => {
@@ -1564,8 +1673,130 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
     }
   };
 
+  // 상세 창 반품·환불 칸(위치만 폰/PC 다르게 — 내용은 하나)
+  const detailUrgent = !!detailRow && ((detailRow.pending_return_count || 0) > 0 || (!!detailRow.refund && detailRow.refund.pending_amount > 0) || detailReturns.some((r: any) => r.status === 'requested'));
+  const renderReturnsRefund = () => !detailFull ? null : (
+          <>
+            {/* Sprint 6: Returns */}
+            {detailReturns.length > 0 && (
+              <div id="seller-detail-returns" style={{ scrollMarginTop: 8 }}>
+                <div style={{ fontSize: 13, fontWeight: 600, color: '#0A2540', marginBottom: 8 }}>
+                  {tNs('orders.returns.listTitle', 'Returns')}
+                </div>
+                <div style={{ display: 'grid', gap: 8 }}>
+                  {detailReturns.map((r: any) => (
+                    <div key={r.id} style={{
+                      padding: 12, border: '1px solid #C7CED6', borderRadius: 8,
+                      display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap'
+                    }}>
+                      <div style={{ flex: '1 1 200px', minWidth: 0 }}>
+                        <div style={{ fontSize: 13, fontWeight: 600, color: '#0A2540' }}>
+                          R{r.id} · {tNs('orders.returns.qty', 'Qty')} {r.quantity} {r.unit || ''}
+                          <span style={{ fontWeight: 400, color: '#6B7280' }}>
+                            {' · '}{r.initiated_by === 'seller' ? tNs('orders.returns.bySeller', 'by you') : tNs('orders.returns.byBuyer', 'by buyer')}
+                          </span>
+                        </div>
+                        <div style={{ fontSize: 11, color: '#4B5563', marginTop: 2 }}>
+                          {r.reason || '—'}
+                        </div>
+                        {r.status === 'approved' && !!r.refund_id && (
+                          <div style={{ fontSize: 11, color: '#1E40AF', marginTop: 2 }}>
+                            {tNs('orders.returns.toRefund', '{{amount}} to refund to the buyer', { amount: formatMoney((Number(r.quantity) || 0) * (Number(r.unit_price) || 0), detailFull?.currency) })}
+                          </div>
+                        )}
+                        {r.status === 'approved' && Number(r.deducted_amount) > 0 && (
+                          <div style={{ fontSize: 11, color: '#065F46', marginTop: 2 }}>
+                            {tNs('orders.returns.deducted', '−{{amount}} taken off the invoice', { amount: formatMoney(r.deducted_amount, detailFull?.currency) })}
+                          </div>
+                        )}
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <span style={{
+                          fontSize: 11, fontWeight: 600, padding: '3px 10px', borderRadius: 999,
+                          background: r.status === 'approved' ? '#ECFDF5' : r.status === 'rejected' ? '#FEF2F2' : r.status === 'withdrawn' ? '#F3F4F6' : '#FEF3C7',
+                          color: r.status === 'approved' ? '#065F46' : r.status === 'rejected' ? '#991B1B' : r.status === 'withdrawn' ? '#4B5563' : '#92400E'
+                        }}>{r.status === 'approved' ? tNs('orders.returns.status.approved', 'Approved') : r.status === 'rejected' ? tNs('orders.returns.status.rejected', 'Rejected') : r.status === 'withdrawn' ? tNs('orders.returns.status.withdrawn', 'Withdrawn by buyer') : tNs('orders.returns.status.requested', 'Requested')}</span>
+                        {r.status === 'requested' && (
+                          <>
+                            <ThemedButton size="small" variant="primary" disabled={detailRow?.can_return === false} title={returnBlockedText(detailRow?.return_blocked)} onClick={() => { setReturnActionError(null); setApproveRid(r.id); }}>
+                              {tNs('orders.returns.approve', 'Approve')}
+                            </ThemedButton>
+                            <ThemedButton size="small" variant="danger-outline" onClick={() => { setReturnActionError(null); setRejectText(''); setRejectRid(r.id); }}>
+                              {tNs('orders.returns.reject', 'Reject')}
+                            </ThemedButton>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                {returnActionError && <div style={{ color: '#DC2626', fontSize: 13, marginTop: 8 }}>{returnActionError}</div>}
+              </div>
+            )}
+
+            {/* 결제 후 반품 환불 (2026-11-23) — 판매자 «보냄» ↔ 구매자 «받았음 / 못 받았음» */}
+            <div id="seller-detail-refund" style={{ scrollMarginTop: 8 }}>
+            <SellerRefundPanel
+              poId={detailFull.id}
+              currency={detailFull.currency}
+              reloadKey={refundReload}
+              onChanged={refreshAll}
+              tNs={tNs}
+              formatMoney={formatMoney}
+            />
+            </div>
+          </>
+  );
+  const audioToggle = (
+        <AudioToggleButton
+          enabled={soundEnabled}
+          onClick={() => {
+            setSoundEnabled(prev => {
+              const next = !prev;
+              localStorage.setItem('seller_sound_enabled', String(next));
+              return next;
+            });
+          }}
+          title={soundEnabled ? tNs('orders.soundOn', 'Sound ON') : tNs('orders.soundOff', 'Sound OFF')}
+          style={isPhone ? { width: 44, height: 44, flexShrink: 0 } : undefined}
+        >
+          <img src={soundEnabled ? '/speaker-on.svg' : '/speaker-off.svg'} alt={soundEnabled ? tNs('orders.soundOn', 'Sound ON') : tNs('orders.soundOff', 'Sound OFF')} />
+        </AudioToggleButton>
+  );
+  // 폰: 목록에 보이는 주문을 «손볼 것 있는 것만» 으로 — 화면에서 거르기만(서버 무접촉)
+  const shownRows = isPhone && needsAttention ? filteredRows.filter(r => sellerOrderAlerts(r).length > 0) : filteredRows;
+  const attentionCount = isPhone ? filteredRows.filter(r => sellerOrderAlerts(r).length > 0).length : 0;
+
   return (
     <Container>
+      {isPhone ? (
+      <Header style={{ padding: '12px 16px', gap: 8, flexDirection: 'row', alignItems: 'center' }} data-testid="incoming-orders-phone-head">
+        <PhoneTitleRow>
+          <Title style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: 1.2, fontSize: 18 }}>{tNs('orders.title', 'Live Orders')}</Title>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+            <MobileSegment role="group" aria-label={tNs('orders.board.viewLabel', 'View') as string} data-testid="incoming-orders-view-toggle" style={{ width: 'auto' }}>
+              <MobileSegmentButton type="button" $on={viewMode === 'board'} aria-pressed={viewMode === 'board'} onClick={() => changeViewMode('board')} style={{ minHeight: 44, padding: '0 8px', fontSize: 13 }}>
+                {tNs('orders.board.viewBoard', 'Board')}
+              </MobileSegmentButton>
+              <MobileSegmentButton type="button" $on={viewMode === 'list'} aria-pressed={viewMode === 'list'} onClick={() => changeViewMode('list')} style={{ minHeight: 44, padding: '0 8px', fontSize: 13 }}>
+                {tNs('orders.board.viewList', 'List')}
+              </MobileSegmentButton>
+            </MobileSegment>
+            {audioToggle}
+            <ThemedButton
+              variant="primary"
+              onClick={openCreateModal}
+              aria-label={tNs('orders.create.action', 'Add order') as string}
+              title={tNs('orders.create.action', 'Add order') as string}
+              style={{ minHeight: 44, minWidth: 44, padding: 0, fontSize: 22, lineHeight: 1 }}
+              data-testid="incoming-orders-add"
+            >
+              +
+            </ThemedButton>
+          </div>
+        </PhoneTitleRow>
+      </Header>
+      ) : (
       <Header>
         <div>
           <Title>{tNs('orders.title', 'Live Orders')}</Title>
@@ -1585,22 +1816,57 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
             {tNs('orders.create.action', 'Add order')}
           </ThemedButton>
         </div>
-        <AudioToggleButton
-          enabled={soundEnabled}
-          onClick={() => {
-            setSoundEnabled(prev => {
-              const next = !prev;
-              localStorage.setItem('seller_sound_enabled', String(next));
-              return next;
-            });
-          }}
-          title={soundEnabled ? tNs('orders.soundOn', 'Sound ON') : tNs('orders.soundOff', 'Sound OFF')}
-        >
-          <img src={soundEnabled ? '/speaker-on.svg' : '/speaker-off.svg'} alt={soundEnabled ? tNs('orders.soundOn', 'Sound ON') : tNs('orders.soundOff', 'Sound OFF')} />
-        </AudioToggleButton>
+        {audioToggle}
       </Header>
+      )}
 
       <Content>
+        {isPhone ? (
+        <>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }}>
+          <SearchInput
+            type="text"
+            placeholder={tNs('orders.search.placeholder', 'Search buyer or PO #')}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            style={{ minWidth: 0, maxWidth: 'none', flex: 1 }}
+          />
+          {viewMode === 'list' && (
+            <FilterSheetButton activeCount={periodIsDefault ? 0 : 1} onClear={resetPeriod} data-testid="incoming-orders-filters">
+              {/* 이 기간 통계 — 폰에서는 여기(목록 위 한 줄은 재고 부족 알림 자리) */}
+              <div style={{ fontSize: 13, color: '#4B5563', lineHeight: 1.7 }} data-testid="incoming-orders-phone-stats">
+                <div>{tNs('orders.stats.totalRevenue', 'Total Revenue')} <strong style={{ color: '#0A2540' }}>{formatMoney(periodStats.totalRevenue)}</strong></div>
+                <div>{tNs('orders.stats.avgOrder', 'Avg Order')} <strong style={{ color: '#0A2540' }}>{formatMoney(periodStats.avgOrder)}</strong> · {tNs('orders.stats.maxOrder', 'Largest Order')} <strong style={{ color: '#0A2540' }}>{formatMoney(periodStats.maxOrder)}</strong></div>
+                <div>{tNs('orders.stats.activeBuyers', 'Active Buyers')} <strong style={{ color: '#0A2540' }}>{periodStats.activeBuyers}</strong> · {tNs('orders.stats.avgConfirmTime', 'Avg Confirm Time')} <strong style={{ color: '#0A2540' }}>{periodStats.avgConfirmHrs == null ? '—' : `${periodStats.avgConfirmHrs.toFixed(1)}h`}</strong></div>
+              </div>
+              <DatePeriodFilter
+                activePeriod={activePeriod}
+                dateRange={dateRange}
+                isCustomDateRange={isCustomDateRange}
+                onPeriodChange={(period) => {
+                  setActivePeriod(period);
+                  setIsCustomDateRange(false);
+                  setDateRange(calculatePeriodDateRange(period, 'Asia/Kuala_Lumpur'));
+                }}
+                onCalendarRangeSelect={(start, end) => {
+                  setActivePeriod('all');
+                  setIsCustomDateRange(true);
+                  setDateRange({ start, end });
+                }}
+                includeToday
+              />
+            </FilterSheetButton>
+          )}
+        </div>
+        {viewMode === 'list' && !periodIsDefault && (
+          <div style={{ marginBottom: 8 }}>
+            <MobileTag $tone="info" as="button" type="button" onClick={resetPeriod} style={{ border: 'none', minHeight: 32, cursor: 'pointer' }} aria-label={tNs('orders.phone.clearPeriod', 'Clear period') as string}>
+              {dateRange.start} ~ {dateRange.end} ×
+            </MobileTag>
+          </div>
+        )}
+        </>
+        ) : (
         <FilterToolbar>
           {viewMode === 'list' && (<div>
             <DatePeriodFilter
@@ -1627,8 +1893,9 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
             onChange={(e) => setSearch(e.target.value)}
           />
         </FilterToolbar>
+        )}
 
-        {viewMode === 'list' && (<RLStatusTabs>
+        {viewMode === 'list' && (() => { const tabs = (<RLStatusTabs>
           {TAB_KEYS.map(tab => (
             <RLStatusTab
               key={tab}
@@ -1641,9 +1908,10 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
               <RLTabBadge>{counts[tab] ?? 0}</RLTabBadge>
             </RLStatusTab>
           ))}
-        </RLStatusTabs>)}
+        </RLStatusTabs>); return isPhone ? <PhoneTabsWrap>{tabs}</PhoneTabsWrap> : tabs; })()}
 
-        {sellerScope === 'brand' && (stats.stock_short || 0) > 0 && (
+
+        {!isPhone && sellerScope === 'brand' && (stats.stock_short || 0) > 0 && (
           <div style={{ margin: '0 0 12px', padding: '10px 14px', borderRadius: 8, background: '#FEF2F2', border: '1px solid #FCA5A5', color: '#991B1B', fontSize: 13, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
             <span>{tNs('orders.stockShortLine', "{{count}} open order(s) can't be fully shipped from current stock").replace('{{count}}', String(stats.stock_short))}</span>
             <a href="/pos/brand-inventory?tab=list&filter=fs_out" style={{ color: '#635BFF', fontWeight: 600 }}>{tNs('orders.stockShortLink', 'Go to inventory →')}</a>
@@ -1667,15 +1935,54 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
             onChanged={() => { fetchStats(); window.dispatchEvent(new Event('refreshBadgeCounts')); }}
           />
         ) : (<>
-        {/* StatisticsBar: 사업 KPI (탭 카운트와 중복 X). 기간 필터에 따라 자동 갱신. */}
-        <StatisticsBar>
+        {isPhone && (
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }}>
+            <MobilePill type="button" $on={needsAttention} aria-pressed={needsAttention} onClick={() => setNeedsAttention(v => !v)} data-testid="incoming-orders-attention">
+              {tNs('orders.phone.needsAttention', 'Needs attention')} ({attentionCount})
+            </MobilePill>
+            {sellerScope === 'brand' && (stats.stock_short || 0) > 0 ? (
+              <MobileLineButton type="button" $tone="danger" style={{ margin: 0, flex: 1, minWidth: 0 }} onClick={() => { window.location.href = '/pos/brand-inventory?tab=list&filter=fs_out'; }} data-testid="incoming-orders-stock-short">
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{tNs('orders.phone.shortOnStock', '{{count}} short on stock').replace('{{count}}', String(stats.stock_short))}</span>
+                <span aria-hidden="true">›</span>
+              </MobileLineButton>
+            ) : (
+              <MobileLineButton type="button" $tone="muted" style={{ margin: 0, flex: 1, minWidth: 0 }} aria-expanded={statsOpen} onClick={() => setStatsOpen(v => !v)} data-testid="incoming-orders-stats-toggle">
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{tNs('orders.phone.total', 'Total')} {formatMoney(periodStats.totalRevenue)}</span>
+                <span aria-hidden="true">{statsOpen ? '▴' : '▾'}</span>
+              </MobileLineButton>
+            )}
+          </div>
+        )}
+        {/* StatisticsBar: 사업 KPI (탭 카운트와 중복 X). 기간 필터에 따라 자동 갱신. 폰은 접힘(누르면 펼침). */}
+        {(!isPhone || (statsOpen && !(sellerScope === 'brand' && (stats.stock_short || 0) > 0))) && <StatisticsBar style={isPhone ? { margin: '0 0 8px' } : undefined}>
           <StatItem>{tNs('orders.stats.totalRevenue', 'Total Revenue')}<strong>{formatMoney(periodStats.totalRevenue)}</strong></StatItem>
           <StatItem>{tNs('orders.stats.avgOrder', 'Avg Order')}<strong>{formatMoney(periodStats.avgOrder)}</strong></StatItem>
           <StatItem>{tNs('orders.stats.maxOrder', 'Largest Order')}<strong>{formatMoney(periodStats.maxOrder)}</strong></StatItem>
           <StatItem>{tNs('orders.stats.activeBuyers', 'Active Buyers')}<strong>{periodStats.activeBuyers}</strong></StatItem>
           <StatItem>{tNs('orders.stats.avgConfirmTime', 'Avg Confirm Time')}<strong>{periodStats.avgConfirmHrs == null ? '—' : `${periodStats.avgConfirmHrs.toFixed(1)}h`}</strong></StatItem>
-        </StatisticsBar>
+        </StatisticsBar>}
 
+        {isPhone ? (
+          <IncomingOrdersPhoneList
+            rows={shownRows}
+            loading={loading}
+            emptyText={needsAttention ? tNs('orders.phone.nothingNeedsAttention', 'Nothing needs attention.') : tNs('orders.empty', 'No orders found in this status.')}
+            newPoIds={newPoIds}
+            tNs={tNs}
+            formatMoney={formatMoney}
+            timeAgo={(iso) => timeAgo(iso, tNs)}
+            statusLabel={(r) => tNs(`status.${sellerStatusKey(r.status)}`, sellerStatusKey(r.status))}
+            statusTone={(r) => toneOf(StatusVariantMap[r.status] || 'info')}
+            paymentLabel={(r) => tNs(`payment.${r.payment_status || 'unpaid'}`, r.payment_status || 'unpaid')}
+            paymentTone={(r) => toneOf(PaymentVariantMap[r.payment_status || 'unpaid'] || 'info')}
+            buyerTypeLabel={(r) => tNs(`orders.buyerType.${r.buyer_entity_type || 'buyer'}`, r.buyer_entity_type || 'buyer')}
+            itemName={(it) => it.seller_product_name || supplierFacingName(it.ingredient?.name || it.description || `#${it.ingredient_id}`)}
+            itemQty={(it) => lineQtyText(it, it.quantity_ordered)}
+            infoLines={(r) => infoLinesFor(r as IncomingOrderRow)}
+            reasonsFor={(r) => actionReasons(r as IncomingOrderRow)}
+            onAction={(r, id) => runAction(r as IncomingOrderRow, id)}
+          />
+        ) : (
         <DataTableContainer>
           <DataTable data-card-upto="1280">
             <DataTableHead>
@@ -1846,130 +2153,19 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
                       </DataTableCell>
                       <DataTableCell align="right" mobileFullWidth onClick={(e: React.MouseEvent) => e.stopPropagation()}>
                         <DataTableActions>
-                          <ThemedButton size="small" variant="outline" onClick={() => openDetail(row)}>
-                            {tNs('orders.actions.view', 'View')}
-                          </ThemedButton>
-                          <ThemedButton size="small" variant="outline" onClick={() => window.open(printUrlFor(row.id), '_blank')}>
-                            {tNs('orders.actions.print', 'Print')}
-                          </ThemedButton>
-                          {row.status === 'submitted' && (
-                            <>
-                              <ThemedButton size="small" variant="primary" onClick={() => { setConfirmModalRow(row); setErrorMessage(null); }}>
-                                {tNs('orders.actions.confirm', 'Confirm')}
-                              </ThemedButton>
-                              <ThemedButton size="small" variant="outline" onClick={() => { setRejectModalRow(row); setRejectReason(''); setErrorMessage(null); }}>
-                                {tNs('orders.actions.reject', 'Reject')}
-                              </ThemedButton>
-                            </>
-                          )}
-                          {/* 품목 수정 — 출고 전(submitted·confirmed)에만. 총액은 못 올린다. */}
-                          {(row.status === 'submitted' || row.status === 'confirmed') && (
-                            <ThemedButton size="small" variant="outline" onClick={() => openAmendModal(row)}>
-                              {tNs('orders.actions.amend', 'Edit items')}
-                            </ThemedButton>
-                          )}
-                          {/* 출고 뒤 «실제 보낸 양으로 정정» — 노출은 서버 판정(BAD_STATUS 가 아니면), 결제된 주문은 이유를 띄운 채 비활성 */}
-                          {row.correct_blocked?.code !== 'BAD_STATUS' && row.can_correct !== undefined && (
+                          {/* 버튼 조건은 sellerOrderActions.ts 한 곳(2026-11-30) — 순서·글자·모양은 예전 줄 그대로 */}
+                          {sellerOrderButtons(row, actionReasons(row)).map(a => (
                             <ThemedButton
+                              key={a.id}
                               size="small"
-                              variant="outline"
-                              disabled={!row.can_correct}
-                              title={correctBlockedText(row)}
-                              onClick={() => openCorrectModal(row)}
+                              variant={a.kind === 'primary' ? 'primary' : a.kind === 'danger' ? 'danger-outline' : 'outline'}
+                              disabled={a.disabled}
+                              title={a.id === 'tracking' ? (tNs('orders.actions.editTracking', 'Edit tracking') as string) : a.reason}
+                              onClick={() => runAction(row, a.id)}
                             >
-                              {tNs('orders.actions.correct', 'Correct quantities')}
+                              {a.id === 'tracking' ? '✎' : actionLabel(a, tNs)}
                             </ThemedButton>
-                          )}
-                          {/* 반품 — 노출은 서버 판정(BAD_STATUS 가 아니면) · 결제된 주문은 이유를 띄운 채 비활성 (2026-11-17) */}
-                          {row.can_return !== undefined && row.return_blocked?.code !== 'BAD_STATUS' && (
-                            <ThemedButton
-                              size="small"
-                              variant="outline"
-                              disabled={!row.can_return}
-                              title={returnBlockedText(row.return_blocked)}
-                              onClick={() => setReturnTarget({ id: row.id, po_number: row.po_number, currency: row.currency })}
-                            >
-                              {tNs('orders.actions.returnItems', 'Return items')}
-                            </ThemedButton>
-                          )}
-                          {/* 주문 취소(삭제) — 확정 뒤 어느 단계든 결제 전 · 노출은 서버 판정(BAD_STATUS 가 아니면) (2026-11-23) */}
-                          {row.can_cancel !== undefined && row.cancel_blocked?.code !== 'BAD_STATUS' && (
-                            <ThemedButton
-                              size="small"
-                              variant="danger-outline"
-                              disabled={!row.can_cancel}
-                              title={cancelBlockedText(row.cancel_blocked)}
-                              onClick={() => setCancelTarget({ id: row.id, po_number: row.po_number, currency: row.currency })}
-                            >
-                              {tNs('orders.actions.cancelOrder', 'Cancel order')}
-                            </ThemedButton>
-                          )}
-                          {/* 서비스 전용 발주(배송 없음)는 «완료 처리» 하나로 끝난다 — 배송·도착 단계를 띄우지 않는다.
-                              판정은 서버 utils/orderFulfillment 한 곳(is_service_only). 2026-09-13 · Irene */}
-                          {row.status === 'confirmed' && row.is_service_only && (
-                            <ThemedButton
-                              size="small"
-                              variant="primary"
-                              onClick={async () => {
-                                const token = getAuthToken();
-                                const r = await fetch(`/api/seller-orders/${row.id}/complete`, {
-                                  method: 'POST',
-                                  headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-                                  body: JSON.stringify({})
-                                });
-                                if (r.ok) refreshAll();
-                              }}
-                            >
-                              {tNs('brand:products.fulfillment.completeAction', 'Mark complete')}
-                            </ThemedButton>
-                          )}
-                          {row.status === 'confirmed' && !row.is_service_only && (
-                            <ThemedButton size="small" variant="primary" onClick={() => openShipModal(row)}>
-                              {tNs('orders.actions.ship', 'Ship')}
-                            </ThemedButton>
-                          )}
-                          {/* 2026-09-01(Q6): 구매자가 배송 전에 먼저 수령한 발주.
-                              우리 재고는 출고를 눌러야 빠지는데, 이 상태로 두면 영영 안 빠진다
-                              (운영 실측: 수령된 발주가 전부 이 상태였다). 자동 처리하지 않고 사람이 누른다. */}
-                          {/* 서비스 전용 발주는 배송 자체가 없다 — «출고 기록» 을 띄우면 모순이다 (2026-09-13) */}
-                          {!row.shipped_at && !row.is_service_only && (row.status === 'received' || row.status === 'partial_received') && (
-                            <ThemedButton size="small" variant="primary" onClick={() => openShipModal(row)}>
-                              {tNs('orders.actions.recordDispatch', 'Record dispatch')}
-                            </ThemedButton>
-                          )}
-                          {!!row.shipped_at && (row.unshipped_count || 0) > 0 && (
-                            <ThemedButton size="small" variant="primary" onClick={() => openShipModal(row)}>
-                              {tNs('orders.actions.shipRemaining', 'Ship remaining')}
-                            </ThemedButton>
-                          )}
-                          {/* «배송 완료» 는 전부 보낸 뒤에만 — 일부만 갔는데 «다 왔다» 메일이 나가지 않게 (2026-10-08) */}
-                          {row.status === 'shipped' && !(row.unshipped_count || 0) && (
-                            <ThemedButton
-                              size="small"
-                              variant="primary"
-                              onClick={async () => {
-                                const token = getAuthToken();
-                                const r = await fetch(`/api/seller-orders/${row.id}/deliver`, {
-                                  method: 'POST',
-                                  headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-                                  body: JSON.stringify({})
-                                });
-                                if (r.ok) refreshAll();
-                              }}
-                            >
-                              {tNs('orders.actions.deliver', 'Delivered')}
-                            </ThemedButton>
-                          )}
-                          {(row.status === 'shipped' || row.status === 'delivered') && (
-                            <ThemedButton
-                              size="small"
-                              variant="outline"
-                              onClick={() => openShipModal(row, 'tracking')}
-                              title={tNs('orders.actions.editTracking', 'Edit tracking') as string}
-                            >
-                              ✎
-                            </ThemedButton>
-                          )}
+                          ))}
                         </DataTableActions>
                       </DataTableCell>
                     </DataTableRow>
@@ -1979,6 +2175,7 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
             </tbody>
           </DataTable>
         </DataTableContainer>
+        )}
         </>)}
       </Content>
 
@@ -2634,7 +2831,38 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
         onClose={closeDetail}
         title={detailRow ? `${detailRow.po_number}` : ''}
         size="large"
-        footer={
+        phoneFullScreen
+        footer={isPhone ? (detailRow ? (() => {
+          // 폰: 한 줄 — [지금 할 일] [Share] [⋯] (지금 할 일이 없으면 [Share] [⋯] [Close]) · 2026-11-30 설계 §3-4
+          const acts = sellerOrderActions(detailRow, actionReasons(detailRow));
+          // 상세 창 안에서는 반품·환불 칸이 이미 맨 위(실제 Approve·Reject·환불 버튼은 그 칸) — 아래 줄에 «Review return»·«Refund» 를 또 두지 않는다(Fable 보완 3)
+          const primary = acts.primary && (acts.primary.id === 'reviewReturn' || acts.primary.id === 'refund') ? null : acts.primary;
+          const detailMore = acts.more.filter(a => a.id !== 'view');
+          const shareItems = detailFull ? [
+            { id: 'wa', label: tNs('orders.detail.shareWhatsApp', 'Share via WhatsApp'), onClick: () => shareSellerOrderViaWhatsApp(detailFull, formatQuantity, tNs('orders.detail.uncategorized', 'Other')) },
+            { id: 'apps', label: tNs('orders.detail.shareApps', 'KakaoTalk / other apps'), onClick: async () => showAppShareResult(await shareTextViaApps(sellerOrderShareText(detailFull, formatQuantity, tNs('orders.detail.uncategorized', 'Other')), detailFull.po_number || undefined)) },
+            { id: 'pack', label: tNs('orders.detail.sharePackingList', 'Packing list (no prices)'), onClick: () => shareSellerPackingListViaWhatsApp(detailFull, formatQuantity, tNs('orders.detail.uncategorized', 'Other')) },
+            { id: 'packApps', label: tNs('orders.detail.sharePackingApps', 'Packing list → KakaoTalk / other apps'), onClick: async () => showAppShareResult(await shareTextViaApps(sellerPackingListText(detailFull, formatQuantity, tNs('orders.detail.uncategorized', 'Other')), detailFull.po_number || undefined)) },
+          ] : [];
+          return (
+            <div style={{ display: 'flex', gap: 8, width: '100%', alignItems: 'center' }} data-testid="seller-detail-phone-footer">
+              {primary && (
+                <ThemedButton variant="primary" style={{ flex: 1, minHeight: 44 }} onClick={() => runAction(detailRow, primary.id, true)} data-testid="seller-detail-primary">
+                  {actionLabel(primary, tNs)}
+                </ThemedButton>
+              )}
+              {shareItems.length > 0 && (
+                <OverflowMenu presentation="sheet" triggerSize={44} triggerLabel={tNs('orders.phone.share', 'Share')} ariaLabel={tNs('orders.phone.share', 'Share')} sheetTitle={tNs('orders.phone.share', 'Share')} closeLabel={tNs('orders.detail.close', 'Close')} items={shareItems} />
+              )}
+              {detailMore.length > 0 && (
+                <OverflowMenu presentation="sheet" triggerSize={44} ariaLabel={tNs('orders.phone.more', 'More actions')} sheetTitle={detailRow.po_number} closeLabel={tNs('orders.detail.close', 'Close')} items={toMenuItems(detailMore, tNs, (id) => runAction(detailRow, id, true))} />
+              )}
+              {!primary && (
+                <ThemedButton variant="outline" style={{ flex: 1, minHeight: 44 }} onClick={closeDetail}>{tNs('orders.detail.close', 'Close')}</ThemedButton>
+              )}
+            </div>
+          );
+        })() : undefined) : (
           <>
             <ModalButton variant="secondary" onClick={closeDetail}>
               {tNs('orders.detail.close', 'Close')}
@@ -2672,69 +2900,21 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
                 {tNs('orders.detail.sharePackingApps', 'Packing list → KakaoTalk / other apps')}
               </ModalButton>
             )}
-            {detailRow?.status === 'submitted' && (
-              <>
+            {/* 조건별 버튼 — 목록 줄과 같은 함수(sellerOrderActions.ts · 2026-11-30). 예전엔 두 벌이라 거절·품목 수정·출고 기록·송장 수정이 빠져 있었다. */}
+            {detailRow && sellerOrderButtons(detailRow, actionReasons(detailRow))
+              .filter(a => a.id !== 'view' && a.id !== 'print')
+              .map(a => (
                 <ModalButton
-                  onClick={() => { setConfirmModalRow(detailRow); closeDetail(); setErrorMessage(null); }}
+                  key={a.id}
+                  disabled={a.disabled}
+                  title={a.reason}
+                  onClick={() => runAction(detailRow, a.id, true)}
                 >
-                  {tNs('orders.actions.confirm', 'Confirm')}
+                  {actionLabel(a, tNs)}
                 </ModalButton>
-              </>
-            )}
-            {detailRow?.status === 'confirmed' && (
-              <ModalButton onClick={() => { openShipModal(detailRow); closeDetail(); }}>
-                {tNs('orders.actions.ship', 'Mark Shipped')}
-              </ModalButton>
-            )}
-            {detailRow && detailRow.can_correct !== undefined && detailRow.correct_blocked?.code !== 'BAD_STATUS' && (
-              <ModalButton
-                disabled={!detailRow.can_correct}
-                title={correctBlockedText(detailRow)}
-                onClick={() => { const r = detailRow; closeDetail(); openCorrectModal(r); }}
-              >
-                {tNs('orders.actions.correct', 'Correct quantities')}
-              </ModalButton>
-            )}
-            {detailRow && detailRow.can_return !== undefined && detailRow.return_blocked?.code !== 'BAD_STATUS' && (
-              <ModalButton
-                disabled={!detailRow.can_return}
-                title={returnBlockedText(detailRow.return_blocked)}
-                onClick={() => { const r = detailRow; closeDetail(); setReturnTarget({ id: r.id, po_number: r.po_number, currency: r.currency }); }}
-              >
-                {tNs('orders.actions.returnItems', 'Return items')}
-              </ModalButton>
-            )}
-            {detailRow && detailRow.can_cancel !== undefined && detailRow.cancel_blocked?.code !== 'BAD_STATUS' && (
-              <ModalButton
-                disabled={!detailRow.can_cancel}
-                title={cancelBlockedText(detailRow.cancel_blocked)}
-                onClick={() => { const r = detailRow; closeDetail(); setCancelTarget({ id: r.id, po_number: r.po_number, currency: r.currency }); }}
-              >
-                {tNs('orders.actions.cancelOrder', 'Cancel order')}
-              </ModalButton>
-            )}
-            {!!detailRow?.shipped_at && (detailRow?.unshipped_count || 0) > 0 && (
-              <ModalButton onClick={() => { openShipModal(detailFull || detailRow); closeDetail(); }}>
-                {tNs('orders.actions.shipRemaining', 'Ship remaining')}
-              </ModalButton>
-            )}
-            {detailRow?.status === 'shipped' && !(detailRow?.unshipped_count || 0) && (
-              <ModalButton
-                onClick={async () => {
-                  const token = getAuthToken();
-                  const r = await fetch(`/api/seller-orders/${detailRow.id}/deliver`, {
-                    method: 'POST',
-                    headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-                    body: JSON.stringify({})
-                  });
-                  if (r.ok) { closeDetail(); refreshAll(); }
-                }}
-              >
-                {tNs('orders.actions.deliver', 'Mark Delivered')}
-              </ModalButton>
-            )}
+              ))}
           </>
-        }
+        )}
       >
         {detailLoading ? (
           <div style={{ padding: 32, textAlign: 'center', color: '#4B5563' }}>
@@ -2753,7 +2933,28 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
                 <div style={{ marginTop: 2 }}>{tNs('orders.hold.banner', "Waiting for the buyer's owner to approve this change. Don't prepare or ship until it is approved.")}</div>
               </div>
             )}
-            {/* Header summary */}
+            {/* Header summary — 폰은 한 상자(구매자 · 상태 · 합계) */}
+            {isPhone ? (
+              <div style={{ padding: 12, background: '#F9FAFB', borderRadius: 8, display: 'grid', gap: 6 }} data-testid="seller-detail-phone-summary">
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'baseline' }}>
+                  <strong style={{ fontSize: 15, color: '#0A2540', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{detailFull.buyer?.name || '—'}</strong>
+                  <strong style={{ fontSize: 16, color: '#0A2540', whiteSpace: 'nowrap' }}>{formatMoney(detailFull.total_amount, detailFull.currency)}</strong>
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+                  <MobileTag $tone={toneOf(StatusVariantMap[detailFull.status] || 'info')}>{tNs(`status.${sellerStatusKey(detailFull.status)}`, sellerStatusKey(detailFull.status))}</MobileTag>
+                  {detailRow && <MobileTag $tone={toneOf(PaymentVariantMap[detailRow.payment_status || 'unpaid'] || 'info')}>{tNs(`payment.${detailRow.payment_status || 'unpaid'}`, detailRow.payment_status || 'unpaid')}</MobileTag>}
+                  {detailFull.buyer?.type && <span style={{ fontSize: 12, color: '#6B7280' }}>{tNs(`orders.buyerType.${detailFull.buyer.type}`, detailFull.buyer.type)}</span>}
+                </div>
+                {detailRow && infoLinesFor({ ...detailRow, ...detailFull }).map((l, i) => <div key={i} style={{ fontSize: 12, color: '#B45309', fontWeight: 600 }}>{l}</div>)}
+                {Number(detailFull.returned_amount) > 0 && (
+                  <div style={{ fontSize: 12, color: '#4B5563' }}>
+                    {tNs('orders.returns.returnedLine', 'Returned −{{amount}}', { amount: formatMoney(detailFull.returned_amount, detailFull.currency) })}
+                    {' · '}
+                    <strong style={{ color: '#0A2540' }}>{tNs('orders.returns.netLine', 'Net {{amount}}', { amount: formatMoney(Math.max(0, (Number(detailFull.total_amount) || 0) - (Number(detailFull.returned_amount) || 0)), detailFull.currency) })}</strong>
+                  </div>
+                )}
+              </div>
+            ) : (
             <FormGrid3>
               <div style={{ padding: 12, background: '#F9FAFB', borderRadius: 8 }}>
                 <div style={{ fontSize: 11, color: '#4B5563', fontWeight: 600, textTransform: 'uppercase' }}>
@@ -2805,8 +3006,53 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
                 )}
               </div>
             </FormGrid3>
+            )}
 
-            {/* Items */}
+            {isPhone && detailUrgent && renderReturnsRefund()}
+
+            {/* Items — 폰은 표 대신 줄(이름 / 수량×단가 · 금액 / 발송·수령) */}
+            {isPhone ? (
+              <div data-testid="seller-detail-phone-items">
+                <div style={{ fontSize: 13, fontWeight: 600, color: '#0A2540', marginBottom: 8 }}>
+                  {tNs('orders.detail.items', 'Items')} ({(detailFull.items || []).length})
+                </div>
+                <div style={{ border: '1px solid #C7CED6', borderRadius: 8, overflow: 'hidden' }}>
+                  {groupItemsBySellerCategory<any>(detailFull.items).map((g, _gi, all) => (
+                    <React.Fragment key={g.key}>
+                      {(g.name || all.length > 1) && (
+                        <div style={{ padding: '6px 12px', background: '#F1F4F8', fontSize: 12, fontWeight: 700, color: '#0A2540' }}>
+                          {g.name || tNs('orders.detail.uncategorized', 'Other')} <span style={{ color: '#4B5563', fontWeight: 600 }}>({g.items.length})</span>
+                        </div>
+                      )}
+                      {g.items.map((it: any) => (
+                        <PhoneDetailItem key={it.id}>
+                          <strong>{it.seller_product_name || supplierFacingName(it.ingredient?.name || it.description || `#${it.ingredient_id}`)}</strong>
+                          <div className="row2">
+                            <span className="sub">{lineQtyText(it, it.quantity_ordered)} × {formatMoney(it.unit_price, detailFull.currency)}</span>
+                            <strong>{formatMoney(it.line_total, detailFull.currency)}</strong>
+                          </div>
+                          <div className="sub">
+                            {!it.is_service && (
+                              <span style={{ color: it.shipped_at ? '#047857' : '#B45309' }}>
+                                {it.shipped_at ? `${tNs('orders.detail.shipped', 'Shipped')} ✓ ${formatDate(it.shipped_at)}` : tNs('orders.detail.notShipped', 'Not dispatched yet')}
+                              </span>
+                            )}
+                            {' · '}{tNs('orders.detail.received', 'Received')}: {Number(it.quantity_received) || 0}
+                          </div>
+                          {it.stock_tracked && !it.shipped_at && it.stock_available_units != null && (
+                            <div className="sub" style={{ fontWeight: (it.stock_short_units || 0) > 0 ? 700 : 400, color: (it.stock_short_units || 0) > 0 ? '#EF4444' : '#6B7280' }}>
+                              {(it.stock_short_units || 0) > 0
+                                ? tNs('orders.detail.stockShort', 'Available now {{available}} · short {{short}}').replace('{{available}}', String(it.stock_available_units)).replace('{{short}}', String(it.stock_short_units))
+                                : tNs('orders.detail.stockOk', 'Available now {{available}}').replace('{{available}}', String(it.stock_available_units))}
+                            </div>
+                          )}
+                        </PhoneDetailItem>
+                      ))}
+                    </React.Fragment>
+                  ))}
+                </div>
+              </div>
+            ) : (
             <div>
               <div style={{ fontSize: 13, fontWeight: 600, color: '#0A2540', marginBottom: 8 }}>
                 {tNs('orders.detail.items', 'Items')}
@@ -2883,9 +3129,25 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
                 ))}
               </div>
             </div>
+            )}
 
             {/* DeliveryTimeline */}
-            {detailFull.tracking_info && (
+            {detailFull.tracking_info && isPhone && ['received', 'partial_received', 'delivered', 'cancelled'].includes(detailFull.status) && (
+              <details data-testid="seller-detail-phone-timeline">
+                <summary style={{ minHeight: 44, display: 'flex', alignItems: 'center', fontSize: 13, fontWeight: 600, color: '#0A2540', cursor: 'pointer' }}>
+                  {tNs('orders.phone.deliveryHistory', 'Delivery history')} <span aria-hidden="true" style={{ marginLeft: 6, color: '#6B7280' }}>▾</span>
+                </summary>
+                <DeliveryTimeline
+                  events={(detailFull.tracking_info?.events || []).filter((e: any) => !e?.buyer_only)}
+                  carrier_name={detailFull.tracking_info?.carrier_name}
+                  carrier_code={detailFull.tracking_info?.carrier_code}
+                  tracking_number={detailFull.tracking_info?.tracking_number}
+                  tracking_url={detailFull.tracking_info?.tracking_url}
+                  estimated_arrival={detailFull.tracking_info?.estimated_arrival}
+                />
+              </details>
+            )}
+            {detailFull.tracking_info && !(isPhone && ['received', 'partial_received', 'delivered', 'cancelled'].includes(detailFull.status)) && (
               <DeliveryTimeline
                 events={(detailFull.tracking_info?.events || []).filter((e: any) => !e?.buyer_only)}
                 carrier_name={detailFull.tracking_info?.carrier_name}
@@ -2896,72 +3158,8 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
               />
             )}
 
-            {/* Sprint 6: Returns */}
-            {detailReturns.length > 0 && (
-              <div>
-                <div style={{ fontSize: 13, fontWeight: 600, color: '#0A2540', marginBottom: 8 }}>
-                  {tNs('orders.returns.listTitle', 'Returns')}
-                </div>
-                <div style={{ display: 'grid', gap: 8 }}>
-                  {detailReturns.map((r: any) => (
-                    <div key={r.id} style={{
-                      padding: 12, border: '1px solid #C7CED6', borderRadius: 8,
-                      display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12
-                    }}>
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontSize: 13, fontWeight: 600, color: '#0A2540' }}>
-                          R{r.id} · {tNs('orders.returns.qty', 'Qty')} {r.quantity} {r.unit || ''}
-                          <span style={{ fontWeight: 400, color: '#6B7280' }}>
-                            {' · '}{r.initiated_by === 'seller' ? tNs('orders.returns.bySeller', 'by you') : tNs('orders.returns.byBuyer', 'by buyer')}
-                          </span>
-                        </div>
-                        <div style={{ fontSize: 11, color: '#4B5563', marginTop: 2 }}>
-                          {r.reason || '—'}
-                        </div>
-                        {r.status === 'approved' && !!r.refund_id && (
-                          <div style={{ fontSize: 11, color: '#1E40AF', marginTop: 2 }}>
-                            {tNs('orders.returns.toRefund', '{{amount}} to refund to the buyer', { amount: formatMoney((Number(r.quantity) || 0) * (Number(r.unit_price) || 0), detailFull?.currency) })}
-                          </div>
-                        )}
-                        {r.status === 'approved' && Number(r.deducted_amount) > 0 && (
-                          <div style={{ fontSize: 11, color: '#065F46', marginTop: 2 }}>
-                            {tNs('orders.returns.deducted', '−{{amount}} taken off the invoice', { amount: formatMoney(r.deducted_amount, detailFull?.currency) })}
-                          </div>
-                        )}
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <span style={{
-                          fontSize: 11, fontWeight: 600, padding: '3px 10px', borderRadius: 999,
-                          background: r.status === 'approved' ? '#ECFDF5' : r.status === 'rejected' ? '#FEF2F2' : r.status === 'withdrawn' ? '#F3F4F6' : '#FEF3C7',
-                          color: r.status === 'approved' ? '#065F46' : r.status === 'rejected' ? '#991B1B' : r.status === 'withdrawn' ? '#4B5563' : '#92400E'
-                        }}>{r.status === 'approved' ? tNs('orders.returns.status.approved', 'Approved') : r.status === 'rejected' ? tNs('orders.returns.status.rejected', 'Rejected') : r.status === 'withdrawn' ? tNs('orders.returns.status.withdrawn', 'Withdrawn by buyer') : tNs('orders.returns.status.requested', 'Requested')}</span>
-                        {r.status === 'requested' && (
-                          <>
-                            <ThemedButton size="small" variant="primary" disabled={detailRow?.can_return === false} title={returnBlockedText(detailRow?.return_blocked)} onClick={() => { setReturnActionError(null); setApproveRid(r.id); }}>
-                              {tNs('orders.returns.approve', 'Approve')}
-                            </ThemedButton>
-                            <ThemedButton size="small" variant="danger-outline" onClick={() => { setReturnActionError(null); setRejectText(''); setRejectRid(r.id); }}>
-                              {tNs('orders.returns.reject', 'Reject')}
-                            </ThemedButton>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                {returnActionError && <div style={{ color: '#DC2626', fontSize: 13, marginTop: 8 }}>{returnActionError}</div>}
-              </div>
-            )}
-
-            {/* 결제 후 반품 환불 (2026-11-23) — 판매자 «보냄» ↔ 구매자 «받았음 / 못 받았음» */}
-            <SellerRefundPanel
-              poId={detailFull.id}
-              currency={detailFull.currency}
-              reloadKey={refundReload}
-              onChanged={refreshAll}
-              tNs={tNs}
-              formatMoney={formatMoney}
-            />
+            {/* 반품·환불 — 폰에서 처리할 것이 있으면 위로 올라간다(2026-11-30 설계 §3-4) */}
+            {!(isPhone && detailUrgent) && renderReturnsRefund()}
 
             {/* 취소된 주문 — 사유 · 같이 취소된 청구서 (2026-11-23) */}
             {detailFull.status === 'cancelled' && (

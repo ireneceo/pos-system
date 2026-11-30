@@ -1123,5 +1123,7 @@
   "brandInvoicesPage.itemAmountInvalid": "请输入金额（0 或以上）。",
   "brandInvoicesPage.itemDescriptionRequired": "请为每个项目填写说明。",
   "brandInvoicesPage.itemDescriptionTooLong": "说明不超过 {{max}} 个字符。",
-  "brandInvoicesPage.tooManyItems": "最多 {{max}} 个项目。"
+  "brandInvoicesPage.tooManyItems": "最多 {{max}} 个项目。",
+  "productsTab.phoneAdd": "添加",
+  "productsTab.phoneMore": "更多操作"
 }

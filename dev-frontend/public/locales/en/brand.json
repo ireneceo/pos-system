@@ -1123,5 +1123,7 @@
   "brandInvoicesPage.itemAmountInvalid": "Enter an amount (0 or more).",
   "brandInvoicesPage.itemDescriptionRequired": "Enter a description for each item.",
   "brandInvoicesPage.itemDescriptionTooLong": "Description must be {{max}} characters or fewer.",
-  "brandInvoicesPage.tooManyItems": "Up to {{max}} items."
+  "brandInvoicesPage.tooManyItems": "Up to {{max}} items.",
+  "productsTab.phoneAdd": "Add",
+  "productsTab.phoneMore": "More actions"
 }

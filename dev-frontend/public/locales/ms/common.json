@@ -1280,5 +1280,10 @@
   "ui.searchableSelect.noOptions": "Tiada pilihan ditemui",
   "ui.paymentSettings.paypalSecretPh": "Masukkan PayPal Client Secret",
   "ui.paymentSettings.notConfigured": "Belum dikonfigurasi",
-  "ui.dateField.selectDate": "Pilih tarikh"
+  "ui.dateField.selectDate": "Pilih tarikh",
+  "mobileList": {
+    "filters": "Penapis",
+    "clear": "Kosongkan",
+    "done": "Selesai"
+  }
 }
