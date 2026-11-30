@@ -1,5 +1,5 @@
 ## 현재 작업 상태
-**마지막 업데이트:** 2026-11-30 (/개발완료 · 작업방 3bd5ff56)
+**마지막 업데이트:** 2026-11-30 (/개발완료 · 작업방 18c3d0f7)
 
 ### 진행 중인 작업
 - 청구서 830 수정 403 · 받는 사람 스탭 이름 — 작업방 423086a0 (답 기다림 상태 · 아래 기록)
@@ -10,8 +10,23 @@
 ### 후속 후보 (아이디어 메모, 확정 X)
 > 다음 사이클 결정은 Irene 지시 기준. /개발시작 에서 자동 추천 대상 아님.
 - 공급업체 «담당자»(contact_person) 저장 칸이 DB 에 없음 — 등록 창에 적어도 버려짐
+- 기존 계정 연결 작은 문구 3개(Fable 메모 · 다음 프론트 빌드 때): SA 0건 문구 saSearchEmpty · BG 입력칸 안 글=도움말 중복 · 데모/비활성 미배정 RA invite 문구
+- 새 매장 기존 계정 연결 Fable 통과 표시(지문 c2b0471ca22c)는 /개발완료 커밋으로 지문만 바뀌어 «무효» — 판정 뒤 코드 무변경(기록 파일만). 배포 준비 방이 Fable 에게 «기록만 바뀜» 확인받고 다시 찍을 것
 - 발주 «이미 결제함» 뒷일(Fable): C8 플래그 계약 · 신고 승인 drawerSkipped 안내 · 정기 발주 신고 승인 notePlaced · /pay 승인 대기 막기
 - 폰 요약 카드 다른 목록으로 확대(Fable 설계 §7) · 근무표 보드 2단계
+
+### ✅ 완료 (2026-11-30) — 새 매장 추가 «Existing User» 로 기존 계정 연결 · 검색 칸 빈칸 [Claude Code · 작업방 18c3d0f7]
+- Irene «minky3018@gmail.com 이 메일이 현재 유저로 있는데 브랜드제너럴이 레스토랑 추가할 때 Existing User에서 검색이 안돼. 검색 UI도 이상하게 깨진 것처럼 여백 나오고. 이거 제대로 체크 좀 해서 기존 유저 제대로 연결해줘.»
+- 원인(운영 읽기): 이 계정 = id 65 «Aidan Min» **Brand Manager**(브랜드 1 «with MIN») — 검색이 Restaurant Admin·Staff 만 + 정확한 이메일만 찾아 부분 입력도 전체 이메일도 0건. 여백 = Manager 화면 검색 칸에 툴바용 `flex: 0 0 180px` 이 세로로 먹힘
+- Fable 설계 `.claude/fable-design-20261130-add-restaurant-existing-user.md` · gate `.claude/fable-gate-20261130-add-restaurant-existing-user.md`
+- 바꾼 것: `utils/restaurantAdminLink.js`(연결 가능 역할·길 한 곳) · available-admins(브랜드·푸드코트·오너 계정도 · BG 는 내 브랜드 매니저 이름 일부 검색 2글자↑ 10건 · 남은 정확한 이메일) · POST /restaurants assign 가드(매장 없는 RA·Staff·활성·데모 아님·본인 아님만) · invite 는 역할 확대 → 계정 역할 그대로 매장 관리자 모자 초대(본인 수락) · Manager 화면 빈칸·안내 줄·이름 입력 · 저장 뒤 «초대 보냄» 안내(Manager·Owner) · 문구 4언어 · health-check 3건
+- 🔴 같이 막은 구멍: 고치기 전엔 POST /restaurants assign 에 번호만 넣으면 Brand Manager·SA 등 매장 없는 아무 계정이 동의 없이 Restaurant Admin 으로 바뀜(dev 재현 201) — **운영에도 열려 있음**(다음 배포 때 닫힘)
+- 검증: 실호출(검색 6종 · BG/오너/FG 초대 → 계정 불변 → 수락 모자·전환·복귀 · 거절) · 고장주입 2/2 · health-check 534/534 · verify-all --full 24/24 · print-guard 8/8 · 실브라우저 세 화면 칸 높이 42px(전 180)·폰 폭·오류 0
+- Fable gate 별건(같은 구멍 매장 «수정» 길): PUT /restaurants/:id adminAction='change' 도 번호만 넣으면 Brand Manager 가 RA 로 바뀌던 것(Fable 재현) → 같은 가드 · health-check 1건(라우트 경유 BM 초대 + change 400) · 고장주입 2/2 · health-check 535/535
+- 남긴 것(Fable 작은 메모, 프론트 빌드 필요): SA 화면 0건 문구 saSearchEmpty 가 아직 «Restaurant Admin or Staff» · BG 입력칸 안 글과 아래 도움말이 같은 문장 · 데모·비활성 미배정 RA 를 invite 로 보내면 문구가 «assign directly»
+- 운영 minky 건: 배포 뒤 BG(help@gitconsulting.group)가 매장 추가 → Select Existing User 에 «minky» → 골라 저장 → 초대 → minky 본인 수락하면 연결. 운영 데이터 손으로 안 고침
+- 확인 못 함: 초대 알림·메일 실제 모양 · 운영
+- 운영 반영: 다음 배포 때
 
 ### ✅ 완료 (2026-11-30) — 오너 승인 화면에 «이미 결제함» 안내 + 승인 매장 직접 구매 신고 길 [Claude Code · 작업방 3bd5ff56]
 - Irene «주문을 넣는 사람이 결제를 했다고 표시해서 넣으면 승인할 때 알아야 해. 정보 나오게 할 수 없어? https://purplehere.com/pos/owner/po-approvals»
@@ -25,6 +40,7 @@
 - 사고: 첫 health-check 실행 때 내 계약 버그로 데모 매장 2 오너 승인 예외 규칙이 치워진 채 안 돌아왔을 수 있음 — 매장 2 규칙 기록 없음(작업기록엔 매장 3 id 23 만, 남아 있음) · 단정 불가 · 계약 고침
 - 남긴 것(Fable 뒷일): ① C8 «승인 불필요 매장 + 플래그» 호출 한 줄 추가 ② 신고 승인 응답 drawerSkipped 를 오너 화면이 안 알림 ③ 정기 발주 반려→신고→승인 때 notePlaced 안 불림 ④ /pay 가 승인 대기 안 막음(신고 발주에 먼저 결제하면 승인 409)
 - 운영 반영: 다음 배포 때 (마이그 포함)
+- Fable 통과 표시(지문 e1bbf96557ee)는 커밋 1cf6edd79 로 워킹트리→커밋 이동해 지문만 달라져 «무효» — 판정 뒤 코드 무변경(기록 파일만). 배포 준비 방이 Fable 에게 «기록만 바뀜» 확인받고 다시 찍을 것(11-29 정산서 건과 같음)
 
 ### ✅ 완료 (2026-11-30) — 외부 공급업체 이름 고치기 (directory/77) [Claude Code · 작업방 3c4dfbf9]
 - Irene «https://purplehere.com/pos/suppliers/directory/77 공급업체 이름을 수정할 수가 없어»
@@ -72,7 +88,10 @@
 - 시험 중 데모 매장 38 에 거래 청구서 2건(57268·57269)이 «지금 만들기» 버튼 원래 동작으로 새로 생김 — 남겨 둠
 - Fable 통과 표시(지문 12ae16fc0931)는 그 뒤 기록 파일(배포 기록 roster-board.json fable_note·session-state·DEVELOPMENT_PLAN·CHANGELOG)만 바뀌어 지금 «무효» — 코드는 Fable 판정 그대로. 팀원 재등록은 허락에서 막힘(규칙대로 Fable 만) → 배포 준비 방이 Fable 에게 «기록만 바뀜» 확인받고 다시 찍을 것 (커밋 1a1fed448)
 
-### 진행 중: 청구서 830 수정 403 · 받는 사람 스탭 이름 [Claude Code · 작업방 423086a0 · 2026-11-29] — 운영 읽기로 원인 확정 중
+### 답 기다림: 운영 청구서 830 읽기 명령을 이 방에 붙여 넣어 실행해 주실래요? [Claude Code · 작업방 423086a0 · 2026-11-30]
+- 왜: 운영 서버 읽기(ssh)가 매번 허락 창에서 멈춤 · Irene 가 붙여 넣은 명령은 방 안 변수($CLAUDE_JOB_DIR)가 비어 파일을 못 찾음 → 전체 경로 명령으로 바꿈
+- 스크립트: /home/irene/.claude/jobs/423086a0/tmp/read830.js (SELECT 만 · created_by 칸 빼서 고침 · 문법 검사 OK)
+- 답이 오면(출력이 들어오면): 원인 확정 → 개발서버 수정(수정 권한 = 브랜드 소유 ∪ 배정 · 받는 사람 = 매장 관리자 우선) → 검증 → Fable gate 1회
 
 ### (이전) 답 기다림: 운영 청구서 830 을 읽기만 하는 확인(서버 접속 1회)을 해도 될까요? [Claude Code · 백그라운드 작업방 423086a0 · 2026-11-29] → Irene «권고대로 진행해 줘»
 - Irene «인보이스 발행된 거 수정하려는데 에러가 나(/api/invoices/830 403). 발행된 거 받는 사람이 왜 레스토랑 관리자가 아니고 스탭이름이 나와? … 보내기 할 때 나오는 이름 확인 좀 해줘» (purplehere.com/pos/brand/invoices?tab=issued)

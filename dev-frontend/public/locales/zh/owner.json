@@ -228,10 +228,10 @@
   "ownerRestaurantsPage.selectExistingUser": "选择现有用户",
   "ownerRestaurantsPage.adminPhone": "管理员 电话",
   "ownerRestaurantsPage.searchAndSelectAnExistingUser": "搜索并选择现有用户",
-  "ownerRestaurantsPage.inviteNote": "该账户已在管理其他餐厅 — 将发送邀请，对方接受后成为此餐厅的管理员；其当前餐厅保持不变。",
+  "ownerRestaurantsPage.inviteNote": "此人保留当前角色。系统将发送邀请，对方接受后即成为此餐厅的管理员。",
   "ownerRestaurantsPage.inviteFailed": "餐厅已创建，但添加管理员失败：{{message}}",
   "ownerRestaurantsPage.emailOnlyPlaceholder": "请输入此人的完整邮箱地址",
-  "ownerRestaurantsPage.emailOnlyEmpty": "没有使用此邮箱的餐厅管理员或员工账户",
+  "ownerRestaurantsPage.emailOnlyEmpty": "未找到账户。请检查完整的邮箱地址，或选择「创建新账户」新建管理员。",
   "ownerRestaurantsPage.emailOnlyHint": "请输入完整的邮箱地址",
   "ownerRestaurantsPage.city": "城市",
   "ownerRestaurantsPage.stateProvince": "州/省",
@@ -292,5 +292,6 @@
   "ui.ownerDashboard.partialBanner": "因付款逾期（{{days}} 天），服务部分受限，部分功能已停用。",
   "ui.ownerDashboard.noAdmin": "未指派管理员",
   "ui.ownerInvoices.searchPh": "搜索发票、开票方、餐厅...",
-  "ui.ownerPerformance.ranking": "餐厅排名（{{period}}）"
+  "ui.ownerPerformance.ranking": "餐厅排名（{{period}}）",
+  "ownerRestaurantsPage.inviteSent": "已向 {{email}} 发送邀请。对方接受后即成为此餐厅的管理员。"
 }

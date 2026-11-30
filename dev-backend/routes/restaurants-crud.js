@@ -1169,6 +1169,19 @@ router.post('/', authenticateToken, requireRole(
         await transaction.rollback();
         return res.status(400).json({ error: `This user is already assigned to another restaurant (ID: ${adminUser.restaurant_id})` });
       }
+      // 2026-11-30 Fable 설계 §3: assign 은 계정 역할을 RA 로 덮어쓴다 — 매장 없는 RA·Staff · 활성 · 데모 아님 · 본인 아님 일 때만.
+      //   (전에는 번호만 넣으면 Brand Manager·다른 BG·SA 까지 동의 없이 RA 로 바뀌었다 — dev 재현 2026-11-30.)
+      {
+        const { linkFor } = require('../utils/restaurantAdminLink');
+        const okAssign = linkFor(adminUser) === 'assign'
+          && !(adminUser.is_active === false || adminUser.is_active === 0)
+          && !adminUser.is_demo
+          && Number(adminUser.id) !== Number(req.user.id);
+        if (!okAssign) {
+          await transaction.rollback();
+          return res.status(400).json({ success: false, message: 'Use an invitation for this account' });
+        }
+      }
     } else if (adminAction === 'invite') {
       // 이미 다른 매장이 있는 기존 계정을 이 매장 관리자로 (2026-10-29 Fable 판정 · Irene «권고대로»).
       //   계정 소속은 옮기지 않는다 — commit 뒤 매장 관리자 모자를 SA 는 바로 주고, 그 외는 초대(본인 수락).
@@ -1176,8 +1189,10 @@ router.post('/', authenticateToken, requireRole(
       inviteTarget = email ? await User.findOne({ where: { email } }) : null;
       const bad = async (status, message) => { await transaction.rollback(); return res.status(status).json({ success: false, message }); };
       if (!inviteTarget) return bad(404, 'No account with this email');
-      if (!['Restaurant Admin', 'Staff'].includes(inviteTarget.role)) return bad(400, 'Only Restaurant Admin or Staff accounts can be added as a restaurant admin');
-      if (!inviteTarget.restaurant_id) return bad(400, 'This account has no restaurant yet — select it to assign directly');
+      // 2026-11-30 Fable 설계 §2-2: 브랜드·푸드코트·오너 계정도 초대로 붙인다. 매장 없는 RA·Staff 는 assign 길(구분 유지).
+      const link = require('../utils/restaurantAdminLink').linkFor(inviteTarget);
+      if (!link) return bad(400, 'This account cannot be added as a restaurant admin');
+      if (link === 'assign') return bad(400, 'This account has no restaurant yet — select it to assign directly');
       if (Number(inviteTarget.id) === Number(req.user.id)) return bad(400, 'You cannot invite yourself');
       if (inviteTarget.is_demo) return bad(400, 'Demo accounts cannot be invited');
       if (inviteTarget.is_active === false || inviteTarget.is_active === 0) return bad(400, 'Cannot grant to a deactivated account');
@@ -1983,6 +1998,19 @@ router.put('/:id', authenticateToken, checkRestaurantAccess, async (req, res) =>
           if (newAdminUser.restaurant_id && newAdminUser.restaurant_id !== restaurant.id) {
             await adminTransaction.rollback();
             return res.status(400).json({ error: `This user is already assigned to another restaurant (ID: ${newAdminUser.restaurant_id})` });
+          }
+          // 2026-11-30 Fable gate 별건: POST assign 과 같은 가드 — 이 길도 계정 역할을 RA 로 덮어쓴다.
+          //   RA·Staff(매장 없음 또는 이미 이 매장) · 활성 · 데모 아님 · 본인 아님 일 때만. (전엔 Brand Manager 번호도 200 · dev 재현)
+          {
+            const { ASSIGNABLE_ROLES } = require('../utils/restaurantAdminLink');
+            const okChange = ASSIGNABLE_ROLES.includes(newAdminUser.role)
+              && !(newAdminUser.is_active === false || newAdminUser.is_active === 0)
+              && !newAdminUser.is_demo
+              && Number(newAdminUser.id) !== Number(req.user.id);
+            if (!okChange) {
+              await adminTransaction.rollback();
+              return res.status(400).json({ success: false, message: 'Use an invitation for this account' });
+            }
           }
           await newAdminUser.update({
             restaurant_id: restaurant.id,

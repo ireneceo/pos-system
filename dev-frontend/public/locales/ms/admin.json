@@ -672,11 +672,11 @@
   "restaurantsPage.selectExistingUser": "Pilih Pengguna Sedia Ada",
   "restaurantsPage.adminPhone": "Pentadbir Telefon",
   "restaurantsPage.searchAndSelectAnExistingUser": "Cari dan pilih pengguna sedia ada",
-  "restaurantsPage.inviteNote": "Sudah mengurus restoran lain — jemputan akan dihantar. Mereka menjadi pentadbir restoran ini selepas menerima; restoran semasa mereka kekal.",
+  "restaurantsPage.inviteNote": "Orang ini kekal dengan peranan semasa mereka. Mereka akan menerima jemputan dan menjadi pentadbir restoran ini selepas menerima.",
   "restaurantsPage.grantNote": "Sudah mengurus restoran lain — mereka juga akan terus menjadi pentadbir restoran ini; restoran semasa mereka kekal.",
   "restaurantsPage.inviteFailed": "Restoran telah dicipta, tetapi gagal menambah pentadbir: {{message}}",
   "restaurantsPage.emailOnlyPlaceholder": "Masukkan alamat e-mel penuh orang tersebut",
-  "restaurantsPage.emailOnlyEmpty": "Tiada akaun Pentadbir Restoran atau Staf dengan e-mel ini",
+  "restaurantsPage.emailOnlyEmpty": "Tiada akaun ditemui. Semak alamat e-mel penuh — atau pilih \"Cipta Akaun Baharu\" untuk membuat pentadbir baharu.",
   "restaurantsPage.emailOnlyHint": "Taip alamat e-mel penuh",
   "restaurantsPage.saSearchEmpty": "Tiada akaun Pentadbir Restoran atau Staf yang sepadan",
   "restaurantsPage.city": "Bandar",
@@ -1903,5 +1903,7 @@
   "workManuals.title": "Manual Kerja",
   "ui.activity.minutesAgo": "{{n}} minit lalu",
   "ui.activity.hoursAgo": "{{n}} jam lalu",
-  "ui.activity.daysAgo": "{{n}} hari lalu"
+  "ui.activity.daysAgo": "{{n}} hari lalu",
+  "restaurantsPage.inviteSent": "Jemputan dihantar kepada {{email}}. Mereka menjadi pentadbir restoran ini selepas menerima.",
+  "restaurantsPage.brandSearchHint": "Taip nama untuk mencari pengurus jenama anda, atau alamat e-mel penuh untuk akaun lain."
 }

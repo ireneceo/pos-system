@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import styled from 'styled-components';
 import { Header, Title, ActionSection } from '../../components/UI/PageComponents';
@@ -638,6 +638,8 @@ const ManagerRestaurantsPage: React.FC = () => {
   const [selectedAdmin, setSelectedAdmin] = useState<any>(null);
   const [adminCandidates, setAdminCandidates] = useState<any[]>([]);
   const [adminSearchQuery, setAdminSearchQuery] = useState('');
+  const adminSearchSeq = useRef(0);
+  const isBrandGeneral = user?.role === 'Brand General';
   const [showAdminDropdown, setShowAdminDropdown] = useState(false);
   // Delete confirmation modal state
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -888,6 +890,7 @@ const ManagerRestaurantsPage: React.FC = () => {
   const handleAdminSearch = async (query: string) => {
     setAdminSearchQuery(query);
     setShowAdminDropdown(true);
+    const seq = ++adminSearchSeq.current; // 늦게 온 옛 글자 응답이 새 결과를 덮지 않게
     try {
       const token = getAuthToken();
       const response = await fetch(`/api/users/available-admins?q=${encodeURIComponent(query)}`, {
@@ -895,7 +898,7 @@ const ManagerRestaurantsPage: React.FC = () => {
       });
       if (response.ok) {
         const data = await response.json();
-        setAdminCandidates(data.data || []);
+        if (seq === adminSearchSeq.current) setAdminCandidates(data.data || []);
       }
     } catch (error) {
       console.error('Error searching admin candidates:', error);
@@ -1016,6 +1019,7 @@ const ManagerRestaurantsPage: React.FC = () => {
       if (response.ok) {
         const result = await response.json();
         if (result.adminInvite?.status === 'failed') window.alert(t('admin:restaurantsPage.inviteFailed', { message: result.adminInvite.message || '' }));
+        else if (result.adminInvite?.status === 'invited') window.alert(t('admin:restaurantsPage.inviteSent', { email: result.adminInvite.email || '' }));
 
         // Show generated password if admin was created
         if (result.generatedPassword) {
@@ -1961,8 +1965,10 @@ const ManagerRestaurantsPage: React.FC = () => {
                 ) : (
                   <FormGroup style={{ position: 'relative', gridColumn: '1 / -1', zIndex: 100 }}>
                     <FormLabel>{t('admin:restaurantsPage.searchAndSelectAnExistingUser')}</FormLabel>
-                    <DropdownContainer>
-                      <DropdownInput type="email" placeholder={t('admin:restaurantsPage.emailOnlyPlaceholder')}
+                    <DropdownContainer style={{ flex: 'none' }}>{/* 툴바용 flex-basis 180px 가 세로 칸에서 빈칸이 되던 것 (2026-11-30) */}
+                      {/* 브랜드 총괄은 이름 일부로 내 브랜드 매니저를 찾는다(Fable 2026-11-30 §2-3) — 그래서 email 칸이 아님 */}
+                      <DropdownInput type={isBrandGeneral ? 'text' : 'email'}
+                        placeholder={isBrandGeneral ? t('admin:restaurantsPage.brandSearchHint') : t('admin:restaurantsPage.emailOnlyPlaceholder')}
                         value={adminSearchQuery}
                         onChange={(e) => handleAdminSearch(e.target.value)}
                         onFocus={() => handleAdminSearch(adminSearchQuery)}
@@ -1982,6 +1988,9 @@ const ManagerRestaurantsPage: React.FC = () => {
                         )}
                       </DropdownMenu>
                     </DropdownContainer>
+                    <div style={{ fontSize: '12px', color: '#4B5563' }}>
+                      {isBrandGeneral ? t('admin:restaurantsPage.brandSearchHint') : t('admin:restaurantsPage.emailOnlyHint')}
+                    </div>
                     {selectedAdmin && (
                       <div style={{
                         marginTop: '8px', padding: '12px 16px', background: '#F0EFFF',

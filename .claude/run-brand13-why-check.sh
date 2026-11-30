@@ -1,0 +1,3 @@
+#!/bin/bash
+# 운영 읽기 전용 (쓰기 0) — 브랜드 13 잠금·순서 안 바뀐 까닭 (2026-11-15 · 작업방 1bba5f14)
+scp /var/www/.claude/oneoff-read-brand13-why-20261115.js irene@87.106.78.146:/tmp/ && ssh irene@87.106.78.146 'cd /var/www/production-backend && echo "CODE apply_locks_to_all:" $(grep -c apply_locks_to_all routes/brand-menus.js) "· 화면:" $(grep -rl "applyLocksToAll" /var/www/production-frontend/static/js 2>/dev/null | wc -l); date -u; timeout 60 node /tmp/oneoff-read-brand13-why-20261115.js 2>&1 | grep -E "^[A-D] |ERR"; rm -f /tmp/oneoff-read-brand13-why-20261115.js; echo "LOG:"; grep -h "brand-menus\]" /var/www/logs/production/*.log 2>/dev/null | tail -8'

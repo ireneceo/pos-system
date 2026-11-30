@@ -228,10 +228,10 @@
   "ownerRestaurantsPage.selectExistingUser": "Pilih Pengguna Sedia Ada",
   "ownerRestaurantsPage.adminPhone": "Pentadbir Telefon",
   "ownerRestaurantsPage.searchAndSelectAnExistingUser": "Cari dan pilih pengguna sedia ada",
-  "ownerRestaurantsPage.inviteNote": "Sudah mengurus restoran lain — jemputan akan dihantar. Mereka menjadi pentadbir restoran ini selepas menerima; restoran semasa mereka kekal.",
+  "ownerRestaurantsPage.inviteNote": "Orang ini kekal dengan peranan semasa mereka. Mereka akan menerima jemputan dan menjadi pentadbir restoran ini selepas menerima.",
   "ownerRestaurantsPage.inviteFailed": "Restoran telah dicipta, tetapi gagal menambah pentadbir: {{message}}",
   "ownerRestaurantsPage.emailOnlyPlaceholder": "Masukkan alamat e-mel penuh orang tersebut",
-  "ownerRestaurantsPage.emailOnlyEmpty": "Tiada akaun Pentadbir Restoran atau Staf dengan e-mel ini",
+  "ownerRestaurantsPage.emailOnlyEmpty": "Tiada akaun ditemui. Semak alamat e-mel penuh — atau pilih \"Cipta Akaun Baharu\" untuk membuat pentadbir baharu.",
   "ownerRestaurantsPage.emailOnlyHint": "Taip alamat e-mel penuh",
   "ownerRestaurantsPage.city": "Bandar",
   "ownerRestaurantsPage.stateProvince": "Negeri / Wilayah",
@@ -292,5 +292,6 @@
   "ui.ownerDashboard.partialBanner": "Perkhidmatan disekat sebahagian kerana bayaran tertunggak ({{days}} hari). Sesetengah ciri dilumpuhkan.",
   "ui.ownerDashboard.noAdmin": "Tiada pentadbir ditetapkan",
   "ui.ownerInvoices.searchPh": "Cari invois, pengeluar, restoran...",
-  "ui.ownerPerformance.ranking": "Kedudukan Restoran ({{period}})"
+  "ui.ownerPerformance.ranking": "Kedudukan Restoran ({{period}})",
+  "ownerRestaurantsPage.inviteSent": "Jemputan dihantar kepada {{email}}. Mereka menjadi pentadbir restoran ini selepas menerima."
 }

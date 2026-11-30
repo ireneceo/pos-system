@@ -239,18 +239,54 @@ router.get('/available-admins', authenticateToken,
     const { sequelize } = require('../config/database');
     // 2단계(Irene «권고대로»): 이미 다른 매장이 있는 계정도 찾는다 — assigned=1 이면 화면이 «초대» 로 보낸다
     //   (계정 소속은 그대로, 매장 관리자 모자만 · POST /restaurants adminAction='invite').
-    const baseWhere = `u.role IN ('Restaurant Admin', 'Staff') AND u.is_active = 1 AND u.id <> ${Number(req.user.id) || 0}`;
-    const cols = 'u.id, u.email, u.role, u.full_name, (u.restaurant_id IS NOT NULL) AS assigned';
+    // 2026-11-30 Fable 설계(fable-design-20261130-add-restaurant-existing-user.md): 역할 확대 — 브랜드·푸드코트·오너 계정도
+    //   매장 관리자 모자 초대로 붙일 수 있다(link='invite'). 길은 utils/restaurantAdminLink 한 곳이 정한다.
+    const { LINKABLE_ROLES, linkFor } = require('../utils/restaurantAdminLink');
+    const roleList = LINKABLE_ROLES.map(r => sequelize.escape(r)).join(', ');
+    const baseWhere = `u.role IN (${roleList}) AND u.is_active = 1 AND u.id <> ${Number(req.user.id) || 0}`;
+    const cols = 'u.id, u.email, u.role, u.full_name, u.restaurant_id';
+    // 화면 세 곳이 읽는 assigned 는 link === 'invite' 와 같은 값(화면 분기 무변경). restaurant_id 는 싣지 않는다.
+    const shape = (u) => {
+      const link = linkFor(u);
+      return { id: u.id, email: u.email, role: u.role, full_name: u.full_name, link, assigned: link === 'invite',
+        ...(u.username !== undefined ? { username: u.username } : {}), ...(u.phone !== undefined ? { phone: u.phone } : {}) };
+    };
 
     if (req.user.role !== 'System Admin') {
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(q)) return res.json({ success: true, data: [] });
-      const users = await sequelize.query(`
-        SELECT ${cols}
-        FROM users u
-        WHERE ${baseWhere} AND (u.is_demo = 0 OR u.is_demo IS NULL) AND LOWER(u.email) = LOWER(?)
-        LIMIT 1
-      `, { replacements: [q], type: sequelize.QueryTypes.SELECT });
-      return res.json({ success: true, data: users.map(u => ({ ...u, assigned: !!Number(u.assigned) })) });
+      const notDemo = '(u.is_demo = 0 OR u.is_demo IS NULL)';
+      const out = [];
+      // BG 만: 내 브랜드의 Brand Manager 는 이름·이메일·아이디 일부로 찾는다(2글자 이상 · 10건).
+      //   «내 브랜드» = managerBrandScope.brandIdsForUser(소유 ∪ 배정) 만. 사람 = 본래 소속 users.brand_id ∪ 브랜드 매니저 모자.
+      if (req.user.role === 'Brand General' && q.length >= 2) {
+        const { brandIdsForUser } = require('../utils/managerBrandScope');
+        const brandIds = (await brandIdsForUser(req.user)).map(Number).filter(Number.isFinite);
+        if (brandIds.length) {
+          const term = '%' + q.replace(/[\\%_]/g, m => '\\' + m) + '%';
+          const mine = await sequelize.query(`
+            SELECT ${cols}
+            FROM users u
+            WHERE ${baseWhere} AND ${notDemo} AND u.role = 'Brand Manager'
+              AND (u.brand_id IN (:brandIds)
+                   OR u.id IN (SELECT uc.user_id FROM user_contexts uc
+                                WHERE uc.entity_type = 'brand' AND uc.role = 'Brand Manager' AND uc.entity_id IN (:brandIds)))
+              AND (u.full_name LIKE :term OR u.email LIKE :term OR u.username LIKE :term)
+            ORDER BY u.full_name
+            LIMIT 10
+          `, { replacements: { brandIds, term }, type: sequelize.QueryTypes.SELECT });
+          out.push(...mine);
+        }
+      }
+      // 남의 계정: 정확한 이메일 1건(2026-10-29 판정 그대로).
+      if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(q)) {
+        const exact = await sequelize.query(`
+          SELECT ${cols}
+          FROM users u
+          WHERE ${baseWhere} AND ${notDemo} AND LOWER(u.email) = LOWER(?)
+          LIMIT 1
+        `, { replacements: [q], type: sequelize.QueryTypes.SELECT });
+        for (const u of exact) if (!out.some(o => Number(o.id) === Number(u.id))) out.push(u);
+      }
+      return res.json({ success: true, data: out.map(shape) });
     }
 
     let searchFilter = '';
@@ -273,7 +309,7 @@ router.get('/available-admins', authenticateToken,
       type: sequelize.QueryTypes.SELECT
     });
 
-    res.json({ success: true, data: users.map(u => ({ ...u, assigned: !!Number(u.assigned) })) });
+    res.json({ success: true, data: users.map(shape) });
   } catch (error) {
     console.error('Error fetching available admins:', error);
     res.status(500).json({ success: false, message: 'Internal server error' });

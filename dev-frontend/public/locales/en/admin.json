@@ -672,11 +672,11 @@
   "restaurantsPage.selectExistingUser": "Select Existing User",
   "restaurantsPage.adminPhone": "Admin Phone",
   "restaurantsPage.searchAndSelectAnExistingUser": "Search and select an existing user",
-  "restaurantsPage.inviteNote": "Already manages another restaurant — an invitation will be sent. They become this restaurant's admin after accepting; their current restaurant stays.",
+  "restaurantsPage.inviteNote": "This person keeps their current role. They will get an invitation and become this restaurant's admin once they accept.",
   "restaurantsPage.grantNote": "Already manages another restaurant — they will also become this restaurant's admin right away; their current restaurant stays.",
   "restaurantsPage.inviteFailed": "The restaurant was created, but adding the admin failed: {{message}}",
   "restaurantsPage.emailOnlyPlaceholder": "Enter the person's full email address",
-  "restaurantsPage.emailOnlyEmpty": "No Restaurant Admin or Staff account with this email",
+  "restaurantsPage.emailOnlyEmpty": "No account found. Check the full email address — or choose \"Create New Account\" to make a new admin.",
   "restaurantsPage.emailOnlyHint": "Type the full email address",
   "restaurantsPage.saSearchEmpty": "No matching Restaurant Admin or Staff account",
   "restaurantsPage.city": "City",
@@ -1903,5 +1903,7 @@
   "workManuals.title": "Work Manuals",
   "ui.activity.minutesAgo": "{{n}} minutes ago",
   "ui.activity.hoursAgo": "{{n}} hours ago",
-  "ui.activity.daysAgo": "{{n}} days ago"
+  "ui.activity.daysAgo": "{{n}} days ago",
+  "restaurantsPage.inviteSent": "Invitation sent to {{email}}. They become this restaurant's admin once they accept.",
+  "restaurantsPage.brandSearchHint": "Type a name to find your brand managers, or the full email address of any other account."
 }

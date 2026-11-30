@@ -2615,10 +2615,175 @@ function defineAdminSearchDiscountTests({ adminToken }) {
     const ok = sa.status === 200 && d(sa).length >= 1
       && bgPart.status === 200 && d(bgPart).length === 0
       && bgAll.status === 200 && d(bgAll).length === 0
-      && bgExact.status === 200 && d(bgExact).length === 1 && exactKeys === 'assigned,email,full_name,id,role'
+      && bgExact.status === 200 && d(bgExact).length === 1 && exactKeys === 'assigned,email,full_name,id,link,role'
       && raRes.status === 403;
     if (!ok) console.log(c.red(`      ↳ SA ${sa.status}/${d(sa).length} · BG 부분 ${d(bgPart).length} · BG 빈칸 ${d(bgAll).length} · BG 정확 ${d(bgExact).length}[${exactKeys}] · RA ${raRes.status}`));
     return ok;
+  });
+
+  // 2026-11-30 Fable 설계(fable-design-20261130-add-restaurant-existing-user.md §2-2·2-3): 브랜드 쪽 계정도 찾고 «초대» 길.
+  //   BG 는 내 브랜드 Brand Manager 만 이름 일부로 · 남의 계정은 정확한 이메일 1건 · SA·공급업체·데모는 0건.
+  test('security', '기존 계정 검색 확대 — BG 내 브랜드 매니저 부분 검색 · 남의 브랜드 0 · 정확한 이메일 invite · SA·공급업체 0', async () => {
+    const { sequelize } = require('../config/database');
+    const { brandIdsForUser } = require('../utils/managerBrandScope');
+    const bg = await signFor('demo-brand@purplehere.com');
+    if (!bg) { console.log(c.red('      ↳ 데모 BG 없음')); return false; }
+    const myBrands = (await brandIdsForUser(bg.u)).map(Number);
+    if (!myBrands.length) { console.log(c.red('      ↳ 데모 BG 브랜드 0개 — 검사 불가')); return false; }
+    const pick = async (inMine) => (await sequelize.query(
+      `SELECT id, email, full_name FROM users WHERE role = 'Brand Manager' AND is_active = 1 AND (is_demo = 0 OR is_demo IS NULL)
+         AND full_name IS NOT NULL AND CHAR_LENGTH(full_name) >= 4 AND brand_id ${inMine ? 'IN' : 'NOT IN'} (:b)
+         AND id NOT IN (SELECT user_id FROM user_contexts WHERE entity_type = 'brand' AND role = 'Brand Manager' AND entity_id IN (:b))
+       ORDER BY id LIMIT 1`, { replacements: { b: myBrands }, type: sequelize.QueryTypes.SELECT }))[0];
+    const mine = await pick(true);
+    const other = await pick(false);
+    if (!mine || !other) { console.log(c.red(`      ↳ 시험 매니저 없음 (내 ${!!mine} · 남 ${!!other})`)); return false; }
+    const sa = (await sequelize.query("SELECT email FROM users WHERE role = 'System Admin' AND is_active = 1 ORDER BY id LIMIT 1", { type: sequelize.QueryTypes.SELECT }))[0];
+    const sup = (await sequelize.query("SELECT email FROM users WHERE role IN ('Supplier Admin','Supplier Staff') AND is_active = 1 ORDER BY id LIMIT 1", { type: sequelize.QueryTypes.SELECT }))[0];
+    const H = { Authorization: `Bearer ${bg.tk}` };
+    const get = async (q) => { const r = await request('GET', `/users/available-admins?q=${encodeURIComponent(q)}`, null, H); return { s: r.status, d: (r.body && r.body.data) || [] }; };
+    const mPart = await get(mine.full_name.slice(0, 4));
+    const oPart = await get(other.full_name.slice(0, 4));
+    const oExact = await get(other.email);
+    const oneChar = await get(mine.full_name.slice(0, 1));
+    const saR = sa ? await get(sa.email) : { s: 200, d: [] };
+    const supR = sup ? await get(sup.email) : { s: 200, d: [] };
+    const hit = mPart.d.find(u => Number(u.id) === Number(mine.id));
+    const ok = mPart.s === 200 && hit && hit.link === 'invite' && hit.assigned === true
+      && !oPart.d.some(u => Number(u.id) === Number(other.id))
+      && oExact.d.length === 1 && Number(oExact.d[0].id) === Number(other.id) && oExact.d[0].link === 'invite'
+      && oneChar.d.length === 0 && saR.d.length === 0 && supR.d.length === 0
+      && mPart.d.every(u => !('restaurant_id' in u));
+    if (!ok) console.log(c.red(`      ↳ 내 부분 ${JSON.stringify(mPart)} · 남 부분 ${oPart.d.length} · 남 정확 ${JSON.stringify(oExact.d)} · 1글자 ${oneChar.d.length} · SA ${saR.d.length} · 공급 ${supR.d.length}`));
+    return ok;
+  });
+
+  // Fable 설계 §3: assign 은 계정 역할을 RA 로 덮어쓴다 — Brand Manager·System Admin 번호를 직접 넣으면 400 · 대상 무변경 · 매장 안 생김.
+  test('security', '매장 추가 assign 가드 — Brand Manager·System Admin 번호 직접 넣기 400 · 대상 계정 무변경 · 매장 수 불변', async () => {
+    const { sequelize } = require('../config/database');
+    const User = require('../models/User');
+    const bg = await signFor('demo-brand@purplehere.com');
+    if (!bg) { console.log(c.red('      ↳ 데모 BG 없음')); return false; }
+    const bm = await User.findOne({ where: sequelize.literal("role = 'Brand Manager' AND is_active = 1 AND restaurant_id IS NULL") });
+    const sa = await User.findOne({ where: sequelize.literal("role = 'System Admin' AND is_active = 1 AND restaurant_id IS NULL") });
+    if (!bm || !sa) { console.log(c.red('      ↳ 매장 없는 BM/SA 없음 — 검사 불가')); return false; }
+    const snap = async (id) => { const u = await User.findByPk(id); return `${u.role}|${u.restaurant_id}`; };
+    const before = [await snap(bm.id), await snap(sa.id)];
+    const [[c0]] = await sequelize.query('SELECT COUNT(*) AS c FROM restaurants');
+    const body = (id) => ({ name: 'hc-assign-guard', address: '1 St', city: 'KL', country: 'MY', activate_subscription: false,
+      brand_id: bg.u.brand_id, adminAction: 'assign', adminUserId: id });
+    const r1 = await request('POST', '/restaurants', body(bm.id), { Authorization: `Bearer ${bg.tk}` });
+    const r2 = await request('POST', '/restaurants', body(sa.id), { Authorization: `Bearer ${bg.tk}` });
+    const [[c1]] = await sequelize.query('SELECT COUNT(*) AS c FROM restaurants');
+    const after = [await snap(bm.id), await snap(sa.id)];
+    // 혹시 만들어졌으면 치운다(가드가 깨진 경우) — 대상 계정도 원래대로.
+    if (Number(c1.c) !== Number(c0.c)) {
+      const made = await sequelize.query("SELECT id FROM restaurants WHERE name = 'hc-assign-guard'", { type: sequelize.QueryTypes.SELECT });
+      for (const m of made) {
+        await sequelize.query('UPDATE users SET restaurant_id = NULL WHERE restaurant_id = ?', { replacements: [m.id] });
+        await sequelize.query('DELETE FROM restaurant_managers WHERE restaurant_id = ?', { replacements: [m.id] }).catch(() => {});
+        await sequelize.query('DELETE FROM restaurants WHERE id = ?', { replacements: [m.id] }).catch(() => {});
+      }
+      await sequelize.query("UPDATE users SET role = 'Brand Manager' WHERE id = ?", { replacements: [bm.id] });
+      await sequelize.query("UPDATE users SET role = 'System Admin' WHERE id = ?", { replacements: [sa.id] });
+    }
+    const ok = r1.status === 400 && r2.status === 400 && Number(c0.c) === Number(c1.c) && JSON.stringify(before) === JSON.stringify(after);
+    if (!ok) console.log(c.red(`      ↳ BM ${r1.status} · SA ${r2.status} · 매장수 ${c0.c}→${c1.c} · 계정 ${JSON.stringify(before)}→${JSON.stringify(after)}`));
+    return ok;
+  });
+
+  // Fable gate 별건(2026-11-30): POST /restaurants 로 Brand Manager 초대(라우트 경유) → invited · 계정 불변 ·
+  //   같은 매장 PUT adminAction='change' 에 그 번호 → 400 · 계정 불변. 데모 아닌 시험 BG 가 일회용 매장을 만들고 끝나면 지운다.
+  test('security', '매장 추가 라우트로 브랜드 매니저 초대 → invited · 계정 불변 · 매장 수정 change 에 그 번호 400', async () => {
+    const { sequelize } = require('../config/database');
+    const User = require('../models/User');
+    const Brand = require('../models/Brand');
+    const target = await User.findOne({ where: { email: 'test-brand-manager@example.com' } });
+    if (!target || target.role !== 'Brand Manager') { console.log(c.red('      ↳ 시험 브랜드 매니저 없음')); return false; }
+    // 데모 아닌 «시험» 브랜드 총괄(데모 계정은 초대를 못 보낸다) + 그 사람이 주인인 브랜드
+    const bgRow = await User.findOne({ where: sequelize.literal(
+      "role = 'Brand General' AND is_active = 1 AND (is_demo = 0 OR is_demo IS NULL) AND (is_test = 1 OR email LIKE '%@g.com' OR email LIKE '%@example.%') AND id IN (SELECT owner_id FROM brands WHERE owner_id IS NOT NULL)") });
+    if (!bgRow) { console.log(c.red('      ↳ 데모 아닌 시험 브랜드 총괄 없음 — 검사 불가')); return false; }
+    const brand = await Brand.findOne({ where: { owner_id: bgRow.id } });
+    const tk = jwt.sign({ userId: bgRow.id }, process.env.JWT_SECRET, { expiresIn: '5m' });
+    const H = { Authorization: `Bearer ${tk}` };
+    const ident = async () => { const u = await User.findByPk(target.id); return `${u.role}|${u.brand_id}|${u.restaurant_id}`; };
+    const id0 = await ident();
+    const name = 'hc-bm-invite-route';
+    let rid = null;
+    try {
+      const r = await request('POST', '/restaurants', { name, address: '1 St', city: 'KL', country: 'MY', activate_subscription: false,
+        brand_id: brand.id, adminAction: 'invite', adminEmail: target.email }, H);
+      rid = ((await sequelize.query('SELECT id FROM restaurants WHERE name = ? ORDER BY id DESC LIMIT 1', { replacements: [name], type: sequelize.QueryTypes.SELECT }))[0] || {}).id;
+      const inv = r.body && (r.body.adminInvite || (r.body.data && r.body.data.adminInvite));
+      const [[pend]] = await sequelize.query("SELECT COUNT(*) AS c FROM user_context_requests WHERE user_id = ? AND entity_type = 'restaurant' AND entity_id = ? AND status = 'pending'", { replacements: [target.id, rid || 0] });
+      const id1 = await ident();
+      const ch = rid ? await request('PUT', `/restaurants/${rid}`, { adminAction: 'change', adminUserId: target.id }, H) : { status: 0 };
+      const id2 = await ident();
+      const ok = r.status === 201 && inv && inv.status === 'invited' && Number(pend.c) === 1 && id0 === id1
+        && ch.status === 400 && id0 === id2;
+      if (!ok) console.log(c.red(`      ↳ 추가 ${r.status} 초대 ${JSON.stringify(inv)} 대기 ${pend.c} · change ${ch.status} · 계정 ${id0}→${id1}→${id2}`));
+      return ok;
+    } finally {
+      const made = await sequelize.query('SELECT id FROM restaurants WHERE name = ?', { replacements: [name], type: sequelize.QueryTypes.SELECT });
+      for (const m of made) {
+        for (const t of ['user_contexts', 'user_context_requests']) await sequelize.query(`DELETE FROM ${t} WHERE entity_type = 'restaurant' AND entity_id = ?`, { replacements: [m.id] });
+        await sequelize.query('DELETE FROM activity_logs WHERE restaurant_id = ?', { replacements: [m.id] }).catch(() => {});
+        await sequelize.query('DELETE FROM restaurant_managers WHERE restaurant_id = ?', { replacements: [m.id] }).catch(() => {});
+        await sequelize.query('UPDATE users SET restaurant_id = NULL WHERE restaurant_id = ?', { replacements: [m.id] });
+        await sequelize.query('DELETE FROM restaurants WHERE id = ?', { replacements: [m.id] }).catch(e => console.log(c.red(`      ↳ 정리 실패 ${m.id}: ${e.message}`)));
+      }
+      // 가드가 깨져 change 가 통과했으면 시험 매니저를 원래대로
+      if (id0.startsWith('Brand Manager|')) {
+        const [bid] = id0.split('|').slice(1);
+        await sequelize.query("UPDATE users SET role = 'Brand Manager', restaurant_id = NULL, brand_id = ? WHERE id = ? AND role <> 'Brand Manager'", { replacements: [bid === 'null' ? null : bid, target.id] });
+      }
+    }
+  });
+
+  // Fable 설계 §2-1: Brand Manager 를 매장 관리자로 — 초대 → 수락해야 모자 · 계정 역할·브랜드·소속 그대로. 데모 매장 행만 쓰고 지운다.
+  test('security', '브랜드 매니저를 매장 관리자로 — 초대 뒤 수락해야 모자 · 역할·브랜드·소속 불변', async () => {
+    const { sequelize } = require('../config/database');
+    const User = require('../models/User');
+    const Restaurant = require('../models/Restaurant');
+    const srvPath = require.resolve('../server');
+    if (!require.cache[srvPath]) require.cache[srvPath] = { id: srvPath, filename: srvPath, loaded: true, exports: {} };
+    const { attachRestaurantAdmin } = require('../routes/context-requests');
+    const { countRestaurantSeats } = require('../services/userContexts');
+    const target = await User.findOne({ where: { email: 'test-brand-manager@example.com' } });
+    if (!target || target.role !== 'Brand Manager') { console.log(c.red('      ↳ 시험 브랜드 매니저 없음 — seed-dev-login-test-accounts')); return false; }
+    let rid = null;
+    for (const r of await Restaurant.findAll({ where: { is_demo: 1 }, order: [['id', 'DESC']] })) {
+      const seats = await countRestaurantSeats(r.id);
+      const [[held]] = await sequelize.query("SELECT COUNT(*) AS c FROM user_contexts WHERE user_id = ? AND entity_type = 'restaurant' AND entity_id = ?", { replacements: [target.id, r.id] });
+      if ((!r.staff_limit || r.staff_limit <= 0 || seats < r.staff_limit) && Number(held.c) === 0) { rid = r.id; break; }
+    }
+    if (!rid) { console.log(c.red('      ↳ 자리 남은 데모 매장 없음 — 검사 불가')); return false; }
+    const ident = async () => { const u = await User.findByPk(target.id); return `${u.role}|${u.brand_id}|${u.restaurant_id}`; };
+    const hats = async () => (await sequelize.query("SELECT role FROM user_contexts WHERE user_id = ? AND entity_type = 'restaurant' AND entity_id = ?",
+      { replacements: [target.id, rid], type: sequelize.QueryTypes.SELECT }));
+    const cleanup = async () => {
+      await sequelize.query("DELETE FROM user_contexts WHERE user_id = ? AND entity_type = 'restaurant' AND entity_id = ?", { replacements: [target.id, rid] });
+      await sequelize.query("DELETE FROM user_context_requests WHERE user_id = ? AND entity_type = 'restaurant' AND entity_id = ?", { replacements: [target.id, rid] });
+    };
+    const fakeReq = (user) => ({ user, headers: {}, ip: '127.0.0.1', get: () => '', socket: {} });
+    const id0 = await ident();
+    try {
+      const bgRow = await User.findOne({ where: sequelize.literal("role = 'Brand General' AND (is_demo = 0 OR is_demo IS NULL)") });
+      if (!bgRow) { console.log(c.red('      ↳ 데모 아닌 브랜드 총괄 없음 — 검사 불가')); return false; }
+      const inv = await attachRestaurantAdmin({ req: fakeReq({ id: bgRow.id, role: 'Brand General', is_demo: false, full_name: 'health-check' }), target, restaurantId: rid });
+      const beforeAcc = await hats();
+      const tk = jwt.sign({ userId: target.id }, process.env.JWT_SECRET, { expiresIn: '5m' });
+      const acc = inv.ok ? await request('POST', `/context-requests/${inv.id}/accept`, null, { Authorization: `Bearer ${tk}` }) : { status: 0 };
+      const afterAcc = await hats();
+      const id1 = await ident();
+      const ok = inv.ok && inv.mode === 'invited' && beforeAcc.length === 0 && acc.status === 200
+        && afterAcc.length === 1 && afterAcc[0].role === 'Restaurant Admin' && id0 === id1;
+      if (!ok) console.log(c.red(`      ↳ 초대 ${JSON.stringify(inv)} · 수락 전 ${beforeAcc.length} · 수락 ${acc.status} · 후 ${JSON.stringify(afterAcc)} · 계정 ${id0}→${id1}`));
+      return ok;
+    } finally {
+      await cleanup();
+    }
   });
 
   // 2단계(Irene «권고대로»): 이미 다른 매장이 있는 계정 → 소속은 그대로 · SA 는 바로 매장 관리자 모자 · 그 외는 초대 → 본인 수락.

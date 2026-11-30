@@ -672,11 +672,11 @@
   "restaurantsPage.selectExistingUser": "기존 사용자 선택",
   "restaurantsPage.adminPhone": "관리자 전화번호",
   "restaurantsPage.searchAndSelectAnExistingUser": "기존 사용자 검색 및 선택",
-  "restaurantsPage.inviteNote": "이미 다른 매장을 관리하는 계정입니다 — 초대가 보내지고, 본인이 수락하면 이 매장 관리자가 됩니다. 지금 매장은 그대로입니다.",
+  "restaurantsPage.inviteNote": "이 사람의 지금 역할은 그대로입니다. 초대가 보내지고, 본인이 수락하면 이 매장 관리자가 됩니다.",
   "restaurantsPage.grantNote": "이미 다른 매장을 관리하는 계정입니다 — 바로 이 매장 관리자도 됩니다. 지금 매장은 그대로입니다.",
   "restaurantsPage.inviteFailed": "매장은 만들어졌지만 관리자 추가에 실패했습니다: {{message}}",
   "restaurantsPage.emailOnlyPlaceholder": "그 사람의 이메일 주소를 정확히 입력하세요",
-  "restaurantsPage.emailOnlyEmpty": "이 이메일의 매장 관리자·직원 계정이 없습니다",
+  "restaurantsPage.emailOnlyEmpty": "찾은 계정이 없습니다. 이메일 주소 전체를 확인하거나 «새 계정 만들기» 로 새 관리자를 만드세요.",
   "restaurantsPage.emailOnlyHint": "이메일 주소 전체를 입력하세요",
   "restaurantsPage.saSearchEmpty": "찾는 매장 관리자·직원 계정이 없습니다",
   "restaurantsPage.city": "도시",
@@ -1903,5 +1903,7 @@
   "workManuals.title": "업무 매뉴얼",
   "ui.activity.minutesAgo": "{{n}}분 전",
   "ui.activity.hoursAgo": "{{n}}시간 전",
-  "ui.activity.daysAgo": "{{n}}일 전"
+  "ui.activity.daysAgo": "{{n}}일 전",
+  "restaurantsPage.inviteSent": "{{email}} 에게 초대를 보냈습니다. 본인이 수락하면 이 매장 관리자가 됩니다.",
+  "restaurantsPage.brandSearchHint": "이름을 입력하면 내 브랜드 매니저를 찾고, 다른 계정은 이메일 주소 전체를 입력하세요."
 }

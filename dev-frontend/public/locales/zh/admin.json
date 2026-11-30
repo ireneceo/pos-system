@@ -672,11 +672,11 @@
   "restaurantsPage.selectExistingUser": "选择现有用户",
   "restaurantsPage.adminPhone": "管理员 电话",
   "restaurantsPage.searchAndSelectAnExistingUser": "搜索并选择现有用户",
-  "restaurantsPage.inviteNote": "该账户已在管理其他餐厅 — 将发送邀请，对方接受后成为此餐厅的管理员；其当前餐厅保持不变。",
+  "restaurantsPage.inviteNote": "此人保留当前角色。系统将发送邀请，对方接受后即成为此餐厅的管理员。",
   "restaurantsPage.grantNote": "该账户已在管理其他餐厅 — 将立即同时成为此餐厅的管理员；其当前餐厅保持不变。",
   "restaurantsPage.inviteFailed": "餐厅已创建，但添加管理员失败：{{message}}",
   "restaurantsPage.emailOnlyPlaceholder": "请输入此人的完整邮箱地址",
-  "restaurantsPage.emailOnlyEmpty": "没有使用此邮箱的餐厅管理员或员工账户",
+  "restaurantsPage.emailOnlyEmpty": "未找到账户。请检查完整的邮箱地址，或选择「创建新账户」新建管理员。",
   "restaurantsPage.emailOnlyHint": "请输入完整的邮箱地址",
   "restaurantsPage.saSearchEmpty": "没有匹配的餐厅管理员或员工账户",
   "restaurantsPage.city": "城市",
@@ -1903,5 +1903,7 @@
   "workManuals.title": "工作手册",
   "ui.activity.minutesAgo": "{{n}} 分钟前",
   "ui.activity.hoursAgo": "{{n}} 小时前",
-  "ui.activity.daysAgo": "{{n}} 天前"
+  "ui.activity.daysAgo": "{{n}} 天前",
+  "restaurantsPage.inviteSent": "已向 {{email}} 发送邀请。对方接受后即成为此餐厅的管理员。",
+  "restaurantsPage.brandSearchHint": "输入姓名可查找您的品牌经理；其他账户请输入完整的邮箱地址。"
 }
