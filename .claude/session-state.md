@@ -15,7 +15,13 @@
 - 폰 요약 카드 다른 목록으로 확대(Fable 설계 §7) · 근무표 보드 2단계
 - health-check «지각» 검사 자정 직후 거짓 실패 — 자정 건너뛰기 한 줄(짝 검사 «지각 알림» 처럼)
 
-### 답 기다림: PurpleHere 카드 «배포» 버튼을 누르고 «했어요» 라고 답해 주실래요? [Claude Code · 배포 준비 작업방 b0fd36ad · 2026-12-01]
+### ✅ 완료 (2026-12-01) — PurpleHere 운영 배포(버튼) 성공 [Claude Code · 배포 준비 작업방 b0fd36ad]
+- 상황판 기록: 05:35 UTC 버튼 배포 depmx49jwd1(by Irene · 커밋 419aaa4e9) → 05:56 result ok · exit 0 · 스모크 10/10 · 마이그 migrate-po-direct-claim 운영 적용(direct_claim_* 칸 추가) · 백업 backups/20261201_053536
+- 운영 sw.js = 6.33-existing-user-link-20261201 (읽어서 확인)
+- 배포 산출물(기록 보관함 이동 · 배포 지문) 경로 지정 커밋 f8a052b6a
+- 배포 뒤 할 일: 운영 minky 건 — BG 가 매장 추가 › Select Existing User 에서 «minky» 골라 초대 → 본인 수락
+
+### (이전) 답 기다림: PurpleHere 카드 «배포» 버튼을 누르고 «했어요» 라고 답해 주실래요? → Irene «했어요» → 위 ✅ [Claude Code · 배포 준비 작업방 b0fd36ad · 2026-12-01]
 - 무엇: 버튼은 주인 인증코드 → 작업방은 못 누름(AI 는 준비·막기만). 배포 준비는 끝남.
 - 나갈 것(9686ae8b7..80badcf77): 근무표 보드 1단계 · 정산서 손 청구서 묶기 · 폰 요약 카드 · 외부 공급업체 수정 · 알림 모두 지우기 · 발주 «이미 결제함»(마이그 1 migrate-po-direct-claim · deploy) · 기존 계정 연결 + 무단 역할 변경 구멍 막음. 운영 화면 버전 → 6.33-existing-user-link-20261201
 - 준비(80badcf77): 배포 기록 2026-11-29-roster-board.json 에 11-29~11-30 묶음 추가 · SW 6.33 · check-deploy-record OK · 마이그 분류 OK
