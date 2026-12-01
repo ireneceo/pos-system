@@ -797,7 +797,11 @@
     "paidChip": "Paid · {{method}}",
     "receipt": "Receipt",
     "approveConfirmClaim": "Approve {{po}}? Staff already bought and paid for this ({{method}}, {{name}}). Approving records the goods as received and the payment. Nothing is sent to the supplier.",
-    "justApprovedClaim": "Recorded as received and paid."
+    "justApprovedClaim": "Recorded as received and paid.",
+    "notPaidChip": "Not paid",
+    "receivedChip": "Received",
+    "notReceivedChip": "Not received",
+    "goodsInHand": "Goods in hand"
   },
   "newPo.viewMode": "View mode",
   "newPo.viewCard": "Card",

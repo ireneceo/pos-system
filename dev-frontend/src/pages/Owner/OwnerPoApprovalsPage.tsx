@@ -62,6 +62,7 @@ interface PendingPO {
   paid_at?: string | null;
   paid_by_name?: string | null;
   receipt_url?: string | null;
+  received_at?: string | null;
 }
 
 /** 정기 발주 발주의 마지막 «Standing order #N: …» 사유 — 서버 poScheduleService 가 tracking 에 남긴다. */
@@ -432,7 +433,12 @@ const OwnerPoApprovalsPage: React.FC = () => {
                       {formatMoney(row.total_amount, row.currency)}
                       {row.direct_claim_method ? (
                         <div style={{ marginTop: 4 }}>
-                          <DataTableStatus variant="info">{t('claim.chip', { method: methodLabel(row.direct_claim_method) })}</DataTableStatus>
+                          {/* 칩은 inline — 칸 정렬을 따른다(표 = 오른쪽 · 폰 카드 = 왼쪽) */}
+                          <div style={{ lineHeight: '28px', whiteSpace: 'normal' }}>
+                            <DataTableStatus variant="info">{t('claim.chip', { method: methodLabel(row.direct_claim_method) })}</DataTableStatus>{' '}
+                            {/* 신고 = 이미 사 와서 손에 있음. 재고 기록은 승인 순간(설계 §0) */}
+                            <DataTableStatus variant="info">{t('ownerApprovals.goodsInHand', 'Goods in hand')}</DataTableStatus>
+                          </div>
                           <div style={{ fontSize: 12, color: '#4B5563', marginTop: 2 }}>
                             {t('claim.byLine', { name: row.direct_claim_by_name || '-', date: when(row.direct_claim_at) })}
                           </div>
@@ -442,16 +448,27 @@ const OwnerPoApprovalsPage: React.FC = () => {
                             </div>
                           )}
                         </div>
-                      ) : row.payment_status === 'paid' ? (
+                      ) : (
+                        // 결제·입고 두 가지를 늘 같이 보인다 (2026-12-01 Irene «결제를 하고 물건도 받은 건지 아닌지 알아야 해»)
+                        // — 신고가 없는 발주는 «안 함» 이 사실이다(직원이 결제·입고를 아직 적지 않음).
                         <div style={{ marginTop: 4 }}>
-                          <DataTableStatus variant="info">{t('ownerApprovals.paidChip', { method: methodLabel(row.payment_method) })}</DataTableStatus>
-                          {(row.paid_by_name || row.paid_at) && (
+                          {/* 칩은 inline — 칸 정렬을 따른다(표 = 오른쪽 · 폰 카드 = 왼쪽) */}
+                          <div style={{ lineHeight: '28px', whiteSpace: 'normal' }}>
+                            {row.payment_status === 'paid'
+                              ? <DataTableStatus variant="info">{t('ownerApprovals.paidChip', { method: methodLabel(row.payment_method) })}</DataTableStatus>
+                              : <DataTableStatus variant="default">{t('ownerApprovals.notPaidChip', 'Not paid')}</DataTableStatus>}
+                            {' '}
+                            {row.received_at
+                              ? <DataTableStatus variant="info">{t('ownerApprovals.receivedChip', 'Received')}</DataTableStatus>
+                              : <DataTableStatus variant="default">{t('ownerApprovals.notReceivedChip', 'Not received')}</DataTableStatus>}
+                          </div>
+                          {row.payment_status === 'paid' && (row.paid_by_name || row.paid_at) && (
                             <div style={{ fontSize: 12, color: '#4B5563', marginTop: 2 }}>
                               {t('claim.byLine', { name: row.paid_by_name || '-', date: when(row.paid_at) })}
                             </div>
                           )}
                         </div>
-                      ) : null}
+                      )}
                       {row.receipt_url && (
                         <div style={{ marginTop: 2 }}>
                           <a href={row.receipt_url} target="_blank" rel="noopener noreferrer" style={{ fontSize: 12, color: '#635BFF' }}>

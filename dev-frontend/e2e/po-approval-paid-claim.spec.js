@@ -89,6 +89,14 @@ test('오너: PO Approvals 에 «Already paid · Cash» + 이름 · 승인 창 �
   const row = page.locator('tr', { hasText: poNumber }).first();
   await expect(row).toBeVisible({ timeout: 30000 });
   await expect(row.getByText('Already paid · Cash')).toBeVisible();
+  // 2026-12-01 Irene «결제를 하고 물건도 받은 건지 아닌지 알아야 해» — 결제·입고 두 가지를 늘 같이
+  await expect(row.getByText('Goods in hand')).toBeVisible();
+  const [plain] = await Q("SELECT po_number FROM purchase_orders WHERE entity_type='restaurant' AND entity_id = ? AND status='pending_approval' AND direct_claim_method IS NULL AND payment_status <> 'paid' AND received_at IS NULL AND deleted_at IS NULL ORDER BY id DESC LIMIT 1", [STORE]);
+  if (plain) {
+    const plainRow = page.locator('tr', { hasText: plain.po_number }).first();
+    await expect(plainRow.getByText('Not paid')).toBeVisible();
+    await expect(plainRow.getByText('Not received')).toBeVisible();
+  }
   const [u] = await Q('SELECT full_name, username FROM users WHERE id = ?', [staff.id]);
   await expect(row.getByText(new RegExp((u.full_name || u.username).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))).toBeVisible();
   await row.getByRole('button', { name: 'Approve' }).click();

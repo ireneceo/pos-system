@@ -797,7 +797,11 @@
     "paidChip": "Dibayar · {{method}}",
     "receipt": "Resit",
     "approveConfirmClaim": "Luluskan {{po}}? Staf sudah beli dan bayar ({{method}} · {{name}}). Kelulusan merekodkan penerimaan dan bayaran. Tiada apa dihantar kepada pembekal.",
-    "justApprovedClaim": "Direkodkan sebagai diterima dan dibayar."
+    "justApprovedClaim": "Direkodkan sebagai diterima dan dibayar.",
+    "notPaidChip": "Belum dibayar",
+    "receivedChip": "Diterima",
+    "notReceivedChip": "Belum diterima",
+    "goodsInHand": "Barang sudah ada"
   },
   "newPo.viewMode": "Mod paparan",
   "newPo.viewCard": "Kad",

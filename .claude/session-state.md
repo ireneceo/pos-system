@@ -1,11 +1,35 @@
 ## 현재 작업 상태
-**마지막 업데이트:** 2026-12-01 00:00 정기 점검 (/개발완료 · 작업방 46393112)
+**마지막 업데이트:** 2026-12-02 00:00 정기 점검 (/개발완료 + /개발시작 · 작업방 7c421e92)
 
 ### 진행 중인 작업
 - 청구서 830 수정 403 · 받는 사람 스탭 이름 — 작업방 423086a0 (답 기다림 상태 · 아래 기록)
 
+### ✅ 완료 (2026-12-02 00:00 점검 · 실행 2026-12-01 16:00 UTC) — 정기 점검 12/02 [Claude Code · 백그라운드 작업방 7c421e92]
+- 개발완료: 미커밋 = 작업방 25b7c8d4 의 오너 승인 화면 결제·입고 칩(✅ 끝난 일) + 작업기록 정리(b8c70a18) → 커밋. 같은 폴더 일하는 방 없음. 청구서 830(423086a0 답 기다림)과 겹치는 파일 없음
+- 게이트: 민감영역 비대상(26건 일반) · print-guard 8/8 · 디자인 신규 0 · i18n 통과 · health-check 535/535
+- 문서: docs/PURCHASE_ORDER_SYSTEM.md H-1 한 줄(칩 2개) · DEVELOPMENT_PLAN · CHANGELOG
+- 운영 문의(확인 2026-12-01 16:01 UTC · 읽기만): 열린 시스템 문의 0 · 14일 새 문의·후속 글 0 · 랜딩 0 · 매장↔브랜드 운영 문의 in-progress 1·closed 4 · 상황판 «들어온 문의» 빈 목록(200)
+- 인쇄 지킴이(마지막 15:07 UTC success): 새 0 · 계속 3 · 풀림 0 — 28 print_failures critical(PRINTER_NOT_FOUND «기본 프린터» 8건, 어제 warn 3) · 28 multi_auto_print(브라우저 RawBT 2 + 앱 0.3.4) · 28 old_app 0.3.4
+
+### ✅ 완료 (2026-12-01) — 오너 발주 승인 화면에 «결제 · 입고» 두 가지 늘 표시 [Claude Code · 작업방 25b7c8d4]
+- Irene «https://purplehere.com/pos/owner/po-approvals 여기에 이미 결제 한거라고 왜 안나와? 결제를 하고 물건도 받은 건지 아닌지 알아야 해.»
+- 운영 읽기(Irene 가 방에서 읽기 명령 실행 후 이어서 · 쓰기 0): 승인 대기·최근 승인 발주 8건 전부 매장 10. 모두 일반 «Submit» 으로 승인 요청 → 승인 → 그 뒤에 입고(318·319·327·328·330) → 그 뒤에 결제(318·330 만). «이미 결제함» 신고(direct_claim) 0건 · 승인 시점에 결제·입고된 발주 0건. 즉 승인 화면에 보일 결제 기록이 처음부터 없었다(직원이 승인 뒤에 받고 결제를 적음). 290·329(12-01 06:07 보냄)도 배포 뒤지만 일반 Submit.
+- 바꾼 것: `OwnerPoApprovalsPage.tsx` 합계 칸 아래 칩 2개를 늘 — 결제(«Not paid» / «Paid · 수단»+이름·시각) · 입고(«Not received» / «Received») · 신고 발주는 «Already paid · 수단» + «Goods in hand». 칩은 칸 정렬을 따름(표 오른쪽·폰 카드 왼쪽). 번역 ownerApprovals.notPaidChip/receivedChip/notReceivedChip/goodsInHand 4언어. 백엔드 0(received_at 은 이미 응답에 있음)
+- 검증: e2e po-approval-paid-claim 3건×3회(새 칩 확인 추가) · verify-all --full 23/24(실패 1 = 배포 준비 몫: 이번 배포 기록 파일·SW 버전) · mount sweep 통과 · i18n 통과 · print-guard 8/8 · 디자인 신규 0 · 실브라우저 1440·390 화면 확인
+- 고장주입 안 함 — 화면 표시만(빌드 2회 더 듦). 옛 번들엔 «Not paid» 글이 없어 e2e 가 실패하는 구조
+- Fable 안 씀 — 돈·재고 기록 무접촉, 표시만
+- 남은 판단(Irene): 직원이 실제로 먼저 사 와서 결제했으면 «Receive + pay» 로 보내야 «Already paid» 가 뜸 — 일반 Submit 으로 보내면 «Not paid» 로 보임
+- 운영 반영: 다음 배포 때
+
+### (이전) 답 기다림: 운영 승인 대기 발주를 읽어 «이미 결제함» 이 왜 안 보이는지 확인할까요? → Irene 방에서 명령 실행 → 위 ✅
+
 ### 다음 확정 작업
 - 없음 — 지시 대기
+
+### 메모·주의 (할 일 아님 — 사실 · 2026-12-01 «Irene 할 일» 에서 옮김)
+- 사실: 운영 nginx 가 purplehere.com·www 를 Let's Encrypt 정식 인증서로 직접 서빙(자동 갱신 · 12-01 확인 만료 2027-02-06) · DNS only 라 두 이름 모두 87.106.78.146 직접 · server: nginx (Cloudflare 안 거침)
+- 사실: 매장 10(with MIN Cafe) 기기 = 윈도우 크롬 2대. 10-29 에 «hosts 파일 2줄(87.106.78.146 purplehere.com / www.purplehere.com)» 을 안내했음 — 실제로 넣었는지는 확인 못 함. DNS only 동안은 필요 없음.
+- ⚠ 운영서버 주소(87.106.78.146)를 옮기면: 매장 10 PC 에 hosts 2줄이 들어가 있는지 보고 있으면 반드시 지울 것 — 안 지우면 그 PC 만 접속 불가.
 
 ### 후속 후보 (아이디어 메모, 확정 X)
 > 다음 사이클 결정은 Irene 지시 기준. /개발시작 에서 자동 추천 대상 아님.
@@ -1237,9 +1261,11 @@
 
 - 추가(Irene «브랜드 메뉴 설정에서 메뉴명이랑 가격 등 못 바꾸게 했는데 레스토랑이 다 바꿀 수 있어»): 원인 = 설정 잠금은 «새 메뉴 기본값» 뿐(운영 브랜드 13 설정 이름·가격·카테고리 켬 · 메뉴 39개 잠금 0 · 매장 28 잠금 꺼짐). 고침 = 설정 잠금을 바꾸면 기존 메뉴 전부·매장 잠금에 바로(바뀐 칸만) + «Apply these locks to all menus now» 버튼 + scope PUT 멈춤이면 저장 전 409. 검증: 새 health 1건(고장주입 반증) · pos 68/68 · page-sweep 82/82 · 실브라우저 버튼·결과 · Fable 게이트 PASS 4cd8bf62d3a3(.claude/fable-verdict-20261108d-brand-lock-settings-gate.md). 남은 것: frozen 때 결과 문구 «매장 안 바뀜» 분기 · health ① 카테고리 1줄.
 
-#### Irene 할 일
-- 배포 뒤: K-DINE Noodles 브랜드 화면 설정 «Apply these locks to all menus now» 1번 + «Push All Changes» 1번 · 매장 28 메뉴 «Removed from brand» 2건(Gochujang Bibimbap·Rice Combo) Delete — 상황판에 올림
-- 배포 뒤 할 일: ① 운영 읽기 브랜드 2 push_frozen=true · 매장 8 지문 위와 같음 ② 브랜드 13 «Push All Changes» 1번(사진 35·이름 3·카테고리 2) ③ 매장 28 «Removed from brand» 2건(Gochujang Bibimbap·Rice Combo) Delete.
+#### ✔ (끝남) 배포 뒤 K-DINE Noodles 정리 — 2026-12-01 운영 읽기로 확인 [작업방 b8c70a18]
+- (옛 두 줄 «배포 뒤: Apply these locks + Push All + 매장 28 Removed from brand 2건 Delete» · «배포 뒤 할 일: ① push_frozen ② Push All ③ Delete» 를 하나로 정리)
+- 코드: 이 일 커밋(dfa3a0bc9 마이그 · 9e9658ea8 «Apply these locks») 모두 12/01 배포 커밋 419aaa4e9 안에 있음(11-15 첫 배포부터 운영에 있음).
+- 운영 읽기(2026-12-01 · `.claude/run-brand13-after-push-check.sh` · 쓰기 0): 브랜드 2 push_frozen true ✔ · 브랜드13↔매장28 내용 다른 칸 0 · 메뉴 순서 다른 것 0 · 카테고리 1..8 같음 → Push All 필요 없음 ✔ · «브랜드에서 삭제됨» 남은 것 0 → Delete 필요 없음 ✔
+- 남은 것 1개(할 일 아님): 메뉴 39개 잠금(이름·가격·카테고리) 0/39 · 매장 잠금 스냅샷 0 — 2026-11-15 Irene «관리자에서 알아서 할게» 로 고객 관리자 몫(추적 안 함). 하고 싶을 때: 브랜드 K-DINE Noodles › Brand Menus › Settings → «Apply these locks to all menus now» → 초록 글씨 «Applied to 39 menus…» 가 뜨면 끝.
 
 ### ✅ 완료 (2026-11-10) — 관리자 인보이스: 구독 할인(100%) 반영 · «서비스» 로 바뀌던 구독 줄 · 목록 부풀림(로고) · 오류 문구 (Fable 게이트 3회 — 11-08 보류 R1~R4 → 11-10 보류 S1 → PASS · 마커 e089094d8481 · 개발서버·미배포 · 마이그 2 · SW 그대로) [Claude Code · 백그라운드 작업방 ea9976b2 → 05599fbc 이어받음]
 - 11-10 이어받음(Irene «권고대로»): R1~R4 반영 확인 · verify-all --full 23/24(실패 = 배포 준비 몫) · Fable 재판정 보류 S1(100% 구독을 다시 저장하면 지난 열린 청구서를 덮어 닫거나 0원 청구서가 새로 생김) → syncPendingInvoice 에 «이번 기간 0원 결제완료 있으면 건너뜀» · 실호출 기준 1~3 통과 · 반증(막는 줄 끄면 3장) · health 473/475(재고 흔들림 — 단독 111/111) · Fable PASS 판정문 .claude/fable-verdict-20261110-invoice-subscription-discount-gate.md
@@ -1983,11 +2009,9 @@
 - 주문이 «아예» 막히는 이유: 오프라인으로 판정되면 «메인 POS» 로 지정한 기기 1대만 주문 가능, 나머지는 전체 화면 잠금(OfflineLockOverlay · 2026-06-29 Irene 확정 설계) · 메인 POS 지정은 기기마다(localStorage offline_main_pos) — 지정 안 했으면 오프라인 동안 모든 기기가 잠김
 - 매장 조치: 잠금 화면의 «이 기기를 메인 POS로 사용» 을 프린터 연결된 카운터 POS 에서 1번 누름 · 코드 변경 0
 
-### Irene 할 일 (2026-10-29) — with MIN Cafe 계산대 PC 에 운영서버 바로 접속(hosts 2줄) [Claude Code · 백그라운드 작업방 5a299bf3]
+### ✔ (끝남) with MIN Cafe 계산대 PC hosts 2줄 — 할 일 아님 · 사실·주의는 맨 위 «메모·주의» 로 옮김 (2026-12-01 작업방 b8c70a18) [원래 2026-10-29 백그라운드 작업방 5a299bf3]
 - Irene 원문: «우회 안하는 접속 링크?» · «다이렉스트 젒ㅎㄱ»
-- 사실: 운영 nginx 가 purplehere.com Let's Encrypt 정식 인증서(~2026-12-08 · 자동 갱신)를 직접 서빙 · 이 서버에서 87.106.78.146 직접 접속 200 · 0.03초 · 매장 8 안드로이드 기기 1대는 이미 직접 경로(202.185.x)로 정상 사용 중
-- 매장 10 기기 = 윈도우 크롬(2대) → hosts 파일 2줄(87.106.78.146 purplehere.com / www.purplehere.com) · 같은 주소라 로그인·프린터 설정 유지 · 코드 변경 0
-- ⚠ 운영서버 주소(87.106.78.146)를 옮기면 그 PC 의 hosts 2줄을 반드시 지울 것 — 안 지우면 그 PC 만 접속 불가
+- 끝낸 까닭: purplehere.com·www 가 DNS only 로 이미 87.106.78.146 직접(2026-12-01 dig 재확인) → 매장 PC 에 hosts 2줄을 넣을 필요 없음. 안 넣었으면 그대로 두면 되고, 넣었으면 «메모·주의» 의 ⚠ 만 지키면 됨.
 - 안드로이드 태블릿(매장 8)은 hosts 를 못 고침 → 따로 «Cloudflare 안 거치는 별도 주소»(DNS·인증서·nginx·허용 주소 작업 + 기기 재로그인·프린터 재설정) 가 필요 — Irene 지시 있으면 설계부터
 
 ### 답 기다림 (이전) (2026-10-29) — 요청 횟수 제한을 매장 실제 주소 기준으로 고칠까요? → 2026-11-15 확인: 이미 다른 방이 고쳐 운영에 나감(3dc0ac5e5 limiterKey=clientIp · 운영 server.js limiterKey 6곳 · SW 6.20) — 할 일 없음 [Claude Code · 백그라운드 작업방 5a299bf3]

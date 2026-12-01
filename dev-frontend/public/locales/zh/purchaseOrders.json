@@ -797,7 +797,11 @@
     "paidChip": "已支付 · {{method}}",
     "receipt": "收据",
     "approveConfirmClaim": "批准 {{po}}？员工已自购并付款（{{method}} · {{name}}）。批准后将记录收货和付款，不会发送给供应商。",
-    "justApprovedClaim": "已记录为已收货并付款。"
+    "justApprovedClaim": "已记录为已收货并付款。",
+    "notPaidChip": "未付款",
+    "receivedChip": "已收货",
+    "notReceivedChip": "未收货",
+    "goodsInHand": "已拿到货"
   },
   "newPo.viewMode": "显示方式",
   "newPo.viewCard": "卡片",

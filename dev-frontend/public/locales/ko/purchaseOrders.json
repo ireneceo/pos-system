@@ -797,7 +797,11 @@
     "paidChip": "결제됨 · {{method}}",
     "receipt": "영수증",
     "approveConfirmClaim": "{{po}} 을 승인할까요? 직원이 이미 사 와서 결제했습니다({{method}} · {{name}}). 승인하면 입고와 결제가 기록되고, 공급업체에는 보내지 않습니다.",
-    "justApprovedClaim": "입고·결제로 기록했습니다."
+    "justApprovedClaim": "입고·결제로 기록했습니다.",
+    "notPaidChip": "결제 안 함",
+    "receivedChip": "입고됨",
+    "notReceivedChip": "입고 전",
+    "goodsInHand": "물건 받음"
   },
   "newPo.viewMode": "보기 방식",
   "newPo.viewCard": "카드",
