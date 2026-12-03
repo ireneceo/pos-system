@@ -40,7 +40,26 @@ export interface SharePO {
   delivery_address?: string | null;
   items?: SharePOItem[];
   seller?: { name?: string | null; phone?: string | null; email?: string | null } | null;
+  /** 주문한 쪽(매장·브랜드·푸드코트) 이름 — 서버 utils/poBuyerName 단일 소스(발주 목록·상세가 내려줌) */
+  buyer_name?: string | null;
+  /** 받은 주문(판매자 쪽) 응답의 구매자 — seller-orders resolveBuyerInfo */
+  buyer?: { name?: string | null } | null;
 }
+
+/**
+ * 메시지 **맨 첫 줄 = 주문한 매장 이름** (굵게).
+ *
+ * Irene 2026-12-03 «발주하면 붙는 왓츠앱 메시지들 모두 가격 있는 거 없는 거 모든 역할에 다.
+ *   상단에 레스토랑 이름 붙일 수 없어? 위치가 달라서 공급업체가 바로 바로 알아야 해.»
+ * 왓츠앱 대화 목록 미리보기는 첫 줄만 보인다 → 이름이 맨 위에 있어야 열기 전에도 어느 지점인지 안다.
+ * 발주(구매자가 보냄)·반품·받은 주문 공유·배송 준비(가격 없음) 전부 이 한 줄을 쓴다. 이름이 없으면 줄을 만들지 않는다.
+ */
+export function buyerHeadLine(name: string | null | undefined, b: (s: string) => string = (s) => s): string {
+  const n = String(name || '').trim();
+  return n ? `${b(n)}\n` : '';
+}
+
+const buyerNameOf = (po: SharePO): string | null => po.buyer_name || po.buyer?.name || null;
 
 /**
  * 품목 줄목록 (공급업체 상품명 [SKU] × 수량 단위 @ 단가). 이름 없으면 #id.
@@ -173,6 +192,7 @@ export function poShareText(po: SharePO, formatQuantity: (q: any) => string, b: 
   const cur = getCurrencySymbol(po.currency || 'MYR');
   const count = (po.items || []).length;
   return (
+    buyerHeadLine(buyerNameOf(po), b) +
     `${b('PURCHASE ORDER')}\n` +
     `${po.po_number || '#' + po.id}\n` +
     `${po.seller?.name ? po.seller.name + '\n' : ''}` +
@@ -188,8 +208,11 @@ export function poShareText(po: SharePO, formatQuantity: (q: any) => string, b: 
 /** Email 발송 — 판매자 이메일이 없으면 false 반환(호출부가 안내). */
 export function sharePoViaEmail(po: SharePO, formatQuantity: (q: any) => string): boolean {
   if (!po.seller?.email) return false;
-  const subject = encodeURIComponent(`Purchase Order ${po.po_number || '#' + po.id}`);
+  // 메일도 매장 이름이 먼저 보이게 — 제목 끝 + 본문 첫 줄 (Irene 2026-12-03 «권고대로» · Fable 권고 2)
+  const buyer = String(buyerNameOf(po) || '').trim();
+  const subject = encodeURIComponent(`Purchase Order ${po.po_number || '#' + po.id}${buyer ? ' — ' + buyer : ''}`);
   const body = encodeURIComponent(
+    `${buyer ? 'From: ' + buyer + '\n\n' : ''}` +
     `Dear ${po.seller.name},\n\nWe would like to place a purchase order:\n\n` +
     `PO #: ${po.po_number || po.id}\n\n` +
     `Items (${(po.items || []).length}):\n${poItemLines(po, formatQuantity) || '(none)'}\n\n` +
@@ -258,8 +281,8 @@ export function sellerOrderShareText(
     return `${title}\n${poItemLines({ ...po, items: g.items }, formatQuantity, b)}`;
   }).join('\n\n');
   return (
+    buyerHeadLine(buyerNameOf(po), b) +
     `${b('ORDER')} ${po.po_number || '#' + po.id}\n` +
-    `${po.buyer?.name ? b(po.buyer.name) + '\n' : ''}` +
     `${po.expected_delivery_date ? 'Delivery: ' + po.expected_delivery_date + '\n' : ''}` +
     `${po.delivery_address ? 'Deliver to: ' + po.delivery_address + '\n' : ''}` +
     `${po.notes ? 'Note: ' + po.notes + '\n' : ''}` +
@@ -299,8 +322,8 @@ export function sellerPackingListText(
     return `${b(g.name || otherLabel)}\n${lines}`;
   }).join('\n\n');
   return (
+    buyerHeadLine(buyerNameOf(po), b) +
     `${b('PACKING')} ${po.po_number || '#' + po.id}\n` +
-    `${po.buyer?.name ? po.buyer.name + '\n' : ''}` +
     `${po.expected_delivery_date ? 'Delivery: ' + po.expected_delivery_date + '\n' : ''}` +
     `${po.delivery_address ? 'Deliver to: ' + po.delivery_address + '\n' : ''}` +
     `${po.notes ? 'Note: ' + po.notes + '\n' : ''}` +

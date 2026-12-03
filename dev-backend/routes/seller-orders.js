@@ -91,8 +91,9 @@ const checkSellerOwnership = (po, req) => ownsPurchaseOrder(po, req);
 async function resolveBuyerInfo(po) {
   try {
     if (po.entity_type === 'restaurant') {
-      const r = await Restaurant.findByPk(po.entity_id, { attributes: ['id', 'name', 'email'] });
-      return r ? { id: r.id, type: 'restaurant', name: r.name, email: r.email } : null;
+      // 이름 = «매장명 (지점명)» — 구매자가 보내는 발주 메시지와 같은 이름(utils/poBuyerName · 2026-12-03)
+      const r = await Restaurant.findByPk(po.entity_id, { attributes: ['id', 'name', 'branch_name', 'email'] });
+      return r ? { id: r.id, type: 'restaurant', name: require('../utils/poBuyerName').restaurantDisplayName(r), email: r.email } : null;
     }
     if (po.entity_type === 'brand') {
       const b = await Brand.findByPk(po.entity_id, { attributes: ['id', 'name', 'owner_id'] });

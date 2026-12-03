@@ -604,6 +604,7 @@ const PurchaseOrderDetailPage: React.FC<PurchaseOrderDetailPageProps> = ({ embed
       po_number: detail?.po_number || `#${id}`,
       currency: (detail as any)?.currency || 'MYR',
       seller: (detail as any)?.seller || null,
+      buyer_name: (detail as any)?.buyer_name || null,   // 메시지 맨 위 매장 이름(utils/poShare buyerHeadLine)
       lines: [{
         name: (item as any)?.seller_product_name || (item as any)?.description || (item as any)?.ingredient_name || 'Item',
         quantity: ret.quantity, unit: ret.unit, unit_price: ret.unit_price ?? (item as any)?.unit_price, reason: ret.reason

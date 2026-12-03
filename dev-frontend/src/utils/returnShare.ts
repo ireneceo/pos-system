@@ -10,6 +10,7 @@
  */
 
 import { getCurrencySymbol } from './currency';
+import { buyerHeadLine } from './poShare';
 
 export interface ShareReturnLine {
   name: string;
@@ -23,6 +24,8 @@ export interface ShareReturn {
   po_number: string;
   seller?: { name?: string | null; phone?: string | null; email?: string | null } | null;
   currency?: string | null;
+  /** 반품하는 매장 이름 — 메시지 맨 첫 줄(poShare.buyerHeadLine · 2026-12-03) */
+  buyer_name?: string | null;
   lines: ShareReturnLine[];
 }
 
@@ -56,6 +59,7 @@ export function shareReturnViaWhatsApp(r: ShareReturn): void {
 export function returnShareText(r: ShareReturn, b: (s: string) => string = (s) => s): string {
   const cur = getCurrencySymbol(r.currency || 'MYR');
   return (
+    buyerHeadLine(r.buyer_name, b) +
     `${b('RETURN REQUEST')}\n` +
     `${r.po_number}\n` +
     `${r.seller?.name ? r.seller.name + '\n' : ''}` +
@@ -69,8 +73,11 @@ export function returnShareText(r: ShareReturn, b: (s: string) => string = (s) =
 /** 메일 앱 열기 — 주소가 없으면 false(호출부가 안내). 서버 발송은 별도 버튼이다. */
 export function shareReturnViaEmail(r: ShareReturn): boolean {
   if (!r.seller?.email) return false;
-  const subject = encodeURIComponent(`Return Request ${r.po_number}`);
+  // 메일도 매장 이름이 먼저 — 제목 끝 + 본문 첫 줄 (2026-12-03 · 발주 메일과 같은 모양)
+  const buyer = String(r.buyer_name || '').trim();
+  const subject = encodeURIComponent(`Return Request ${r.po_number}${buyer ? ' — ' + buyer : ''}`);
   const body = encodeURIComponent(
+    `${buyer ? 'From: ' + buyer + '\n\n' : ''}` +
     `Dear ${r.seller.name || 'Supplier'},\n\nWe are returning the following items from ${r.po_number}:\n\n` +
     `${lineText(r) || '(none)'}\n\n` +
     `Total: ${getCurrencySymbol(r.currency || 'MYR')} ${money(totalOf(r))}\n\n` +

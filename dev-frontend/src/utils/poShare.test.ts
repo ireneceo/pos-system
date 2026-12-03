@@ -243,3 +243,61 @@ describe('shareTextViaApps — 휴대폰은 공유하기 창, PC 는 복사', ()
     expect(await shareTextViaApps('hello')).toBe('failed');
   });
 });
+
+// 2026-12-03 Irene «발주하면 붙는 왓츠앱 메시지들 모두 가격 있는 거 없는 거 모든 역할에 다. 상단에 레스토랑 이름 … 공급업체가 바로 바로 알아야 해»
+describe('맨 첫 줄 = 주문한 매장 이름 (모든 공유 글)', () => {
+  const items = [{ seller_product_name: 'Beef', quantity_ordered: 1, unit_price: 10 }] as any;
+  const firstLine = (s: string) => s.split('\n')[0];
+
+  test('발주(가격 있음): buyer_name 이 첫 줄 굵게, 그 다음 PURCHASE ORDER', () => {
+    const t = poShareText({ id: 1, po_number: 'PO-1', buyer_name: 'with MIN Cafe Bangsar', items }, fmt, (s) => `*${s}*`);
+    expect(t.split('\n').slice(0, 2)).toEqual(['*with MIN Cafe Bangsar*', '*PURCHASE ORDER*']);
+  });
+  test('받은 주문(가격 있음)·배송 준비(가격 없음): buyer.name 이 첫 줄', () => {
+    const po = { id: 2, po_number: 'PO-2', buyer: { name: 'K-DINE IPC Branch' }, items };
+    expect(firstLine(sellerOrderShareText(po, fmt, 'Other', (s) => `*${s}*`))).toBe('*K-DINE IPC Branch*');
+    expect(firstLine(sellerPackingListText(po, fmt, 'Other', (s) => `*${s}*`))).toBe('*K-DINE IPC Branch*');
+    // 이름은 한 번만(예전 둘째 줄 자리에서 옮김)
+    expect(sellerOrderShareText(po, fmt, 'Other').split('K-DINE IPC Branch').length).toBe(2);
+    expect(sellerPackingListText(po, fmt, 'Other').split('K-DINE IPC Branch').length).toBe(2);
+  });
+  test('반품: buyer_name 이 첫 줄', () => {
+    expect(firstLine(returnShareText({ po_number: 'PO-3', buyer_name: 'with MIN Cafe', lines: [] }, (s) => `*${s}*`))).toBe('*with MIN Cafe*');
+  });
+  test('이름이 없으면 빈 줄을 만들지 않는다(옛 응답)', () => {
+    expect(firstLine(poShareText({ id: 4, items }, fmt))).toBe('PURCHASE ORDER');
+    expect(firstLine(sellerPackingListText({ id: 4, items }, fmt, 'Other'))).toBe('PACKING #4');
+    expect(firstLine(returnShareText({ po_number: 'PO-4', buyer_name: '  ', lines: [] }))).toBe('RETURN REQUEST');
+  });
+});
+
+// 2026-12-03 Irene «권고대로» — 메일(메일 앱 열기)도 제목 끝·본문 첫 줄에 매장 이름
+describe('메일에도 매장 이름 (제목 끝 + 본문 첫 줄)', () => {
+  const orig = window.location;
+  let href = '';
+  beforeEach(() => { href = ''; delete (window as any).location; (window as any).location = { set href(v: string) { href = v; }, get href() { return href; } }; });
+  afterEach(() => { (window as any).location = orig; });
+  const parse = () => { const u = new URL(href.replace(/^mailto:/, 'mailto://x/')); return { subject: u.searchParams.get('subject') || '', body: u.searchParams.get('body') || '' }; };
+
+  test('발주 메일', () => {
+    const { sharePoViaEmail } = require('./poShare');
+    expect(sharePoViaEmail({ id: 1, po_number: 'PO-1', buyer_name: 'FOODCOURT CENTRAL (IOI)', seller: { name: 'LSH', email: 'a@b.c' }, items: [] }, fmt)).toBe(true);
+    const m = parse();
+    expect(m.subject).toBe('Purchase Order PO-1 — FOODCOURT CENTRAL (IOI)');
+    expect(m.body.split('\n')[0]).toBe('From: FOODCOURT CENTRAL (IOI)');
+  });
+  test('반품 메일', () => {
+    const { shareReturnViaEmail } = require('./returnShare');
+    expect(shareReturnViaEmail({ po_number: 'PO-2', buyer_name: 'with MIN Cafe', seller: { name: 'LSH', email: 'a@b.c' }, lines: [] })).toBe(true);
+    const m = parse();
+    expect(m.subject).toBe('Return Request PO-2 — with MIN Cafe');
+    expect(m.body.split('\n')[0]).toBe('From: with MIN Cafe');
+  });
+  test('이름 없으면 예전 그대로', () => {
+    const { sharePoViaEmail } = require('./poShare');
+    sharePoViaEmail({ id: 3, po_number: 'PO-3', seller: { name: 'LSH', email: 'a@b.c' }, items: [] }, fmt);
+    const m = parse();
+    expect(m.subject).toBe('Purchase Order PO-3');
+    expect(m.body.startsWith('Dear LSH,')).toBe(true);
+  });
+});

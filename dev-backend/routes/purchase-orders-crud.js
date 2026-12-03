@@ -395,8 +395,11 @@ router.get('/purchase-orders', async (req, res) => {
       }
     }
 
+    // 공유 메시지 맨 위 «주문한 매장» 이름 — 발주 확정(staging)에서 보내는 왓츠앱도 같은 이름(utils/poBuyerName · 2026-12-03)
+    const buyerNames = await require('../utils/poBuyerName').resolveBuyerNames(rows);
     const enriched = rows.map(p => {
       const plain = p.toJSON();
+      plain.buyer_name = require('../utils/poBuyerName').buyerNameOf(buyerNames, plain);
       plain.pay_via_soa = !!payViaSoaByPo[p.id];
       if (req.buyerEntity && req.buyerEntity.type === 'owner') plain.restaurant_name = storeNames[plain.entity_id] || null;
       plain.ordered_at = orderedAtOf(plain);
@@ -743,6 +746,11 @@ router.get('/purchase-orders/:id', async (req, res) => {
     plain.seller_name = getSellerName(sellerMap, po.seller_type, po.seller_entity_id);
     plain.seller = getSeller(sellerMap, po.seller_type, po.seller_entity_id);
     plain.is_external = isExternalSeller(sellerMap, po.seller_type, po.seller_entity_id);
+    // 공유 메시지 맨 위 «주문한 매장» 이름(utils/poBuyerName · 2026-12-03 Irene «공급업체가 바로 알아야»)
+    {
+      const { resolveBuyerNames, buyerNameOf } = require('../utils/poBuyerName');
+      plain.buyer_name = buyerNameOf(await resolveBuyerNames([plain]), plain);
+    }
     // 오너 승인취소 버튼 — revoke-approval 라우트와 같은 판정 함수
     plain.approval_revocable = canRevokeApproval(plain, plain.is_external).ok;
     const payableOne = payableFrom(plain, plain.is_external);
