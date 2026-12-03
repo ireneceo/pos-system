@@ -1,0 +1,39 @@
+{
+  "tag": "owner-approval-chips",
+  "sw_version": "6.34-owner-approval-chips-20261203",
+  "date": "2026-12-03",
+  "in_progress": [
+    "발주 왓츠앱·메일 글 맨 위에 주문한 매장 이름 — 개발서버에서 끝났지만 아직 정식 기록(커밋) 전이라 이번 배포에서 빠짐 · 다음 배포 때",
+    "운영 청구서 830 수정 403 · 받는 사람 스탭 이름 — 원인 확인 중(이번 배포에 고친 것 없음)"
+  ],
+  "completed": [
+    "오너 발주 승인 화면: 발주마다 «결제됨/안 됨» · «받음/안 받음» 두 가지를 늘 표시(결제 수단·이름·시각 함께) · «이미 결제함» 신고 발주는 «Already paid» · «Goods in hand»"
+  ],
+  "issues": [
+    "오너가 승인 화면에서 그 발주가 이미 결제됐는지·물건을 받았는지 알 수 없던 문제(purplehere.com/pos/owner/po-approvals)"
+  ],
+  "upcoming": [
+    "발주 왓츠앱·메일 맨 위 매장 이름(지점명 포함) — 다음 배포",
+    "오너·브랜드 «Staff roster» — 여러 매장을 한 표에",
+    "폰 요약 카드를 발주·청구서·Stock Items·공급업체 목록으로 넓히기"
+  ],
+  "behavior_changes": [
+    "OwnerPoApprovalsPage 합계 칸 아래 칩 2개 늘 표시(결제 · 입고) — 칸 정렬을 따름(표 오른쪽 · 폰 카드 왼쪽)",
+    "번역 ownerApprovals.notPaidChip/receivedChip/notReceivedChip/goodsInHand 4언어 추가",
+    "백엔드·DB·마이그 0 · 보호 파일 0 (received_at 은 이미 응답에 있음)",
+    "새 화면 버전 6.34 — 운영 첫 접속 때 새로고침 두 번 될 수 있음"
+  ],
+  "check_areas": [
+    "오너 Purchase approvals — 승인 대기·최근 승인 줄마다 «Not paid / Paid · 수단» · «Not received / Received» 칩 (PC·폰)",
+    "일반 Submit 으로 보낸 발주는 «Not paid» 로 보임 — 먼저 사서 결제했으면 «Receive + pay» 로 보내야 «Already paid»"
+  ],
+  "verification": {
+    "sw_version": "6.34-owner-approval-chips-20261203",
+    "api": "health-check 535/535(12-03 배포 준비) · inspection 신규 0(85/103 · baseline 11)",
+    "browser": "e2e po-approval-paid-claim 3건×3회(새 칩 확인 추가) · verify-all --full 23/24(실패 1 = 배포 기록·SW 버전 — 이번 준비로 채움) · mount sweep 통과 · 실브라우저 1440·390",
+    "fable_note": "Fable 안 씀 — 돈·재고 기록 무접촉, 표시만"
+  },
+  "notes": "오너 승인 화면 결제·입고 칩(b7323668e) 1건 + 기록 커밋 — 마이그 0 · 보호 파일 0",
+  "irene_actions_after_deploy": [],
+  "resolves": []
+}
