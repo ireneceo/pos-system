@@ -1,0 +1,37 @@
+{
+  "tag": "po-share-buyer-name",
+  "sw_version": "6.35-po-share-buyer-name-20261203",
+  "date": "2026-12-03",
+  "in_progress": [
+    "운영 청구서 830 수정 403 · 받는 사람 스탭 이름 — 원인 확인 중(이번 배포에 고친 것 없음)"
+  ],
+  "completed": [
+    "발주서·받은 주문 공유·배송 준비·반품 요청 왓츠앱/카톡 글 맨 위에 굵게 주문한 매장 이름(«매장명 (지점명)») — 위치가 다른 매장 주문을 공급업체가 바로 알아봄 · 발주·반품 메일 제목 끝 «— 매장명» + 본문 첫 줄 «From: 매장명»"
+  ],
+  "issues": [
+    "공급업체가 왓츠앱 발주 글만 보고 어느 매장(지점) 주문인지 바로 알 수 없던 문제"
+  ],
+  "upcoming": [
+    "오너·브랜드 «Staff roster» — 여러 매장을 한 표에",
+    "폰 요약 카드를 발주·청구서·Stock Items·공급업체 목록으로 넓히기"
+  ],
+  "behavior_changes": [
+    "발주 목록·상세 응답에 buyer_name(매장/브랜드/푸드코트 이름 · 매장은 «매장명 (지점명)», 지점명 비었거나 이름에 있으면 매장명만) — utils/poBuyerName.js · 받은 주문(seller-orders resolveBuyerInfo)도 같은 이름",
+    "공유 글 4종 첫 줄 = 굵은 매장 이름(이름 없으면 줄 없음) · 받은 주문·배송 준비는 둘째 줄 이름이 첫 줄로 · PDF 무변경",
+    "마이그 0 · 보호 파일 0 · 새 API 주소 0",
+    "새 화면 버전 6.35 — 운영 첫 접속 때 새로고침 두 번 될 수 있음"
+  ],
+  "check_areas": [
+    "매장 발주 상세 › WhatsApp 공유 글·메일 열기 — 맨 위 매장 이름",
+    "공급업체 받은 주문 공유·배송 준비 글 · 반품 요청 글 — 맨 위 매장 이름"
+  ],
+  "verification": {
+    "sw_version": "6.35-po-share-buyer-name-20261203",
+    "api": "jest poShare 26/26(12-03 재실행) · 고장주입 2회(첫 줄·메일 제목) · 실호출 매장 38·85 · 브랜드 10 · 푸드코트 44 · 공급업체 받은 주문 88113 · health-check 535/535 · inspection 신규 0",
+    "browser": "build:dev · verify-all --full 23/24(실패 1 = 배포 기록·SW — 이 기록으로 채움) · mount sweep 통과",
+    "fable_note": "Fable gate 통과(빠진 왓츠앱 경로 없음 · 이름 새는 길 없음) · 2차(지점명·메일)는 Fable 권고 그대로 구현"
+  },
+  "notes": "발주 왓츠앱·메일 매장 이름(7c9780e51) 1건 — 마이그 0 · 보호 파일 0",
+  "irene_actions_after_deploy": [],
+  "resolves": []
+}
