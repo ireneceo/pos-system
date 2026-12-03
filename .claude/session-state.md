@@ -1,5 +1,13 @@
 ## 현재 작업 상태
-**마지막 업데이트:** 2026-12-03 00:00 정기 점검 (/개발완료 + /개발시작 · 작업방 d4589c39)
+**마지막 업데이트:** 2026-12-04 00:00 정기 점검 (/개발완료 + /개발시작 · 작업방 5ff9d1d0)
+
+### ✅ 완료 (2026-12-04 00:00 점검 · 실행 2026-12-03 16:00 UTC) — 정기 점검 12/04 [Claude Code · 백그라운드 작업방 5ff9d1d0]
+- 개발완료: 마지막 개발완료(e2b39a091) 뒤 코드 변경 = 7c9780e51(발주·반품 왓츠앱/메일 맨 위 매장 이름 · 작업방 eedd6b51 · 이미 커밋·12/03 운영 배포 SW 6.35) → 빠져 있던 기록만 채움: DEVELOPMENT_PLAN · CHANGELOG(12-03) · docs/PURCHASE_ORDER_SYSTEM.md «글 맨 위에 주문한 매장 이름» 절. 같은 폴더 일하는 방 없음 · 작업 폴더 미커밋 변경 없었음
+- 게이트: 민감영역 비대상(19건 일반) · print-guard 8/8 · health-check 535/535 · 코드 변경 없어 빌드·디자인·i18n 생략
+- 운영 문의(확인 2026-12-03 16:01 UTC · 읽기만): 열린 시스템 문의 0 · 14일 새 문의·후속 글 0 · 랜딩 0 · 매장↔브랜드 운영 문의 in-progress 1·closed 4 · 상황판 «들어온 문의» 빈 목록(200)
+- 인쇄 지킴이(마지막 15:07 UTC success): 새 1 · 계속 3 · 풀림 0
+  - 새: 매장 8(K-DINE IPC Branch) multi_auto_print warn(12-03 12:07~) — 브라우저 RawBT 3대가 «자동 인쇄» 표시. 읽어 보니 3대 모두 주방 프린터 enabled=false(실제 인쇄 문 = enabled && autoPrint → 닫힘) → 겹쳐 찍힘 없음으로 봄. 규칙이 기기가 보낸 autoPrint 만 보고 켜짐 여부를 안 봐서 생긴 경고로 보임(후속 후보)
+  - 계속: 28 print_failures critical — 이번엔 «Counter» failed 23 · PRINTER_NOT_FOUND «기본 프린터» 7 · 192.168.0.193 failed 2(어제 PRINTER_NOT_FOUND 12) · 28 multi_auto_print · 28 old_app 0.3.4
 
 ### ✅ 운영 배포 2회 끝 (2026-12-03 · 작업방 115c37a4)
 - 1차 상황판 버튼(15:00 UTC · Irene) b90cdf783 — 오너 승인 화면 결제·입고 칩 · sw 6.34 · 확인 10/10
@@ -74,6 +82,7 @@
 - 발주 «이미 결제함» 뒷일(Fable): C8 플래그 계약 · 신고 승인 drawerSkipped 안내 · 정기 발주 신고 승인 notePlaced · /pay 승인 대기 막기
 - 폰 요약 카드 다른 목록으로 확대(Fable 설계 §7) · 근무표 보드 2단계
 - health-check «지각» 검사 자정 직후 거짓 실패 — 자정 건너뛰기 한 줄(짝 검사 «지각 알림» 처럼)
+- 인쇄 지킴이 multi_auto_print 규칙: 주방 프린터 꺼진(enabled=false) 기기도 «자동 인쇄» 로 셈 — 매장 8 에서 확인(12-04 점검)
 
 ### ✅ 완료 (2026-12-01) — PurpleHere 운영 배포(버튼) 성공 [Claude Code · 배포 준비 작업방 b0fd36ad]
 - 상황판 기록: 05:35 UTC 버튼 배포 depmx49jwd1(by Irene · 커밋 419aaa4e9) → 05:56 result ok · exit 0 · 스모크 10/10 · 마이그 migrate-po-direct-claim 운영 적용(direct_claim_* 칸 추가) · 백업 backups/20261201_053536
