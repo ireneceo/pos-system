@@ -17122,7 +17122,8 @@ function defineInternalSettlementTests() {
       po = await mkPo(fx, 10);   // 줄 1: 'ZZ-HC-INTERNAL item' 10 (상품 없음)
       await PurchaseOrderItem.create({ purchase_order_id: po.id, description: bp.name, quantity_ordered: 1, quantity_received: 1, unit_price: 7, line_total: 7 });
       await PurchaseOrderItem.create({ purchase_order_id: po.id, description: `${tag} twin`, quantity_ordered: 1, quantity_received: 1, unit_price: 3, line_total: 3 });
-      const day = new Date().toISOString().slice(0, 10);
+      // 리포트는 말레이시아 날짜로 하루를 자른다 — UTC 날짜를 쓰면 MYT 00:00~08:00 에 어제를 물어 거짓 실패(2026-12-06 00:02 실측)
+      const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
       const get = async () => (await request('GET', `/brand/sales-report?start=${day}&end=${day}&brand_ids=${fx.brand.id}&restaurant_ids=${fx.rest.id}`, null, fx.bgAuth)).body?.data;
       const amt = (d, id) => (d?.by_category || []).filter((x) => x.category_id === id).reduce((a, x) => a + x.amount, 0);
       const d1 = await get();
