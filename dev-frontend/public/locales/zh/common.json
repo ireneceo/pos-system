@@ -1286,5 +1286,6 @@
     "filters": "筛选",
     "clear": "清除",
     "done": "完成"
-  }
+  },
+  "phoneInput.helper": "{{country}} 电话号码（{{min}}-{{max}} 位）"
 }

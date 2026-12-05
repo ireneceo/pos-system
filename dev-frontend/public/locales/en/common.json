@@ -1286,5 +1286,6 @@
     "filters": "Filters",
     "clear": "Clear",
     "done": "Done"
-  }
+  },
+  "phoneInput.helper": "{{country}} phone number ({{min}}-{{max}} digits)"
 }

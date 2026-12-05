@@ -1286,5 +1286,6 @@
     "filters": "필터",
     "clear": "지우기",
     "done": "완료"
-  }
+  },
+  "phoneInput.helper": "{{country}} 전화번호 ({{min}}~{{max}}자리)"
 }

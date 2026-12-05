@@ -918,11 +918,11 @@ const ManagerRestaurantsPage: React.FC = () => {
       // Validate admin fields
       if (adminAction === 'create') {
         if (!newAdminData.fullName || !newAdminData.email || !newAdminData.username) {
-          setFormError('Please fill in all required Restaurant Admin fields (Full Name, Email, Username).');
+          setFormError(t('admin:restaurantsPage.errRequiredAdminFields'));
           return;
         }
       } else if (adminAction === 'assign' && !selectedAdmin) {
-        setFormError('Please select an existing user as Restaurant Admin.');
+        setFormError(t('admin:restaurantsPage.errSelectExistingAdmin'));
         return;
       }
 
@@ -945,12 +945,12 @@ const ManagerRestaurantsPage: React.FC = () => {
       }
       // Brand General 은 여러 brand 소유 가능 → brand 선택 필수.
       if (user?.role === 'Brand General' && !autoBrandId) {
-        setFormError('Please select a brand to link this restaurant to.');
+        setFormError(t('admin:restaurantsPage.errSelectBrand'));
         return;
       }
       // Foodcourt General 은 위에서 자기 푸드코트로 자동연결됨 — 그래도 없으면(이상상황) 안내.
       if (user?.role === 'Foodcourt General' && !autoFoodcourtId) {
-        setFormError('Your account is not linked to a foodcourt. Contact System Admin.');
+        setFormError(t('admin:restaurantsPage.errNoFoodcourt'));
         return;
       }
 
@@ -1023,7 +1023,7 @@ const ManagerRestaurantsPage: React.FC = () => {
 
         // Show generated password if admin was created
         if (result.generatedPassword) {
-          setSuccessMessage('Restaurant Admin created successfully.');
+          setSuccessMessage(t('admin:restaurantsPage.adminCreated'));
           setSuccessPassword(result.generatedPassword);
           setPasswordCopied(false);
           setShowSuccessModal(true);
@@ -1117,11 +1117,11 @@ const ManagerRestaurantsPage: React.FC = () => {
           errorMsg = errorData.error.message;
           if (errorData.error.details?.length) errorMsg += ': ' + errorData.error.details.map((d: any) => d.message).join(', ');
         } else if (errorData.message) errorMsg = errorData.message;
-        setFormError(`Failed to create restaurant: ${errorMsg}`);
+        setFormError(t('admin:restaurantsPage.errCreateFailed', { message: errorMsg }));
       }
     } catch (error) {
       console.error('Error creating restaurant:', error);
-      setFormError('Error creating restaurant. Please try again.');
+      setFormError(t('admin:restaurantsPage.errCreate'));
     }
   };
 
@@ -1612,11 +1612,11 @@ const ManagerRestaurantsPage: React.FC = () => {
         } else {
           const errorText = await response.text();
           console.error('Failed to update restaurant:', errorText);
-          setFormError('Failed to update restaurant. Please try again.');
+          setFormError(t('admin:restaurantsPage.errUpdate'));
         }
       } catch (error) {
         console.error('Error updating restaurant:', error);
-        setFormError('Error updating restaurant. Please try again.');
+        setFormError(t('admin:restaurantsPage.errUpdate'));
       }
     }
   };
@@ -1678,22 +1678,22 @@ const ManagerRestaurantsPage: React.FC = () => {
             <StatCard color="#059669">
               <StatValue>{totalRestaurants}</StatValue>
               <StatLabel>{t('admin:restaurantsPage.totalRestaurants')}</StatLabel>
-              <StatTrend trend="up">+1 this month</StatTrend>
+              <StatTrend trend="up">{t('admin:restaurantsPage.trendThisMonth', { count: 1 })}</StatTrend>
             </StatCard>
             <StatCard color="#2563EB">
               <StatValue>{activeRestaurants}</StatValue>
               <StatLabel>{t('admin:restaurantsPage.activeRestaurants')}</StatLabel>
-              <StatTrend trend="up">{Math.round((activeRestaurants/totalRestaurants)*100)}% operational</StatTrend>
+              <StatTrend trend="up">{t('admin:restaurantsPage.trendOperational', { pct: Math.round((activeRestaurants/totalRestaurants)*100) })}</StatTrend>
             </StatCard>
             <StatCard color="#7C3AED">
               <StatValue>{formatCurrency(totalSales, selectedCurrency)}</StatValue>
               <StatLabel>{t('admin:restaurantsPage.todaysTotalSales')}</StatLabel>
-              <StatTrend trend="up">+24% vs yesterday</StatTrend>
+              <StatTrend trend="up">{t('admin:restaurantsPage.trendVsYesterday', { pct: '+24%' })}</StatTrend>
             </StatCard>
             <StatCard color="#DC2626">
               <StatValue>{totalOrders}</StatValue>
               <StatLabel>{t('admin:restaurantsPage.todaysOrders')}</StatLabel>
-              <StatTrend trend="up">+18% vs yesterday</StatTrend>
+              <StatTrend trend="up">{t('admin:restaurantsPage.trendVsYesterday', { pct: '+18%' })}</StatTrend>
             </StatCard>
           </StatsGrid>
 
@@ -1764,7 +1764,7 @@ const ManagerRestaurantsPage: React.FC = () => {
                         {brands.find(b => b.id === restaurant.brand_id)?.name || t('common:label.brand')}
                       </RestaurantMeta>
                     )}
-                    <RestaurantMeta>{restaurant.location} • {restaurant.cuisine}</RestaurantMeta>
+                    <RestaurantMeta>{restaurant.location} • {restaurant.cuisine === 'Various' ? t('admin:restaurantsPage.variousCuisine') : restaurant.cuisine}</RestaurantMeta>
                   </RestaurantInfo>
                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '4px' }}>
                     <div>
@@ -1787,7 +1787,7 @@ const ManagerRestaurantsPage: React.FC = () => {
                       <ContractMeta>
                         <span className="num">{(restaurant as any).contract_summary.contract_number || `#${(restaurant as any).contract_summary.id}`}</span>
                         {(restaurant as any).contract_summary.end_date && (
-                          <> · until {new Date((restaurant as any).contract_summary.end_date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kuala_Lumpur' })}</>
+                          <> · {t('admin:restaurantsPage.contractUntil', { date: new Date((restaurant as any).contract_summary.end_date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kuala_Lumpur' }) })}</>
                         )}
                       </ContractMeta>
                     )}
@@ -1797,7 +1797,7 @@ const ManagerRestaurantsPage: React.FC = () => {
                 <RatingContainer>
                   {renderStars(restaurant.rating)}
                   <span style={{ fontSize: '12px', color: '#4B5563', marginLeft: '4px' }}>
-                    {restaurant.rating} • Last order: {restaurant.lastOrder}
+                    {restaurant.rating} • {t('admin:restaurantsPage.lastOrder', { value: restaurant.lastOrder === 'No orders yet' ? t('admin:restaurantsPage.noOrdersYet') : restaurant.lastOrder })}
                   </span>
                 </RatingContainer>
 
@@ -1864,26 +1864,26 @@ const ManagerRestaurantsPage: React.FC = () => {
 
       {/* Add Restaurant Modal */}
       {showAddModal && (
-                <CommonModal isOpen={true} onClose={() => setShowAddModal(false)} title="Add New Restaurant" footer={<>{formError && ( <div style={{width: '100%', padding: '10px 16px', marginBottom: '8px', background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: '8px', color: '#DC2626', fontSize: '13px', lineHeight: '1.5'}}> {formError} </div> )} <ThemedButton variant="cancel" onClick={() => { setShowAddModal(false); setFormError(''); }}>{t('admin:restaurantsPage.cancel')}</ThemedButton><ThemedButton variant="primary" onClick={handleSubmitNewRestaurant}>{t('admin:restaurantsPage.addRestaurant')}</ThemedButton></>}>
+                <CommonModal isOpen={true} onClose={() => setShowAddModal(false)} title={t('admin:restaurantsPage.addNewRestaurantTitle')} footer={<>{formError && ( <div style={{width: '100%', padding: '10px 16px', marginBottom: '8px', background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: '8px', color: '#DC2626', fontSize: '13px', lineHeight: '1.5'}}> {formError} </div> )} <ThemedButton variant="cancel" onClick={() => { setShowAddModal(false); setFormError(''); }}>{t('admin:restaurantsPage.cancel')}</ThemedButton><ThemedButton variant="primary" onClick={handleSubmitNewRestaurant}>{t('admin:restaurantsPage.addRestaurant')}</ThemedButton></>}>
 
               <FormGrid>
                 {/* Brand link selector — Brand General manages multiple brands so must pick one */}
                 {user?.role === 'Brand General' && (
                   <FormGroup style={{gridColumn: '1 / -1'}}>
-                    <FormLabel>Link to Brand *</FormLabel>
+                    <FormLabel>{t('admin:restaurantsPage.linkToBrand')} *</FormLabel>
                     <select
                       value={newRestaurant.brand_id}
                       onChange={(e) => setNewRestaurant({...newRestaurant, brand_id: e.target.value})}
                       style={{width: '100%', padding: '10px 12px', border: '1px solid #C7CED6', borderRadius: '8px', fontSize: '14px', background: '#fff'}}
                     >
-                      <option value="">— Select brand —</option>
+                      <option value="">{t('admin:restaurantsPage.selectBrand')}</option>
                       {brands.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
                     </select>
                   </FormGroup>
                 )}
 
                 <FormGroup style={{gridColumn: '1 / -1'}}>
-                  <FormLabel>Restaurant Name *</FormLabel>
+                  <FormLabel>{t('admin:restaurantsPage.restaurantName')} *</FormLabel>
                   <FormInput
                     type="text"
                     placeholder={t('common:ui.managerRestaurants.namePh')}
@@ -1893,10 +1893,10 @@ const ManagerRestaurantsPage: React.FC = () => {
                 </FormGroup>
 
                 <FormGroup style={{gridColumn: '1 / -1'}}>
-                  <FormLabel>Branch Name</FormLabel>
+                  <FormLabel>{t('admin:restaurantsPage.branchName')}</FormLabel>
                   <FormInput
                     type="text"
-                    placeholder="e.g., Bukit Bintang — for multiple branches sharing the same restaurant name"
+                    placeholder={t('admin:restaurantsPage.branchNamePh')}
                     value={newRestaurant.branchName}
                     onChange={(e) => setNewRestaurant({...newRestaurant, branchName: e.target.value})}
                   />
@@ -1905,7 +1905,7 @@ const ManagerRestaurantsPage: React.FC = () => {
                 {/* Restaurant Admin Section */}
                 <div style={{gridColumn: '1 / -1', marginTop: '8px', marginBottom: '4px'}}>
                   <h3 style={{margin: 0, fontSize: '16px', fontWeight: '600', color: '#0A2540', borderBottom: '2px solid #635BFF', paddingBottom: '8px'}}>
-                    Restaurant Admin *
+                    {t('admin:restaurantsPage.restaurantAdmin')} *
                   </h3>
                   <div style={{display: 'flex', gap: '16px', marginTop: '12px'}}>
                     <label style={{
@@ -1936,20 +1936,20 @@ const ManagerRestaurantsPage: React.FC = () => {
                 {adminAction === 'create' ? (
                   <>
                     <FormGroup>
-                      <FormLabel>Admin Full Name *</FormLabel>
-                      <FormInput type="text" placeholder="e.g., Kim Owner"
+                      <FormLabel>{t('admin:restaurantsPage.adminFullName')} *</FormLabel>
+                      <FormInput type="text" placeholder={t('admin:restaurantsPage.adminFullNamePh')}
                         value={newAdminData.fullName}
                         onChange={(e) => setNewAdminData({...newAdminData, fullName: e.target.value})} />
                     </FormGroup>
                     <FormGroup>
-                      <FormLabel>Admin Email *</FormLabel>
+                      <FormLabel>{t('admin:restaurantsPage.adminEmail')} *</FormLabel>
                       <FormInput type="email" placeholder="admin@restaurant.com"
                         value={newAdminData.email}
                         onChange={(e) => setNewAdminData({...newAdminData, email: e.target.value})} />
                     </FormGroup>
                     <FormGroup>
-                      <FormLabel>Admin Username *</FormLabel>
-                      <FormInput type="text" placeholder="e.g., kim_owner"
+                      <FormLabel>{t('admin:restaurantsPage.adminUsername')} *</FormLabel>
+                      <FormInput type="text" placeholder={t('admin:restaurantsPage.adminUsernamePh')}
                         value={newAdminData.username}
                         onChange={(e) => setNewAdminData({...newAdminData, username: e.target.value})} />
                     </FormGroup>
@@ -2018,7 +2018,7 @@ const ManagerRestaurantsPage: React.FC = () => {
                 )}
 
                 <FormGroup>
-                  <FormLabel>Email Address</FormLabel>
+                  <FormLabel>{t('admin:restaurantsPage.emailAddress')}</FormLabel>
                   <FormInput
                     type="email"
                     placeholder="restaurant@example.com"
@@ -2028,7 +2028,7 @@ const ManagerRestaurantsPage: React.FC = () => {
                 </FormGroup>
 
                 <FormGroup>
-                  <FormLabel>Phone Number</FormLabel>
+                  <FormLabel>{t('admin:restaurantsPage.phoneNumber')}</FormLabel>
                   <PhoneInput
                     value={newRestaurant.phone}
                     onChange={(value) => setNewRestaurant({...newRestaurant, phone: value})}
@@ -2064,7 +2064,7 @@ const ManagerRestaurantsPage: React.FC = () => {
                   <FormLabel>{t('admin:restaurantsPage.cuisineType')}</FormLabel>
                   <FormInput
                     type="text"
-                    placeholder="e.g., Malaysian, Chinese, Italian"
+                    placeholder={t('admin:restaurantsPage.cuisinePh')}
                     value={newRestaurant.cuisine}
                     onChange={(e) => setNewRestaurant({...newRestaurant, cuisine: e.target.value})}
                   />
@@ -2074,7 +2074,7 @@ const ManagerRestaurantsPage: React.FC = () => {
                   <FormLabel>{t('admin:restaurantsPage.businessRegistrationNo')}</FormLabel>
                   <FormInput
                     type="text"
-                    placeholder="e.g., 202401012345"
+                    placeholder={t('admin:restaurantsPage.examplePh', { value: '202401012345' })}
                     value={newRestaurant.businessRegistration}
                     onChange={(e) => setNewRestaurant({...newRestaurant, businessRegistration: e.target.value})}
                   />
@@ -2084,7 +2084,7 @@ const ManagerRestaurantsPage: React.FC = () => {
                   <FormLabel>{t('admin:restaurantsPage.taxIdGstNo')}</FormLabel>
                   <FormInput
                     type="text"
-                    placeholder="e.g., MY1234567890"
+                    placeholder={t('admin:restaurantsPage.examplePh', { value: 'MY1234567890' })}
                     value={newRestaurant.taxId}
                     onChange={(e) => setNewRestaurant({...newRestaurant, taxId: e.target.value})}
                   />
@@ -2101,7 +2101,7 @@ const ManagerRestaurantsPage: React.FC = () => {
                 </div>
 
                 <FormGroup>
-                  <FormLabel>Plan Type *</FormLabel>
+                  <FormLabel>{t('admin:restaurantsPage.planType')} *</FormLabel>
                   <FormSelect
                     value={newRestaurant.planType}
                     onChange={(e) => {
@@ -2115,14 +2115,14 @@ const ManagerRestaurantsPage: React.FC = () => {
                   >
                     {availablePlans.map((plan: any) => (
                       <option key={plan.id} value={plan.display_name}>
-                        {plan.display_name} ({formatPlanPrice(plan, normalizeCurrencyCode(selectedCurrency))}/month)
+                        {plan.display_name} ({t('admin:restaurantsPage.perMonth', { price: formatPlanPrice(plan, normalizeCurrencyCode(selectedCurrency)) })})
                       </option>
                     ))}
                   </FormSelect>
                 </FormGroup>
 
                 <FormGroup>
-                  <FormLabel>Billing Cycle *</FormLabel>
+                  <FormLabel>{t('admin:restaurantsPage.billingCycle')} *</FormLabel>
                   <FormSelect
                     value={newRestaurant.billingCycle}
                     onChange={(e) => {
@@ -2143,7 +2143,7 @@ const ManagerRestaurantsPage: React.FC = () => {
                 </FormGroup>
 
                 <FormGroup>
-                  <FormLabel>Payment Model *</FormLabel>
+                  <FormLabel>{t('admin:restaurantsPage.paymentModel')} *</FormLabel>
                   <FormSelect
                     value={newRestaurant.paymentModel}
                     onChange={(e) => setNewRestaurant({...newRestaurant, paymentModel: e.target.value as 'manager' | 'restaurant'})}
@@ -2154,8 +2154,9 @@ const ManagerRestaurantsPage: React.FC = () => {
                 </FormGroup>
 
                 <FormGroup style={{ gridColumn: 'span 2' }}>
-                  <FormLabel>{t('admin:restaurantsPage.subscriptionPeriod', 'Subscription Period *')} <span style={{ color: '#4B5563', fontWeight: 400, fontSize: 11 }}>({t('admin:restaurantsPage.endAutoCalculated', 'end auto-calculated')})</span></FormLabel>
+                  <FormLabel>{t('admin:restaurantsPage.subscriptionPeriod')} <span style={{ color: '#4B5563', fontWeight: 400, fontSize: 11 }}>({t('admin:restaurantsPage.endAutoCalculated')})</span></FormLabel>
                   <DateRangeField
+                    placeholder={t('admin:restaurantsPage.selectStartDate')}
                     startDate={newRestaurant.subscriptionStart}
                     endDate={newRestaurant.subscriptionEnd}
                     onChange={(start, _end) => {
@@ -2186,20 +2187,20 @@ const ManagerRestaurantsPage: React.FC = () => {
                       style={{width: '16px', height: '16px'}}
                     />
                     <span style={{fontSize: '14px', color: '#1F2937'}}>
-                      Auto-renew subscription
+                      {t('admin:restaurantsPage.autoRenew')}
                     </span>
                   </label>
                 </FormGroup>
 
                 <div style={{gridColumn: '1 / -1', padding: '16px', background: '#F1F4F8', borderRadius: '8px', marginTop: '10px'}}>
                   <div style={{fontSize: '14px', color: '#4B5563', marginBottom: '8px'}}>
-                    <strong>Summary:</strong>
+                    <strong>{t('admin:restaurantsPage.summary')}</strong>
                   </div>
                   <div style={{fontSize: '16px', fontWeight: '600', color: '#0A2540'}}>
-                    {newRestaurant.planType} - {formatCurrency(parseFloat(newRestaurant.planAmount) || 0, newRestaurant.currency || 'MYR')} ({newRestaurant.billingCycle})
+                    {newRestaurant.planType} - {formatCurrency(parseFloat(newRestaurant.planAmount) || 0, newRestaurant.currency || 'MYR')} ({newRestaurant.billingCycle === 'annual' ? t('admin:restaurantsPage.annual') : t('admin:restaurantsPage.monthly')})
                   </div>
                   <div style={{fontSize: '12px', color: '#4B5563', marginTop: '4px'}}>
-                    Paid by: {newRestaurant.paymentModel === 'manager' ? 'Manager' : 'Restaurant'}
+                    {t('admin:restaurantsPage.paidBy', { who: newRestaurant.paymentModel === 'manager' ? t('admin:restaurantsPage.payerManager') : t('admin:restaurantsPage.payerRestaurant') })}
                   </div>
                 </div>
               </FormGrid>
@@ -2209,19 +2210,19 @@ const ManagerRestaurantsPage: React.FC = () => {
 
       {/* Edit Restaurant Modal */}
       {showEditModal && (
-                <CommonModal isOpen={true} onClose={() => setShowEditModal(false)} title="Edit Restaurant" footer={<>{formError && ( <div style={{width: '100%', padding: '10px 16px', marginBottom: '8px', background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: '8px', color: '#DC2626', fontSize: '13px', lineHeight: '1.5'}}> {formError} </div> )} <ThemedButton variant="cancel" onClick={() => { setShowEditModal(false); setFormError(''); }}>{t('admin:restaurantsPage.cancel')}</ThemedButton><ThemedButton variant="primary" onClick={handleUpdateRestaurant}>{t('admin:restaurantsPage.updateRestaurant')}</ThemedButton></>}>
+                <CommonModal isOpen={true} onClose={() => setShowEditModal(false)} title={t('admin:restaurantsPage.editRestaurantTitle')} footer={<>{formError && ( <div style={{width: '100%', padding: '10px 16px', marginBottom: '8px', background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: '8px', color: '#DC2626', fontSize: '13px', lineHeight: '1.5'}}> {formError} </div> )} <ThemedButton variant="cancel" onClick={() => { setShowEditModal(false); setFormError(''); }}>{t('admin:restaurantsPage.cancel')}</ThemedButton><ThemedButton variant="primary" onClick={handleUpdateRestaurant}>{t('admin:restaurantsPage.updateRestaurant')}</ThemedButton></>}>
 
               <FormGrid>
                 {/* Brand link selector — Brand General can change which brand the restaurant is linked to */}
                 {user?.role === 'Brand General' && (
                   <FormGroup style={{gridColumn: '1 / -1'}}>
-                    <FormLabel>Linked Brand</FormLabel>
+                    <FormLabel>{t('admin:restaurantsPage.linkedBrand')}</FormLabel>
                     <select
                       value={newRestaurant.brand_id}
                       onChange={(e) => setNewRestaurant({...newRestaurant, brand_id: e.target.value})}
                       style={{width: '100%', padding: '10px 12px', border: '1px solid #C7CED6', borderRadius: '8px', fontSize: '14px', background: '#fff'}}
                     >
-                      <option value="">— Not linked to any brand —</option>
+                      <option value="">{t('admin:restaurantsPage.notLinkedToBrand')}</option>
                       {brands.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
                     </select>
                   </FormGroup>
@@ -2230,20 +2231,20 @@ const ManagerRestaurantsPage: React.FC = () => {
                 {/* Branch selector — Foodcourt General picks which branch of their foodcourt the restaurant is in */}
                 {user?.role === 'Foodcourt General' && (
                   <FormGroup style={{gridColumn: '1 / -1'}}>
-                    <FormLabel>Linked Branch</FormLabel>
+                    <FormLabel>{t('admin:restaurantsPage.linkedBranch')}</FormLabel>
                     <select
                       value={newRestaurant.branch_id}
                       onChange={(e) => setNewRestaurant({...newRestaurant, branch_id: e.target.value})}
                       style={{width: '100%', padding: '10px 12px', border: '1px solid #C7CED6', borderRadius: '8px', fontSize: '14px', background: '#fff'}}
                     >
-                      <option value="">— Not linked to a specific branch —</option>
-                      {branches.map(b => <option key={b.id} value={b.id}>{b.code} — {b.name}{b.is_primary ? ' (Primary)' : ''}</option>)}
+                      <option value="">{t('admin:restaurantsPage.notLinkedToBranch')}</option>
+                      {branches.map(b => <option key={b.id} value={b.id}>{b.code} — {b.name}{b.is_primary ? ` ${t('admin:restaurantsPage.primaryBranch')}` : ''}</option>)}
                     </select>
                   </FormGroup>
                 )}
 
                 <FormGroup style={{gridColumn: '1 / -1'}}>
-                  <FormLabel>Restaurant Name *</FormLabel>
+                  <FormLabel>{t('admin:restaurantsPage.restaurantName')} *</FormLabel>
                   <FormInput
                     type="text"
                     placeholder={t('common:ui.managerRestaurants.namePh')}
@@ -2253,17 +2254,17 @@ const ManagerRestaurantsPage: React.FC = () => {
                 </FormGroup>
 
                 <FormGroup style={{gridColumn: '1 / -1'}}>
-                  <FormLabel>Branch Name</FormLabel>
+                  <FormLabel>{t('admin:restaurantsPage.branchName')}</FormLabel>
                   <FormInput
                     type="text"
-                    placeholder="e.g., Bukit Bintang — for multiple branches sharing the same restaurant name"
+                    placeholder={t('admin:restaurantsPage.branchNamePh')}
                     value={newRestaurant.branchName}
                     onChange={(e) => setNewRestaurant({...newRestaurant, branchName: e.target.value})}
                   />
                 </FormGroup>
 
                 <FormGroup>
-                  <FormLabel>Email Address</FormLabel>
+                  <FormLabel>{t('admin:restaurantsPage.emailAddress')}</FormLabel>
                   <FormInput
                     type="email"
                     placeholder="restaurant@example.com"
@@ -2273,7 +2274,7 @@ const ManagerRestaurantsPage: React.FC = () => {
                 </FormGroup>
 
                 <FormGroup>
-                  <FormLabel>Phone Number</FormLabel>
+                  <FormLabel>{t('admin:restaurantsPage.phoneNumber')}</FormLabel>
                   <PhoneInput
                     value={newRestaurant.phone}
                     onChange={(value) => setNewRestaurant({...newRestaurant, phone: value})}
@@ -2309,7 +2310,7 @@ const ManagerRestaurantsPage: React.FC = () => {
                   <FormLabel>{t('admin:restaurantsPage.cuisineType')}</FormLabel>
                   <FormInput
                     type="text"
-                    placeholder="e.g., Malaysian, Chinese, Italian"
+                    placeholder={t('admin:restaurantsPage.cuisinePh')}
                     value={newRestaurant.cuisine}
                     onChange={(e) => setNewRestaurant({...newRestaurant, cuisine: e.target.value})}
                   />
@@ -2319,7 +2320,7 @@ const ManagerRestaurantsPage: React.FC = () => {
                   <FormLabel>{t('admin:restaurantsPage.businessRegistrationNo')}</FormLabel>
                   <FormInput
                     type="text"
-                    placeholder="e.g., 202401012345"
+                    placeholder={t('admin:restaurantsPage.examplePh', { value: '202401012345' })}
                     value={newRestaurant.businessRegistration}
                     onChange={(e) => setNewRestaurant({...newRestaurant, businessRegistration: e.target.value})}
                   />
@@ -2329,7 +2330,7 @@ const ManagerRestaurantsPage: React.FC = () => {
                   <FormLabel>{t('admin:restaurantsPage.taxIdGstNo')}</FormLabel>
                   <FormInput
                     type="text"
-                    placeholder="e.g., MY1234567890"
+                    placeholder={t('admin:restaurantsPage.examplePh', { value: 'MY1234567890' })}
                     value={newRestaurant.taxId}
                     onChange={(e) => setNewRestaurant({...newRestaurant, taxId: e.target.value})}
                   />
@@ -2348,7 +2349,7 @@ const ManagerRestaurantsPage: React.FC = () => {
                 </div>
 
                 <FormGroup>
-                  <FormLabel>Plan Type *</FormLabel>
+                  <FormLabel>{t('admin:restaurantsPage.planType')} *</FormLabel>
                   <FormSelect
                     value={newRestaurant.planType}
                     onChange={(e) => {
@@ -2362,14 +2363,14 @@ const ManagerRestaurantsPage: React.FC = () => {
                   >
                     {availablePlans.map((plan: any) => (
                       <option key={plan.id} value={plan.display_name}>
-                        {plan.display_name} ({formatPlanPrice(plan, normalizeCurrencyCode(selectedCurrency))}/month)
+                        {plan.display_name} ({t('admin:restaurantsPage.perMonth', { price: formatPlanPrice(plan, normalizeCurrencyCode(selectedCurrency)) })})
                       </option>
                     ))}
                   </FormSelect>
                 </FormGroup>
 
                 <FormGroup>
-                  <FormLabel>Billing Cycle *</FormLabel>
+                  <FormLabel>{t('admin:restaurantsPage.billingCycle')} *</FormLabel>
                   <FormSelect
                     value={newRestaurant.billingCycle}
                     onChange={(e) => {
@@ -2390,7 +2391,7 @@ const ManagerRestaurantsPage: React.FC = () => {
                 </FormGroup>
 
                 <FormGroup>
-                  <FormLabel>Payment Model *</FormLabel>
+                  <FormLabel>{t('admin:restaurantsPage.paymentModel')} *</FormLabel>
                   <FormSelect
                     value={newRestaurant.paymentModel}
                     onChange={(e) => setNewRestaurant({...newRestaurant, paymentModel: e.target.value as 'manager' | 'restaurant'})}
@@ -2401,8 +2402,9 @@ const ManagerRestaurantsPage: React.FC = () => {
                 </FormGroup>
 
                 <FormGroup style={{ gridColumn: 'span 2' }}>
-                  <FormLabel>{t('admin:restaurantsPage.subscriptionPeriod', 'Subscription Period *')} <span style={{ color: '#4B5563', fontWeight: 400, fontSize: 11 }}>({t('admin:restaurantsPage.endAutoCalculated', 'end auto-calculated')})</span></FormLabel>
+                  <FormLabel>{t('admin:restaurantsPage.subscriptionPeriod')} <span style={{ color: '#4B5563', fontWeight: 400, fontSize: 11 }}>({t('admin:restaurantsPage.endAutoCalculated')})</span></FormLabel>
                   <DateRangeField
+                    placeholder={t('admin:restaurantsPage.selectStartDate')}
                     startDate={newRestaurant.subscriptionStart}
                     endDate={newRestaurant.subscriptionEnd}
                     onChange={(start, _end) => {
@@ -2433,20 +2435,20 @@ const ManagerRestaurantsPage: React.FC = () => {
                       style={{width: '16px', height: '16px'}}
                     />
                     <span style={{fontSize: '14px', color: '#1F2937'}}>
-                      Auto-renew subscription
+                      {t('admin:restaurantsPage.autoRenew')}
                     </span>
                   </label>
                 </FormGroup>
 
                 <div style={{gridColumn: '1 / -1', padding: '16px', background: '#F1F4F8', borderRadius: '8px', marginTop: '10px'}}>
                   <div style={{fontSize: '14px', color: '#4B5563', marginBottom: '8px'}}>
-                    <strong>Summary:</strong>
+                    <strong>{t('admin:restaurantsPage.summary')}</strong>
                   </div>
                   <div style={{fontSize: '16px', fontWeight: '600', color: '#0A2540'}}>
-                    {newRestaurant.planType} - {formatCurrency(parseFloat(newRestaurant.planAmount) || 0, newRestaurant.currency || 'MYR')} ({newRestaurant.billingCycle})
+                    {newRestaurant.planType} - {formatCurrency(parseFloat(newRestaurant.planAmount) || 0, newRestaurant.currency || 'MYR')} ({newRestaurant.billingCycle === 'annual' ? t('admin:restaurantsPage.annual') : t('admin:restaurantsPage.monthly')})
                   </div>
                   <div style={{fontSize: '12px', color: '#4B5563', marginTop: '4px'}}>
-                    Paid by: {newRestaurant.paymentModel === 'manager' ? 'Manager' : 'Restaurant'}
+                    {t('admin:restaurantsPage.paidBy', { who: newRestaurant.paymentModel === 'manager' ? t('admin:restaurantsPage.payerManager') : t('admin:restaurantsPage.payerRestaurant') })}
                   </div>
                 </div>
 
@@ -2512,10 +2514,10 @@ const ManagerRestaurantsPage: React.FC = () => {
                       {(editingRestaurant as any).contract_summary ? (
                         <div>
                           <div style={{ fontWeight: 600, color: '#0A2540', fontSize: 14 }}>
-                            {(editingRestaurant as any).contract_summary.contract_number || `Contract #${(editingRestaurant as any).contract_summary.id}`}
+                            {(editingRestaurant as any).contract_summary.contract_number || t('admin:restaurantsPage.contractNo', { id: (editingRestaurant as any).contract_summary.id })}
                           </div>
                           <div style={{ fontSize: 12, color: '#4B5563', marginTop: 4 }}>
-                            {(editingRestaurant as any).contract_summary.contract_type} · {(editingRestaurant as any).contract_summary.stage}
+                            {t(`contract:ui.contractType.${(editingRestaurant as any).contract_summary.contract_type}`, { defaultValue: (editingRestaurant as any).contract_summary.contract_type })} · {t(`contract:stages.${(editingRestaurant as any).contract_summary.stage}`, { defaultValue: (editingRestaurant as any).contract_summary.stage })}
                             {(editingRestaurant as any).contract_summary.start_date && ` · ${String((editingRestaurant as any).contract_summary.start_date).slice(0,10)}`}
                             {(editingRestaurant as any).contract_summary.end_date && ` ~ ${String((editingRestaurant as any).contract_summary.end_date).slice(0,10)}`}
                           </div>
@@ -2560,11 +2562,11 @@ const ManagerRestaurantsPage: React.FC = () => {
                           </div>
                           <div style={{ fontSize: 12, color: '#4B5563', marginTop: 4 }}>
                             {(editingRestaurant as any).entity_plan_summary.charge_type === 'percentage'
-                              ? `${(editingRestaurant as any).entity_plan_summary.percentage_value}% of revenue`
+                              ? t('admin:restaurantsPage.chargePercent', { pct: (editingRestaurant as any).entity_plan_summary.percentage_value })
                               : (editingRestaurant as any).entity_plan_summary.charge_type === 'combined'
-                                ? `Combined · ${(editingRestaurant as any).entity_plan_summary.percentage_value}% min guarantee`
-                                : `Fixed`}
-                            {(editingRestaurant as any).entity_plan_summary.billing_day && ` · billing day ${(editingRestaurant as any).entity_plan_summary.billing_day}`}
+                                ? t('admin:restaurantsPage.chargeCombined', { pct: (editingRestaurant as any).entity_plan_summary.percentage_value })
+                                : t('admin:restaurantsPage.chargeFixed')}
+                            {(editingRestaurant as any).entity_plan_summary.billing_day && t('admin:restaurantsPage.billingDay', { day: (editingRestaurant as any).entity_plan_summary.billing_day })}
                           </div>
                           <div style={{ marginTop: 8, display: 'flex', gap: 8 }}>
                             <ThemedButton variant="outline" onClick={openBrandPlanPicker}>
@@ -2616,10 +2618,10 @@ const ManagerRestaurantsPage: React.FC = () => {
                       {(editingRestaurant as any).contract_summary ? (
                         <div>
                           <div style={{ fontWeight: 600, color: '#0A2540', fontSize: 14 }}>
-                            {(editingRestaurant as any).contract_summary.contract_number || `Contract #${(editingRestaurant as any).contract_summary.id}`}
+                            {(editingRestaurant as any).contract_summary.contract_number || t('admin:restaurantsPage.contractNo', { id: (editingRestaurant as any).contract_summary.id })}
                           </div>
                           <div style={{ fontSize: 12, color: '#4B5563', marginTop: 4 }}>
-                            {(editingRestaurant as any).contract_summary.contract_type} · {(editingRestaurant as any).contract_summary.stage}
+                            {t(`contract:ui.contractType.${(editingRestaurant as any).contract_summary.contract_type}`, { defaultValue: (editingRestaurant as any).contract_summary.contract_type })} · {t(`contract:stages.${(editingRestaurant as any).contract_summary.stage}`, { defaultValue: (editingRestaurant as any).contract_summary.stage })}
                             {(editingRestaurant as any).contract_summary.start_date && ` · ${String((editingRestaurant as any).contract_summary.start_date).slice(0,10)}`}
                             {(editingRestaurant as any).contract_summary.end_date && ` ~ ${String((editingRestaurant as any).contract_summary.end_date).slice(0,10)}`}
                           </div>
@@ -2664,13 +2666,13 @@ const ManagerRestaurantsPage: React.FC = () => {
                           </div>
                           <div style={{ fontSize: 12, color: '#4B5563', marginTop: 4 }}>
                             {(editingRestaurant as any).entity_plan_summary.charge_type === 'percentage'
-                              ? `${(editingRestaurant as any).entity_plan_summary.percentage_value}% of revenue`
+                              ? t('admin:restaurantsPage.chargePercent', { pct: (editingRestaurant as any).entity_plan_summary.percentage_value })
                               : (editingRestaurant as any).entity_plan_summary.charge_type === 'combined'
-                                ? `Combined · ${(editingRestaurant as any).entity_plan_summary.percentage_value}% min guarantee`
+                                ? t('admin:restaurantsPage.chargeCombined', { pct: (editingRestaurant as any).entity_plan_summary.percentage_value })
                                 : (editingRestaurant as any).entity_plan_summary.charge_type === 'additive'
-                                  ? `Fixed + ${(editingRestaurant as any).entity_plan_summary.percentage_value}%`
-                                  : `Fixed`}
-                            {(editingRestaurant as any).entity_plan_summary.billing_day && ` · billing day ${(editingRestaurant as any).entity_plan_summary.billing_day}`}
+                                  ? t('admin:restaurantsPage.chargeFixedPlus', { pct: (editingRestaurant as any).entity_plan_summary.percentage_value })
+                                  : t('admin:restaurantsPage.chargeFixed')}
+                            {(editingRestaurant as any).entity_plan_summary.billing_day && t('admin:restaurantsPage.billingDay', { day: (editingRestaurant as any).entity_plan_summary.billing_day })}
                           </div>
                           <div style={{ marginTop: 8, display: 'flex', gap: 8 }}>
                             <ThemedButton variant="outline" onClick={openFoodcourtPlanPicker}>
@@ -2758,11 +2760,11 @@ const ManagerRestaurantsPage: React.FC = () => {
                 return <div key={c.id} style={{ padding: '12px 14px', border: '1px solid #C7CED6', borderRadius: 8, marginBottom: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontWeight: 600, color: '#0A2540', fontSize: 14 }}>
-                      {c.contract_number || `Contract #${c.id}`}
+                      {c.contract_number || t('admin:restaurantsPage.contractNo', { id: c.id })}
                       {isLinkedHere && <span style={{ marginLeft: 8, fontSize: 11, padding: '2px 8px', borderRadius: 10, background: '#DCFCE7', color: '#166534' }}>{t('admin:restaurantsPage.linkedHere', 'linked')}</span>}
                     </div>
                     <div style={{ fontSize: 12, color: '#4B5563', marginTop: 2 }}>
-                      {c.applicant_company_name || c.applicant_contact_person || '—'} · {c.stage}
+                      {c.applicant_company_name || c.applicant_contact_person || '—'} · {t(`contract:stages.${c.stage}`, { defaultValue: c.stage })}
                       {c.start_date && ` · ${String(c.start_date).slice(0,10)}`}
                     </div>
                   </div>
@@ -2827,8 +2829,8 @@ const ManagerRestaurantsPage: React.FC = () => {
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: 600, color: '#0A2540', fontSize: 14 }}>{p.name}</div>
                   <div style={{ fontSize: 12, color: '#4B5563', marginTop: 2 }}>
-                    {p.charge_type === 'percentage' ? `${p.percentage_value}% of revenue` : p.charge_type === 'combined' ? `Combined (${p.percentage_value}% min)` : 'Fixed'}
-                    {p.billing_day && ` · billing day ${p.billing_day}`}
+                    {p.charge_type === 'percentage' ? t('admin:restaurantsPage.chargePercent', { pct: p.percentage_value }) : p.charge_type === 'combined' ? t('admin:restaurantsPage.chargeCombinedShort', { pct: p.percentage_value }) : t('admin:restaurantsPage.chargeFixed')}
+                    {p.billing_day && t('admin:restaurantsPage.billingDay', { day: p.billing_day })}
                   </div>
                 </div>
                 <ThemedButton variant="outline" onClick={() => handleLinkBrandPlan(p.id)} disabled={pickerSubmitting}>
@@ -2885,11 +2887,11 @@ const ManagerRestaurantsPage: React.FC = () => {
                 return <div key={c.id} style={{ padding: '12px 14px', border: '1px solid #C7CED6', borderRadius: 8, marginBottom: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontWeight: 600, color: '#0A2540', fontSize: 14 }}>
-                      {c.contract_number || `Contract #${c.id}`}
+                      {c.contract_number || t('admin:restaurantsPage.contractNo', { id: c.id })}
                       {isLinkedHere && <span style={{ marginLeft: 8, fontSize: 11, padding: '2px 8px', borderRadius: 10, background: '#DCFCE7', color: '#166534' }}>{t('admin:restaurantsPage.linkedHere', 'linked')}</span>}
                     </div>
                     <div style={{ fontSize: 12, color: '#4B5563', marginTop: 2 }}>
-                      {c.applicant_company_name || c.applicant_contact_person || '—'} · {c.stage}
+                      {c.applicant_company_name || c.applicant_contact_person || '—'} · {t(`contract:stages.${c.stage}`, { defaultValue: c.stage })}
                       {c.start_date && ` · ${String(c.start_date).slice(0,10)}`}
                     </div>
                   </div>
@@ -2949,7 +2951,7 @@ const ManagerRestaurantsPage: React.FC = () => {
                       : p.charge_type === 'combined' ? `Combined (${p.percentage_value}% min)`
                       : p.charge_type === 'additive' ? `Fixed + ${p.percentage_value}%`
                       : 'Fixed'}
-                    {p.billing_day && ` · billing day ${p.billing_day}`}
+                    {p.billing_day && t('admin:restaurantsPage.billingDay', { day: p.billing_day })}
                   </div>
                 </div>
                 <ThemedButton variant="outline" onClick={() => handleLinkFoodcourtPlan(p.id)} disabled={pickerSubmitting}>
@@ -2963,7 +2965,7 @@ const ManagerRestaurantsPage: React.FC = () => {
 
       {/* Delete Confirmation Modal */}
       {showDeleteModal && restaurantToDelete && (
-                <CommonModal isOpen={true} onClose={() => setShowDeleteModal(false)} title="Delete Restaurant" footer={<><ThemedButton variant="cancel" onClick={() => setShowDeleteModal(false)}>{t('admin:restaurantsPage.cancel')}</ThemedButton><ThemedButton variant="primary" onClick={confirmDeleteRestaurant} style={{ background: '#EF4444' }} > Delete Restaurant </ThemedButton></>}>
+                <CommonModal isOpen={true} onClose={() => setShowDeleteModal(false)} title={t('admin:restaurantsPage.deleteRestaurantTitle')} footer={<><ThemedButton variant="cancel" onClick={() => setShowDeleteModal(false)}>{t('admin:restaurantsPage.cancel')}</ThemedButton><ThemedButton variant="primary" onClick={confirmDeleteRestaurant} style={{ background: '#EF4444' }} >{t('admin:restaurantsPage.deleteRestaurantTitle')}</ThemedButton></>}>
 
               <div style={{ textAlign: 'center', padding: '20px 0' }}>
                 <div style={{
@@ -2979,17 +2981,17 @@ const ManagerRestaurantsPage: React.FC = () => {
                   <span style={{ fontSize: '32px', color: '#DC2626' }}>!</span>
                 </div>
                 <h3 style={{ margin: '0 0 12px', fontSize: '18px', fontWeight: '600', color: '#0A2540' }}>
-                  Are you sure you want to delete this restaurant?
+                  {t('admin:restaurantsPage.deleteConfirmTitle')}
                 </h3>
                 <div style={{ textAlign: 'left', margin: '0 auto', maxWidth: '320px' }}>
                   <p style={{ margin: '0 0 12px', fontSize: '14px', color: '#4B5563' }}>
-                    <strong style={{ color: '#DC2626' }}>{restaurantToDelete.name}</strong> and all its data will be permanently deleted:
+                    <strong style={{ color: '#DC2626' }}>{restaurantToDelete.name}</strong> {t('admin:restaurantsPage.deleteWillRemove')}
                   </p>
                   <div style={{ padding: '12px 16px', backgroundColor: '#FEF2F2', borderRadius: '8px', border: '1px solid #FECACA', fontSize: '13px', color: '#991B1B', lineHeight: '1.6' }}>
-                    <div>• All orders, menu items, and categories</div>
-                    <div>• All invoices and payment records</div>
-                    <div>• Staff accounts linked to this restaurant</div>
-                    <div>• Kitchen stations and floor plans</div>
+                    <div>• {t('admin:restaurantsPage.deleteItemOrders')}</div>
+                    <div>• {t('admin:restaurantsPage.deleteItemInvoices')}</div>
+                    <div>• {t('admin:restaurantsPage.deleteItemStaff')}</div>
+                    <div>• {t('admin:restaurantsPage.deleteItemKitchen')}</div>
                     <div style={{ marginTop: '8px', fontWeight: '600' }}>{t('admin:restaurantsPage.thisActionCannotBeUndone')}</div>
                   </div>
                 </div>
@@ -2999,12 +3001,12 @@ const ManagerRestaurantsPage: React.FC = () => {
       )}
 
       {showSuccessModal && (
-        <CommonModal isOpen={true} onClose={() => setShowSuccessModal(false)} title="Password Generated" size="small" footer={<>
-          {successPassword && <ThemedButton variant="secondary" onClick={() => { navigator.clipboard.writeText(successPassword); setPasswordCopied(true); setTimeout(() => setPasswordCopied(false), 2000); }}>{passwordCopied ? 'Copied!' : 'Copy Password'}</ThemedButton>}
+        <CommonModal isOpen={true} onClose={() => setShowSuccessModal(false)} title={t('admin:restaurantsPage.passwordGenerated')} size="small" footer={<>
+          {successPassword && <ThemedButton variant="secondary" onClick={() => { navigator.clipboard.writeText(successPassword); setPasswordCopied(true); setTimeout(() => setPasswordCopied(false), 2000); }}>{passwordCopied ? t('admin:restaurantsPage.copied') : t('admin:restaurantsPage.copyPassword')}</ThemedButton>}
           <ThemedButton onClick={() => setShowSuccessModal(false)}>{t('admin:restaurantsPage.done')}</ThemedButton>
         </>}>
           <div style={{ marginBottom: '20px', fontSize: '14px', color: '#4B5563' }}>
-            {successMessage} Please share this password securely. They should change it after first login.
+            {successMessage} {t('admin:restaurantsPage.sharePasswordSecurely')}
           </div>
           {successPassword && (
             <div style={{ background: '#F1F4F8', border: '1px solid #C7CED6', borderRadius: '8px', padding: '16px', textAlign: 'center', marginBottom: '16px' }}>

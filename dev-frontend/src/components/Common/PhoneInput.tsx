@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import styled from 'styled-components';
+import { useTranslation } from 'react-i18next';
+import { getCountryName, AppLocale } from '../../utils/formatAddress';
 import {
   formatPhoneInput,
   getPhoneErrorMessage,
@@ -211,6 +213,7 @@ const PhoneInput: React.FC<PhoneInputProps> = ({
   onBlur,
   defaultCountry = 'MY'
 }) => {
+  const { t, i18n } = useTranslation();
   const [displayValue, setDisplayValue] = useState('');
   const [isFocused, setIsFocused] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -384,7 +387,12 @@ const PhoneInput: React.FC<PhoneInputProps> = ({
       </InputWrapper>
       {error && <ErrorMessage>{error}</ErrorMessage>}
       {!error && !isFocused && !value && (
-        <HelperText>{selectedCountry.name} phone number ({selectedCountry.minLength}-{selectedCountry.maxLength} digits)</HelperText>
+        <HelperText>{t('common:phoneInput.helper', {
+          defaultValue: '{{country}} phone number ({{min}}-{{max}} digits)',
+          country: getCountryName(selectedCountry.code, (['en', 'ko', 'zh', 'ms'].includes((i18n.language || 'en').slice(0, 2)) ? (i18n.language || 'en').slice(0, 2) : 'en') as AppLocale) || selectedCountry.name,
+          min: selectedCountry.minLength,
+          max: selectedCountry.maxLength,
+        })}</HelperText>
       )}
     </Container>
   );

@@ -1286,5 +1286,6 @@
     "filters": "Penapis",
     "clear": "Kosongkan",
     "done": "Selesai"
-  }
+  },
+  "phoneInput.helper": "Nombor telefon {{country}} ({{min}}-{{max}} digit)"
 }
