@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import styled from 'styled-components';
 import OrderCutoffBadge from './OrderCutoffBadge';
 import {
   OrderWindows, CUTOFF_COLORS, cutoffState, cutoffWhen, deliveryDateLabel, intlLocale
@@ -13,6 +14,21 @@ import {
  *   - 일정 있는 판매자가 0이면 아무것도 그리지 않는다
  */
 export interface CutoffSeller { key: string; name: string; windows: OrderWindows | null | undefined }
+
+/** 박스 바깥 여백 = 페이지 머리줄과 같은 좌우 32px(폰 16px) · 위아래 12px — 화면 끝·탭 줄에 붙지 않게 (2026-12-05). */
+const Box = styled.section<{ $border: string }>`
+  flex-shrink: 0;
+  margin: 12px 32px;
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: #FFFFFF;
+  border: 1px solid ${p => p.$border};
+
+  @media (max-width: 768px) {
+    margin: 10px 16px;
+    padding: 10px 12px;
+  }
+`;
 
 interface Props { sellers: CutoffSeller[]; nowMs: number; storeTimeZone: string }
 
@@ -40,12 +56,9 @@ const OrderCutoffSummary: React.FC<Props> = ({ sellers, nowMs, storeTimeZone }) 
   const anyClosing = todays.some(r => r.st.level === 'closing');
 
   return (
-    <section
+    <Box
       data-testid="order-cutoff-summary"
-      style={{
-        margin: '0 0 12px', padding: '10px 14px', borderRadius: 8, background: '#FFFFFF',
-        border: `1px solid ${anyClosing ? '#FCA5A5' : todays.length ? '#FDE68A' : '#E6EBF1'}`
-      }}
+      $border={anyClosing ? '#FCA5A5' : todays.length ? '#FDE68A' : '#E6EBF1'}
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
         <div style={{ fontSize: 13, fontWeight: 600, color: '#0A2540' }}>{tt('orderCutoff.title', 'Order cutoffs')}</div>
@@ -105,7 +118,7 @@ const OrderCutoffSummary: React.FC<Props> = ({ sellers, nowMs, storeTimeZone }) 
           </table>
         </div>
       )}
-    </section>
+    </Box>
   );
 };
 
