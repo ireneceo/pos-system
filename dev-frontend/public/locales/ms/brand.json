@@ -945,7 +945,10 @@
     "store": "Kedai",
     "share": "Bahagian",
     "uncategorized": "Tiada kategori",
-    "total": "Jumlah"
+    "total": "Jumlah",
+    "separateTitle": "Tiada dalam kategori: invois berasingan {{amount}} ({{count}})",
+    "separateBasis": "Invois ini tiada produk, jadi tiada kategori. Dikira mengikut tarikh invois.",
+    "separateView": "Lihat invois"
   },
   "brandInvoicesPage.toConfirmTab": "Untuk Disahkan",
   "brandInvoicesPage.toConfirmTitle": "Pengesahan pembayaran diperlukan",

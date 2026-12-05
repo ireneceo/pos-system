@@ -73,5 +73,7 @@
   "ui.perm.support": "Komunikasi",
   "ui.perm.settings": "Tetapan",
   "ui.staff.searchPh": "Cari mengikut nama, e-mel, jabatan...",
-  "ui.staff.resetPw": "Set semula kata laluan"
+  "ui.staff.resetPw": "Set semula kata laluan",
+  "staffPage.loginId": "ID Log Masuk",
+  "staffPage.loginIdHint": "taip tepat seperti ini di skrin log masuk"
 }

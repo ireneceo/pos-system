@@ -945,7 +945,10 @@
     "store": "매장",
     "share": "비중",
     "uncategorized": "카테고리 없음",
-    "total": "합계"
+    "total": "합계",
+    "separateTitle": "카테고리에 안 들어간 별도 청구서 {{amount}} ({{count}}건)",
+    "separateBasis": "상품이 없는 청구서라 카테고리가 없습니다. 발행일 기준입니다.",
+    "separateView": "청구서 보기"
   },
   "brandInvoicesPage.toConfirmTab": "확인 대기",
   "brandInvoicesPage.toConfirmTitle": "결제 확인 필요",

@@ -204,6 +204,15 @@ router.get(
  * 금액 = 발주 품목 금액(line_total) — 거래 청구서 품목이 같은 값을 옮겨 적는다(purchaseOrderService).
  *        배송비는 품목이 아니라 따로 센다.
  * 카테고리 = 품목 → 판매 연결(ingredient_seller_products, seller_type='brand') → 브랜드 상품 → 브랜드 상품 카테고리.
+ *   카테고리는 **지금** 상품에 걸린 카테고리를 읽는다 — 상품 카테고리를 바꾸면 지난 판매도 새 카테고리로 옮겨 보인다.
+ *   품목이 상품을 직접 가리키면(poi.brand_product_id) 그것을 먼저 쓴다.
+ *   2026-12-05 Irene «카테고리가 제대로 적용된거야?»: 매장이 재료 연결을 끊거나 정리 스크립트가 연결을 지우면
+ *   지난 발주 줄이 상품을 잃어 «미분류»로 떨어졌다(운영 6줄 RM842.90 — 메뉴판·라이트박스·짜장소스 등).
+ *   연결이 없을 때만 **같은 주인의 브랜드 상품 중 이름이 정확히 같은 것이 하나뿐일 때** 그 상품으로 본다
+ *   (둘 이상이면 고르지 않고 미분류 그대로). 합계는 바뀌지 않고 칸만 바뀐다.
+ *   두 칸 글자 규칙(collation)이 DB 마다 달라(dev 는 섞여 500) 양쪽을 utf8mb4_unicode_ci 로 맞춘다 — 대소문자는 안 가림.
+ * 별도 청구서(브랜드가 손으로 발행한 청구서 — service·royalty 등)는 발주 품목이 아니라 여기(카테고리·상품·매장)에 없다.
+ *   «청구·수금» 탭(revenue-report)에만 «수수료·기타»로 잡힌다.
  *
  * ⚠ 보안: 브랜드는 요청값을 그대로 쓰지 않는다 — `requireBrandScope` 범위(소유∪배정) 안의 것만.
  *   범위 밖 브랜드가 하나라도 섞이면 403. 매장 목록은 그 브랜드들에서 산 매장만 내려 준다.
@@ -276,7 +285,14 @@ router.get(
            JOIN purchase_order_items poi ON poi.purchase_order_id = po.id
            LEFT JOIN restaurants r ON r.id = po.entity_id
            LEFT JOIN ingredient_seller_products isp ON isp.id = poi.ingredient_seller_product_id AND isp.seller_type = 'brand'
-           LEFT JOIN brand_products bp ON bp.id = isp.seller_product_id
+           LEFT JOIN brands sb ON sb.id = po.seller_entity_id
+           LEFT JOIN brand_products bp ON bp.id = COALESCE(
+                poi.brand_product_id,
+                isp.seller_product_id,
+                (SELECT MIN(x.id) FROM brand_products x
+                  WHERE x.owner_user_id = sb.owner_id
+                    AND x.name COLLATE utf8mb4_unicode_ci = poi.description COLLATE utf8mb4_unicode_ci
+                 HAVING COUNT(*) = 1))
            LEFT JOIN brand_product_categories c ON c.id = bp.category_id
           WHERE po.seller_type = 'brand' AND po.entity_type = 'restaurant'
             ${brandIds ? 'AND po.seller_entity_id IN (:brandIds)' : ''}

@@ -73,5 +73,7 @@
   "ui.perm.support": "沟通",
   "ui.perm.settings": "设置",
   "ui.staff.searchPh": "按姓名、邮箱、部门搜索...",
-  "ui.staff.resetPw": "重置密码"
+  "ui.staff.resetPw": "重置密码",
+  "staffPage.loginId": "登录账号",
+  "staffPage.loginIdHint": "在登录页面按原样输入"
 }

@@ -25,6 +25,8 @@ const stripStaffNs = (u?: string | null): string => (u || '').replace(/^r\d+:/i,
 interface Staff {
   id: string;
   username: string;
+  /** 로그인 화면에 그대로 치는 아이디(매장 prefix 포함 r29:kdine) — 연결 계정은 없음(남의 계정) */
+  loginId?: string;
   name: string;
   email: string;
   phone: string;
@@ -225,6 +227,7 @@ const StaffPage: React.FC = () => {
 
   // Password display modal
   const [tempPassword, setTempPassword] = useState('');
+  const [tempLoginId, setTempLoginId] = useState('');
   const [showPasswordModal, setShowPasswordModal] = useState(false);
   const [passwordCopied, setPasswordCopied] = useState(false);
 
@@ -295,6 +298,7 @@ const StaffPage: React.FC = () => {
         id: u.id.toString(),
         // Staff ID 는 내부적으로 매장 prefix(r5:)로 네임스페이스됨 — 화면엔 벗겨서 표시.
         username: stripStaffNs(u.username),
+        loginId: u.access_kind === 'context' ? undefined : (u.username || undefined),
         name: u.full_name || stripStaffNs(u.username) || 'Unknown',
         email: u.email,
         phone: u.phone || '',
@@ -572,6 +576,7 @@ const StaffPage: React.FC = () => {
         const generatedPw = result.generatedPassword;
         handleCloseAddModal();
         if (generatedPw) {
+          setTempLoginId(result.data?.username || '');
           setTempPassword(generatedPw);
           setShowPasswordModal(true);
         }
@@ -694,6 +699,7 @@ const StaffPage: React.FC = () => {
       if (response.ok) {
         const result = await response.json();
         if (result.tempPassword) {
+          setTempLoginId(staff.loginId || '');
           setTempPassword(result.tempPassword);
           setShowPasswordModal(true);
         }
@@ -833,6 +839,11 @@ const StaffPage: React.FC = () => {
                                 </DataTableStatus>
                               )}
                             </StaffName>
+                            {staff.loginId && (
+                              <StaffMeta>
+                                {t('staff:staffPage.loginId', 'Login ID')}: <span style={{ fontFamily: 'monospace', color: '#0A2540', fontWeight: 600 }}>{staff.loginId}</span>
+                              </StaffMeta>
+                            )}
                             <StaffMeta>{staff.email}</StaffMeta>
                           </StaffDetails>
                         </StaffInfo>
@@ -1086,6 +1097,11 @@ const StaffPage: React.FC = () => {
                     disabled
                     style={{ backgroundColor: '#F1F4F8', color: '#4B5563' }}
                   />
+                  {editingStaff.loginId && (
+                    <div style={{ fontSize: '12px', color: '#4B5563', marginTop: '4px' }}>
+                      {t('staff:staffPage.loginId', 'Login ID')}: <span style={{ fontFamily: 'monospace', color: '#0A2540', fontWeight: 600 }}>{editingStaff.loginId}</span> — {t('staff:staffPage.loginIdHint', 'type this exactly on the sign-in screen')}
+                    </div>
+                  )}
                 </FormGroup>
                 <FormGroup>
                   <FormLabel>{t('staff:staffPage.role')}</FormLabel>
@@ -1215,6 +1231,26 @@ const StaffPage: React.FC = () => {
           <div style={{ marginBottom: '20px', fontSize: '14px', color: '#4B5563' }}>
             Please share this password with the staff member. They should change it after first login.
           </div>
+          {tempLoginId && (
+            <div style={{
+              background: '#F1F4F8',
+              border: '1px solid #C7CED6',
+              borderRadius: '8px',
+              padding: '16px',
+              textAlign: 'center',
+              marginBottom: '12px'
+            }}>
+              <div style={{ fontSize: '12px', color: '#4B5563', marginBottom: '8px', fontWeight: 600 }}>
+                {t('staff:staffPage.loginId', 'Login ID')}
+              </div>
+              <div style={{ fontSize: '18px', fontWeight: 700, color: '#0A2540', fontFamily: 'monospace', letterSpacing: '1px', userSelect: 'all' as const }}>
+                {tempLoginId}
+              </div>
+              <div style={{ fontSize: '12px', color: '#4B5563', marginTop: '6px' }}>
+                {t('staff:staffPage.loginIdHint', 'type this exactly on the sign-in screen')}
+              </div>
+            </div>
+          )}
           <div style={{
             background: '#F1F4F8',
             border: '1px solid #C7CED6',

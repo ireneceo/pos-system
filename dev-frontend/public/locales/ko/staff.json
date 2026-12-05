@@ -73,5 +73,7 @@
   "ui.perm.support": "소통",
   "ui.perm.settings": "설정",
   "ui.staff.searchPh": "이름·이메일·부서로 검색...",
-  "ui.staff.resetPw": "비밀번호 초기화"
+  "ui.staff.resetPw": "비밀번호 초기화",
+  "staffPage.loginId": "로그인 아이디",
+  "staffPage.loginIdHint": "로그인 화면에 이대로 입력하세요"
 }

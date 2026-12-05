@@ -75,7 +75,7 @@ function scheduleReason(row: PendingPO): string | null {
 
 /**
  * 오너 승인 화면 = «승인 뒤 보내기»까지 끝나는 화면 (2026-10-04 Fable 판정 owner-po-on-behalf §5).
- *  - 가입 공급업체: 승인 = 공급업체 앱으로 전달(서버 통지).
+ *  - 가입 공급업체: 승인 = 공급업체 앱으로 전달(서버 통지) + 급할 땐 WhatsApp·카톡·이메일로도 직접 알릴 수 있게 같은 단추를 보인다(2026-12-05).
  *  - 외부 공급업체: 시스템이 보내지 않는다 → 승인 뒤 이 화면(또는 상세)에서 WhatsApp·PDF·이메일로 보낸다.
  *  - 승인 전에는 WhatsApp·Email 잠금(승인 안 된 발주를 공급업체에 보내지 않는다). PDF 보기는 검토용으로 열림.
  *  - 방금 승인한 행은 화면 상태로만 남는다(새 DB 칸 0) — 떠나면 사라지고 이후는 상세 화면에서 보낸다.
@@ -489,7 +489,9 @@ const OwnerPoApprovalsPage: React.FC = () => {
                       {formatDate(row.created_at) || '-'}
                     </DataTableCell>
                     <DataTableCell data-label="" align="right" mobileFullWidth>
-                      {/* 순서 고정: 상세 · PDF · (외부만) WhatsApp · Email · 승인 · 반려 — RA 발주 화면과 같은 공용 버튼 */}
+                      {/* 순서 고정: 상세 · PDF · WhatsApp · 카톡/다른 앱 · Email · 승인 · 반려 — RA 발주 화면과 같은 공용 버튼.
+                          가입(앱 사용) 업체도 보인다 — 앱으로 자동 전달되지만 급할 땐 오너가 직접 알릴 수 있게(2026-12-05 Irene).
+                          손으로 여는 공유 창일 뿐 자동 발송 아님. */}
                       <DataTableActions>
                         <ThemedButton size="small" variant="outline" onClick={() => openDetail(row)}>
                           {t('ownerApprovals.details')}
@@ -497,7 +499,7 @@ const OwnerPoApprovalsPage: React.FC = () => {
                         <ThemedButton size="small" variant="outline" disabled={pdfBusy} onClick={() => openPdfPreview(row)}>
                           {t('ownerApprovals.pdf')}
                         </ThemedButton>
-                        {row.is_external && !(isApproved && row.direct_claim_method) && (
+                        {!(isApproved && row.direct_claim_method) && (
                           <>
                             <ThemedButton
                               size="small"

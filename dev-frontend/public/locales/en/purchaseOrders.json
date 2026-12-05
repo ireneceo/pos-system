@@ -782,7 +782,7 @@
     "sendAfterApprove": "Available after approval",
     "approvedBadge": "Approved",
     "justApprovedExternal": "Just approved — this supplier doesn't use the app. Send the order via WhatsApp, PDF or email. Later you can also send it from the order details.",
-    "justApprovedSystem": "Just approved — the order was delivered to the supplier's app.",
+    "justApprovedSystem": "Just approved — the order was delivered to the supplier's app. If it's urgent, you can also let them know via WhatsApp, KakaoTalk or email.",
     "editedBadge": "Edited · awaiting re-approval",
     "tabPending": "Awaiting approval",
     "tabApproved": "Approved",

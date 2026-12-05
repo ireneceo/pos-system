@@ -782,7 +782,7 @@
     "sendAfterApprove": "批准后可发送",
     "approvedBadge": "已批准",
     "justApprovedExternal": "刚刚批准 — 该供应商不使用本应用。请通过 WhatsApp、PDF 或电子邮件发送订单。之后也可在采购单详情中发送。",
-    "justApprovedSystem": "刚刚批准 — 订单已传送到供应商的应用。",
+    "justApprovedSystem": "刚刚批准 — 订单已传送到供应商的应用。如有急事，也可以通过 WhatsApp、KakaoTalk 或电子邮件通知对方。",
     "editedBadge": "已修改 · 等待重新审批",
     "tabPending": "待批准",
     "tabApproved": "已批准",

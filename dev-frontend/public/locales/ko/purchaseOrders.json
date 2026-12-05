@@ -782,7 +782,7 @@
     "sendAfterApprove": "승인 후 보낼 수 있습니다",
     "approvedBadge": "승인됨",
     "justApprovedExternal": "방금 승인 — 이 공급업체는 앱을 쓰지 않습니다. WhatsApp·PDF·이메일로 보내 주세요. 나중에는 발주 상세 화면에서도 보낼 수 있습니다.",
-    "justApprovedSystem": "방금 승인 — 공급업체 앱으로 주문이 전달되었습니다.",
+    "justApprovedSystem": "방금 승인 — 공급업체 앱으로 주문이 전달되었습니다. 급하면 왓츠앱·카톡·이메일로도 알릴 수 있어요.",
     "editedBadge": "수정됨 · 다시 승인 대기",
     "tabPending": "승인 전",
     "tabApproved": "승인 완료",

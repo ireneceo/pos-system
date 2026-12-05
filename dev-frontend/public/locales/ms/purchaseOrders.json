@@ -782,7 +782,7 @@
     "sendAfterApprove": "Tersedia selepas diluluskan",
     "approvedBadge": "Diluluskan",
     "justApprovedExternal": "Baru diluluskan — pembekal ini tidak menggunakan aplikasi. Hantar pesanan melalui WhatsApp, PDF atau e-mel. Anda juga boleh menghantarnya kemudian dari butiran pesanan.",
-    "justApprovedSystem": "Baru diluluskan — pesanan telah disampaikan ke aplikasi pembekal.",
+    "justApprovedSystem": "Baru diluluskan — pesanan telah disampaikan ke aplikasi pembekal. Jika segera, anda juga boleh memaklumkan melalui WhatsApp, KakaoTalk atau e-mel.",
     "editedBadge": "Diedit · menunggu kelulusan semula",
     "tabPending": "Menunggu kelulusan",
     "tabApproved": "Diluluskan",

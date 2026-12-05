@@ -945,7 +945,10 @@
     "store": "Store",
     "share": "Share",
     "uncategorized": "Uncategorized",
-    "total": "Total"
+    "total": "Total",
+    "separateTitle": "Not in categories: separately issued invoices {{amount}} ({{count}})",
+    "separateBasis": "These invoices have no product, so they have no category. Counted by invoice date.",
+    "separateView": "View invoices"
   },
   "brandInvoicesPage.toConfirmTab": "To Confirm",
   "brandInvoicesPage.toConfirmTitle": "Payment confirmation required",

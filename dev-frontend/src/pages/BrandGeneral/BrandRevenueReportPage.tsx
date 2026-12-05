@@ -315,7 +315,36 @@ const BrandRevenueReportPage: React.FC = () => {
             )}
 
             {activeTab === 'categories' && (
-              <CategoryTable rows={sales?.by_category || []} fmt={fmt} catLabel={catLabel} openCats={openCats} setOpenCats={setOpenCats} loading={loading} t={t} total={sales?.totals.amount} />
+              <>
+                <CategoryTable rows={sales?.by_category || []} fmt={fmt} catLabel={catLabel} openCats={openCats} setOpenCats={setOpenCats} loading={loading} t={t} total={sales?.totals.amount} />
+                {/* 2026-12-05 Irene «별도로 인보이스 발행한게 어떻게 되는 거야?» → 권고 A:
+                    카테고리는 발주 품목만 센다. 손으로 발행한 청구서(구독·수수료·기타)는 카테고리가 없어
+                    여기 합계에 안 들어간다 — 빠진 돈이 어디 있는지 한 줄로 보여 주고 «청구·수금» 탭으로 잇는다. */}
+                {!loading && revenue && (revenue.buckets.subscription_sales.count + revenue.buckets.fees_other.count) > 0 && (
+                  <SeparateNote data-testid="separate-invoices-note">
+                    <div>
+                      <strong>
+                        {t('brand:brandSales.separateTitle', 'Not in categories: separately issued invoices {{amount}} ({{count}})', {
+                          amount: fmt(revenue.buckets.subscription_sales.invoiced + revenue.buckets.fees_other.invoiced),
+                          count: revenue.buckets.subscription_sales.count + revenue.buckets.fees_other.count
+                        })}
+                      </strong>
+                      <SeparateDetail>
+                        {[
+                          revenue.buckets.subscription_sales.count > 0
+                            ? `${t('brand:brandRevenue.subscriptionSales', 'Subscription sales (brand plan)')} ${fmt(revenue.buckets.subscription_sales.invoiced)}` : null,
+                          revenue.buckets.fees_other.count > 0
+                            ? `${t('brand:brandRevenue.feesOther', 'Fees & other charges')} ${fmt(revenue.buckets.fees_other.invoiced)}` : null
+                        ].filter(Boolean).join(' · ')}
+                        {' — '}{t('brand:brandSales.separateBasis', 'These invoices have no product, so they have no category. Counted by invoice date.')}
+                      </SeparateDetail>
+                    </div>
+                    <ThemedButton size="small" variant="outline" onClick={() => handleTabChange('invoices')}>
+                      {t('brand:brandSales.separateView', 'View invoices')}
+                    </ThemedButton>
+                  </SeparateNote>
+                )}
+              </>
             )}
 
             {activeTab === 'products' && (
@@ -557,6 +586,12 @@ const Chip = styled.label<{ $on: boolean }>`
   color: ${p => (p.$on ? '#3F37C9' : '#6B7280')}; user-select: none;
   input { margin: 0; accent-color: #635BFF; }
 `;
+const SeparateNote = styled.div`
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  background: #F8FAFC; border: 1px solid #E3E8EE; border-radius: 8px; padding: 12px 16px; margin: 12px 0 16px;
+  font-size: 13px; color: #0A2540;
+`;
+const SeparateDetail = styled.div` font-size: 12px; color: #6B7280; margin-top: 4px; `;
 const BasisNote = styled.div` font-size: 12px; color: #6B7280; margin: 8px 0 12px; `;
 const Panel = styled.div` background: #FFFFFF; border: 1px solid #E3E8EE; border-radius: 8px; padding: 16px; margin: 16px 0; `;
 const PanelTitle = styled.div` font-size: 14px; font-weight: 600; color: #0A2540; margin: 16px 0 8px; `;

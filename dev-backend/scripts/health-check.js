@@ -8664,7 +8664,12 @@ function defineInventoryTests({ demoRestId, demoRaToken, demoBgUserId, demoBgTok
   }
   async function cdCleanExtra(fx) {
     const { sequelize } = require('../config/database');
-    try { await sequelize.query("DELETE FROM invoices WHERE invoice_number LIKE :p", { replacements: { p: `CN-${fx.po.po_number}%` } }); } catch {}
+    // 신용전표 줄(invoice_items)부터 지운다 — 외래키(NO ACTION)라 줄이 남으면 청구서 DELETE 가 실패하고
+    //   catch {} 에 묻혀 개발 DB 에 CN-ZZ-HC-Q6-… 102건이 남았다(2026-12-05 Fable 지적 · 브랜드 매출 «수수료·기타» 부풂).
+    try {
+      await sequelize.query("DELETE FROM invoice_items WHERE invoice_id IN (SELECT id FROM (SELECT id FROM invoices WHERE invoice_number LIKE :p) t)", { replacements: { p: `CN-${fx.po.po_number}%` } });
+      await sequelize.query("DELETE FROM invoices WHERE invoice_number LIKE :p", { replacements: { p: `CN-${fx.po.po_number}%` } });
+    } catch (e) { console.log(c.gray(`      (정리 실패 — 신용전표 CN-${fx.po.po_number}: ${e.message})`)); }
     try { await sequelize.query('DELETE FROM purchase_order_returns WHERE purchase_order_id = :id', { replacements: { id: fx.po.id } }); } catch {}
     try { await sequelize.query('DELETE FROM purchase_order_refunds WHERE purchase_order_id = :id', { replacements: { id: fx.po.id } }); } catch {}
     try { await sequelize.query('DELETE FROM cash_movements WHERE purchase_order_id = :id', { replacements: { id: fx.po.id } }); } catch {}
@@ -17097,6 +17102,44 @@ function defineInternalSettlementTests() {
       if (refund.status !== 400 || refund.body?.code !== 'INTERNAL_SETTLEMENT') return say(`환불 ${refund.status} ${refund.body?.code}`);
       return true;
     } finally { if (po) await hcCleanupPurchaseOrders(po.id, { waitMs: 0 }); await restore(fx); }
+  });
+
+  // 2026-12-05 Irene «카테고리가 제대로 적용된거야? … 프로덕트 카테고리 바꾸면 자동으로 바뀌는 것도 맞아?»
+  //   ① 재료 연결이 끊긴 지난 발주 줄도 같은 주인 상품 이름이 하나로 맞으면 그 상품 카테고리로 잡힘
+  //   ② 상품 카테고리를 바꾸면 지난 판매도 새 카테고리로 옮겨 보임 ③ 같은 이름 상품이 둘이면 고르지 않음(미분류)
+  //   ④ 합계는 그대로
+  test('payment', '브랜드 판매 통계 카테고리 — 끊긴 연결 이름으로 찾기 · 카테고리 바꾸면 따라감 · 같은 이름 둘이면 미분류', async () => {
+    const fx = await fixture(); if (!fx) { console.log(c.gray('      (건너뜀: 데모 브랜드/매장 픽스처 없음)')); return false; }
+    const { BrandProduct, BrandProductCategory, PurchaseOrderItem } = require('../models');
+    const tag = `ZZ-HC-CAT-${Date.now() % 100000000}`;
+    const made = { cats: [], bps: [] }; let po = null;
+    try {
+      const catA = await BrandProductCategory.create({ name: `${tag} A`, owner_user_id: fx.bg.id }); made.cats.push(catA.id);
+      const catB = await BrandProductCategory.create({ name: `${tag} B`, owner_user_id: fx.bg.id }); made.cats.push(catB.id);
+      const mkBp = async (name) => { const b = await BrandProduct.create({ name, category_id: catA.id, owner_user_id: fx.bg.id, unit_price: 1 }); made.bps.push(b.id); return b; };
+      const bp = await mkBp(`${tag} unique`);
+      await mkBp(`${tag} twin`); await mkBp(`${tag} twin`);
+      po = await mkPo(fx, 10);   // 줄 1: 'ZZ-HC-INTERNAL item' 10 (상품 없음)
+      await PurchaseOrderItem.create({ purchase_order_id: po.id, description: bp.name, quantity_ordered: 1, quantity_received: 1, unit_price: 7, line_total: 7 });
+      await PurchaseOrderItem.create({ purchase_order_id: po.id, description: `${tag} twin`, quantity_ordered: 1, quantity_received: 1, unit_price: 3, line_total: 3 });
+      const day = new Date().toISOString().slice(0, 10);
+      const get = async () => (await request('GET', `/brand/sales-report?start=${day}&end=${day}&brand_ids=${fx.brand.id}&restaurant_ids=${fx.rest.id}`, null, fx.bgAuth)).body?.data;
+      const amt = (d, id) => (d?.by_category || []).filter((x) => x.category_id === id).reduce((a, x) => a + x.amount, 0);
+      const d1 = await get();
+      if (!d1) return say('판매 리포트 실패');
+      if (amt(d1, catA.id) !== 7) return say(`① 이름으로 못 찾음 A=${amt(d1, catA.id)}`);
+      const twinRow = (d1.by_product || []).find((p) => p.name === `${tag} twin`);
+      if (!twinRow || twinRow.category_id !== null) return say(`③ 같은 이름 둘인데 골라 버림 ${JSON.stringify(twinRow)}`);
+      await BrandProduct.update({ category_id: catB.id }, { where: { id: bp.id } });
+      const d2 = await get();
+      if (amt(d2, catB.id) !== 7 || amt(d2, catA.id) !== 0) return say(`② 카테고리 바꿈 안 따라감 A=${amt(d2, catA.id)} B=${amt(d2, catB.id)}`);
+      if (d1.totals.amount !== d2.totals.amount) return say(`④ 합계 달라짐 ${d1.totals.amount} → ${d2.totals.amount}`);
+      return true;
+    } finally {
+      if (po) await hcCleanupPurchaseOrders(po.id, { waitMs: 0 });
+      if (made.bps.length) await BrandProduct.destroy({ where: { id: made.bps }, force: true });
+      if (made.cats.length) await BrandProductCategory.destroy({ where: { id: made.cats }, force: true });
+    }
   });
 
   test('payment', '직영 INTERNAL ③ 먼저 현금으로 낸 발주는 청구서도 cash (internal 아님)', async () => {

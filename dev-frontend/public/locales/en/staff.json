@@ -73,5 +73,7 @@
   "ui.perm.support": "Communication",
   "ui.perm.settings": "Settings",
   "ui.staff.searchPh": "Search by name, email, department...",
-  "ui.staff.resetPw": "Reset PW"
+  "ui.staff.resetPw": "Reset PW",
+  "staffPage.loginId": "Login ID",
+  "staffPage.loginIdHint": "type this exactly on the sign-in screen"
 }
