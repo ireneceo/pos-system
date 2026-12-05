@@ -1248,6 +1248,13 @@ Irene: «발주하면 붙는 왓츠앱 메시지들 모두 … 상단에 레스�
 - 메일(메일 앱 열기): 제목 끝 «— 매장명» + 본문 첫 줄 «From: 매장명». PDF 는 원래 주문자 칸이 있어 안 바꿈.
 - 검사: `utils/poShare.test.ts` 26건.
 
+#### 공급업체 글의 날짜 = «3 Nov 2026 (Tue)» (2026-12-05 · 개발서버)
+상황판 지시: «Expected delivery: 2026-11-03T00:00:00.000Z 처럼 기계 원문이 그대로 나감 → 공급업체가 읽는 형식, 말레이시아 기준».
+- `expected_delivery_date` 는 DB 에서 날짜만(DATE)인데 일부 응답은 «그날 0시 UTC» 로 실려 온다.
+- 단일 규칙: 화면 `poShare.ts supplierDateText` · 서버 `dev-backend/utils/supplierDate.js`(같은 글자). «YYYY-MM-DD» · «…T00:00:00.000Z» 는 그 달력 날짜 그대로(하루 밀림 없음), 그 밖의 시각은 `Asia/Kuala_Lumpur`. 못 읽는 값은 원래 글자.
+- 쓰는 곳: 발주 글(왓츠앱·카톡·다른 앱) · 발주 메일 · 받은 주문 공유 · 배송 준비 · 발주 인쇄 화면(배송일·주문일) · 서버 발주 PDF. 반품 요청 글은 날짜 칸이 없다.
+- 검사: `utils/poShare.test.ts` 36건(날짜 11).
+
 
 ---
 

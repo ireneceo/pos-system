@@ -11,7 +11,7 @@
  *   ② 달력 부품 둘(CalendarPicker · DateField)이 **같은 함수**를 쓸 것
  *      — 7/5 에 한쪽만 고쳐 세 달 뒤 같은 신고가 다시 온 것이 이 조항의 이유다.
  */
-import { getMonthLabel, MONTH_NAMES, monthLabelFromYM } from './CalendarPicker';
+import { getMonthLabel, MONTH_NAMES, monthLabelFromYM, formatCalendarDate, getWeekdayLabels } from './CalendarPicker';
 
 describe('달력 월 라벨은 타임존을 타지 않는다', () => {
   test('9월은 어떤 조합에서도 September', () => {
@@ -64,7 +64,7 @@ describe('달력 부품 둘이 같은 함수를 쓴다 (복사본 금지)', () =
   test('DateField 가 CalendarPicker 의 getMonthLabel 을 import 한다', () => {
     const fs = require('fs');
     const src = fs.readFileSync(__dirname + '/DateField.tsx', 'utf8');
-    expect(src).toMatch(/import \{ getMonthLabel \} from '\.\/CalendarPicker'/);
+    expect(src).toMatch(/import \{ getMonthLabel[^}]*\} from '\.\/CalendarPicker'/);
     // 자기 복사본을 다시 만들지 않았는지
     expect(src).not.toMatch(/const getMonthLabel\s*=/);
     expect(src).not.toMatch(/const MONTH_NAMES\s*=/);
@@ -83,6 +83,36 @@ describe('달력 부품 둘이 같은 함수를 쓴다 (복사본 금지)', () =
       expect(src).toMatch(/monthLabelFromYM\(month\)/);
       // 옛 패턴이 되살아나지 않았는지
       expect(src).not.toMatch(/formatDateTime\(new Date\(month \+ '-01'\)/);
+    }
+  });
+});
+
+describe('날짜 칸 글자는 화면 언어를 따른다 (2026-12-05 «Dec 05, 2026» 한국어 화면 신고)', () => {
+  test('영어는 예전 글자 그대로', () => {
+    expect(formatCalendarDate('2026-12-05')).toBe('Dec 05, 2026');
+    expect(formatCalendarDate('2026-12-05', 'en')).toBe('Dec 05, 2026');
+    expect(getMonthLabel(2026, 11, 'en')).toBe('December 2026');
+    expect(getWeekdayLabels('en')[0]).toBe('Su');
+  });
+  test('한국어·중국어·말레이어', () => {
+    expect(formatCalendarDate('2026-12-05', 'ko')).toBe('2026년 12월 5일');
+    expect(formatCalendarDate('2026-12-05T00:00:00.000Z', 'ko')).toBe('2026년 12월 5일');
+    expect(formatCalendarDate('2026-12-05', 'zh')).toBe('2026年12月5日');
+    expect(formatCalendarDate('2026-12-05', 'ms')).toBe('5 Disember 2026');
+    expect(getMonthLabel(2026, 8, 'ko')).toBe('2026년 9월');
+    expect(getWeekdayLabels('ko')).toEqual(['일', '월', '화', '수', '목', '금', '토']);
+  });
+  test('빈 값·잘못된 값은 빈 글자', () => {
+    expect(formatCalendarDate('', 'ko')).toBe('');
+    expect(formatCalendarDate(null, 'ko')).toBe('');
+    expect(formatCalendarDate('abc', 'ko')).toBe('');
+  });
+  test('DateField·DateRangeField 가 자기 날짜 글자 함수를 다시 만들지 않는다', () => {
+    const fs = require('fs');
+    for (const f of ['DateField.tsx', 'DateRangeField.tsx']) {
+      const src = fs.readFileSync(__dirname + '/' + f, 'utf8');
+      expect(src).toMatch(/formatCalendarDate/);
+      expect(src).not.toMatch(/toLocaleDateString\('en-US'/);
     }
   });
 });

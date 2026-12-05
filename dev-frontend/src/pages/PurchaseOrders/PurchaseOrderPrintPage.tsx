@@ -13,7 +13,7 @@ import { useTranslation } from 'react-i18next';
 import { getAuthToken } from '../../utils/auth';
 import { useAuth } from '../../contexts/AuthContext';
 import { withOwnerPoScope } from '../../utils/ownerPoScope';
-import { isRealSupplierSku, supplierFacingName } from '../../utils/poShare';
+import { isRealSupplierSku, supplierFacingName, supplierDateText, SUPPLIER_DATE_TZ } from '../../utils/poShare';
 import { lineQtyText } from '../../utils/unitConversion';
 
 interface POItem {
@@ -285,7 +285,7 @@ const PurchaseOrderPrintPage: React.FC<PrintPageProps> = ({ forceSellerView = fa
         <KvBox>
           <strong>{data.status.toUpperCase()}</strong>
           {/* 발주일 = 보낸 시각(submitted_at). 장바구니에 담은 시각(created_at)은 발주일이 아니다 — 안 보낸 초안만 그걸로 (2026-09-21 Irene) */}
-          <div>{t('print.orderDate', 'Order date')}: {(data.submitted_at || data.created_at)?.slice(0, 10)}</div>
+          <div>{t('print.orderDate', 'Order date')}: {supplierDateText(data.submitted_at || data.created_at)}</div>
         </KvBox>
       </HeaderRow>
 
@@ -308,7 +308,7 @@ const PurchaseOrderPrintPage: React.FC<PrintPageProps> = ({ forceSellerView = fa
           </div>
           {data.expected_delivery_date && (
             <div style={{ marginTop: 8, fontSize: 12, color: '#4B5563' }}>
-              {t('print.expectedDelivery', 'Expected delivery')}: {data.expected_delivery_date}
+              {t('print.expectedDelivery', 'Expected delivery')}: {supplierDateText(data.expected_delivery_date)}
             </div>
           )}
         </InfoBox>
@@ -391,7 +391,7 @@ const PurchaseOrderPrintPage: React.FC<PrintPageProps> = ({ forceSellerView = fa
       )}
 
       <div style={{ marginTop: 32, paddingTop: 16, borderTop: '1px solid #C7CED6', textAlign: 'center', fontSize: 11, color: '#6B7280' }}>
-        {t('print.generated', 'Generated')} {new Date().toISOString().slice(0, 16).replace('T', ' ')}
+        {t('print.generated', 'Generated')} {new Date().toLocaleString('en-GB', { timeZone: SUPPLIER_DATE_TZ, day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })}
       </div>
     </PrintRoot>
   );

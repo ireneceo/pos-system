@@ -12,7 +12,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import ReactDOM from 'react-dom';
 import styled from 'styled-components';
 import { getRestaurantTimezone } from '../../utils/timezone';
-import { getMonthLabel } from './CalendarPicker';
+import { getMonthLabel, getWeekdayLabels, formatCalendarDate } from './CalendarPicker';
 import { useTranslation } from 'react-i18next';
 
 interface DateFieldProps {
@@ -31,7 +31,6 @@ interface DateFieldProps {
   dropdownPortal?: boolean;
 }
 
-const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 
 const formatDate = (d: Date): string =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -68,22 +67,7 @@ const getFirstDayOfMonth = (year: number, month: number): number =>
 //   ⚠ 같은 결함을 CalendarPicker 는 2026-07-05 에 고쳤는데 **이 파일이 빠져 있었다.**
 //     그래서 이번엔 복사하지 않고 **CalendarPicker 의 함수를 그대로 가져다 쓴다** — 단일 소스.
 
-const formatDisplayDate = (s: string | null | undefined): string => {
-  const datePart = String(s || '').slice(0, 10);
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(datePart);
-  if (!match) return '';
-  const y = Number(match[1]);
-  const m = Number(match[2]);
-  const d = Number(match[3]);
-  // DATEONLY fields are pure calendar dates with no time-of-day — formatting them through
-  // a browser-local Date and then reinterpreting in restaurant timezone can shift by a day
-  // when browser is east of restaurant. Anchor to UTC + format in UTC so the calendar date
-  // always displays as stored. (DATETIME fields — order times, invoice issued_at — still use
-  // getRestaurantTimezone() per CLAUDE.md timezone rule.)
-  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-US', {
-    year: 'numeric', month: 'short', day: '2-digit', timeZone: 'UTC'
-  });
-};
+// 표시 글자는 CalendarPicker 의 formatCalendarDate 단일 소스(화면 언어 따름 · UTC 고정 — DATEONLY 하루 밀림 방지)
 
 const DateField: React.FC<DateFieldProps> = ({
   value,
@@ -98,7 +82,7 @@ const DateField: React.FC<DateFieldProps> = ({
   required,
   dropdownPortal,
 }) => {
-  const { t } = useTranslation('common');
+  const { t, i18n } = useTranslation('common');
   const [isOpen, setIsOpen] = useState(false);
   const today = new Date();
   const initial = parseDate(value || '') || today;
@@ -189,9 +173,9 @@ const DateField: React.FC<DateFieldProps> = ({
 
     return (
       <MonthContainer>
-        <MonthLabel>{getMonthLabel(viewYear, viewMonth)}</MonthLabel>
+        <MonthLabel>{getMonthLabel(viewYear, viewMonth, i18n.language)}</MonthLabel>
         <WeekdayRow>
-          {WEEKDAYS.map(w => <Weekday key={w}>{w}</Weekday>)}
+          {getWeekdayLabels(i18n.language).map(w => <Weekday key={w}>{w}</Weekday>)}
         </WeekdayRow>
         <DaysGrid>
           {days.map((date, i) => {
@@ -235,7 +219,7 @@ const DateField: React.FC<DateFieldProps> = ({
           </svg>
         </CalendarIcon>
         <DisplayText $hasValue={!!value}>
-          {value ? formatDisplayDate(value) : (placeholder ?? t('common:ui.dateField.selectDate'))}
+          {value ? formatCalendarDate(value, i18n.language) : (placeholder ?? t('common:ui.dateField.selectDate'))}
         </DisplayText>
         {value && !disabled && !required && (
           <ClearButton onClick={handleClear} aria-label="Clear">×</ClearButton>
@@ -265,7 +249,7 @@ const DateField: React.FC<DateFieldProps> = ({
             </CalendarHeader>
             <CalendarBody>{renderMonth()}</CalendarBody>
             <Footer>
-              <TodayButton type="button" onClick={() => handleDayClick(new Date())}>Today</TodayButton>
+              <TodayButton type="button" onClick={() => handleDayClick(new Date())}>{t('common:time.today')}</TodayButton>
             </Footer>
           </PickerPanel>
         );

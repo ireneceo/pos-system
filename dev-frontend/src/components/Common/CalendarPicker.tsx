@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import styled from 'styled-components';
+import { useTranslation } from 'react-i18next';
 
 // Types
 interface CalendarPickerProps {
@@ -11,7 +12,6 @@ interface CalendarPickerProps {
 }
 
 // Helpers
-const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 
 const formatDate = (d: Date): string => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -55,7 +55,40 @@ const getFirstDayOfMonth = (year: number, month: number): number =>
 //     그래서 라벨 함수를 여기서 **export 해 공유**한다. 복사로 고치면 세 번째가 생긴다.
 export const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December'];
-export const getMonthLabel = (year: number, month: number): string => `${MONTH_NAMES[month]} ${year}`;
+// 화면 언어(ko/zh/ms)면 그 언어로 — Intl 을 **UTC 고정 날짜 + timeZone UTC** 로 써서 라벨만 바꾼다(위 달 밀림과 무관).
+// 영어(또는 언어 없음)는 예전 글자 그대로. (2026-12-05 Irene: 한국어 화면에 «Dec 05, 2026» 영어 날짜)
+const calendarLocale = (lang?: string): string | null => {
+  const l = (lang || 'en').slice(0, 2);
+  return l === 'ko' ? 'ko-KR' : l === 'zh' ? 'zh-CN' : l === 'ms' ? 'ms-MY' : null;
+};
+export const getMonthLabel = (year: number, month: number, lang?: string): string => {
+  const loc = calendarLocale(lang);
+  if (!loc) return `${MONTH_NAMES[month]} ${year}`;
+  return new Intl.DateTimeFormat(loc, { year: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(year, month, 1)));
+};
+const EN_WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+/** 달력 머리 요일(0=일). 2026-11-01 = 일요일 */
+export const getWeekdayLabels = (lang?: string): string[] => {
+  const loc = calendarLocale(lang);
+  if (!loc) return EN_WEEKDAYS;
+  const f = new Intl.DateTimeFormat(loc, { weekday: 'short', timeZone: 'UTC' });
+  return [0, 1, 2, 3, 4, 5, 6].map(i => f.format(new Date(Date.UTC(2026, 10, 1 + i))));
+};
+/**
+ * 날짜 칸(DateField·DateRangeField)에 보이는 'YYYY-MM-DD' 글자. DATEONLY 는 시각이 아니라
+ * 달력 날짜라 UTC 로 고정해 그린다(브라우저↔매장 시차로 하루 밀리지 않게).
+ * 영어 = «Dec 05, 2026»(예전 그대로) · 한국어 = «2026년 12월 5일» · 중국어 = «2026年12月5日» · 말레이 = «5 Disember 2026»
+ */
+export const formatCalendarDate = (s: string | null | undefined, lang?: string): string => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || '').slice(0, 10));
+  if (!match) return '';
+  const y = Number(match[1]); const m = Number(match[2]); const d = Number(match[3]);
+  if (!y || !m || !d) return '';
+  const date = new Date(Date.UTC(y, m - 1, d));
+  const loc = calendarLocale(lang);
+  if (!loc) return date.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: '2-digit', timeZone: 'UTC' });
+  return date.toLocaleDateString(loc, { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
+};
 
 /**
  * `"2026-09"` → `"September 2026"`. 월별 보고서의 월 이름 단일 소스.
@@ -81,6 +114,8 @@ const CalendarPicker: React.FC<CalendarPickerProps> = ({
   onClose,
   isOpen
 }) => {
+  const { i18n } = useTranslation();
+  const lang = i18n.language;
   const today = new Date();
   const [viewMonth, setViewMonth] = useState(today.getMonth());
   const [viewYear, setViewYear] = useState(today.getFullYear());
@@ -181,9 +216,9 @@ const CalendarPicker: React.FC<CalendarPickerProps> = ({
 
     return (
       <MonthContainer>
-        <MonthLabel>{getMonthLabel(year, month)}</MonthLabel>
+        <MonthLabel>{getMonthLabel(year, month, lang)}</MonthLabel>
         <WeekdayRow>
-          {WEEKDAYS.map(w => <Weekday key={w}>{w}</Weekday>)}
+          {getWeekdayLabels(lang).map(w => <Weekday key={w}>{w}</Weekday>)}
         </WeekdayRow>
         <DaysGrid>
           {days.map((date, i) => {

@@ -301,3 +301,36 @@ describe('메일에도 매장 이름 (제목 끝 + 본문 첫 줄)', () => {
     expect(m.body.startsWith('Dear LSH,')).toBe(true);
   });
 });
+
+// 2026-12-05 Irene «Expected delivery: 2026-11-03T00:00:00.000Z 처럼 기계 원문 → 읽는 형식(말레이시아 기준)»
+describe('공급업체 글의 배송일 = «3 Nov 2026 (Tue)»', () => {
+  const { supplierDateText } = require('./poShare');
+  test.each([
+    ['2026-11-03', '3 Nov 2026 (Tue)'],
+    ['2026-11-03T00:00:00.000Z', '3 Nov 2026 (Tue)'],      // DATE 가 0시 UTC 로 실려 온 것 — 하루 밀리지 않음
+    ['2026-11-02T16:30:00.000Z', '3 Nov 2026 (Tue)'],      // 진짜 시각 → 말레이시아 날짜
+    ['2026-11-02T15:59:00.000Z', '2 Nov 2026 (Mon)'],
+    ['2026-09-01', '1 Sep 2026 (Tue)'],
+    [null, ''],
+    ['not-a-date', 'not-a-date'],
+  ])('%s → %s', (v, want) => { expect(supplierDateText(v)).toBe(want); });
+
+  const po: SharePO = { id: 57063, po_number: 'PO-R38-20261102-001', expected_delivery_date: '2026-11-03T00:00:00.000Z', items: [] };
+  test('왓츠앱·카톡 발주 글', () => {
+    const s = poShareText(po, fmt);
+    expect(s).toContain('Expected delivery: 3 Nov 2026 (Tue)');
+    expect(s).not.toContain('T00:00');
+  });
+  test('받은 주문 공유·배송 준비 글', () => {
+    expect(sellerOrderShareText(po, fmt, 'Other')).toContain('Delivery: 3 Nov 2026 (Tue)');
+    expect(sellerPackingListText(po, fmt, 'Other')).toContain('Delivery: 3 Nov 2026 (Tue)');
+  });
+  test('발주 메일', () => {
+    const orig = window.location; let href = '';
+    delete (window as any).location; (window as any).location = { set href(v: string) { href = v; }, get href() { return href; } };
+    const { sharePoViaEmail } = require('./poShare');
+    sharePoViaEmail({ ...po, seller: { name: 'LSH', email: 'a@b.c' } }, fmt);
+    (window as any).location = orig;
+    expect(decodeURIComponent(href)).toContain('Expected: 3 Nov 2026 (Tue)');
+  });
+});

@@ -331,7 +331,7 @@ td { padding: 10px 12px; border-bottom: 1px solid #F3F4F6; font-size: 13px; }
 <h1>Purchase Order</h1>
 <div class="meta">
   <strong>${po.po_number || `#${po.id}`}</strong> · ${new Date(require('../utils/poOrderedAt').orderedAtOf(po) || Date.now()).toLocaleDateString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' })}
-  ${po.expected_delivery_date ? ` · Expected: ${po.expected_delivery_date}` : ''}
+  ${po.expected_delivery_date ? ` · Expected delivery: ${require('../utils/supplierDate').supplierDateText(po.expected_delivery_date)}` : ''}
 </div>
 <div class="parties">
   <div class="party">
@@ -358,7 +358,7 @@ td { padding: 10px 12px; border-bottom: 1px solid #F3F4F6; font-size: 13px; }
   </tbody>
 </table>
 ${po.notes ? `<div class="notes"><h3>Notes</h3>${po.notes.replace(/\n/g, '<br>')}</div>` : ''}
-<div class="footer">Generated via PurpleHere · ${new Date().toLocaleString('en-MY')}</div>
+<div class="footer">Generated via PurpleHere · ${new Date().toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' })}</div>
 <script>window.onload = function() { setTimeout(() => window.print(), 300); };</script>
 </body></html>`;
 

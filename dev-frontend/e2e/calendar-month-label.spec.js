@@ -30,6 +30,8 @@ test.describe('달력 월 라벨 — 타임존이 달라도 안 밀린다', () =
     const { token, user } = await demoLogin(request, baseURL, 'demo_restaurant_admin');
     await page.context().addInitScript(([t, r]) => {
       localStorage.setItem('auth_token', t); localStorage.setItem('currentUserRole', r);
+      // 이 검사는 타임존 밀림만 본다 — 달 이름이 화면 언어를 따르게 된 뒤(2026-12-05) 영어 화면으로 고정
+      localStorage.setItem('i18nextLng', 'en');
     }, [token, 'Restaurant Admin']);
     const pageErrors = [];
     page.on('pageerror', (e) => pageErrors.push(String(e)));

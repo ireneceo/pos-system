@@ -46,6 +46,35 @@ export interface SharePO {
   buyer?: { name?: string | null } | null;
 }
 
+/** 공급업체에 나가는 글의 날짜 기준 시간대 — 시장 = 말레이시아(백엔드 PDF 도 같은 값). */
+export const SUPPLIER_DATE_TZ = 'Asia/Kuala_Lumpur';
+
+/**
+ * 공급업체가 읽는 날짜 «3 Nov 2026 (Tue)» — 왓츠앱·카톡·메일·배송 준비·인쇄(PDF) 공용.
+ *
+ * Irene 2026-12-05 «Expected delivery: 2026-11-03T00:00:00.000Z 처럼 기계 원문이 그대로 나감 → 읽는 형식, 말레이시아 기준».
+ * expected_delivery_date 는 DB 에서 날짜만(DATE)인데, 어떤 응답은 그걸 «그날 0시 UTC» 로 실어 보낸다.
+ * → «YYYY-MM-DD» 또는 «YYYY-MM-DDT00:00:00(.000)Z» 는 그 달력 날짜 그대로(시간대 계산으로 하루 밀리지 않게),
+ *   그 밖의 시각은 말레이시아 시간으로 바꿔 날짜를 읽는다. 못 읽는 값은 원래 글자 그대로.
+ * 달 이름은 en-US 짧은 이름을 쓴다(en-GB 는 9월을 «Sept» 로 써서 글자 수가 들쭉날쭉).
+ */
+export function supplierDateText(value: string | Date | null | undefined, timeZone: string = SUPPLIER_DATE_TZ): string {
+  if (value == null || value === '') return '';
+  let d: Date;
+  let tz = timeZone;
+  const m = typeof value === 'string' ? /^(\d{4})-(\d{2})-(\d{2})(?:T00:00:00(?:\.0+)?Z)?$/.exec(value.trim()) : null;
+  if (m) {
+    d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+    tz = 'UTC';
+  } else {
+    d = value instanceof Date ? value : new Date(String(value));
+  }
+  if (Number.isNaN(d.getTime())) return String(value);
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: tz, year: 'numeric', month: 'short', day: 'numeric', weekday: 'short' }).formatToParts(d);
+  const get = (k: string) => parts.find((p) => p.type === k)?.value || '';
+  return `${get('day')} ${get('month')} ${get('year')} (${get('weekday')})`;
+}
+
 /**
  * 메시지 **맨 첫 줄 = 주문한 매장 이름** (굵게).
  *
@@ -199,7 +228,7 @@ export function poShareText(po: SharePO, formatQuantity: (q: any) => string, b: 
     `\n${b(`Items (${count})`)}\n` +
     `${poItemLines(po, formatQuantity, b) || '(none)'}\n\n` +
     `${b(`TOTAL: ${cur} ${parseFloat(String(po.total_amount || '0')).toFixed(2)}`)}\n` +
-    `${po.expected_delivery_date ? '\nExpected delivery: ' + po.expected_delivery_date : ''}` +
+    `${po.expected_delivery_date ? '\nExpected delivery: ' + supplierDateText(po.expected_delivery_date) : ''}` +
     `${po.delivery_address ? '\nDeliver to: ' + po.delivery_address : ''}` +
     `\n\nPlease confirm this order.`
   );
@@ -217,7 +246,7 @@ export function sharePoViaEmail(po: SharePO, formatQuantity: (q: any) => string)
     `PO #: ${po.po_number || po.id}\n\n` +
     `Items (${(po.items || []).length}):\n${poItemLines(po, formatQuantity) || '(none)'}\n\n` +
     `Total: ${getCurrencySymbol(po.currency || 'MYR')} ${parseFloat(String(po.total_amount || '0')).toFixed(2)}\n` +
-    `${po.expected_delivery_date ? 'Expected: ' + po.expected_delivery_date + '\n' : ''}` +
+    `${po.expected_delivery_date ? 'Expected: ' + supplierDateText(po.expected_delivery_date) + '\n' : ''}` +
     `${po.delivery_address ? 'Deliver to: ' + po.delivery_address + '\n' : ''}` +
     `\nPlease confirm receipt of this order.\n\nThank you.`
   );
@@ -283,7 +312,7 @@ export function sellerOrderShareText(
   return (
     buyerHeadLine(buyerNameOf(po), b) +
     `${b('ORDER')} ${po.po_number || '#' + po.id}\n` +
-    `${po.expected_delivery_date ? 'Delivery: ' + po.expected_delivery_date + '\n' : ''}` +
+    `${po.expected_delivery_date ? 'Delivery: ' + supplierDateText(po.expected_delivery_date) + '\n' : ''}` +
     `${po.delivery_address ? 'Deliver to: ' + po.delivery_address + '\n' : ''}` +
     `${po.notes ? 'Note: ' + po.notes + '\n' : ''}` +
     `\n${body || '(none)'}\n\n` +
@@ -324,7 +353,7 @@ export function sellerPackingListText(
   return (
     buyerHeadLine(buyerNameOf(po), b) +
     `${b('PACKING')} ${po.po_number || '#' + po.id}\n` +
-    `${po.expected_delivery_date ? 'Delivery: ' + po.expected_delivery_date + '\n' : ''}` +
+    `${po.expected_delivery_date ? 'Delivery: ' + supplierDateText(po.expected_delivery_date) + '\n' : ''}` +
     `${po.delivery_address ? 'Deliver to: ' + po.delivery_address + '\n' : ''}` +
     `${po.notes ? 'Note: ' + po.notes + '\n' : ''}` +
     `\n${body || '(none)'}\n\n` +

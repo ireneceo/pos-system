@@ -1,5 +1,31 @@
 ## 현재 작업 상태
-**마지막 업데이트:** 2026-12-05 레스토랑 화면 문구 정리 (작업방 0e59d986)
+**마지막 업데이트:** 2026-12-05 공급업체 글 배송일 읽기 좋게 (작업방 0e20c18e)
+
+### ✅ 완료 (2026-12-05) — 공급업체에 나가는 글의 배송일 «3 Nov 2026 (Tue)» (말레이시아 기준) [Claude Code · 작업방 0e20c18e]
+- 상황판 지시: 발주 57063(데모 38) 왓츠앱 «Expected delivery: 2026-11-03T00:00:00.000Z» 기계 원문 → 읽는 형식 · 카톡/다른 앱·메일·배송 준비·반품도 같이
+- 원인: 배송일은 DB 에서 날짜만(DATE)인데 응답이 «그날 0시 UTC» 로 실어 보냄 → 공유 글이 그 값을 그대로 붙임
+- 고침: `utils/poShare.ts supplierDateText`(날짜만/0시 UTC 는 그 달력 날짜 그대로, 진짜 시각은 말레이시아 시간) 한 곳 → 발주 왓츠앱·카톡·다른 앱(`poShareText`)·발주 메일(`sharePoViaEmail`)·받은 주문 공유·배송 준비 글 · 발주 인쇄 화면(`PurchaseOrderPrintPage` 배송일·주문일·인쇄 시각 — 주문일·인쇄 시각도 UTC 로 잘라 쓰던 것) · 서버 발주 PDF(`utils/supplierDate.js` 같은 규칙 · 바닥글 시각 말레이시아)
+- 반품 요청 글(`returnShare.ts`)은 날짜가 없음 — 고칠 것 없음
+- 검증: jest poShare 36/36(새 11 · 고장주입 시 8 실패 확인) · 서버 PDF 실호출 57063 «Expected delivery: 3 Nov 2026 (Tue)» · 타입 신규 0 · print-guard 8/8 · design-guard 신규 0
+- 손 안 댐: 매장 쪽 발주 대기 화면(`PurchaseOrderStagingPage.tsx:645`)의 «Expected: …» 도 원문 날짜 — 공급업체에 안 나가는 내부 화면이라 범위 밖
+- Fable 안 씀 — 날짜 표시 글자(테스트로 갈림). check-sensitive-diff 가 `purchase-orders-workflow.js` 를 파일 이름으로 «돈» 칸에 넣지만 바뀐 줄은 PDF 머리 날짜 글자·바닥글 시간대뿐
+- 운영 반영: 다음 배포 때
+
+### ✅ 완료 (2026-12-05) — 날짜 칸(DateField·DateRangeField·달력) 글자를 화면 언어로 [Claude Code · 작업방 e51100f1]
+- Irene «새 레스토랑 추가 창 구독 기간이 한국어 화면에서도 «Dec 05, 2026 — Dec 05, 2027» · 같은 날짜 함수 쓰는 다른 화면도»
+- 원인: 공용 `components/Common/DateField.tsx`·`DateRangeField.tsx` 가 표시 글자를 `en-US` 로 박음 · 달력 머리(달 이름·요일)도 영어 고정(`CalendarPicker.tsx`)
+- 고침: `CalendarPicker.tsx` 에 `formatCalendarDate`·`getWeekdayLabels`·`getMonthLabel(…, lang)` 한 곳 — 영어는 예전 글자 그대로, 한국어 «2026년 12월 5일»·중국어 «2026年12月5日»·말레이 «5 Disember 2026» (UTC 고정이라 하루 밀림 없음). 두 날짜 칸이 이것만 씀 → 이 부품을 쓰는 화면 51곳 전부 같이 바뀜
+- 달력 아래 «Today» 단추도 번역(`common:time.today`)
+- 검증: jest `monthLabel.guard.test.ts` 12/12(새 4) · 실브라우저 데모 38 예약 화면 ko «2026년 12월 5일»·en «Dec 05, 2026»(예전 그대로)·zh «2026年12月5日»·ms «5 Disember 2026» · 달력 머리·요일·오늘 단추 그 언어 · 화면 오류 0 · e2e `calendar-month-label.spec.js` 영어 화면 고정(타임존 검사라) 통과 · 빌드 2회 · verify-all --full 23/24(deploy-ready = 배포 준비 몫) · Fable 안 씀 — 표시 글자 수정(실측으로 갈림)
+- 브랜드 «새 레스토랑 추가» 창은 브랜드 시험 계정 로그인 코드를 방이 직접 만드는 것이 거부돼 직접 열어 보지 못함 — 같은 부품(DateRangeField)이라 같은 결과 예상
+- 남은 것(손 안 댐): 월별 보고서 달 이름(`monthLabelFromYM`)·예약 화면 제목 등 화면 문구는 영어 그대로
+- 운영 반영: 다음 배포 때
+
+### ✅ 완료 (2026-12-05) — 알림 «모두 지우기» 확인용 «시험 알림 보내기» 명령 [Claude Code · 작업방 5bed5e4a]
+- Irene(상황판 확인 시도 못 함) «dev 에서 알림을 2장 이상 띄우는 방법을 준비하고 직접 띄워서 확인한 뒤 보고에 적어 줘»
+- 새 파일 `dev-backend/scripts/dev-send-test-alerts.js`(개발 전용 · 데모 시험 계정만 · 기존 /api/push/test N번 · 주문 종류라 안 닫힘 · 최대 5장 · DB 데이터 0)
+- 사용: 시험 계정으로 화면 연 뒤 `cd /var/www/dev-backend && node scripts/dev-send-test-alerts.js`(기본 restaurant 3장 · `--as <역할키> --count N`)
+- 확인: 실브라우저 데모 38 → 명령 «보냄 3/3» → 카드 3장 · «모두 지우기 (3)» → 0장 · 화면 오류 0 · 미커밋(다음 /개발완료 때)
 
 ### ✅ 완료 (2026-12-05) — 브랜드 › 레스토랑 화면 한국어·영어 문구 정리 [Claude Code · 작업방 0e59d986]
 - `pages/Manager/RestaurantsPage.tsx`(브랜드·푸드코트 총괄 레스토랑 목록·추가·수정·삭제·비밀번호 창) 영어 고정 문구 → 번역 키(4언어 admin.json 새 키 62) · 낱말 직역 고침(«추가 레스토랑»→«레스토랑 추가» · «생성 신규 계정»→«새 계정 만들기» · «보기 리포트»·«내보내기 데이터»·«업데이트 레스토랑» 등, zh·ms 도) · 같은 직역을 쓰던 owner.json 2키·restaurantSubscriptionsPage 1키 값도
@@ -86,7 +112,10 @@
 - 2차(Irene «권고대로 진행해 줘» · Fable 권고 2개): ① 매장 이름 = «매장명 (지점명)»(지점명 비었거나 이름에 이미 있으면 매장명만) — `poBuyerName.restaurantDisplayName` 을 보내는 쪽(발주 목록·상세)과 받는 쪽(`seller-orders.js resolveBuyerInfo`) 둘 다 씀 ② 발주·반품 메일(메일 앱 열기) 제목 끝 «— 매장명» + 본문 첫 줄 «From: 매장명»
   - 검증: jest 26/26 · 고장주입(메일 제목 이름 뺌 → 1건 실패 → 원복) · 데모 매장 38 에 지점명 잠깐 넣고 실호출 — 매장 상세·발주 대기 «FOODCOURT CENTRAL (Bangsar)» · 공급업체 받은 주문 88113 같은 이름 → 지점명 원래대로(NULL) 되돌림 확인 · 매장 85 «Test Restarunt (IOI mall)» · 타입 새 오류 0 · build:dev · verify-all --full 23/24(실패 1 = 배포 준비 몫: 배포 기록 파일·SW 버전) · health-check·mount sweep 통과
   - Fable 2차 안 부름 — Fable 이 낸 권고를 그대로 구현한 것이고 글 모양만 바뀜(되돌리기 쉬움)
-  - 운영 반영: 다음 배포 때
+  - 운영 반영: 12/03 배포(SW 6.35)에 들어감(12/05 /개발완료 기록 기준)
+- 3차(2026-12-05 · 상황판 확인 시도 «WhatsApp 단추를 못 찾음» → 확인용 자리 만들기): 단추는 **외부 업체 + 보낸 뒤 상태**에서만 보임(발주 대기 화면은 오너 승인 매장이면 잠김)
+  - 확인용 자리: 데모 매장 38 발주 57063(PO-R38-20261102-001 · Fresh Farms KL 외부 · 제출됨) · 매장 38 지점명 «Bangsar» 넣어 둠(확인용 · 지우지 않음) → 첫 줄 «FOODCOURT CENTRAL (Bangsar)»
+  - 실브라우저 검사 `e2e/po-share-buyer-name.spec.js` 새로 — 3회×2 = 6/6(재시도 없음) · 고장주입(서버 buyer_name 뺌 → 실패 «*PURCHASE ORDER*» → 원복 통과). 처음 1회 실패는 데모 계정 언어가 한국어로 바뀌어 단추 이름이 «이메일» 이었던 것 → 영어·한국어 둘 다 받게 고침
 
 ### (이전) 답 기다림: 매장 이름 옆에 지점 이름도 붙이고, 발주·반품 이메일에도 매장 이름을 넣을까요? → Irene «권고대로 진행해 줘» → 위 2차
 
@@ -136,6 +165,7 @@
 - 발주 «이미 결제함» 뒷일(Fable): C8 플래그 계약 · 신고 승인 drawerSkipped 안내 · 정기 발주 신고 승인 notePlaced · /pay 승인 대기 막기
 - 폰 요약 카드 다른 목록으로 확대(Fable 설계 §7) · 근무표 보드 2단계
 - health-check «지각» 검사 자정 직후 거짓 실패 — 자정 건너뛰기 한 줄(짝 검사 «지각 알림» 처럼)
+- 매장 쪽 발주 대기 화면(`PurchaseOrderStagingPage.tsx:645`) «Expected: …» 도 원문 날짜(공급업체에 안 나감 · 12-05 0e20c18e 범위 밖)
 - 인쇄 지킴이 multi_auto_print 규칙: 주방 프린터 꺼진(enabled=false) 기기도 «자동 인쇄» 로 셈 — 매장 8 에서 확인(12-04 점검)
 
 ### ✅ 완료 (2026-12-01) — PurpleHere 운영 배포(버튼) 성공 [Claude Code · 배포 준비 작업방 b0fd36ad]
