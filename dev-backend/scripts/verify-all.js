@@ -293,7 +293,9 @@ function runGate(gate, extraEnv) {
       //   «앞쪽은 통과» 로 오독된다(실제로는 관문에 막혀 전부 실패였다). 실패 줄·요약·GATE_BLOCKED 는 전부 보인다.
       const lines = r.out.trim().split('\n');
       const failLines = lines.filter((l) => /^\s*✗ |GATE_BLOCKED|=== Summary|^\s+\[[^\]]+\] \S+ → /.test(l));
-      if (failLines.length > 15) {
+      // 2026-12-06: mount 는 두 sweep 출력을 이어 붙여 «끝 15줄» 이 뒤 sweep(통과)만 보여 줬다 —
+      //   앞 sweep(RA·BG) 실패가 가려져 «105/105 OK 인데 실패» 로 보였다. 실패 줄이 있으면 개수와 상관없이 전부 보인다.
+      if (failLines.length > 15 || (gate.id === 'mount' && failLines.length)) {
         console.log(c.gray(`      | 실패·요약 줄 ${failLines.length}개 (전부):`));
         failLines.forEach((l) => console.log(c.gray('      | ' + l)));
       } else {

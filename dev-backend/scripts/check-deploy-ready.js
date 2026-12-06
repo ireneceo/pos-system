@@ -44,7 +44,8 @@ const problems = [];   // 배포를 막을 것
 const notes = [];      // 알아두면 좋은 것(막지 않음)
 const add = (what, how) => problems.push({ what, how });
 
-const sh = (cmd) => { try { return execSync(cmd, { cwd: REPO, encoding: 'utf8' }).trim(); } catch { return ''; } };
+// stderr 숨김: 배포 사본(.git 없음)에서 «fatal: not a git repository» 가 실패 원인처럼 보이지 않게(2026-12-06)
+const sh = (cmd) => { try { return execSync(cmd, { cwd: REPO, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return ''; } };
 
 // ── ① 배포 기록 파일 (게이트 10 이 보는 것과 같은 규칙) ──────────────────
 const REQUIRED = ['in_progress', 'completed', 'issues', 'upcoming', 'behavior_changes', 'check_areas', 'verification'];

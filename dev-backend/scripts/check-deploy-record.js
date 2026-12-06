@@ -90,7 +90,8 @@ if (sensitive && !(rec.verification && rec.verification.fable_note)) {
 
 // 프론트가 바뀌면 SW 버전이 기록과 실제가 같아야 한다
 try {
-  const delta = execSync('git status --porcelain', { cwd: path.resolve(ROOT, '..'), encoding: 'utf8' });
+  // 배포 사본(.git 없음)에서는 git 이 «fatal: not a git repository» 를 흘린다 — 원인으로 오독되지 않게 숨김(2026-12-06)
+  const delta = execSync('git status --porcelain', { cwd: path.resolve(ROOT, '..'), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   const frontTouched = /dev-frontend\/(src|public)\//.test(delta);
   if (frontTouched && fs.existsSync(SW_PATH)) {
     const m = fs.readFileSync(SW_PATH, 'utf8').match(/SW_VERSION\s*=\s*'([^']+)'/);
