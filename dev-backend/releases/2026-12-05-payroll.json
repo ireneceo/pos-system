@@ -9,7 +9,12 @@
     "레스토랑 급여관리 — Attendance › Payroll 탭: 출퇴근·근무표·휴가에서 월급/시급 직원 급여를 실시간 계산 · 매출 인센티브 % · 더하기/빼기 · 가불·급여 지급·잔액 · «확인할 것»(퇴근 안 찍음·휴가 결정 대기·매출 미입력 등) · 달 마감(숫자 고정) · 급여명세서 인쇄(지금 쓰는 급여 파일과 같은 구성 + 12개월 표) · CSV",
     "직원 «My Attendance» — 지난 달 근무 시간 «맞아요/안 맞아요» 확인 · 내 급여명세서(마감한 달) · 출퇴근 찍을 때 이번 달 누적 시간 한 줄(공용 태블릿엔 돈 안 보임)",
     "브랜드 매출 통계 카테고리 — 연결 끊긴 지난 발주 줄도 제 카테고리 · «별도 청구서» 줄 (12-05 개발 완료분)",
-    "증빙 자료 — 발주 화면 «증빙 자료»: 발주에 붙인 영수증·공급업체 인보이스를 기간별로 모아 날짜별 소계·합계를 보고 ZIP 으로 내려받기(달·날짜 폴더 · 폴더 이름에 합계 · 파일 이름에 날짜·금액 · 요약/목록 CSV) · «영수증 없는 결제» 목록 · 개인 돈 안 갚은 합계 (12-06)"
+    "증빙 자료 — 발주 화면 «증빙 자료»: 발주에 붙인 영수증·공급업체 인보이스를 기간별로 모아 날짜별 소계·합계를 보고 ZIP 으로 내려받기(달·날짜 폴더 · 폴더 이름에 합계 · 파일 이름에 날짜·금액 · 요약/목록 CSV) · «영수증 없는 결제» 목록 · 개인 돈 안 갚은 합계 (12-06)",
+    "POS 쿠폰 칸 — 쿠폰 이름이나 코드 일부만 쳐도 «쿠폰 적용» · 태블릿 화면 키보드가 올라와도 목록이 위로 보임 · 안 될 때 이유(기간·최소 금액 등) 안내 · 칸을 열 때마다 목록 새로 읽음 (12-11)",
+    "지운 주방 때문에 «프린터 설정» 알림이 계속 뜨던 것 고침 · 폰에서 POS 메뉴/주문 화면 전환 (12-11)",
+    "매장 관리자가 연결 관리자 PIN 을 새로 정할 수 있음 (12-11)",
+    "인쇄 성공 기록 — 매장별 시간당 인쇄 건수를 남겨 인쇄 점검에 씀 (12-06)",
+    "전체 «할 일» 메뉴 · 앱 꼭 업데이트 카드 · 직원 로그인 안내 · 출퇴근 태블릿 PIN · 랜딩/SEO 글 (12-06~12-09)"
   ],
   "issues": [
     "급여를 엑셀·PDF 로 따로 만들어 출퇴근·휴가와 손으로 맞추던 일"
@@ -25,17 +30,21 @@
     "매장 설정 operation_settings.attendance.payroll 칸 추가(기본값 · 출퇴근 설정 저장이 지우지 않음)",
     "새 화면 전체 경로 2개: /restaurant/:id/attendance/payslip-print · /restaurant/:id/my-attendance/payslip",
     "보호 파일 0 · 새 화면 버전 6.36 — 운영 첫 접속 때 새로고침 두 번 될 수 있음",
-    "새 API /api/evidence-export/manifest·file (읽기 전용 · Restaurant Admin·Owner·Brand General·Foodcourt General · 오너는 소유 매장 전환 — buyerScope OWNER_ACTING_ROUTES 한 줄) · 새 화면 /pos/purchase-orders/evidence · 화면 의존성 fflate 0.8.2 직접 등록(이미 들어 있던 판) · DB 변경 0"
+    "새 API /api/evidence-export/manifest·file (읽기 전용 · Restaurant Admin·Owner·Brand General·Foodcourt General · 오너는 소유 매장 전환 — buyerScope OWNER_ACTING_ROUTES 한 줄) · 새 화면 /pos/purchase-orders/evidence · 화면 의존성 fflate 0.8.2 직접 등록(이미 들어 있던 판) · DB 변경 0",
+    "새 표 print_hourly_counts(migrate-create-print-hourly-counts.js) · push_subscriptions 에 transport 칸(migrate-push-subscription-transport.js — 안드로이드 앱 알림 1단계, Firebase 설정 전엔 기존 웹 알림 그대로) · FAQ 콘텐츠 migrate-faq-landing-aeo-20261206.js — 모두 registry deploy · 멱등",
+    "새 API /api/todos(할 일 모아 보기) · POS 쿠폰 적용 로직(POSTerminalPage — 인쇄 줄 무접촉, print-guard 기준 12-11 등록) · 새 화면 버전 그대로 6.36-payroll"
   ],
   "check_areas": [
     "Attendance › Payroll — 지난 달 표·한 사람 창·마감·명세서 인쇄",
     "Pay setup — 직원별 월급/시급·인센티브 %·규칙",
     "직원 My Attendance — 지난 달 확인 카드·내 급여명세서",
-    "발주 내역 › 증빙 자료 — 지난달 영수증·인보이스 합계와 ZIP 폴더 금액"
+    "발주 내역 › 증빙 자료 — 지난달 영수증·인보이스 합계와 ZIP 폴더 금액",
+    "POS Terminal — 쿠폰 칸에 이름 일부 입력 → 적용 · 태블릿 키보드 위 목록",
+    "할 일 메뉴 — 매장 관리자 할 일 목록"
   ],
   "verification": {
     "sw_version": "6.36-payroll-20261205",
-    "api": "jest payroll-calc 19/19(반올림 고장주입 4 실패) · health-check security 121/121 · payment 28/28 · 고장주입 4회(마감 잠금·지급 금액 고치기·직원 확인 달·반올림) · 데모 38 실호출(11월 6,556.64 · 마감·지급·잔액 −500 · 0% 직원 명세서 매출 없음)",
+    "api": "jest payroll-calc 19/19(반올림 고장주입 4 실패) · health-check security 121/121 · payment 28/28 · 고장주입 4회(마감 잠금·지급 금액 고치기·직원 확인 달·반올림) · 데모 38 실호출(11월 6,556.64 · 마감·지급·잔액 −500 · 0% 직원 명세서 매출 없음) · 12-11 배포 준비: 인스펙션 신규 0(baseline 11) · health-check 555/555",
     "browser": "e2e payroll.spec.js(1280·768·390 · 명세서 · 직원 · Time Clock 돈 0) · verify-all --full (최종 결과는 작업기록)",
     "fable_note": "Fable 설계 .claude/fable-design-20261205-payroll.md · Fable gate 1차 보완 5건 반영 후 재판정"
   },
