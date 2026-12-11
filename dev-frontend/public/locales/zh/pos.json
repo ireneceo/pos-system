@@ -245,5 +245,22 @@
   "cardTerminal.reason.voidDoneRetry": "付款已成功，现已取消。请重试以收款。",
   "cardTerminal.reason.voidDoneDouble": "已取消。顾客的卡只扣款一次。",
   "cardTerminal.reason.voidFailed": "无法在终端上取消刷卡付款。",
-  "cardTerminal.reason.voidNoAnswer": "终端无响应。请检查终端屏幕后重试 — 如已取消会继续。"
+  "cardTerminal.reason.voidNoAnswer": "终端无响应。请检查终端屏幕后重试 — 如已取消会继续。",
+  "pOSTerminalPage.phonePaneMenu": "菜单",
+  "pOSTerminalPage.phonePaneOrder": "订单 ({{count}})",
+  "couponError": {
+    "notFound": "没有此代码的优惠券。请检查代码或从列表中选择。",
+    "inactive": "此优惠券已关闭。",
+    "notYetValid": "此优惠券尚未开始。",
+    "expired": "此优惠券已过期。",
+    "usageLimit": "此优惠券已用完。",
+    "perUserLimit": "该顾客已达到此优惠券的使用次数上限。",
+    "minOrder": "使用此优惠券的订单金额至少为 {{amount}}。",
+    "orderType": "此优惠券不适用于该订单类型。",
+    "customerOnly": "此优惠券仅限指定顾客。请先选择顾客。",
+    "tierOnly": "此优惠券仅限指定会员等级。",
+    "generic": "此优惠券无法使用。请检查后重试。",
+    "network": "无法验证优惠券。请检查网络后重试。",
+    "pickFromList": "有 {{count}} 张优惠券匹配。请在下方列表中点选一张。"
+  }
 }

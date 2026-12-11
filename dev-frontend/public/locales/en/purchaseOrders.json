@@ -1253,5 +1253,97 @@
     "chip": "Already paid · {{method}}",
     "byLine": "{{name}} · {{date}}",
     "banner": "Staff marked this order as already bought and paid ({{method}}, {{name}}). It is recorded when the Owner approves."
+  },
+  "evidence": {
+    "link": "Receipts & invoices",
+    "title": "Receipts & invoices",
+    "back": "Order history",
+    "hint": "Receipts and supplier invoices attached to purchase orders, grouped by date. The ZIP has one folder per month and per day; each folder name shows its total, and each file name shows the date and amount. Amounts are the payment amounts recorded in the system.",
+    "kind": {
+      "receipt": "Receipts",
+      "invoice": "Invoices"
+    },
+    "store": "Restaurant",
+    "lastMonth": "Last month",
+    "thisMonth": "This month",
+    "payFilter": "Payment",
+    "pay": {
+      "all": "All",
+      "unpaid": "Not yet paid",
+      "paid": "Paid"
+    },
+    "err": {
+      "title": "Could not finish",
+      "load": "Could not load the list. Please try again.",
+      "tooLong": "Please choose a period of 92 days or less (split it by month).",
+      "file": "Could not open this file.",
+      "zipFile": "A file could not be read, so the ZIP was not made. The list has been refreshed — please try again.",
+      "zip": "Could not make the ZIP file."
+    },
+    "method": {
+      "cash": "Store cash",
+      "personal": "Personal money",
+      "bank_transfer": "Bank transfer",
+      "card": "Card",
+      "internal": "Internal",
+      "none": "-"
+    },
+    "stat": {
+      "total": "{{kind}} total · {{n}}",
+      "cash": "Store cash · {{n}}",
+      "personalOpen": "Personal money, not yet reimbursed · {{n}}",
+      "other": "Other payments · {{n}}",
+      "unpaid": "Not yet paid · {{n}}",
+      "paid": "Paid · {{n}}"
+    },
+    "warn": {
+      "missingEvidence": "{{n}} cash / personal-money payments ({{amount}}) have no receipt yet — see the list below.",
+      "missingFile": "{{n}} file(s) could not be found and are not in the totals — attach them again on the purchase order.",
+      "amountCheck": "{{n}} receipt(s) differ from the cash drawer amount — please check the purchase order.",
+      "tooBig": "Too many files for one ZIP (max 300 files / 300 MB). Please choose a shorter period."
+    },
+    "zipping": "Preparing {{done}} / {{total}}…",
+    "downloadZip": "Download ZIP",
+    "cancel": "Cancel",
+    "downloadCsv": "Download list (CSV)",
+    "zipNote": "A computer is recommended for large ZIP files.",
+    "col": {
+      "supplier": "Supplier",
+      "po": "Purchase order",
+      "method": "Payment method",
+      "payStatus": "Payment",
+      "amount": "Amount",
+      "file": "File",
+      "date": "Date",
+      "reason": "Reason"
+    },
+    "loading": "Loading…",
+    "empty": {
+      "receipt": "No receipts attached in this period.",
+      "invoice": "No supplier invoices attached in this period."
+    },
+    "count": "{{n}} file(s)",
+    "invoiceNo": "Invoice {{no}}",
+    "basis": {
+      "received": "Date: received (no invoice date)",
+      "uploaded": "Date: uploaded (no other date)"
+    },
+    "reimbursed": "Reimbursed",
+    "notReimbursed": "Not yet reimbursed",
+    "supplierAmount": "Supplier invoice amount",
+    "flag": {
+      "amountCheck": "Check amount"
+    },
+    "viewFile": "View file",
+    "missingEvidenceTitle": "Paid without a receipt",
+    "missingEvidenceHint": "Paid with store cash or personal money, but no receipt is attached. Open the purchase order to attach one.",
+    "notCountedTitle": "Not counted in the totals",
+    "reason": {
+      "refunded": "Payment refunded",
+      "cancelled": "Order cancelled",
+      "other_currency": "Other currency",
+      "missing_file": "File missing"
+    },
+    "noAccess": "Only restaurant admins and owners can see this page."
   }
 }

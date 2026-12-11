@@ -217,6 +217,7 @@
   },
   "nav": {
     "dashboard": "대시보드",
+    "todos": "할 일",
     "orders": "주문",
     "liveOrders": "라이브 오더",
     "salesOrders": "판매 주문",
@@ -887,7 +888,11 @@
     "row": "앱 버전 {{current}} · 최신 {{latest}}",
     "upToDate": "최신 버전입니다",
     "store": "Google Play 가 열립니다. 그 화면에서 '업데이트' 를 눌러 주세요.",
-    "openPlay": "Google Play 열기"
+    "openPlay": "Google Play 열기",
+    "requiredTitle": "업데이트 필요 — Purple POS {{version}}",
+    "requiredBody": "이 버전은 더 이상 지원되지 않아 인쇄가 잘못될 수 있어요. 지금 업데이트하세요 — 로그인과 설정은 그대로 남아요. ({{current}} → {{version}})",
+    "remindLater": "2시간 뒤 다시 알림",
+    "requiredShort": "업데이트 필요"
   },
   "loading": "불러오는 중…",
   "sellerProduct": {

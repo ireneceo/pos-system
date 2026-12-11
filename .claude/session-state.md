@@ -1,5 +1,349 @@
 ## 현재 작업 상태
-**마지막 업데이트:** 2026-12-06 00:00 정기 점검 /개발완료 — 오너 승인 공유 단추 확인 완료 기록 · CHANGELOG 한 줄 (작업방 7b9b9179) · 이전: 2026-12-05 /개발완료 — 브랜드 매출 통계 카테고리 · 직원 로그인 아이디 (작업방 2ee905cf)
+**마지막 업데이트:** 2026-12-11 (/개발완료 · 작업방 02d6b65c)
+**작업 상태:** 완료 — 12/06~12/11 여러 작업방 결과 묶음 커밋 (개발서버·미배포)
+
+### 진행 중인 작업
+- 없음 (🕓 안드로이드 앱 알림 3단계는 Irene «Firebase 프로젝트 만들기» 카드 todomxir59o6 기다림 · 작업방 bcb7da43)
+
+### 다음 확정 작업
+- 없음 — 지시 대기
+
+### 후속 후보 (아이디어 메모, 확정 X)
+> 다음 사이클 결정은 Irene 지시 기준. /개발시작 에서 자동 추천 대상 아님.
+- 쿠폰 7-2: 쿠폰·쿠폰 묶음 만들기·고치기·지우기에 역할 검사 없음(직원 계정이 주소를 직접 불러 100% 쿠폰 생성 가능) — 돈·권한 경계 · Fable 설계 1 + 검증 1 (Fable 권고 순서 7-2 → 7-1 → 7-3)
+- 쿠폰 7-1: 할인 PIN 서버 강제 없음 · ActivityLog 필드 이름 달라 기록 안 남는 것으로 보임(확인 전)
+- 쿠폰 칸: 친 글자와 다른 코드로 적용되면 이름·할인 같이 보여 주기 · 폰에서 알약이 쿠폰 칸 덮음 · 세로 768 태블릿
+- 매장 29 printer_settings 에 지운 주방 #29 칸 남음(화면만 거름)
+- 개발 DB 인스펙션 R-SC-011(재고추적 꺼진 상품 행) — 배포 게이트를 막음
+
+### 작업방별 기록
+
+### ✅ 완료: 쿠폰 — 직원은 안 되고 Irene 는 되는 이유 · 샘이 FOODMERCHANT 쓸 수 있나 [Claude Code · 작업방 02d6b65c · 2026-12-11]
+- Fable 최종 판정 PASS(.claude/fable-verdict-20261211-pos-coupon-final.md) · print-guard 기준 등록 · 통과 마커 ce473e725382 — ddfde401 쿠폰 묶음 마무리됨. 운영 반영: 다음 배포 때(배포 뒤 매장 기기 화면 새로 열기 1회).
+- 다음 할 일(별건 · Fable 권고): 7-2 쿠폰 만들기·고치기·지우기 역할 검사 없음(직원이 100% 쿠폰 만들 수 있음) → 7-1 할인 PIN 서버 강제·기록 → 7-3 보류.
+- 운영 읽기만: 샘 = users 80 r29:Sam(Staff·활성·POS/결제 권한) · 쿠폰 19 FOODMERCHANT 대상 전체·제한 없음 → 샘 사용 가능(서버는 쿠폰을 직원 권한으로 막지 않음).
+- 운영 nginx: 모든 기기 쿠폰 목록 응답 같음(579B, 쿠폰 들어 있음) · 404 는 «적용»(validate)에서만 · 같은 기기 30초 안에 200/404 섞임(11:36) → 권한 아님. 원인 = 운영 화면이 칸에 친 글자(이름·일부)를 그대로 코드로 보냄 + 안드로이드 태블릿에서 목록이 키보드에 가림(목록에서 고르면 됨).
+- 고친 코드는 ddfde401 이 개발서버에 넣음(멈춘 채 Fable 최종 판정 없음) → 이 방이 Fable 최종 판정 요청(.claude/fable-gate-request-20261211-pos-coupon-final.md). 이 방 코드 변경 0.
+
+### ✅ (이전·해결 — 02d6b65c 에서 Fable 이 직접 실행) Fable PASS 뒤 «인쇄 보호 기준 등록 + 통과 마커» 명령을 Irene 가 이 방에서 실행 [Claude Code · 작업방 ddfde401 · 2026-12-11]
+- 무엇: Fable 2번째 판정 PASS(인쇄 줄 2396~3445 무접촉 · b~f 직접 재실행 · 운영 11:36 기록도 원인과 맞음). 그런데 Fable 의 bless·마커 명령이 허락 창에서 거부됨 → 방은 대신 실행하지 않음.
+- 답이 오면: 명령 결과 읽기 확인(print-guard 통과·마커 유효) → 판정 기록 파일에 2번째 판정 덧붙이기 → ✅ 보고.
+- Fable 권고(선택 7번): 이번 묶음 밖 별도 작업 1건, 순서 7-2 → 7-1 → 7-3. 다음 배포를 막지 않음.
+- 남은 위험: 실제 안드로이드 화면 키보드 미확인 — 기기가 화면을 줄이지 않으면 목록이 아래로 펼칠 수 있음(그래도 이름·일부로 «쿠폰 적용» 은 됨). 그때 CouponSuggestList.tsx 한 곳 수정.
+
+### 🔧 (이전) 진행 중: POS 쿠폰 칸 — 태블릿 키보드에 목록 가림 · 이름/일부로 적용 · 실패 이유 문구 [Claude Code · 작업방 ddfde401 · 2026-12-11]
+- Irene 가 운영서버 방에서 받은 «수정 요청: POS 터미널 쿠폰 검색 목록이 안드로이드 태블릿에서 보이지 않음» 문서를 붙여 줌(필수 4-1~4-5 · 선택 7-1~7-3).
+- 한 것(개발만): `utils/couponPick.ts`(고르기·문구 순수 함수)+`couponPick.test.ts` 8/8 · `components/POSTerminal/CouponSuggestList.tsx`(body 로 띄움 · visualViewport 기준 아래 자리 모자라면 위로 · 키보드 오르내림 재측정) · POSTerminalPage 쿠폰 칸(친 글자 먼저 → 404 면 목록에서 하나면 그 코드 · 둘 이상이면 «목록에서 고르세요» + 목록 열어 둠 · 서버 이유별 문구 · Apply 누를 때 칸 포커스 유지) · pos.json 4언어 `couponError.*` 13키 · 배너 주방 목록 읽기 8초 끊기.
+- 실브라우저(데모 38): 맥 1440 아래로 · 태블릿 1280×800 터치 → 키보드 흉내 높이 450: 위로 펼침·줄 보임·탭 적용 · 장바구니 14줄도 같음 · 어둡게 테마 배경 어두움 · 일부 «QAFOOD» 적용(404→200) · 두 개 걸림 = 안내+미적용 · 없는 코드 = «이 코드의 쿠폰이 없습니다» · 최소 금액 = «RM 9999.00 이상» · 콘솔 오류 0. 시험 쿠폰 전부 지움.
+- 확인 못 함: 실제 안드로이드 태블릿·WebView 화면 키보드(높이 줄이기로 흉내만).
+- 선택 7번: 조사만(구현 안 함) — 7-1 할인 PIN 서버 강제 없음 · ActivityLog.create 가 `action/details`(모델은 action_type) → 기록 안 남는 것으로 보임 · 7-2 coupons/coupon-groups 생성·수정·삭제에 권한 검사 없음 · 7-3 재현 전.
+- 다음: verify-all --full → Fable 재판정 1회(이 묶음 + 7번 처리 권고) → bless·마커 → 보고.
+
+### 🔧 (이전) 진행 중(이전 답 기다림 해결 — Irene «권고대로» 뒤 Irene 가 직접 운영 기록 읽음): 쿠폰 «되다 안 되다» 진짜 원인
+- 12-11 10:59 UTC Irene «무슨 말이야? 제대로 좀 해줘. 해결했으면 했다고, 안했으면 해줘» → 작업방 28461dda 확인: 고친 코드는 개발서버에 들어가 있음(Fable 재판정 ②-가 순서 반영) · 마지막 검사(verify-all --full)는 작업방 ddfde401 이 같은 말을 받고 돌리는 중 → 마무리·보고는 ddfde401 이 이어서 함(두 방이 같은 파일을 고치지 않게 28461dda 는 손대지 않음).
+- 운영 nginx(12-11 UTC): 매장 기기 202.185.223.185 가 06:39·08:00 쿠폰 목록 새로 읽음(쿠폰 03:56 생성) → 08:00:34·08:01:24 «쿠폰 적용» validate 404 두 번. 다른 기기 202.185.134.224 는 200.
+- 결론: 목록 한 번만 읽기는 부원인. 주원인 = 칸에 친 글자(이름·일부)를 그대로 코드로 보냄 → 목록에서 고를 때만 됨. handleApplyCoupon 이 친 글자를 목록에서 찾아(코드·이름, 정확히 같거나 하나로 좁혀질 때) 그 코드로 보냄.
+- Fable PASS(.claude/fable-verdict-20261211-pos-coupon-phone.md)는 이 추가 전 diff 기준 → 추가분 재검증 필요.
+
+### ✅ (이전·해결) 쿠폰 «되다 안 되다» 원인을 운영 접속 기록으로 한 번 더 확인할지 [Claude Code · 작업방 ddfde401 · 2026-12-11]
+- 무엇: Irene 추가 «등록한 쿠폰이 제대로 검색이 안되고 되고 다른게 지금 가장 큰 문제야». 쿠폰 검색은 POS 화면 한 곳뿐 · 서버 판정(utils/couponValidate)은 매장·코드로만 찾아 문제 없음 → 원인 = POS 가 목록을 첫 한 번만 읽음(아래 ②, 개발서버에서 고친 뒤 증명함).
+- 왜 멈춤: 운영 nginx 기록(매장 29 쿠폰 목록 요청 시각) 읽기 명령이 허락 창에서 멈춤 → 실행 안 함.
+- 답이 오면: «확인» → Irene 가 방에 있을 때 그 읽기 1회 · «생략»(권고) → 바로 다음 할 일로.
+- 다음 할 일: ① verify-all --full 마저 확인(인스펙션 «신규 1» 무엇인지 — 이 변경과 관계 확인 못 함 · health 실패 1 = 예상된 print-guard) ② Fable gate 1회(🔒 POSTerminalPage 비인쇄 줄만 변경 · diff $CLAUDE_JOB_DIR/tmp/diff.patch) → 통과 시 check-print-guard --bless ③ 운영 반영 뒤 매장 기기는 화면 새로고침 1회 필요(옛 화면은 계속 옛 동작).
+
+### 🔧 (이어서) 누들 IOI(운영 매장 29) 프린터 알림 · 매장 쿠폰 안 보임 · 폰 POS 메뉴 없음 [Claude Code · 작업방 ddfde401 · 2026-12-11]
+- Irene «내 아이디로 누들아이오아이몰 가면 왜 계속 프린터 설정하라고 나오는 거야 … 쿠폰 하나 만들었는데 왜 거기 매장에서 검색하면 안뜨고 내가 하면 뜨는 거야?? … 모바일에서는 포스시스템이 아예 안보이네 … 다 제대로 대응 해줘»
+- 운영 읽기만: 매장 29 printer_settings 주방칸에 «Noodles»(#29 · qztray · 주소 빈칸)가 남아 있으나 kitchen_stations 29 는 없음(지운 주방 · 켜진 주방 = Kitchen #25 뿐 · 주소 192.168.0.160 정상). 쿠폰 19 «FOODMERCHANT» 매장 29 · 켜짐 · 기간 없음(정상 저장).
+- 원인·수리: ① 떠다니는 «프린터 미지정» 알림(PrinterSetupGapBanner)만 켜진 주방 목록 없이 판정 → 지운 주방도 잡음. 설정 화면·서버 지킴이처럼 /api/kitchen-stations 켜진 주방으로 거름 + 폰 POS 에서 결제 단추 위로 올림. ② POS 쿠폰 목록을 첫 포커스 한 번만 읽음(couponsLoaded) → 켜 둔 계산대는 새 쿠폰 못 봄 → 열 때마다 다시 읽음. ③ 폰(≤768)에서 주문 칸 400px 이 화면을 다 차지해 메뉴 칸 0 폭 → 폰에서만 «메뉴 | 주문 (n)» 전환 막대. 태블릿·PC 그대로.
+- 🔒 POSTerminalPage.tsx(공유 보호파일) 비인쇄 줄만 변경(인쇄 블록 2594~2961 무접촉) → Fable gate 후 print-guard bless 예정.
+- 확인: 빌드 2회 성공 · 폰/1024/1440 콘솔 오류 0 · 알림 판정 A(실제 빈칸 2)=보임 / B(지운 주방만)=안 보임 / C(지운+실제 1)=실제 1만 · 쿠폰 POS 켠 뒤 만든 쿠폰이 다음 포커스에 보임(시험 쿠폰 615 지움).
+
+### 🕓 나중에 — 직접 할 일 «Firebase 프로젝트 만들기» 기다림: 안드로이드 앱 알림(FCM) [Claude Code · 작업방 bcb7da43 · 2026-12-11]
+- Irene 답 «권고대로 진행해 줘»(A안). Fable 설계 `.claude/fable-design-20261211-android-fcm-push.md` (단일 기준).
+- 1단계 끝(Firebase 없이 되는 것 전부):
+  - 서버: `push_subscriptions.transport` 칸(마이그 `migrate-push-subscription-transport.js` deploy 등록 · 개발 DB 적용 · 2회 멱등) · `services/fcmSender.js` · pushService 갈래 · `/api/push/subscribe` fcm 갈래(replaces 는 내 줄만) · 시험 문구 중립화 · 통계 «Android app».
+  - 시험: jest `tests/fcm-sender.test.js` 14/14 (갈래 빼면 4 실패 = 반증) · health-check `--grep=FCM` 3/3 (replaces 소유 확인 빼면 실패 = 반증).
+  - 화면: push.ts 앱 갈래 · `NativePushOpenHandler`(App.tsx) · 알림 설정 카드(아이폰 홈 화면 안내·iOS 16.4+·앱 문구·앱 권한 거부·Google 서비스 없음 4언어 · 윈도우 앱은 일반 문구 — Fable D6 지적 반영) · typecheck 신규 0 · i18n 통과.
+  - 앱: `@capacitor/push-notifications` 8.1.3(core 8.5.3 그대로) · `src/nativePushBridge.js` · MainActivity 두 번째 끼우기 · manifest 기본 채널·아이콘·색 · `ic_stat_notify` · presentationOptions [] · 0.5.0/11 · build-release 사전검사 4개. 인쇄·ECR 파일 diff 0줄. 디버그 빌드 성공(POST_NOTIFICATIONS 있음 · 분석 부품 0 · 브릿지 파일 일치).
+  - 문서: docs/PWA_PUSH_NOTIFICATIONS.md §10.
+  - 빌드 1회(성공 · 경고는 남의 파일 3건) · verify-all --full: 22/25 통과 · mount sweep 크래시 0 · health 554/555. 실패 3 = print-guard·health(같은 원인: 다른 방 ddfde401 의 POSTerminalPage 변경 — 이 일 무관) · inspection 신규 1 = R-SC-011 «재고추적 꺼진 상품 행» 데이터(이 일 무관).
+- 나중에 — Irene 직접 할 일 «Firebase 프로젝트 만들기»(상황판 카드 todomxir59o6) · 다 하면 then 으로 3단계: 파일 2개 자리 옮기기 → 개발 .env 2줄 → 디버그 앱 에뮬레이터 V-4~V-8 → 0.5.0 AAB + 인쇄 V3·V4 재통과 → Fable gate → Play 카드 ②.
+- ⚠ 3단계에서 먼저 볼 것: google-services.json 없이 만든 앱에서 register() 가 앱을 죽이는지(FirebaseApp 미초기화) — 정식 빌드는 사전검사가 막음, 개발용도 같은 확인.
+- 다음 배포 때 필요한 준비(운영 쓰기 · 이 방은 안 함): 운영 서버에 열쇠 파일 + 운영 .env `FCM_SERVICE_ACCOUNT_FILE` · `FCM_ANDROID_PACKAGE=com.purplehere.pos.mobile`. 없어도 웹 알림 정상(앱 줄만 fcm_not_configured). 마이그가 코드보다 먼저.
+
+### ⏸ 답 기다림 (이전): 폰 앱 알림 — 안드로이드 앱에 진짜 앱 알림(FCM)을 넣을지 [Claude Code · 작업방 bcb7da43 · 2026-12-11]
+- Irene «핸드폰에서 앱알림 잘 받게 플랜큐처럼 제대로 세팅하고 싶어. 아이폰에서는 pwa로 해야 하는 상황이지? 지금은? 안드로이드는 앱 제대로 네이티브앱 사용 가능하고?»
+- 조사(코드만 · 변경 0):
+  - 아이폰: 지금도 웹 알림(PWA) 방식으로 됨 — 단 iOS 16.4+ 이고 «홈 화면에 추가» 로 연 앱에서만. 사파리 탭에서 알림 설정을 열면 «이 브라우저는 지원 안 함(Chrome·Safari 16.4+ 쓰세요)» 영어 문구만 나와 오해 소지(PushPreferencesCard.tsx:119-122 · 번역도 없음).
+  - 안드로이드 크롬/설치형 PWA: 웹 알림 됨.
+  - 안드로이드 네이티브 앱(PurplePOS, Capacitor): **앱 알림 장치가 아예 없음** — 푸시 플러그인·Firebase(google-services.json) 0. 앱 화면(WebView)은 웹 알림도 못 받음 → 앱으로 갈아탄 매장은 기기 알림이 끊김. 앱은 인쇄·카드단말 용도로만 만들어짐.
+  - PlanQ 비교: 이 방에선 PlanQ 폴더 열기가 막혀 확인 못 함.
+  - 운영 구독 수(아이폰/안드로이드 몇 대가 알림 켰는지) 읽기는 허락 창에서 멈춰 실행 안 함 — 확인 못 함.
+- 선택지: A 안드로이드 앱에 FCM 앱 알림 추가(Fable 설계 → Firebase 프로젝트 만들기(Irene 외부 화면 일) → 앱 새 버전 Play 내부 테스트) + 아이폰 안내 문구 고침 / B 앱은 그대로, 알림 받을 폰은 크롬 PWA 로 쓰게 안내 + 문구만 고침 / C 그대로.
+- Opus 의견: A (안드로이드는 앱이 표준 경로라 앱 안에서 알림이 와야 함). 아이폰 문구 고침은 A·B 공통으로 먼저.
+- 답이 오면: A → Fable 설계 1회(서버가 웹 구독 + FCM 토큰 두 갈래로 보내는 구조) 후 구현 · B → 문구·안내만 고치고 검증 · C → 끝.
+
+### ✅ 완료: 매장 관리자·시스템 관리자가 연결 관리자 PIN «새로 정하기» · Fable gate PASS · 미커밋(마커 유지) [Claude Code · 작업방 a5ad1f4e · 2026-12-11]
+- Irene «나도 관리자니까 나도 세팅 가능하잖아?» → «권고대로 진행해 줘»(PIN 값은 안 보이고 새로 정하기만 · 누가 바꿨는지 기록)
+- 설계 `.claude/fable-design-20261211-admin-sets-hat-pin.md` · 검증 요청 `.claude/fable-gate-request-20261211-admin-sets-hat-pin.md` · 판정 `.claude/fable-verdict-20261211-admin-sets-hat-pin.md`(PASS · 마커 7c0e48f23414)
+- 서버: utils/storePin.setHatPin(겹침·저장·activity_logs 한 트랜잭션, 기록 실패 시 PIN 되돌림) · routes/users.js canSetContextPin + PUT /api/users/:id/contexts/:contextId/pin(그 매장 RA 본래·연결 + SA · 비밀번호 세션만 · 범위 밖 404) · routes/auth.js 본인 경로 쓰기만 setHatPin(이제 본인 변경도 기록됨)
+- 화면: StaffPage 남의 연결 관리자 줄 «Set new PIN»(기존 My PIN 창 재사용) · SA 사용자 창(UserContextsSection) 매장 관리자 모자 줄 «Set new PIN» · 문구 4언어 · docs/MULTI_CONTEXT_LOGIN_DESIGN.md §5.7
+- 검증: health-check 새 시험 11항목(security 127/127) · 고장주입 6/6 · 기록 실패 되돌림 · typecheck 신규 0 · i18n 0 · design-guard 신규 0 · print-guard 8/8 · 빌드 1회 · e2e/admin-sets-hat-pin.spec.js 12/12(3회) · verify-all --full 24/25(실패 = 아래 R-SC-011, 이 일과 무관)
+- 확인용 데이터(개발): chk-linked-admin «Check Linked Admin» → 매장 38 연결 관리자(user_contexts 2540, PIN 비움)
+- 운영 반영: 다음 배포 때. 배포 뒤 Aidan PIN = Irene(SA 사용자 창 또는 매장 29 관리자 모자로 Staff 화면)·gitconsulting·kdineipc1 이 «Set new PIN» 으로 정함 — 방이 운영 DB 에 넣지 않음.
+- 다음 할 일(배포를 막는 것): 개발 DB 상품 48477 `ZZ-HC-Q6-BUY-1796575220005`(12-06 health-check Q6 시험 잔여 · track_stock=0) 때문에 inspection R-SC-011 실패 → 배포 게이트 막힘. 만든 시험(Q6) 주인이 정리해야 함.
+- 다음에 손댈 때(Fable · 막지 않음): pin_code 배열 입력도 200(두 경로 «문자열/숫자만») · 상시 시험에 «다른 모자 PIN 겹침 400»·«기록 실패 되돌림» 추가 · 두 줄 동시 같은 PIN 이론상 경합(범위 밖)
+- /개발완료 안 함: 커밋하면 Fable 마커가 죽고, 미커밋 165건에 진행 중 급여관리(2229c224) 변경이 섞여 있음 — 배포 때 같이 나감.
+### ✅ (이전) 답 기다림: Aidan(운영 users 65) 매장 29 PIN — 본인 안내로 끝낼지, 다른 관리자도 대신 정하게 고칠지 [Claude Code · 작업방 a5ad1f4e · 2026-12-11]
+- Irene «왜 aiden 이 누들 ioi 몰에 추가 관리자로 들어갔는데 핀번호 세팅이 안되지?»
+- 운영 읽기만: «aidan» = users 65 Aidan Min(본래 Brand Manager · 브랜드 1). 매장 29 연결 관리자 행 user_contexts 5(Restaurant Admin · 12-01 연결) · PIN 없음. 같은 매장 연결 관리자: kdineipc1(PIN 있음)·gitconsulting(없음). 오늘 운영 접속 기록에 PIN 저장 요청(/api/auth/context-pin) 0건 — 누구도 저장 단추까지 못 감.
+- 원인(설계대로 · 11-13 hat-admin-pin): 연결 관리자 PIN 은 **본인만** 정함 — ① 이메일·아이디로 로그인(PIN 로그인 세션은 막힘) ② 매장 29 고르기 ③ Staff 화면 자기 줄의 «Set my PIN». 다른 관리자 화면에선 Aidan 줄이 «—» 이고 단추 없음(PIN 값 비공개).
+- 개발서버 재현: 브랜드 매니저 시험 계정에 매장 38 관리자 연결 → 전환 → 직원 목록에 본인 줄 linked_admin·is_self=true → PIN 저장 200. 시험 연결 행 지움. 코드 변경 0.
+- 답이 오면: «안내» → 끝(Aidan 순서 전달). «대신 정하게» → 보안 경계 변경이라 Fable 설계 1회 → 구현·검증.
+- Irene 2차 답(12-11) «나도 관리자니까 나도 세팅 가능하잖아? 개발은 했고, 이제 버튼 나온다는 거지?» → 정정 보고: 개발 안 함 · 지금 다른 관리자가 대신 정하는 길은 서버·화면 어디에도 없음(users.js 수정은 본래 직원만 · context-pin 은 본인 모자만). 버튼은 Aidan 본인 로그인 때만. 다시 물음: 매장 관리자(+SA)도 연결 관리자 PIN 을 정하게 만들지.
+
+### ✅ 완료 (2026-12-11 00:00 점검 · 실행 2026-12-10 16:00 UTC) — 정기 점검 12/11 /개발시작 (개발완료 건너뜀) [Claude Code · 백그라운드 작업방 57e83af4]
+- 개발완료 안 함: 같은 폴더 일하는 방 없음(pid 있는 /var/www 방은 이 방뿐) · 하지만 미커밋 변경 145건 안에 «진행 중» 급여관리(2229c224 · payroll 파일 미추적 · 마커 다시 받기 + 남은 화면 2건) 변경이 들어 있음 → 규칙 3 «미완 변경 있음» (12/08~12/10 과 같음). «할 일» 메뉴(ebc8a1ae ✅)도 급여와 같이 커밋·배포 조건
+- 운영 문의(확인 2026-12-10 16:00 UTC · 읽기만): 열린 시스템 문의 0(closed 13 · resolved 12 · 마지막 09-17) · 14일 새 문의·후속 글 0 · 랜딩 미처리 0 · 매장↔브랜드 운영 문의 in-progress 1·closed 4(같음) · 상황판 «들어온 문의» 빈 목록(200)
+- 인쇄 지킴이(마지막 15:07 UTC success): 새 2 · 계속 5 · 풀림 1
+  - 새: 29 multi_auto_print warn(12-10 00:07~ · 기기 3: 브라우저+RawBT 2 · 앱 0.3.4 1) · 28 multi_auto_print warn(12-10 12:07~ · 브라우저+RawBT · 앱 0.3.4) — 둘 다 전에 풀렸다 다시 생긴 모양
+  - 계속: 28 print_failures critical(PRINTER_NOT_FOUND «기본 프린터» 18 → 9건으로 줄어듦) · 29 print_failures(critical 7건 → warn 1건) · 28·29 old_app 0.3.4 · 8 multi_auto_print(오탐 후보 — 후속 후보)
+  - 풀림: 29 setup_gap critical(주방 «Noodles» 프린터 — 12-10 11:07 풀림)
+  - unprinted_orders 없음 → 손님 주문 누락 근거 없음
+- 개발시작 분기 A: 진행 중 = 급여관리(2229c224) — 이 방은 손대지 않음 · 다음 확정 작업 없음
+
+### ✅ 조사 완료: 라이브오더 소리 꺼도 주문이 들어오는 이유 = 소리 단추는 «이 기기 알림음만» 끔 · 코드 변경 0 [Claude Code · 작업방 61c03eb3 · 2026-12-10]
+- Irene «라이브오더 사운드 꺼도 왜 주문이 들어오는 거야?»
+- Live Orders 스피커 단추(LiveOrdersPage.tsx:1927) = 이 기기·이 화면 알림음만 끔(localStorage liveorders_sound_enabled). 주문 접수·화면 표시·주방 인쇄는 그대로(설계상 정상).
+- 다른 화면에선 전역 알림음(MainLayout · 키 sound_enabled · 알림 설정 화면)이 따로 울림. KDS 도 자기 키. 다른 기기는 각자.
+- 주문을 막는 스위치 = 설정 › 모바일 주문 «모바일 주문 일시 중단»(mobile_settings.pause_ordering).
+- 찾은 빈틈: 일시 중단은 손님 첫 화면(OrderTypePage)에서만 막음 — 서버 주문 생성은 확인 안 함 → 이미 메뉴·장바구니에 있던 손님은 중단 뒤에도 주문 가능.
+- 다음 할 일(후보): 서버 주문 생성에서도 pause_ordering 확인(주문 무결성 → 설계 1회 필요). Irene 지시 있으면 진행.
+
+### ✅ 완료: 운영 발주 2건 «받음·결제» 잘못 누른 것 되돌림 — Irene 지시 운영 데이터 정정 [Claude Code · 작업방 adb71e72 · 2026-12-10]
+- Irene «내가 모르고 다 받았다고 결제했다고 표시를 했어. UGS는 받지도 않고 결제도 안했고. 쟈스민은 받기만하고 결제 안했거든. 이거 운영서버인데 바꿔줘.»
+- 둘 다 브랜드 1 이 «받으면서 결제»(receive-and-pay · 계좌이체)로 한 번에 누른 것. 현금 서랍 기록 없음 · 정산서 묶임 없음 · 환불 기록 없음.
+- 쟈스민 PO-B1-20261119-001(#278): 결제만 되돌림 → 미결제(unpaid) · 청구서 983 «결제 대기»(pending_payment). 입고·재고(쌀 2줄) 그대로.
+- UGS PO-B1-20261210-001(#397): 결제 + 입고 되돌림 → 발주 «보냄»(submitted) · 6줄 받은 수량 0 · 재고 6품목 입고량만큼 빼는 반대 기록(adjustment, 장부 4573~4578 — 입고 뒤 다른 움직임 0이라 입고 전 숫자로 정확히 복귀) · 입고 때 생긴 청구서 984 «취소» + 발주 연결 끊음(진짜 받으면 새 청구서 -002 로 발행).
+- 방법: 운영 코드의 재고 되돌림 함수(poStockReversal.reverseBuyerStock — 개발과 같은 파일 확인) 를 한 트랜잭션에서 · 미리 보기(되돌림) 2회 → 적용 → 다시 읽어 확인. 코드 변경 0.
+- Fable 안 씀 — Irene 가 정답을 직접 지정한 2건 정정이고, 재고가 입고 전 숫자로 정확히 돌아가는 것을 숫자로 확인(자체 검증).
+
+### ✅ 조사 완료: 발주 PO-B1-20261110-004 가 발주 내역에 안 보임 = 날짜 칸(최근 30일) 때문 · 재고는 받음 즉시 반영 [Claude Code · 작업방 af9f41c6 · 2026-12-10]
+- Irene «주문을 해서 받았어. 그럼 바로 스톡에 실시간으로 들어가? … 내가 이거 주문했는데 왜 GIT Consulting 주문내역에 안나와??? 다 안나와. 체크해줘.»
+- 운영 DB 읽기만(Irene 가 명령 실행해 허락): PO 248 = 브랜드 1 «with MIN»(회사명 GIT Consulting) 발주 · 판매처 UGS(supplier_companies 35) · 11-10 07:21 UTC 보냄 · 11-17 받음 · 삭제 아님. 브랜드 1 발주 10건 전부 정상.
+- 원인: 발주 내역 화면 기본 기간 = 최근 30일 — 운영 nginx 기록상 Irene 화면 요청 from=2026-11-11&to=2026-12-10 → 11-10 발주 4건(PO-B1-20261110-001~004)이 하루 차이로 빠짐. 코드 버그 아님 · 코드 변경 0.
+- 재고: 받음 누른 순간 반영 확인 — 오늘 PO-B1-20261210-001(06:17:45 UTC 받음) 6품목 재고 갱신 시각이 같은 초. PO 248 품목(재고 품목 241)은 현재 9팩.
+- 할 일(Irene): 발주 내역 화면 기간을 넓히면(3개월·직접 지정) 보임.
+
+### ✅ 완료: 묶음 브라우저 확인 — 인쇄 상태 화면 — Irene «권고대로»(안 봐도 됨 · 데이터 대조로 갈음) [Claude Code · 작업방 66dffab0 · 2026-12-10]
+### ⏸ 답 기다림 (이전): 묶음 브라우저 확인 — 인쇄 상태 화면(/pos/admin/print-health)을 어느 계정으로 볼지 [Claude Code · 작업방 66dffab0 · 2026-12-10]
+- 무엇: 방 39584472 «프린터 성공 로그 기록» 확인. 화면이 System Admin 전용인데 시험 역할(dev-login)에 System Admin 이 없음 → 로그인 화면으로 돌아감(사진 $CLAUDE_JOB_DIR/shots).
+- 데이터 대조(개발 DB 읽기만)는 함: 매장 38 확인 0/주문 5 · 매장 39 확인 0/주문 3 → 둘 다 주황(성공 0) 대상. 나머지는 주문 0. 자동 인쇄 꺼진 매장 없음 → 회색 «수동 인쇄» 줄은 지금 데이터로 안 보일 것.
+- 답이 오면: «안 봐도 됨» → 그 줄 «못 봄 | Irene: 안 봐도 됨» 으로 최종 보고 / 다른 방법 지시 → 그대로 다시 확인 후 결과표 전체 재보고.
+
+### ✅ 완료 (2026-12-10 00:00 점검 · 실행 2026-12-09 16:00 UTC) — 정기 점검 12/10 /개발시작 (개발완료 건너뜀) [Claude Code · 백그라운드 작업방 34cb96c5]
+- 개발완료 안 함: 같은 폴더 일하는 방 없음(pid 있는 /var/www 방은 이 방뿐) · 하지만 미커밋 변경 144건 안에 «진행 중» 급여관리(2229c224 · 마커 다시 받기 + 남은 화면 2건) 변경이 들어 있음 → 규칙 3 «미완 변경 있음» (12/08·12/09 와 같음). 새로 «할 일» 메뉴(ebc8a1ae ✅ · Fable PASS)도 미커밋 — 급여와 같이 커밋·배포 조건
+- 운영 문의(확인 2026-12-09 16:00 UTC · 읽기만): 열린 시스템 문의 0(closed 13 · resolved 12 · 마지막 09-17) · 14일 새 문의·후속 글 0 · 랜딩 미처리 0 · 매장↔브랜드 운영 문의 in-progress 1·closed 4(같음) · 상황판 «들어온 문의» 빈 목록(200)
+- 인쇄 지킴이(마지막 15:07 UTC success): 새 0 · 계속 6 · 풀림 1
+  - 계속: 29 setup_gap critical(주방 «Noodles» 프린터 안 정해짐) · 28 print_failures critical(12 → 18건: PRINTER_NOT_FOUND «기본 프린터» 15 + «Counter» failed 3 — Counter 실패는 새 모양) · 29 print_failures critical(7건: PRINTER_NOT_FOUND 5 · 192.168.0.160 failed 2) · 28·29 old_app 0.3.4 · 8 multi_auto_print(오탐 후보 — 후속 후보)
+  - 풀림: 28 multi_auto_print(12-09 13:07)
+  - unprinted_orders 없음 → 손님 주문 누락 근거 없음
+- 개발시작 분기 A: 진행 중 = 급여관리(2229c224) — 이 방은 손대지 않음 · 다음 확정 작업 없음
+
+### ✅ 완료: 전체 할 일 메뉴 (2026-12-09) [Claude Code · 작업방 ebc8a1ae]
+- Irene 답 «권고대로 진행해 줘» (①«할 일» ②1차 이동 ③첫 화면 그대로 ④MainLayout 메뉴 줄 승인 ⑤모든 역할)
+- 서버: services/todos/{conditions,guard,kinds,index}.js · routes/todos.js · /api/todos 등록 · badgeCounts 조건 공용화(전후 같음 10계정) · 발주 제안 함수 분리(전후 해시 같음) · supplier 저재고/연체 판정 공용화
+- 화면: pages/Todos/TodosPage.tsx · App.tsx 역할 6개 주소 · MainLayout 메뉴 줄+숫자(인쇄 줄 0) · locales todos.json 4언어 · nav.todos
+- 검사: health-check «할 일» 3건(고장주입 숫자+1 → 잡힘) · typecheck 신규 0 · design-guard 신규 0 · i18n 통과
+- 빌드 1회 성공 · 실브라우저 8역할(데스크톱+폰) 콘솔 오류 0 · 인보이스 마감일 2001 표시 버그 찾아 고침(iso)
+- Fable 판정 PASS-with-changes(`.claude/fable-verdict-20261209-all-todos.md`) — 필수 2건 반영: ① 받을 배송 링크 → /pos/purchase-orders/history ② health-check «숫자 = 목적지 화면» 대조 + 권한 없는 직원 + 종류표⊂화면·번역 (고장주입 po_drafts→submitted: 9≠1 잡힘 → 원복 6/6)
+- 배포 조건(Fable): 급여 관리 작업(2229c224)과 같이 또는 그 뒤 — payroll_issues 가 급여 파일에 기댐
+- 권하는 것(막지 않음, 다음에 묶어서): 갈래 탭 실패 표시 · 안 읽는 ?status 꼬리표 · 공급업체 직원 메뉴 숨김 · /todos/count 짧은 보관 · 매장 주소 requireRestaurantMatch
+- verify-all --full: mount sweep 통과(835.7s) · print-guard --bless(Fable 판정으로 MainLayout 메뉴/숫자만 확인) · health-check 551/551 · Fable 재확인 PASS + 통과 표식
+- 운영 반영: 다음 배포 때 — 급여 관리(2229c224)와 같이 또는 그 뒤 · DB 변경 없음
+- DEVELOPMENT_PLAN.md «✅ 완료: «할 일» 모아 보기» 줄은 /개발완료 때 넣음(지금 넣으면 Fable 통과 표식 지문이 바뀜 — 문서도 지문에 들어감)
+- 따로 남은 것: 인스펙션 R-SC-011 신규 1 = products.id=48477 «ZZ-HC-Q6-BUY-…» (12/06 health-check 시험 줄 · 이 작업 무관 · 배포 게이트를 막음 → 정기 점검/배포 준비 때 정리)
+
+### ⏸ 답 기다림 (이전): 전체 할 일 메뉴 — Fable 설계 5가지 결정 (2026-12-09) [Claude Code · 작업방 ebc8a1ae]
+- Irene «전체 할일 메뉴가 필요해. 새주문 온거랑 재고 발주해야 하는 거 등 해야 할일 총정리해서 한번에 보여주고 바로 일하게 하는 거. 역할별로 다 정리해봐. 그리고 플랜뉴 확인필요 메뉴처럼 추가하자. 검토하고 말해. Fable.»
+- 실측 조사(Opus · 읽기만) → Fable 설계 `.claude/fable-design-20261209-all-todos.md` (코드 변경 0)
+- 무엇: 서버 한 곳이 역할별 할 일을 모아 주고(새 저장 없음) 메뉴 «할 일»(대시보드 아래, 숫자) + 갈래 탭 화면. 정할 것 5: ①이름 «할 일/To-Do» ②1차는 정확한 화면으로 이동, 2차에 예약·휴가·판매자 주문 확인만 그 자리 처리 ③첫 화면 그대로 ④인쇄 보호 파일(MainLayout)에 메뉴 줄 더하기 승인 ⑤모든 역할 한 번에 — 전부 Fable 권고
+- 답이 오면: 설계 §11 실측 5개 → 구현 → 검증(§9) → Fable 검증 1회(보호 파일 접촉 + 새 창구)
+
+### ✅ 완료 (2026-12-09 00:00 점검 · 실행 2026-12-08 16:00 UTC) — 정기 점검 12/09 /개발시작 (개발완료 건너뜀) [Claude Code · 백그라운드 작업방 d208cff0]
+- 개발완료 안 함: 같은 폴더 일하는 방 없음(pid 있는 /var/www 방은 이 방뿐) · 하지만 미커밋 변경 128건 안에 «진행 중» 급여관리(2229c224 · Fable 재판정 PASS 뒤 마커 다시 받기 + 남은 화면 2건) 변경이 들어 있음 → 규칙 3 «미완 변경 있음» (12/08 과 같음)
+- 운영 문의(확인 2026-12-08 16:01 UTC · 읽기만): 열린 시스템 문의 0(closed 13 · resolved 12 · 마지막 09-17) · 14일 새 문의·후속 글 0 · 랜딩 미처리 0 · 매장↔브랜드 운영 문의 in-progress 1·closed 4(같음) · 상황판 «들어온 문의» 빈 목록(200)
+- 인쇄 지킴이(마지막 15:07 UTC success): 새 1 · 계속 6 · 풀림 0
+  - 새: 매장 29 «K-DINE Noodles with MIN» print_failures critical(12-08 10:07 UTC~) — 12건: 네트워크 프린터 192.168.0.160 «failed» 9 + «기본 프린터» PRINTER_NOT_FOUND 3. 대부분 12-08 22:03~22:07 MYT 에 몰림 · 실패 줄 전부 order_id 없음 · 같은 24시간 주문 3건 모두 주방 통합 티켓 인쇄 기록 있음 · unprinted_orders 없음 → 손님 주문 누락 근거 없음, 매장이 192.168.0.160 프린터를 시험/연결하다 안 닿은 것으로 보임(확인 못 함 — 매장에 물어봐야 앎)
+  - 계속: 29 setup_gap critical(주방 «Noodles» 프린터 안 정해짐) · 28 print_failures critical(PRINTER_NOT_FOUND «기본 프린터» 9 → 12건) · 28 old_app 0.3.4 · 29 old_app 0.3.4 · 28 multi_auto_print(앱+브라우저 2대) · 8 multi_auto_print(오탐 후보 — 후속 후보)
+- 개발시작 분기 A: 진행 중 = 급여관리(2229c224) — 이 방은 손대지 않음 · 다음 확정 작업 없음
+
+### ✅ 완료 (2026-12-08 00:00 점검 · 실행 2026-12-07 16:00 UTC) — 정기 점검 12/08 /개발시작 (개발완료 건너뜀) [Claude Code · 백그라운드 작업방 cba0ca93]
+- 개발완료 안 함: 같은 폴더 일하는 방 없음(pid 있는 /var/www 방은 이 방뿐) · 하지만 미커밋 변경 127건 안에 «진행 중» 급여관리(2229c224 · Fable 재판정 PASS 뒤 마커 다시 받기 + 남은 화면 2건 대기) 변경이 들어 있음 → 규칙 3 «미완 변경 있음». 같은 트리에 증빙 자료·인쇄 성공 집계·안드로이드 꼭 업데이트·랜딩 SEO·직원 로그인 안내 등 ✅ 개발 완료지만 미커밋인 일도 섞여 있음 · fable-gate 지문 4757f377ff98 마커 무효
+- 운영 문의(확인 2026-12-07 16:01 UTC · 읽기만): 열린 시스템 문의 0(closed 13 · resolved 12 · 마지막 09-17) · 14일 새 문의·후속 글 0 · 랜딩 미처리 0 · 매장↔브랜드 운영 문의 in-progress 1·closed 4(같음) · 상황판 «들어온 문의» 빈 목록(200)
+- 인쇄 지킴이(마지막 15:07 UTC success): 새 1 · 계속 5 · 풀림 2
+  - 새: 매장 28 «K-DINE Noodles Pavilion» multi_auto_print warn(12-07 08:07~ · 자동 인쇄 기기 2: 브라우저+RawBT · 안드로이드 앱 0.3.4) — 12-06 14:07 에 풀렸다가 다시 생김
+  - 계속: 29 setup_gap critical(주방 «Noodles» 프린터 안 정해짐) · 28 print_failures critical(PRINTER_NOT_FOUND «기본 프린터» 4 → 9건으로 늘어남) · 28 old_app 0.3.4 · 29 old_app 0.3.4 · 8 multi_auto_print(오탐 후보 — 후속 후보)
+  - 풀림: 29 multi_auto_print(12-07 10:07) · 29 print_failures(12-07 08:07)
+- 개발시작 분기 A: 진행 중 = 급여관리(2229c224) — 이 방은 손대지 않음 · 다음 확정 작업 없음
+
+### ✅ 조사 완료 (2026-12-07) — 오너 인보이스 화면에 IOI몰 누들(매장 29) 인보이스가 안 보임 = 정상(아직 만들어진 인보이스가 없음) [Claude Code · 작업방 b12079c9]
+- Irene «https://purplehere.com/pos/owner/invoices 여기에 누들 ioi몰 모든 인보이스가 안나오는데? 외부꺼???»
+- 운영 DB 읽기만: 매장 29 주인 = users 23(오너 모자 · 매장 10·29) · 29 인보이스 = 구독 0원 1장뿐 · 29 발주 10건(12-03) 전부 «받음» 전 — 브랜드 13 1건 confirmed · 외부 공급업체(115~131, 가입 안 한 곳) 6건 submitted · 2건 draft · 1건 삭제 · 업로드한 공급업체 인보이스 0
+- 원인: 발주 청구서는 «받음(Receive)» 누를 때 만들어짐(매장 10 도 받음 131건 = 청구서 131장, 보냄·확인 상태는 0장). 화면 범위 조건(ownerInvoiceScope)은 29 를 정상 포함 → 코드 문제 아님 · 코드 변경 0
+- 할 일(매장 쪽): 물건이 왔으면 발주 화면에서 «받음» → 그때 인보이스 생김(외부 업체는 받은 종이 인보이스 업로드 가능)
+
+### ✅ 개발 완료 (2026-12-06) — 안드로이드 앱: 최소 버전보다 낮으면 «꼭 업데이트» 카드 [Claude Code · 작업방 bcca7a0a]
+- Irene «안드로이드앱 자동업데이트 되게 해줘. 낮은 버전을 고객이 그대로 스잖아 방법 없어?»
+- Fable 설계 `.claude/fable-design-20261206-android-force-update.md` — 원인: 피드가 0.3.4 에 멈춰 있어(0.4.2 는 종이 확인 대기) 28·29 에 카드가 안 뜸 · 무음 설치는 안드로이드가 막음(MDM 제외) · 진짜 자동은 Play 정식 공개 뒤 Play 설치본뿐 · 계산대 막는 전체 화면 강제는 안 만듦(D2) · Play In-App Updates 보류(D5)
+- 구현(미커밋 · 웹만 · 네이티브 0 · 🔒 무접촉): 피드 선택 칸 `minVersionCode` — `utils/nativeAppUpdate.ts`(isRequired · 세션 2시간 미루기) · `hooks/useNativeAppUpdate.ts`(required · 설치 3갈래 무변경) · `NativeAppUpdateBanner.tsx`(«Update required» · 주황 테두리 · × 없음 · «Remind me in 2 hours» · 설정 줄 «Update required») · common.json 4언어 4키 · `mobile-app/scripts/build-release.sh --publish-feed --min-code N`(이어받기·내려가기/초과/정수 아님 거부 + 기존 `aapt2 | grep -q` 거짓 실패 고침) · `check-desktop-feed.js` 1≤min≤versionCode · ANDROID_APP_DESIGN.md §8-7·§10
+- 의무 실측: 0.3.4 플러그인이 `appVersionCode` 를 채움(git 99603d618 NativePrintPlugin.kt:148) → «꼭» 대상 맞음
+- 검증: jest 11/11(고장주입 «<» 제거 → 1 실패 확인 후 원복) · e2e 16/16 ×3(새 5: code7+min10 꼭·미루기·새 세션 다시 / code10 없음 / code9+min8 일반 / min 없음 일반 / 손님 화면 없음) · 스크립트 6경우(임시 폴더 · 실제 desktop/ 피드·APK sha256 전후 동일) · 게이트 고장주입(min 11) 잡힘 · print-guard 8/8 · design-guard 신규 0 · 타입 신규 0 · i18n 통과 · 빌드 1회 · verify-all --full 22/24 — 실패 2 는 다른 방 것(timezone: seoLandingBody.js 랜딩 방 · inspection R-SC-011 dev 재고추적 데이터)
+- Fable 게이트 비대상(이 방 파일은 «안전망 자체» 경고만) — Fable 미검증(자체 검증). 훅 정지는 다른 방 ③⑤ 미커밋 때문 · 넘기기 표시 안 찍음
+- SW 버전 안 올림(작업 폴더 sw.js 에 급여 방 미커밋 변경 — 배포 준비 때 올림) · /개발완료 안 함(같은 트리의 다른 방 민감 변경이 마커 대기 — 앞 방들과 같은 판단)
+- 효과가 나는 때: 0.4.2 실기기 종이 «확인 완료» → `build-release.sh --publish-feed --min-code 10` → 다음 배포. 그 전엔 피드에 min 이 없어 지금과 똑같이 동작
+- 운영 반영: 다음 배포 때
+
+### ✅ 개발 완료 (2026-12-07) — 랜딩 기능 설명 사실 보완 + SEO/AEO 파이프라인 [Claude Code · 작업방 e0ac775c] · 미커밋(다른 방 39584472 작업 중이라 /개발완료 커밋 안 함)
+- Irene «랜딩페이지에 지금 있는 기능 및 설명 정보 틀린거나 부족한거 있으면 수정 보완 다 해줘. 그리고 seo aeo 체크해서 제대로 탁월한 파이프라인 되게 해줘.» → (이전 답 기다림) Irene «권고대로 진행해 줘» → 끝까지 함
+- 운영 실측(읽기만) 문제: 검색·AI봇이 받는 본문 = 제목+설명 한 줄 · /faq FAQ 0개·FAQPage 없음 · 홈 JSON-LD 1개 · /logo.png 404 · og:image 상대주소 · llms.txt 3월 기준 틀림 · robots AI봇 묶음이 앱 주소 안 막음
+- 한 것: 크롤러 본문·구조화 데이터(`utils/seoLandingBody.js` + `routes/seo-html.js`) · 랜딩 4언어 새 기능 7·틀린 문구 5 · FAQ 4문항×4언어(`migrate-faq-landing-aeo-20261206.js` registry deploy) · 메타 설명 화면=seoPages · robots AI봇 15종 · `generate-llms-txt.js` → llms.txt·llms-full.txt · sitemap 126 · 추천 페이지 SEOHead · 자동 대조 `check-seo-pipeline.js`(verify-all `seo-pipeline`) · docs/SEO_OPERATIONS.md §5-2
+- 검증: jest 7/7 · check-seo-pipeline 통과(고장주입 2 잡힘) · health 545/545(단독) · 타입 신규 0 · i18n · print-guard 8/8 · design 신규 0 · 실브라우저 5화면×en/ko×폰/PC 20/20 · verify-all --full 25 중 4 실패 → timezone(이 방, 고침) · health(MySQL 연결 한계, 단독 통과) · inspection R-SC-011 상품 48477(health-check 시험 찌꺼기, 이 방 무관) · mount RA /restaurant/5/attendance 20초 1건(출퇴근 화면 — 이 방 무관, 재확인 못 함)
+- Fable gate PASS(마커 미기록 — 트리 지문에 다른 방 변경 섞임) · 비차단 보완 3(요금 설명 «suppliers» 뺌 · 출퇴근 FAQ «매장 네트워크로 제한할 수 있음» · 말레이시아 FAQ «built for») 반영 후 화면 다시 빌드
+- 배포 조건(Fable): ① registry 에 다른 방 마이그 2줄 같이 있음 — 배포 방이 커밋 격리 ② 배포 직후 운영 /seo-html 재검사(/faq FAQPage 33 · /pricing Offer 12) → `generate-llms-txt.js` 다시 돌려 새 FAQ 4개 반영
+- 운영 반영: 다음 배포 때
+
+### ✅ 개발 완료 (2026-12-07) — 인쇄 «성공» 도 기록(매장별 시간당 건수) · Fable 최종 PASS [Claude Code · 작업방 39584472] · 미커밋(같은 트리에 다른 방 민감 변경 · 다른 방 작업 중 → /개발완료 안 함)
+- 12-07 Irene «fable에게 물어봐» → Fable 재판정: 보완 3건 통과 · 재검증은 health-check 전체 1회 + 브라우저 세 모양만(verify-all --full 은 배포 게이트에서)
+- 재검증: health-check 전체 544/545(1회차 다른 방 pm2 재시작·2회차 내 연속 실행 429 → 무효) · 남은 1 = 직원식 마이그 «Too many connections» → Fable 이 inventory 단독 138/138 확인 · 인쇄 17/17
+- 브라우저: 38 «확인 2 / 주문 5» · 3 주황 «확인 0 / 주문 1» · 1 «수동 인쇄 — 집계 없음»(39 는 모델 기본값으로 자동 켜짐이라 수동 매장을 1 로) · 넘침 0 · 콘솔 = 외부 글꼴 CORS 만 · 회색은 눈으로 못 봄(코드상)
+- 확인 중 고침: 예전 health-check «앱 인쇄 실패 보고» 검사가 ok:true/false 를 집계에 남김 → flush 기다렸다 빼게 함 · dev 매장 1 찌꺼기 지움 · 고친 뒤 print 17/17 ×2 · 표 0줄
+- 판정문: `.claude/fable-gate-20261206-print-success-log.md` «최종 판정 (2026-12-07)» · 마커 안 찍음(트리에 다른 방 변경 섞임)
+- 다음 할 일: 운영 반영 24시간 뒤 정기 점검 방이 매장별 주문·확인·다시 시도 · «성공 신호 없음» 매장 · /fleet 응답 시간을 Fable 에 넘김(warn→critical·비율 기준 판정)
+- 운영 반영: 다음 배포 때
+
+#### (이전) 답 기다림: 서버 메모리가 모자라 끊긴 화면 전체 검사·브라우저 확인을 다시 돌릴지 · 인쇄 성공 집계 (2026-12-06)
+- Irene «프린터가 성공했다는 로그도 실패처럼 남겨야 하는 거 아니야? 제대로 되는지를 알 수가 없으면 실패가 없다고 의미 없지 않나 해서»
+- Fable 설계: `.claude/fable-design-20261206-print-success-log.md` — Irene 말이 맞음 · 🔒 파일 무접촉
+- 구현(미커밋): 새 표 `print_hourly_counts`(마이그 `migrate-create-print-hourly-counts.js` · registry deploy · dev 적용됨) · `models/PrintHourlyCount.js` + index export · `utils/printCounters.js` · `middleware/printTraceTee.js` · `services/printWatch.js`(signals · no_success_signal · 집계 장치 고장 · 집계 읽기 실패 받침 · 60일 정리) · `routes/print-diagnostics.js`(S7 unknown · /fleet printed24h + auto) · `scripts/print-watch-report.js` · health-check print 3건 · jest 12건 · `PrintHealthPage.tsx` «지난 24시간 인쇄»(확인=주문 단위 · 수동 인쇄 매장 회색) · printDiagnostics.json 4언어 · docs/PRINT_SELF_DIAGNOSE_DESIGN.md §9-1
+- Fable gate 1차: 보완 3건(`.claude/fable-gate-20261206-print-success-log.md`) — ① 수동 인쇄 매장 «수동 인쇄 — 집계 없음» ② «확인» 숫자는 주문 단위만 ③ 집계 읽기 실패해도 기존 규칙 판정 → 셋 다 고침 + 권고(n=0 줄 정리·n=0 의 last_at 안 씀) 반영
+- 보완 뒤 검증: jest 30/30 · health-check print 17/17(새 «읽기 실패» 케이스 · 받침 빼면 실패 확인 → 되돌려 통과) · print-guard 8/8 · design-guard 신규 0 · i18n 통과 · 타입 신규 0 · 빌드 exit 0
+- 못 한 것: verify-all --full 이 서버 메모리 부족으로 중간에 멈춤(health-check 전체가 300초 시간 초과 · 타입 검사는 메모리 게이트) — 보완 전 1차는 24/24 · Print Health 브라우저 세 모양 확인 안 함(스크립트 준비: 작업방 tmp/ph.js)
+- 답이 오면: verify-all --full 1회 → 브라우저 세 모양(38 숫자 · 3 주황 · 39 회색) → Fable 재판정 → ✅ · 운영 반영: 다음 배포 때 · 운영 24시간 뒤 정기 점검 방이 숫자를 Fable 에 넘김
+- 12-07 Irene 답 «fable에게 물어봐» → Fable 에 재판정·재검증 범위를 물었으나 답 오기 전 상황판이 대기를 닫음(Fable 판정문 덧붙임 없음). Fable 1차 판정문(§40)이 이미 정한 재검증 = «verify-all --full 1회 + 브라우저 세 모양» → 이것을 Fable 권고로 다시 올림(상황판 질문 갱신)
+- 주의: 개발 중 디버그 호출이 dev 데모 매장 1 최근 주문 1건의 인쇄 상태를 바꿈(데모만)
+
+### ✅ 완료 (2026-12-07 00:00 점검 · 실행 2026-12-06 16:00 UTC) — 정기 점검 12/07 /개발시작 (개발완료 건너뜀) [Claude Code · 백그라운드 작업방 5ef2c2c0]
+- 개발완료 안 함: 같은 폴더에서 일하는 방 있음 — 39584472 «프린터 성공 로그 기록»(working · pid 861468 살아 있음) · 미커밋 변경 90줄은 그 방·급여 방 등 진행 중 일의 것
+- 운영 문의(확인 2026-12-06 16:01 UTC · 읽기만): 열린 시스템 문의 0(전체 25 · 마지막 09-17) · 14일 새 문의·후속 글 0 · 랜딩 미처리 0 · 매장↔브랜드 운영 문의 in-progress 1·closed 4(같음) · 상황판 «들어온 문의» 빈 목록(200)
+- 인쇄 지킴이(마지막 15:07 UTC success): 새 1 · 계속 6 · 풀림 1
+  - 새: 매장 29 «K-DINE Noodles with MIN»(IOI) print_failures warn — 12-06 08:07~ PRINTER_NOT_FOUND «기본 프린터» 2건. 같은 시각 첫 주문 1건(261206-001 · POS · 14.90 · completed)은 주방 인쇄 기록 있음(printed_at 08:12:01 · consolidated 08:12:02) → 실패 2건은 앱 0.3.4 쪽 기본 프린터 없음으로 보임(손님 주문 누락 근거 없음)
+  - 계속: 29 setup_gap critical(주방 «Noodles» 프린터 안 정해짐 — 단 첫 주문은 인쇄됨 · 규칙 기준 store_settings) · 29 multi_auto_print(기기 3) · 29 old_app 0.3.4 · 28 old_app 0.3.4 · 28 print_failures(PRINTER_NOT_FOUND 4) · 8 multi_auto_print(주방 프린터 꺼짐 — 오탐 후보, 후속 후보에 있음)
+  - 풀림: 28 multi_auto_print(12-06 14:07)
+- 개발시작 분기 A: 진행 중 = 급여관리(2229c224 · Fable 재판정 PASS 뒤 마커 다시 받기 대기) · 인쇄 성공 집계(39584472 · 지금 일하는 중) — 이 방은 손대지 않음 · 다음 확정 작업 없음
+
+### ✅ 배포 준비 끝 (2026-12-06) — 배포 기록 2026-12-06-supplier-date-i18n · 화면 버전 6.36 (f2dd08570) [Claude Code · 작업방 40fd3f36]
+- 나갈 범위: 370804ea4..HEAD 커밋 18개(공급업체 배송일 표기 · 브랜드 매출 카테고리 · 브랜드/푸드코트 레스토랑 화면 번역 · 발주 마감 여백 등) — 마이그 0 · 보호 파일 0
+- 배포 전 검사: inspection 신규 0(baseline 11) · health-check 542/542 · 배포 기록 검사(커밋 사본) 통과
+- sw.js: 커밋본만 6.36-supplier-date-i18n-20261206 으로 올림(작업 폴더의 급여 방 미커밋 6.36-payroll-20261205 는 그대로) → **급여 방은 커밋 때 SW 를 6.37 로 올리고 releases/2026-12-05-payroll.json verification.sw_version 도 같이**
+- 운영 배포는 상황판이 실행
+- 다시 준비 (2026-12-06 · 작업방 049be182): HEAD ad31ed956(배포 검사 출력 고침) 포함 · 새로 만든 파일 없음 · 인스펙션 신규 0(baseline 11) · health-check 542/542 · 배포 기록 검사(커밋 사본) 통과
+
+### ✅ 개발 완료 (2026-12-06) — 직원 로그인 안내: 로그인 화면 + 직원 화면 도움말 [Claude Code · 작업방 4203b959]
+- Irene «레스토랑 스탭들이 로그인할 계정 … 안내해줘 … 로그인 페이지에 넣어줘 … 실제로 레스토랑관리자가 어떻게 해서 그 계정을 만들어? … 스탭 추가하고 핀번호 만드는 것도 … 도움말»
+- 새 부품 `components/Staff/StaffLoginGuide.tsx`(접었다 펴는 안내 · login/admin 두 모양) — 로그인 화면(이메일 폼·PIN 패드 둘 다 아래) · 매장 관리자 직원 화면 맨 위(RA·SA) · 직원 추가 창 PIN 안내 문구를 «기기 로그인·계산원 바꾸기·타임클락 · 매장 안 중복 금지» 로
+- 번역 4언어: auth.json staffGuide.* 14 · staff.json staffGuide.* 19 · 로그인·저장 동작 무변경(서버 변경 0)
+- 사실 근거: routes/users.js(아이디 r{매장}:{ID} · 같은 매장 PIN 중복 막음 · 비밀번호 자동) · routes/staff.js verify-pin(기기에 매장 기억되면 PIN 만) · authService(아이디 대소문자 무관)
+- 검증: 타입 신규 0 · i18n 통과 · 빌드 1회 · 실브라우저 ko·en(로그인 390/1400 가로 넘침 0 · PIN 패드 화면에도 안내 · 직원 화면 안내·추가 창 PIN 문구 · 화면 오류 0 · 쓰기 가로챔) · print-guard 8/8 · design-guard 신규 0
+- Fable 안 씀 — 안내 문구 추가(동작 변경 없음)
+- Fable 게이트 훅 정지(지문 9e933dd6149a): 걸린 파일은 모두 다른 방(급여·증빙·발주) 미커밋 변경 — 이 방 파일 무관 · 넘기기 표시 안 찍음
+- /개발완료(커밋) 안 함: 같은 트리의 급여·증빙 방 민감 변경이 마커를 기다리는 중이라 섞어 커밋하지 않음(앞 방들과 같은 판단)
+- 운영 반영: 다음 배포 때
+
+### ✅ 개발 완료 (2026-12-06) — 출퇴근 태블릿(Time Clock)에서 틀린 PIN 누르면 로그인 화면으로 튕김 [Claude Code · 작업방 531007ff]
+- Irene «출석화면에서 아무핀이나 눌렀더니 갑자기 로그인 화면으로 갔어? 왜이래?»
+- 원인: 서버가 틀린 PIN(직원 PIN·관리자 PIN)에 401 을 줌 → 화면 공용 통신 `utils/httpClient.ts` 가 /api 의 모든 401 을 «로그인 끊김» 으로 보고 토큰을 지우고 로그인 화면으로 보냄. 10-16 출퇴근 처음 만들 때부터 있던 것(운영에도 있음)
+- 고침: `routes/attendance.js` 틀린 PIN·관리자 PIN 6곳 401 → 400(코드 INVALID_PIN·INVALID_ADMIN_PIN 그대로 — 화면은 code 로 판단해 문구 변화 없음) · 화면 변경 0 · 빌드 불필요
+- 검사: health-check 출퇴근 2건 기대값 400 + pin-lookup·짧은 PIN·틀린 관리자 PIN 400 추가 · e2e 새 `e2e/attendance-wrong-pin.spec.js`(매장 3 · 쓰기 없음)
+- 실측: security 123/123 · pos 75/75 · print-guard 8/8 · e2e 3/3 · 고장주입(401 되돌림) → health 2건 실패 · e2e 실패(«PIN not recognised» 안 보임 = 로그아웃 재현) → 되돌린 뒤 통과
+- 주의: attendance.js 는 급여 방(2229c224) 미커밋 변경과 같은 파일 — 이 고침 6줄+주석 1줄이 그 diff 에 섞임. 따로 커밋 안 함
+- Fable 안 씀 — 응답 번호 하나 바꾼 단순 버그 · 기계 검사(health·e2e)로 갈림
+- 같은 모양 남은 곳(이번엔 안 고침): `routes/staff.js` verify-pin(잠금 화면 PIN 로그인) 틀린 PIN 401 — 로그인된 채 부르면 같은 튕김 가능
+- Fable 게이트 훅 정지(지문 f2e88c0fbfcc): 걸린 민감 파일은 모두 다른 방(급여·증빙·발주) 미커밋 변경 — 이 방 변경(attendance.js·health-check 기대값·e2e)은 일반 변경 + 안전망 기대값 고침(고장주입으로 근거 확인). 넘기기 표시는 권한 거부로 안 찍음 → 그 방들 게이트 때 함께 판정
+- 운영 반영: 다음 배포 때
+
+### ✅ (이전) 답 받음 2026-12-06: 증빙 자료 1차 범위 — Irene «권고대로 진행해 줘» → 지금대로(읽기·내려받기만 · 발주에 붙인 영수증·공급업체 인보이스만) · 코드 변경 없음 [Claude Code · 작업방 357a546a]
+- 2차 후보(한 달 써 본 뒤 · 새 설계 + Fable gate): ① 고른 묶음을 «한번에 갚음/결제함» 표시 + 정산 묶음 기록 ② 시스템 청구서·청구서 결제 영수증 포함(중복 세기 규칙 설계)
+
+### ✅ 개발 완료 (2026-12-06) — 영수증·인보이스 증빙자료 월별/기간별 폴더 내려받기 [Claude Code · 작업방 357a546a]
+- Fable gate: 1차 보완 1건(ZIP 한 번 파일 1,000 → 300 · 매장 IP 공용 API 한도) 반영 → 재판정 PASS (`.claude/fable-gate-20261206-evidence-export.md`) · 마커는 안 찍음(작업 트리에 급여·출퇴근·직원 화면 등 다른 방 미커밋 변경이 같이 있어 지문이 그것까지 덮음)
+- /개발완료(커밋) 안 함: 같은 트리의 급여 방 미커밋 작업이 자기 마커를 기다리는 중이라 섞어 커밋하지 않음
+- 막지 않는 것(Fable 기록): fflate 0.8.3 은 다음 화면 빌드 때(jspdf PDF 1회 확인) · 같은 파일 공유 발주의 분류는 첫 발주 기준 · 인보이스 «환불됨» 은 «안 낸 것» 쪽 · 설계 §10-0 옛 숫자 1,000 한 줄
+- 확인 못 함: 운영 영수증 건수·주소 모양(배포 뒤 운영검증에서 지난달 «파일 없음» 건수 볼 것)
+- 운영 반영: 다음 배포 때
+- Irene «영수증을 스탭이 현금결제하면 올리고 있어. 월마다나 기간마다 날짜별로 정리된 폴더 … 파일명에 날짜랑 금액 … 인보이스도 … 폴더마다 금액 표시 … 총합을 한번에 회사통장에서 결제»
+- 출처 3곳 확인: 발주 receipt_url(결제된 발주만) · 발주 external_invoice_url(외부 공급업체) · 청구서 invoices.receipt_url
+- Fable 설계: `.claude/fable-design-20261206-evidence-export.md` (DB 변경 0 · 읽기 전용 · ZIP 은 브라우저에서)
+- 구현(미커밋): `dev-backend/utils/evidenceBundle.js`(이름·폴더·합계·CSV 순수 계산 · 금액=payableFrom) · `routes/evidence-export.js`(GET manifest·file · realpath 로 업로드 폴더 안만) · server.js 마운트 1줄 · buyerScope OWNER_ACTING_ROUTES 1줄 · 화면 `pages/PurchaseOrders/EvidenceExportPage.tsx` + 발주 내역 머리 «증빙 자료» 단추 + App 경로 `/pos/purchase-orders/evidence` · 4언어 purchaseOrders.json «evidence» · fflate 0.8.2 직접 의존성 · 배포 기록 releases/2026-12-05-payroll.json 에 한 줄씩
+- 시험 자료: 데모 38 발주 CHK-EVD-*(15건, `node scripts/seed-evidence-demo.js` 멱등 · `--remove`) · 파일 /uploads/attachments/2026-11/chk-evd-*
+- 검증: jest evidence-bundle 13/13 · health-check security 123/123 · inventory 138/138(새 4건) · 고장주입 2건(경로 검사 제거 → security 실패 · 시간대 UTC → inventory 2·jest 2 실패) 되돌림 뒤 통과 · e2e evidence-export 3회 연속 통과(ZIP 폴더 금액 = 파일 이름 금액 합 · 한글 이름 UTF-8) · 빌드 1회 · print-guard 8/8 · design-guard 신규 0 · 타입 신규 0
+- 설계와 다른 점: 오너 «전체 매장» 한꺼번에 ZIP 은 안 만듦(매장 하나씩 고름)
+- 검증 추가: verify-all --full 24/24(2회) · 보완 뒤 jest 13/13 · security 123/123 · inventory 138/138 · 빌드 exit 0 · e2e 통과
+
+### ✅ 출퇴근 «매장 와이파이에서만» — 직원에게 알려 줄 안내·복사 문구 (2026-12-10) [Claude Code · 작업방 2839b9c0]
+- Irene «심카드 안쓴데. 와이파이로 연결해서 하게 안내내용 도움말에 넣었어? 제대로 직원에게 시킬 수 있게 안내해줘»
+- `AttendanceGuide.tsx` 4단계(직원이 출근·퇴근 찍기) 안에 안내 상자: 매장 와이파이 연결 → 출근 · 모바일 데이터면 «매장 와이파이가 아님» · VPN/아이폰 비공개 릴레이 끄기 · 그래도 안 되면 관리자 PIN · 매장 태블릿도 와이파이
+- «직원에게 보낼 안내 복사» 단추 — 내 출퇴근 주소가 든 4줄 안내를 복사(단톡방 붙여 넣기용). 확인이 꺼진 매장엔 제목만 «켜면 이렇게 알려 주세요»
+- 4개 언어 `attendance.json` guide.wifi* 9키 (급여 방 미커밋 변경과 같은 파일 · 다른 줄)
+- 검증: 빌드 exit 0 · i18n 4언어 일치 · 타입 오류 0 · 디자인 가드 신규 0 · verify-all --full 24/25(실브라우저 mount 통과) — 남은 1건 인스펙션 R-SC-011(개발 DB 상품 1개 재고추적 꺼짐)은 데이터 검사라 이 변경과 무관
+- 운영 반영: 다음 배포 때
+
+### 다음 할 일 — 관리자 PIN 통과 때 통신사 주소가 매장 네트워크로 자동 등록되는 구멍 (Fable 설계 D 의 구멍 막기 부분만) [작업방 2839b9c0]
+- 심카드 기기가 아니어도 직원이 모바일 데이터로 찍다 관리자 PIN 을 받으면 생김. 급여 방이 `routes/attendance.js`·`attendanceNetwork.js` 를 커밋한 뒤 작게 고침(7일 안 PIN 등록 3건이면 자동 등록 멈춤 · 키오스크 따라가기가 꺼둔 줄 다시 켜지 않기)
+
+### (이전) 나중에 — 출퇴근 «등록한 매장 기기에서만» 구현 → 필요 없어짐(2026-12-10 Irene «심카드 안쓴데») [Claude Code · 작업방 2839b9c0 · 2026-12-06]
+- Irene 답(2026-12-06): «권고대로 진행해 줘» → Q1=A · Q2=A 확정 → 2026-12-10 심카드 기기를 안 쓴다고 해서 기기 등록 기능은 만들지 않음
+
+### (이전) 답 기다림: 출퇴근 «등록한 매장 기기에서만» 기능을 넣을지(Q1) · 그 매장에서 직원 개인 폰 출퇴근을 막을지(Q2) [Claude Code · 작업방 2839b9c0 · 2026-12-05] → Irene «권고대로» → 위 나중에
+- Irene «레스토랑 직원이 출퇴근하는 거 와이파이 말고 심카드 쓰는 디바이스면 어떻게 해? 출퇴근을 해당 디바이스에서만 하게 설정하는 것도 추가하면 어때?»
+- Fable 설계: `.claude/fable-design-20261205-attendance-device.md` (코드 변경 0) — 심카드 기기는 지금 방식(매장 회선 주소)으로 매번 막힘 + 관리자 PIN 통과 때 통신사 주소가 매장 네트워크로 자동 등록되는 구멍
+- Fable 권고: Q1=A(등록 기기 기능 + 구멍 막기 함께) · Q2=A(등록 기기만 켠 매장은 개인 폰 출퇴근 막음 · 휴가·내 기록은 그대로)
+- 왜 멈춤: 새 기능 범위 결정 + 급여관리 방(2229c224)이 같은 출퇴근 파일을 미커밋으로 고치는 중(그 방 Fable 마커 보호)
+- 답이 오면: 급여 방 커밋 뒤 설계 D1~D11 대로 구현 → 검증 시나리오 14 + 고장주입 2 → Fable gate 1회
+
+### 진행 중 (2026-12-05) — 급여관리(레스토랑) · 출퇴근·휴가 연동 [Claude Code · 작업방 2229c224]
+- Irene «이게 우리가 쓰는 급여파일이야 … 급여관리가 되게 해줘. 레스토랑에서만 일단 … 출퇴근이랑 휴가관리랑 연결 … 파트타이머랑 정규 근무시간 … fable이 제대로 설계해 … 출퇴근 누르는 것도 같이 묶어서»
+- 첨부: 급여파일 PDF(Standard·Shop/Grab/Online 매출·인센티브 %·Overtime·선지급·잔액 + 급여명세서) — attach-tmp(개인정보라 저장소에 안 둠)
+- 설계: `.claude/fable-design-20261205-payroll.md`(Fable) · 문서 `docs/STAFF_ATTENDANCE_DESIGN.md` §15 · 메모리 reference_payroll_single_source
+- 구현 끝: 표 4개(migrate-create-payroll · registry deploy) · utils/payrollCalc·payrollFacts·payrollSettings · routes/payroll·payroll-docs·payroll-me·payroll-shared · 출퇴근 응답 hours/payroll_finalized · 화면 Attendance › Payroll 탭·Pay setup·명세서 인쇄·직원 확인 카드·내 명세서 · 4언어 · SW 6.36-payroll-20261205 · 배포 기록 releases/2026-12-05-payroll.json
+- Fable gate 1차: 보완 5건(지급 금액 고치기 막음·직원 확인 직전 달만·전용 시험 직원·인쇄 배너·명세서 한 줄 요약/0% 매출 숨김) + 화면 5건 반영 → 재판정 대기
+- 시험 데이터(데모 38): Nora(r38:chk-pay-n) 월급 2,200+1% · Ravi(r38:chk-pay-r) 시급 12 · Sara 월급 1,800 · 11월 마감(6,556.64) · Nora 지급 2,341.87 · 잔액 −500 · 12월 열린 달
+- 실측: jest 19/19 · health-check 538/538 · 고장주입 4회 실패 확인 · e2e payroll.spec 1/1 · verify-all --full 24/24(mount 935초 실제)
+- ✅ Fable gate 재판정 PASS (2026-12-05 18:13 · 급여 파일은 그 뒤 무변경. 마커는 다른 방의 Staff 화면 변경(18:15~·StaffPage·staff.json·StaffPermissionPicker·attendance-device 설계)으로 지문이 바뀌어 무효 — 그 방 게이트에서 다시 받음 — 코드 한 줄이라도 바꾸면 죽음 · 그래서 DEVELOPMENT_PLAN·커밋은 아직 안 함)
+### ✅ (이전) 답 받음 2026-12-06: 급여 기본 규칙 4가지 — Irene «권고대로 진행» → 지금 기본값 그대로(코드 변경 없음)
+### 다음 할 일 (급여 · 배포를 막지 않음 — Fable)
+- «확인할 것» 줄 날짜 «2026-12-01, …» → «Dec 1–5» 처럼 짧게
+- 1280 급여 표 Work·Leave 칸 한 줄로(지금 3줄로 접힘)
+- DEVELOPMENT_PLAN 급여 ✅ 표시 · /개발완료(커밋) — 위 두 건과 함께(마커 다시 받기)
+
+### ✅ 완료 (2026-12-05) — 운영 11월 소스 RM9,433 풀이 [Claude Code · 작업방 2ee905cf]
+- Irene 가 이 방에서 운영 읽기 실행(쓰기 0) · 임시 스크립트 지움
+- 9,433 = 상품 15개 합 그대로(계산 오류 없음). 그중 고기 2개가 «Sauce & Condiment» 카테고리: K-Bulgogi 100g 2,025.00 · K-Yukgaejang Beef 1kg 99.00 = 2,124 → 진짜 소스 7,309
+- 11월 말 주문 3건(PO-R8-20261123-006 911.70 · PO-R28-20261128-002 386.70 · PO-R8-20261130-006 913.40 = 2,211.80)은 청구서가 12-01 발행 — 화면이 «주문한 날» 기준이라 11월에 들어감
+- 고칠 곳: 운영 브랜드 상품 화면에서 두 고기 상품의 카테고리를 바꾸면 통계가 바로 따라감(카테고리는 지금 값으로 읽음 — 이번 고침 전에도 같음). 고객 데이터라 이 방은 안 바꿈
+- 운영 반영(끊긴 줄 이름 찾기 · 별도 청구서 줄): 다음 배포 때 — 그 전에 배포 막음 rf7421692 풀기 필요
+
+### 확인됨 (2026-12-05) — «배포했는데 운영에 없음» 원인 [Claude Code · 작업방 2ee905cf]
+- Irene 가 이 방에서 직접 돌린 읽기: 운영 sw.js = 6.35-po-share-buyer-name-20261203 · 운영 brand-revenue.js 에 새 이름 찾기(HAVING COUNT) 0 → 오늘 고친 것 운영에 없음
+- 상황판 기록: 마지막 실제 배포 = 12-03 23:00 MYT(depmx7olway) · 오늘 배포 버튼 = 12-05 12:34 MYT(deployAuto) → 배포 준비 방 f7421692 가 «나갈 코드 없음» 으로 건너뜀 + 막음 rf7421692 — 이 방 고침 커밋(01d400ca9)은 그 뒤 15:19 MYT
+- 지금도 막음 rf7421692 걸려 있음 → 다음 배포 전 솔루션 카드 «운영 배포» 아래 «막음 풀기 1» 이 먼저(주인만)
+
+### (이전) 답 기다림: 이 방(작업방 2ee905cf)에 운영 읽기 명령 한 줄을 붙여 넣고 «했어요» 라고 답해 주실래요? [Claude Code · 작업방 2ee905cf · 2026-12-05]
+- Irene «이상해. 배포했는데 운영서버에 여전히 없잖아. 그리고 소스판매가 9000이 넘은게 아니였는데 지난달이. 프린트 따로 인보이스 발행한 거 1400링깃 가량은 어떻게 된거야?» + 운영 화면(11월 · Sauce RM9,433.00 · Packaging 806.85 · Brand Items 98 · 합계 10,337.85)
+- 지금 아는 것(앞서 운영 읽기): 그 숫자는 브랜드 2(K-DINE with MIN)+13(K-DINE Noodles)의 11월 «주문일» 기준 발주 품목 합과 정확히 같음(Sauce 5,607.70+3,825.30). 소스 칸에 «K-Bulgogi 100g»(고기)이 들어 있음. 인쇄물 청구서 RM1,398.93 은 상품이 없어 카테고리 표에 원래 안 들어감 — 새 «별도 청구서» 줄은 개발서버에만 있고 운영에 나갔는지 확인 못 함
+- 왜 멈춤: 운영 읽기(ssh)가 백그라운드 허락 창에서 막힘 — 재시도 안 함
+- 명령: `! scp -q /var/www/dev-backend/scripts/tmp-prod-read-brand-sauce-nov.js irene@87.106.78.146:/tmp/bs.js && ssh irene@87.106.78.146 'cd /var/www/production-backend && timeout 60 node /tmp/bs.js; rm -f /tmp/bs.js'` (읽기만)
+- 답이 오면: ① 운영에 새 코드가 갔는지(DEPLOYED_NAME_LOOKUP) ② 11월 소스 상품별·발주별(주문일·청구서 발행일) 내역으로 9,433 이 어디서 왔는지 설명 → 필요하면 Fable 판정 · 임시 스크립트 지움
 
 ### ✅ 완료 (2026-12-06 00:00 점검 · 실행 2026-12-05 16:00 UTC) — 정기 점검 12/06 /개발완료 · /개발시작 [Claude Code · 백그라운드 작업방 7b9b9179]
 - 같은 폴더 일하는 방 없음(2ee905cf done · 나머지 blocked/pid 없음) · 시작 때 미커밋 변경 없음
@@ -12,6 +356,13 @@
   - 새: 매장 29 «K-DINE Noodles with MIN»(IOI) 12-05 14:07~ multi_auto_print(브라우저 RawBT + 앱 0.3.4) · old_app 0.3.4 — 기기 설치 시작, 주문 0건이라 아직 손해 없음. setup_gap critical(주방 «Noodles» 프린터 안 정해짐)도 계속 → 첫 주문 전에 매장이 프린터를 정해야 함
   - 계속: 28 old_app 0.3.4 · 28 print_failures warn(PRINTER_NOT_FOUND «기본 프린터» 2 · 12-05 09:07 풀렸다 10:07 다시) · 28 multi_auto_print(13:07 풀렸다 14:07 다시) · 8 multi_auto_print(주방 프린터 꺼짐 — 규칙 오탐 후보) · 29 setup_gap
 - 진행 중 없음 · 다음 확정 작업 없음 — 지시 대기
+
+### ✅ 완료 (2026-12-06) — 직원 화면 한국어 문구 + 비밀번호 초기화 창 로그인 아이디 [Claude Code · 작업방 24239918]
+- 12/06 이어서 끝냄(Irene «해»): 타입 신규 0 · 빌드 1회 · 실브라우저 데모 38 ko — 수정 창 전부 한국어(작업 화면·권한 12개 포함)·초기화 확인 창 «Aina (test staff) 님의 비밀번호를 초기화할까요? / 로그인 아이디: r38:chk-att-a»·결과 창 «비밀번호가 만들어졌습니다 / 로그인 아이디 / 임시 비밀번호 / 비밀번호 복사 / 완료» · en 은 예전 문구 그대로 + 로그인 아이디 · 화면 오류 0 · 초기화 POST 가로챔(DB 쓰기 0) · print-guard 8/8 · design-guard 신규 0 · 운영 반영: 다음 배포 때
+- Irene(상황판) «비밀번호 초기화 확인 창·결과 창에 로그인 아이디(r38:chk-att-a 형식) · 한국어 화면에 남은 영어(창 제목 Reset Password·본문·Edit Staff·Full Name·Email 안내·부서 예시·Enter company name·Leave empty to keep current PIN·Work access) 한국어로»
+- 고침(미커밋·코드 끝): `pages/Staff/StaffPage.tsx`(추가·수정·초기화 확인·결과 창 문구 전부 번역 키 · 초기화 확인 창에 «로그인 아이디: …» · 빈 목록·입력 오류 문구도) · `components/Staff/StaffPermissionPicker.tsx`(Work access·안내·권한 12개 이름 번역 — 역할 요청 승인 창도 같이) · 4언어 staff.json(새 키 ~50 · «업데이트 직원» → «직원 정보 저장») · i18n 통과
+- 막힘: 빌드가 메모리 자리표에서 60분(18:46~19:46) 기다리다 시간 초과 — PlanQ 크롬 시험(planq-chrome)이 18:00부터 자리를 잡고 있음(남의 솔루션이라 손 안 댐). 타입 검사도 자리 대기 중 끊겨 아직 안 돌았음
+- 다시 할 일: `cd /var/www/dev-frontend && npm run typecheck -- StaffPage.tsx StaffPermissionPicker.tsx` → `npm run build:dev`(백그라운드) → `node $CLAUDE_JOB_DIR/tmp/check-staff-ko.js ko` 와 `en`(데모 38 · 수정 창 → 초기화 확인 창 → 결과 창 글자 출력 · 초기화 POST 가로챔 DB 쓰기 0) → print-guard·design-guard → 보고(확인할 곳 https://dev.purplehere.com/restaurant/38/staff [as=restaurant store=38])
 
 ### ✅ 완료 (2026-12-05) — K-DINE IOI Mall 직원 공용 로그인 아이디 (운영) [Claude Code · 작업방 24239918]
 - Irene «레스토랑 아이디를 k-dine ioi mall 거 하나 더 … 관리자 기능 없이 권한은 다 있고 설정은 안되는 거 … 스탭들이 로그인할 수 있는 아이디»
@@ -662,7 +1013,7 @@
 - 후속 후보(확정 X · /개발시작 자동 추천 대상 아님): 운영 249 간장 단위(sp L/1.9 · 재료 bottle · 환산 1) R-SC-007 패턴 확인 · 옛 발주 재저장 시 재료 원가가 옛 청구 단가로 가는 기존 동작(별건 판단 필요)
 
 ### 답 기다림 (이전) — 인보이스 대조(발주 249)에서 «원가 반영(이 가격으로)» 을 기본으로 켤까요? → 2026-11-20 Irene «권고대로 진행해 줘» → 위 ✅ [작업방 6c7ba40c]
-**마지막 업데이트:** 2026-11-20 (작업방 a8dd4b40 · 발주 배송비 수정 창·배송비 없이·셀프픽업 · /개발완료) · 이전: 2026-11-20 (작업방 6c7ba40c · 인보이스 대조 발주 249 · /개발완료) · 이전: 2026-11-19 (작업방 83a1392a · 11/20 정기 점검 /개발완료 — fa4a2429 태블릿 마우스 메뉴 커밋) · 이전: 2026-11-19 (작업방 1862b6b2 · 타입 검사 메모리 부족 막기·dev-backend 512MB · /개발완료) · 이전: 2026-11-19 (작업방 85f880c7 · 폰·태블릿 헤더·표 기능 알아보기 · /개발완료) · 이전: 2026-11-18 (작업방 4e2be5ab · 브랜드 실적 주문 금액·최대 처리 시간) · 이전: 2026-11-18 (작업방 0d4372af · 발주 인보이스 보기·재고 영어) · 이전: 2026-11-18 (작업방 99ac247e · Play 내부 테스트 0.4.2 기록) · 이전: 2026-11-18 (작업방 19fcc2c8 · 앱 안 요금제 결제 경로 숨기기 · /개발완료)
+**마지막 업데이트:** 2026-12-07 랜딩 기능 설명·SEO/AEO 파이프라인 (작업방 e0ac775c) · 이전: 2026-11-20 (작업방 a8dd4b40 · 발주 배송비 수정 창·배송비 없이·셀프픽업 · /개발완료) · 이전: 2026-11-20 (작업방 6c7ba40c · 인보이스 대조 발주 249 · /개발완료) · 이전: 2026-11-19 (작업방 83a1392a · 11/20 정기 점검 /개발완료 — fa4a2429 태블릿 마우스 메뉴 커밋) · 이전: 2026-11-19 (작업방 1862b6b2 · 타입 검사 메모리 부족 막기·dev-backend 512MB · /개발완료) · 이전: 2026-11-19 (작업방 85f880c7 · 폰·태블릿 헤더·표 기능 알아보기 · /개발완료) · 이전: 2026-11-18 (작업방 4e2be5ab · 브랜드 실적 주문 금액·최대 처리 시간) · 이전: 2026-11-18 (작업방 0d4372af · 발주 인보이스 보기·재고 영어) · 이전: 2026-11-18 (작업방 99ac247e · Play 내부 테스트 0.4.2 기록) · 이전: 2026-11-18 (작업방 19fcc2c8 · 앱 안 요금제 결제 경로 숨기기 · /개발완료)
 
 ### ✅ 완료 (2026-11-20) — 배포 실패 재발 막기: 배포 준비 방이 개발 DB 검사 먼저 [Claude Code · 백그라운드 작업방 2393ba94]
 - Irene «권고대로»(가) → `.claude/commands/배포.md` «정기 점검의 배포 단계» 절에 «배포 준비 방은 개발 DB 를 보는 배포 전 검사(inspection·health-check)를 먼저 돌린다 — 시험 데이터 탓이면 개발 DB 에서 규칙에 맞게 고침 · 코드·실데이터면 deploy-hold ⏸ · bless/skip 금지» 추가. 준비 방이 배포.md 를 읽으므로 PurpleHere 는 다음 버튼부터 적용.
@@ -1812,7 +2163,7 @@
 - 다음 할 일(Fable 권고 §5): ① applySubmitGate 의 expectedDeliveryPatch→resolveSellers 에 t 전달 + isApprovalRequiredForRestaurant t + 발주 «전체 확정» submitAll 동시성 제한(순차 또는 3~5개) 한 묶음 — 동시 20건 이상이면 재발 가능 ② 개발 MySQL 천장 50(오늘 Max_used 47) — «Too many connections» 나면 개발만 낮추는 env 스위치 ③ health [payment] 직영 INTERNAL ④ = 데모 38 열린 브랜드 청구서 1건 데이터 전제로 멈춤(변경 무관)
 - 운영 반영: 다음 배포 때 (배포 뒤 운영 pm2 시작 기록에 «Pool max: 20 (server)» 확인)
 
-### 다음 할 일 — 안드로이드 앱 0.4.2(11-08 에 0.4.1 대체) 사이드로드 피드 올리기 · 언제: Irene 가 끝난 일 «확인할 곳»(태블릿 0.4.2 + 와이파이 프린터 종이) 보고 «확인 완료» 한 뒤(11-07 규칙으로 확인 카드 todomvzdy6cs 는 상황판이 뺌) · 그때 할 일: mobile-app/scripts/build-release.sh --publish-feed(0.4.2 AAB sha256 4ad55d5b…0a06) → dev-frontend-build/desktop/ 피드 0.4.2 → 다음 배포 때 운영 · ANDROID_APP_DESIGN.md §10 0.4.2 행에 «예외 1회: Play 게시 전 피드(Irene 11-02 «권고대로»)» · Play 0.4.2 AAB 제출을 Irene 할 일로 · 한글 매장 앱 자동인쇄 허용으로 안내 갱신 [Claude Code · 백그라운드 작업방 45252426]
+### 다음 할 일 — 안드로이드 앱 0.4.2(11-08 에 0.4.1 대체) 사이드로드 피드 올리기 · 언제: Irene 가 끝난 일 «확인할 곳»(태블릿 0.4.2 + 와이파이 프린터 종이) 보고 «확인 완료» 한 뒤(11-07 규칙으로 확인 카드 todomvzdy6cs 는 상황판이 뺌) · 그때 할 일: mobile-app/scripts/build-release.sh --publish-feed --min-code 10(2026-12-06 최소 버전 추가 — 0.3.4 이하 매장에 «꼭 업데이트» 카드 · 작업방 bcca7a0a)(0.4.2 AAB sha256 4ad55d5b…0a06) → dev-frontend-build/desktop/ 피드 0.4.2 → 다음 배포 때 운영 · ANDROID_APP_DESIGN.md §10 0.4.2 행에 «예외 1회: Play 게시 전 피드(Irene 11-02 «권고대로»)» · Play 0.4.2 AAB 제출을 Irene 할 일로 · 한글 매장 앱 자동인쇄 허용으로 안내 갱신 [Claude Code · 백그라운드 작업방 45252426]
 - «✗ 문제 있어요» 면: 적어 준 «어디서 어떻게» 로 원인 판정(Fable cause) → 피드 올리지 않음
 
 ### 답 기다림 (이전) (2026-11-02) — 안드로이드 앱 0.4.1: 종이 확인 뒤 Play 심사 안 기다리고 사이드로드 피드에 바로 올릴까요? [Claude Code · 백그라운드 작업방 45252426]

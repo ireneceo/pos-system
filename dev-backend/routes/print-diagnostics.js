@@ -166,9 +166,19 @@ router.get('/restaurant/:restaurantId/checks', authenticateToken, checkRestauran
     const recentFail = await PrintEvent.count({
       where: { restaurant_id: rid, outcome: { [Op.in]: ['failed', 'fallback'] }, created_at: { [Op.gte]: dayAgo } }
     });
-    checks.push(chk('recent_failures', recentFail > 0 ? 'warn' : 'pass', {
-      cause: recentFail > 0 ? 'diag.check.recent_failures.count' : null,
-      evidence: { count: recentFail, hours: 24 }
+    // 2026-12-06(.claude/fable-design-20261206-print-success-log.md §3-4): 성공 수를 옆에 싣고,
+    // 실패 0 · 성공 확인 0 · 주문 있음 · 자동 인쇄 켜짐이면 pass 가 아니라 unknown(«되는지 알 수 없음»).
+    // 집계가 켜진 지 24시간 안 됐으면 종전대로 pass.
+    let signals = null, mature = false;
+    try {
+      const sig = await require('../services/printWatch').loadSignals([rid]);
+      signals = sig.byRid.get(rid) || null; mature = sig.mature;
+    } catch (e) { console.warn('[print-diagnostics] signals failed:', e.message); }
+    const okCount = signals ? Number(signals.confirmed) + Number(signals.app_ok) : 0;
+    const noSignal = recentFail === 0 && !!signals && mature && autoOn && Number(signals.orders) > 0 && okCount === 0;
+    checks.push(chk('recent_failures', recentFail > 0 ? 'warn' : (noSignal ? 'unknown' : 'pass'), {
+      cause: recentFail > 0 ? 'diag.check.recent_failures.count' : (noSignal ? 'diag.check.recent_failures.noSignal' : null),
+      evidence: { count: recentFail, hours: 24, okCount, orders: signals ? signals.orders : null, retry: signals ? signals.retry : null, lastOkAt: signals ? signals.last_ok_at : null }
     }));
 
     // S8 device_reports_fresh — 자동인쇄 담당 기기가 최근 리포트했나
@@ -267,12 +277,16 @@ router.get('/fleet', authenticateToken, requireRole('System Admin', 'Brand Gener
       if (brandIds.length === 0) return res.json({ success: true, data: [] });
       where.brand_id = { [Op.in]: brandIds };
     }
-    const restaurants = await Restaurant.findAll({ where, attributes: ['id', 'name', 'brand_id'] });
+    const restaurants = await Restaurant.findAll({ where, attributes: ['id', 'name', 'brand_id', 'printer_settings'] });
     const rids = restaurants.map(r => r.id);
     if (rids.length === 0) return res.json({ success: true, data: [] });
 
     // 매장별: 미인쇄(막힌) 수 · 담당기기 생존 · 마지막 리포트 · 최근24h 실패
     const dayAgo = new Date(Date.now() - 24 * 3600 * 1000);
+    // 2026-12-06(§3-5): «지난 24시간 인쇄» — 확인/주문 · 다시 시도 · 마지막 성공. 칸 추가만(기존 칸·심각도 그대로).
+    let sigMap = new Map();
+    try { sigMap = (await require('../services/printWatch').loadSignals(rids)).byRid; }
+    catch (e) { console.warn('[print-diagnostics] fleet signals failed:', e.message); }
     const rows = await Promise.all(restaurants.map(async (r) => {
       const rid = r.id;
       // 2026-07-23: pending-print 의 24h 신선도 경계와 같은 기준으로 센다. 경계 밖(하루 지난) 주문은
@@ -303,6 +317,13 @@ router.get('/fleet', authenticateToken, requireRole('System Admin', 'Brand Gener
         restaurant_id: rid, name: r.name, brand_id: r.brand_id,
         severity, stuck, recentFails: fails,
         pollerSinceSec: since == null ? null : Math.round(since / 1000),
+        printed24h: (() => {
+          const s = sigMap.get(rid);
+          if (!s) return null;
+          // auto = 자동 인쇄 켜짐(지킴이 kitchenAutoOn 과 같은 식) — 꺼진 매장은 화면이 «수동 인쇄 — 집계 없음» (Fable gate 보완 1)
+          return { confirmed: s.confirmed, appOk: s.app_ok, orders: s.orders, retry: s.retry, appFail: s.app_fail, lastOkAt: s.last_ok_at,
+            auto: require('../services/printWatch').kitchenAutoOn(r.printer_settings || {}) };
+        })(),
         autoDevice: autoDev ? { label: autoDev.label, appVersion: autoDev.app_version, lastReportSec } : null
       };
     }));

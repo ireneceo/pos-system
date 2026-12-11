@@ -22,6 +22,10 @@ const StoreHoliday = require('./StoreHoliday');
 // 근무표·지각 (2026-11-28 — .claude/fable-design-20261128-attendance-roster.md)
 const StaffShiftOverride = require('./StaffShiftOverride');
 const AttendanceLateNotice = require('./AttendanceLateNotice');
+const StaffPaySetting = require('./StaffPaySetting');
+const PayrollMonth = require('./PayrollMonth');
+const PayrollLine = require('./PayrollLine');
+const PayrollItem = require('./PayrollItem');
 const RestaurantCostEntry = require('./RestaurantCostEntry');
 const UserContext = require('./UserContext');
 const UserContextRequest = require('./UserContextRequest');
@@ -179,6 +183,7 @@ const Reservation = require('./Reservation');
 const PrintEvent = require('./PrintEvent');
 const PrintDeviceStatus = require('./PrintDeviceStatus');
 const PrintWatchFinding = require('./PrintWatchFinding');
+const PrintHourlyCount = require('./PrintHourlyCount');
 // 배포 기록 — 회차별 개발 현황(소스는 releases/*.json, 배포 스크립트가 적재)
 const DeployRecord = require('./DeployRecord');
 
@@ -1067,6 +1072,9 @@ LeaveEntitlement.belongsTo(LeaveType, { foreignKey: 'leave_type_id', as: 'leaveT
 StaffShiftOverride.belongsTo(User, { foreignKey: 'user_id', as: 'user', constraints: false });
 AttendanceLateNotice.belongsTo(User, { foreignKey: 'user_id', as: 'user', constraints: false });
 AttendanceLateNotice.belongsTo(AttendanceRecord, { foreignKey: 'record_id', as: 'record', constraints: false });
+// 급여(2026-12-05 · .claude/fable-design-20261205-payroll.md) — 이름 붙이기용만
+StaffPaySetting.belongsTo(User, { foreignKey: 'user_id', as: 'user', constraints: false });
+PayrollLine.belongsTo(PayrollMonth, { foreignKey: 'payroll_month_id', as: 'payrollMonth', constraints: false });
 
 module.exports = {
   DeployRecord,
@@ -1092,6 +1100,10 @@ module.exports = {
   StoreHoliday,
   StaffShiftOverride,
   AttendanceLateNotice,
+  StaffPaySetting,
+  PayrollMonth,
+  PayrollLine,
+  PayrollItem,
   RestaurantCostEntry,
   UserContext,
   UserContextRequest,
@@ -1244,5 +1256,6 @@ module.exports = {
   PrintEvent,
   PrintDeviceStatus,
   PrintWatchFinding,
+  PrintHourlyCount,
   StockLedgerBatchItem
 };

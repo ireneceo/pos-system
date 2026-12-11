@@ -202,11 +202,15 @@ const TimeClockPage: React.FC = () => {
     const rec = r.data.record;
     // 관리자 PIN 으로 통과하면 그 네트워크가 등록될 수 있다 → 위 «매장 와이파이» 표시를 다시 읽는다
     if (withAdmin) attendanceApi(restaurantId, '/me/status').then(s => { if (s.ok) setOnStoreNetwork(s.data.on_store_network ?? null); });
+    // 급여 연동(2026-12-05 §4-3): 이번 달 누적 시간 한 줄 — 공용 태블릿이라 돈은 절대 안 보인다
+    const hrs = (r.data as { hours?: { month_minutes: number; open_issue_date: string | null } | null }).hours;
+    const monthLine = hrs ? ` · ${t('clock.monthHours', 'this month {{hours}}', { hours: formatMinutes(hrs.month_minutes) })}` : '';
+    const openLine = hrs?.open_issue_date ? ` · ${t('clock.openIssue', 'no clock-out on {{date}} — tell your manager', { date: hrs.open_issue_date })}` : '';
     setMessage({
       tone: 'ok',
-      text: action === 'in'
+      text: (action === 'in'
         ? t('clock.inDone', '{{name}} clocked in at {{time}}', { name: person.name, time: formatTime(rec.clock_in_at, tz) })
-        : t('clock.outDone', '{{name}} clocked out at {{time}} · {{hours}}', { name: person.name, time: formatTime(rec.clock_out_at, tz), hours: formatMinutes(rec.minutes) }),
+        : t('clock.outDone', '{{name}} clocked out at {{time}} · {{hours}}', { name: person.name, time: formatTime(rec.clock_out_at, tz), hours: formatMinutes(rec.minutes) })) + monthLine + openLine,
     });
     setStep('done');
   };

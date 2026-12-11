@@ -217,6 +217,7 @@
   },
   "nav": {
     "dashboard": "Dashboard",
+    "todos": "To-Do",
     "orders": "Orders",
     "liveOrders": "Live Orders",
     "salesOrders": "Sales Orders",
@@ -887,7 +888,11 @@
     "row": "App version {{current}} · latest {{latest}}",
     "upToDate": "Up to date",
     "store": "Google Play opens. Tap 'Update' there.",
-    "openPlay": "Open Google Play"
+    "openPlay": "Open Google Play",
+    "requiredTitle": "Update required — Purple POS {{version}}",
+    "requiredBody": "This version is no longer supported and may print incorrectly. Update now — your login and settings stay as they are. ({{current}} → {{version}})",
+    "remindLater": "Remind me in 2 hours",
+    "requiredShort": "Update required"
   },
   "loading": "Loading…",
   "sellerProduct": {

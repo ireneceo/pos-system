@@ -128,6 +128,11 @@ function checkAndroidApk() {
   if (typeof feed.file !== 'string' || !/^PurplePOS-\d+\.\d+\.\d+\.apk$/.test(feed.file)) { failures.push(`android-latest.json file 이 형식에 안 맞는다: ${feed.file}`); return; }
   if (feed.file !== `PurplePOS-${feed.versionName}.apk`) failures.push(`android-latest.json versionName(${feed.versionName}) 과 file(${feed.file}) 이 다르다`);
   if (!Number.isInteger(feed.versionCode)) failures.push('android-latest.json versionCode 가 정수가 아니다');
+  // 2026-12-06 최소 버전(선택 칸) — 있으면 1 ≤ minVersionCode ≤ versionCode 인 정수(Fable 설계 .claude/fable-design-20261206-android-force-update.md §3-1)
+  //   틀린 값이 운영에 나가면 «꼭 업데이트» 가 엉뚱한 기기에 뜨거나 영영 안 뜬다.
+  if (feed.minVersionCode != null && !(Number.isInteger(feed.minVersionCode) && feed.minVersionCode >= 1 && Number.isInteger(feed.versionCode) && feed.minVersionCode <= feed.versionCode)) {
+    failures.push(`android-latest.json minVersionCode(${feed.minVersionCode}) 는 1 이상 versionCode(${feed.versionCode}) 이하 정수여야 한다`);
+  }
   // ③ 피드 파일 존재 · sha256 · 크기
   const feedFile = path.join(DESKTOP_DIR, feed.file);
   if (!fs.existsSync(feedFile)) { failures.push(`피드가 가리키는 ${feed.file} 이 없다 — 앱 업데이트가 404`); return; }

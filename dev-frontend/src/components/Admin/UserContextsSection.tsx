@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import styled from 'styled-components';
 import { Button, ThemedButton } from '../UI';
 import ConfirmModal from '../ConfirmModal';
+import { Modal, ModalButton, ModalWarning, FormGroup, FormLabel, FormInput } from '../UI/Modal';
 import { getAuthToken } from '../../utils/auth';
 import { BRAND_MANAGER_PERMISSION_GROUPS } from '../../utils/brandManagerPermissions';
 
@@ -157,6 +158,12 @@ const UserContextsSection: React.FC<Props> = ({ userId }) => {
   const [grantPerms, setGrantPerms] = useState<string[]>(BM_DEFAULT_PERMISSIONS);
   const [editPerms, setEditPerms] = useState<Record<number, string[]>>({});
   const [revoking, setRevoking] = useState<{ label: string; run: () => Promise<void> } | null>(null);
+  // 매장 관리자 모자 PIN «새로 정하기»(2026-12-11 admin-sets-hat-pin §3.2) — 값은 보이지 않고 바꾸기만 · 누가 바꿨는지 서버가 기록
+  const [pinCtx, setPinCtx] = useState<Ctx | null>(null);
+  const [pinValue, setPinValue] = useState('');
+  const [pinError, setPinError] = useState('');
+  const [pinBusy, setPinBusy] = useState(false);
+  const [pinDone, setPinDone] = useState<string | null>(null);
 
   const headers = useCallback(() => {
     const token = getAuthToken();
@@ -299,6 +306,30 @@ const UserContextsSection: React.FC<Props> = ({ userId }) => {
     }
   };
 
+  const savePin = async () => {
+    if (!pinCtx) return;
+    setPinBusy(true); setPinError('');
+    try {
+      const res = await fetch(`/api/users/${userId}/contexts/${pinCtx.id}/pin`, {
+        method: 'PUT', headers: headers(), body: JSON.stringify({ pin_code: pinValue }),
+      });
+      const json = await res.json().catch(() => ({} as any));
+      if (!res.ok || !json?.success) {
+        const code = json?.code || json?.error?.code;
+        setPinError(code === 'PIN_IN_USE' ? t('context.admin.pinInUse', 'This PIN is already used in this store. Choose another.')
+          : code === 'PIN_SESSION' ? t('context.admin.pinSession', 'You signed in with a PIN. Sign in with your email or username to set a PIN.')
+          : t('context.admin.pinFailed', 'Could not save the PIN. Please try again.'));
+        return;
+      }
+      setPinDone(pinCtx.label);
+      setPinCtx(null);
+    } catch {
+      setPinError(t('context.admin.pinFailed', 'Could not save the PIN. Please try again.'));
+    } finally {
+      setPinBusy(false);
+    }
+  };
+
   const granted = contexts.filter((c) => c.kind === 'granted' && c.entity_type !== 'owner');
 
   return (
@@ -319,6 +350,12 @@ const UserContextsSection: React.FC<Props> = ({ userId }) => {
             <Row>
               <RowLabel>{c.label}</RowLabel>
               <Tag>{c.role}</Tag>
+              {c.entity_type === 'restaurant' && c.role === 'Restaurant Admin' && (
+                <Button variant="secondary" disabled={busy} data-testid="context-set-pin"
+                  onClick={() => { setPinCtx(c); setPinValue(''); setPinError(''); setPinDone(null); }}>
+                  {t('context.admin.setPin', 'Set new PIN')}
+                </Button>
+              )}
               <Button variant="danger" size="small" disabled={busy} onClick={() => setRevoking({ label: c.label, run: () => revokeContext(c) })}>
                 {t('context.admin.revoke')}
               </Button>
@@ -392,6 +429,36 @@ const UserContextsSection: React.FC<Props> = ({ userId }) => {
       {pickRole === 'Brand Manager' && renderPermBox(grantPerms, setGrantPerms)}
 
       {error && <Error>{error}</Error>}
+      {pinDone && <Hint>{t('context.admin.pinSaved', 'New PIN saved for {{name}}.', { name: pinDone })}</Hint>}
+
+      <Modal
+        isOpen={pinCtx !== null}
+        onClose={() => setPinCtx(null)}
+        title={t('context.admin.pinTitle', 'Set new PIN — {{name}}', { name: pinCtx?.label || '' })}
+        size="small"
+        footer={
+          <>
+            <ModalButton variant="secondary" onClick={() => setPinCtx(null)}>{t('context.confirm.cancel')}</ModalButton>
+            <ModalButton variant="primary" disabled={pinBusy || !/^\d{4}$/.test(pinValue)} onClick={savePin} data-testid="context-pin-save">
+              {t('context.admin.pinSave', 'Save PIN')}
+            </ModalButton>
+          </>
+        }
+      >
+        <Hint>{t('context.admin.pinBody', 'Enter a new 4-digit PIN for this admin at this store. Their current PIN stops working. This change is recorded with your name.')}</Hint>
+        <FormGroup>
+          <FormLabel>{t('context.admin.pinLabel', 'PIN (4 digits)')}</FormLabel>
+          <FormInput
+            type="password"
+            inputMode="numeric"
+            maxLength={4}
+            value={pinValue}
+            onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPinValue(e.target.value.replace(/\D/g, '').slice(0, 4))}
+            data-testid="context-pin-input"
+          />
+        </FormGroup>
+        {pinError && <ModalWarning>{pinError}</ModalWarning>}
+      </Modal>
 
       <ConfirmModal
         isOpen={revoking !== null}

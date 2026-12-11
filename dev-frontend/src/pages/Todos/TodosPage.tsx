@@ -1,0 +1,416 @@
+/**
+ * «할 일» 모아 보기 — 모든 역할 공용 화면 (설계 .claude/fable-design-20261209-all-todos.md §5)
+ *
+ * 서버 한 곳(GET /api/todos)이 역할별 할 일을 모아 준다. 이 화면은 그리기만 한다.
+ *  - 위에 갈래 탭(전체/주문·예약/발주·재고/돈/사람/소식) · URL ?tab=
+ *  - 종류 한 줄 = 제목 · 건수 · 급함 표시 · «열기»(그 일의 화면으로 바로 이동) + 미리보기 최대 5줄
+ *  - 0건 종류는 그리지 않는다 · 못 불러온 종류는 0 으로 숨기지 않고 «불러오지 못함»
+ *  - 종류표에 없는 종류는 조용히 사라지지 않게 «기타» 로 보인다(PlanQ 확인 필요 교훈)
+ *  - 지난 응답으로 바로 그리고, 뒤에서 조용히 다시 받는다(깜빡임 없음)
+ * 1차는 «그 화면으로 이동» 만 한다 — 그 자리 처리 버튼은 2차(예약 확인·휴가 승인·판매자 주문 확인 3가지).
+ */
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import styled from 'styled-components';
+import { Container, Header, Title, Content } from '../../components/UI/PageComponents';
+import { TabContainer, Tab } from '../../components/UI/Tabs';
+import { Button } from '../../components/UI/Button';
+import { DataTableEmpty } from '../../components/UI/DataTable';
+import { useAuth } from '../../contexts/AuthContext';
+import { useStore } from '../../contexts/StoreContext';
+import { getAuthToken } from '../../utils/auth';
+import { formatDate, formatDateTime } from '../../utils/dateFormat';
+import { formatCurrency } from '../../utils/currency';
+
+type Group = 'orders' | 'stock' | 'money' | 'people' | 'news';
+const GROUPS: Group[] = ['orders', 'stock', 'money', 'people', 'news'];
+type TabKey = 'all' | Group;
+const TABS: TabKey[] = ['all', ...GROUPS];
+
+interface PreviewRow {
+  id: number | string | null;
+  label: string | null;
+  sub?: string | null;
+  status?: string;
+  at?: string | null;
+  end?: string | null;
+  amount?: number | null;
+  currency?: string | null;
+  urgent?: boolean;
+  party_size?: number;
+  stock?: number | null;
+  unit?: string | null;
+  link?: string | null;
+}
+interface KindRow {
+  kind: string;
+  group: string;
+  count: number;
+  urgent: number;
+  link: string | null;
+  preview?: PreviewRow[];
+  extra?: { standing?: number; month?: string };
+}
+interface TodosData {
+  total: number;
+  urgent: number;
+  kinds: KindRow[];
+  failed: string[];
+  available: string[];
+  computed_at: string;
+}
+
+// 화면이 아는 종류 → 갈래. 서버가 보낸 group 이 여기 없으면 «기타»(news 칸 맨 아래)로 보인다.
+const KNOWN_KINDS = [
+  'new_orders', 'reservations_pending', 'incoming_orders', 'orders_to_ship', 'stock_short',
+  'reorder_needed', 'po_drafts', 'po_arriving', 'brand_menu_updates', 'po_approvals', 'supplier_low_stock',
+  'invoices_to_pay', 'receivables_overdue', 'overdue_invoices_all',
+  'leave_requests', 'payroll_issues', 'staff_requests', 'contract_requests',
+  'support_open', 'system_alerts', 'notices_unread', 'inquiries',
+];
+
+// 마지막 응답 — 다시 들어오면 바로 그린다(사용자별)
+const memo: { key: string; data: TodosData | null } = { key: '', data: null };
+
+const TodosPage: React.FC = () => {
+  const { t } = useTranslation(['todos', 'common']);
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const store = useStore();
+  const tz = (store as any)?.operationSettings?.timeZone || undefined;
+  const [params, setParams] = useSearchParams();
+  const asked = params.get('tab') as TabKey | null;
+  const tab: TabKey = asked && TABS.includes(asked) ? asked : 'all';
+
+  const cacheKey = `${user?.id || ''}|${user?.role || ''}|${(user as any)?.restaurant_id || (user as any)?.restaurantId || ''}`;
+  const [data, setData] = useState<TodosData | null>(() => (memo.key === cacheKey ? memo.data : null));
+  const [loading, setLoading] = useState(() => !(memo.key === cacheKey && memo.data));
+  const [error, setError] = useState('');
+  const inFlight = useRef(false);
+
+  const load = useCallback(async () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    try {
+      const token = getAuthToken();
+      const res = await fetch('/api/todos', { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      const j = await res.json().catch(() => null);
+      if (!res.ok || !j?.success) { setError(t('loadError', 'Could not load your to-dos.')); return; }
+      setData(j.data);
+      setError('');
+      memo.key = cacheKey; memo.data = j.data;
+    } catch {
+      setError(t('loadError', 'Could not load your to-dos.'));
+    } finally {
+      inFlight.current = false;
+      setLoading(false);
+    }
+  }, [cacheKey, t]);
+
+  // 처음 · 30초마다(화면이 보일 때만) · 다른 화면이 상태를 바꿨다고 알릴 때 · 화면으로 돌아왔을 때 — 조용히 다시 받는다
+  useEffect(() => {
+    load();
+    const iv = window.setInterval(() => { if (document.visibilityState === 'visible') load(); }, 30000);
+    const onVis = () => { if (document.visibilityState === 'visible') load(); };
+    const onRefresh = () => load();
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('refreshBadgeCounts', onRefresh);
+    return () => {
+      window.clearInterval(iv);
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('refreshBadgeCounts', onRefresh);
+    };
+  }, [load]);
+
+  const groupOf = (k: KindRow): Group => (KNOWN_KINDS.includes(k.kind) && GROUPS.includes(k.group as Group) ? (k.group as Group) : 'news');
+
+  // 갈래별 건수(탭 숫자) — 실패 종류는 숫자에 넣지 않는다
+  const groupCounts = useMemo(() => {
+    const c: Record<TabKey, number> = { all: 0, orders: 0, stock: 0, money: 0, people: 0, news: 0 };
+    for (const k of data?.kinds || []) { c[groupOf(k)] += k.count; c.all += k.count; }
+    return c;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data]);
+
+  // 보일 종류 — 0건은 숨기고, 급한 것이 위로
+  const visibleKinds = useMemo(() => {
+    const rows = (data?.kinds || []).filter(k => k.count > 0 && (tab === 'all' || groupOf(k) === tab));
+    return rows.sort((a, b) => (b.urgent > 0 ? 1 : 0) - (a.urgent > 0 ? 1 : 0)
+      || GROUPS.indexOf(groupOf(a)) - GROUPS.indexOf(groupOf(b)));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, tab]);
+
+  const failedHere = useMemo(() => (data?.failed || []).filter(kind => {
+    if (tab === 'all') return true;
+    const known = (data?.kinds || []).find(k => k.kind === kind);
+    return known ? groupOf(known) === tab : false;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [data, tab]);
+
+  const go = (k: TabKey) => {
+    const next = new URLSearchParams(params);
+    if (k === 'all') next.delete('tab'); else next.set('tab', k);
+    setParams(next, { replace: true });
+  };
+
+  const kindTitle = (kind: string) => (KNOWN_KINDS.includes(kind) ? t(`kinds.${kind}.title`) : t('kinds.unknown.title', 'Other'));
+  const kindOpen = (kind: string) => (KNOWN_KINDS.includes(kind) ? t(`kinds.${kind}.open`) : t('open', 'Open'));
+
+  const previewSub = (k: KindRow, r: PreviewRow): string => {
+    const parts: string[] = [];
+    if (r.sub) parts.push(r.sub);
+    if (k.kind === 'reservations_pending' && r.party_size) parts.push(t('preview.party', '{{count}} guests', { count: r.party_size }));
+    if (k.kind === 'reorder_needed' && r.status) parts.push(t(`preview.stock.${r.status}`, r.status));
+    if (k.kind === 'supplier_low_stock' && r.stock != null) parts.push(t('preview.onHand', 'On hand {{qty}}', { qty: `${r.stock}${r.unit ? ` ${r.unit}` : ''}` }));
+    if (k.kind === 'po_arriving' && r.status) parts.push(t(`preview.po.${r.status}`, r.status));
+    return parts.join(' · ');
+  };
+  const previewWhen = (k: KindRow, r: PreviewRow): string => {
+    if (!r.at) return '';
+    if (['invoices_to_pay', 'overdue_invoices_all', 'receivables_overdue'].includes(k.kind)) return t('preview.due', 'Due {{date}}', { date: formatDate(r.at, tz) });
+    if (k.kind === 'leave_requests') return r.end && r.end !== r.at ? `${formatDate(r.at, tz)} – ${formatDate(r.end, tz)}` : formatDate(r.at, tz);
+    return formatDateTime(r.at, tz);
+  };
+
+  return (
+    <Container>
+      <Header>
+        <Title>
+          {t('title', 'To-Do')}
+          {data && data.total > 0 && <TotalPill>{data.total > 99 ? '99+' : data.total}</TotalPill>}
+        </Title>
+      </Header>
+      <Content>
+        <Lead>{t('lead', 'Everything waiting for you, in one place. Open an item to handle it.')}</Lead>
+        <TabContainer>
+          {TABS.map(k => (
+            <Tab key={k} active={tab === k} onClick={() => go(k)} data-testid={`todos-tab-${k}`}>
+              {t(`tabs.${k}`)}{groupCounts[k] > 0 ? ` ${groupCounts[k]}` : ''}
+            </Tab>
+          ))}
+        </TabContainer>
+
+        {loading && !data && <DataTableEmpty>{t('loading', 'Loading…')}</DataTableEmpty>}
+        {error && !data && (
+          <ErrorBox>
+            {error} <Button variant="secondary" size="small" onClick={() => load()}>{t('retry', 'Try again')}</Button>
+          </ErrorBox>
+        )}
+
+        {data && failedHere.length > 0 && (
+          <ErrorBox data-testid="todos-failed">
+            {t('failed', 'Could not load: {{list}}', { list: failedHere.map(kindTitle).join(', ') })}
+            {' '}<Button variant="secondary" size="small" onClick={() => load()}>{t('retry', 'Try again')}</Button>
+          </ErrorBox>
+        )}
+
+        {data && visibleKinds.length === 0 && failedHere.length === 0 && (
+          <DataTableEmpty data-testid="todos-empty">{tab === 'all' ? t('emptyAll', 'Nothing to do right now.') : t('emptyTab', 'Nothing to do here right now.')}</DataTableEmpty>
+        )}
+
+        <KindList>
+          {visibleKinds.map(k => (
+            <KindCard key={k.kind} $urgent={k.urgent > 0} data-testid={`todos-kind-${k.kind}`}>
+              <KindHead>
+                <KindTitleWrap>
+                  <KindTitle>{kindTitle(k.kind)}</KindTitle>
+                  <KindCount>{t('count', '{{count}} items', { count: k.count })}</KindCount>
+                  {k.urgent > 0 && <UrgentTag>{t(`kinds.${k.kind}.urgent`, { count: Math.min(k.urgent, k.count), defaultValue: t('urgent', 'Urgent') })}</UrgentTag>}
+                  {k.kind === 'po_approvals' && !!k.extra?.standing && <SubNote>{t('preview.standing', '{{count}} standing orders', { count: k.extra.standing })}</SubNote>}
+                </KindTitleWrap>
+                {k.link && (
+                  <Button variant={k.urgent > 0 ? 'primary' : 'secondary'} size="small" onClick={() => navigate(k.link as string)}>
+                    {kindOpen(k.kind)}
+                  </Button>
+                )}
+              </KindHead>
+              {(k.preview || []).length > 0 && (
+                <PreviewList>
+                  {(k.preview || []).map((r, i) => {
+                    const sub = previewSub(k, r);
+                    const when = previewWhen(k, r);
+                    const inner = (
+                      <>
+                        <PreviewMain>
+                          <PreviewLabel>{r.urgent && <Dot aria-hidden />}{r.label || '—'}</PreviewLabel>
+                          {sub && <PreviewSub>{sub}</PreviewSub>}
+                        </PreviewMain>
+                        <PreviewSide>
+                          {r.amount != null && <PreviewAmount>{formatCurrency(r.amount, r.currency || 'MYR')}</PreviewAmount>}
+                          {when && <PreviewWhen>{when}</PreviewWhen>}
+                        </PreviewSide>
+                      </>
+                    );
+                    return r.link
+                      ? <PreviewLink key={`${r.id}-${i}`} to={r.link}>{inner}</PreviewLink>
+                      : <PreviewRowBox key={`${r.id}-${i}`}>{inner}</PreviewRowBox>;
+                  })}
+                  {k.count > (k.preview || []).length && k.link && (
+                    <MoreLink to={k.link}>{t('more', '+ {{count}} more', { count: k.count - (k.preview || []).length })}</MoreLink>
+                  )}
+                </PreviewList>
+              )}
+            </KindCard>
+          ))}
+        </KindList>
+      </Content>
+    </Container>
+  );
+};
+
+export default TodosPage;
+
+// ── 모양 (색 = RA 표준: primary #635BFF · danger #EF4444) ──
+const Lead = styled.p`
+  margin: 0 0 16px;
+  color: #6B7280;
+  font-size: 14px;
+`;
+const TotalPill = styled.span`
+  display: inline-block;
+  margin-left: 10px;
+  min-width: 26px;
+  padding: 2px 8px;
+  border-radius: 12px;
+  background: #635BFF;
+  color: #FFFFFF;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  vertical-align: middle;
+`;
+const ErrorBox = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border: 1px solid #FCA5A5;
+  background: #FEF2F2;
+  color: #B91C1C;
+  border-radius: 8px;
+  font-size: 13px;
+`;
+const KindList = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+`;
+const KindCard = styled.section<{ $urgent: boolean }>`
+  background: #FFFFFF;
+  border: 1px solid #E5E7EB;
+  border-left: 4px solid ${p => (p.$urgent ? '#EF4444' : '#635BFF')};
+  border-radius: 8px;
+  padding: 14px 16px;
+`;
+const KindHead = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+`;
+const KindTitleWrap = styled.div`
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+`;
+const KindTitle = styled.h3`
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: #111827;
+`;
+const KindCount = styled.span`
+  font-size: 14px;
+  font-weight: 600;
+  color: #374151;
+`;
+const UrgentTag = styled.span`
+  font-size: 12px;
+  font-weight: 600;
+  color: #B91C1C;
+  background: #FEF2F2;
+  border: 1px solid #FCA5A5;
+  border-radius: 10px;
+  padding: 1px 8px;
+`;
+const SubNote = styled.span`
+  font-size: 12px;
+  color: #6B7280;
+`;
+const PreviewList = styled.div`
+  margin-top: 10px;
+  border-top: 1px solid #F3F4F6;
+`;
+const rowCss = `
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 2px;
+  border-bottom: 1px solid #F3F4F6;
+  color: inherit;
+  text-decoration: none;
+  min-height: 40px;
+`;
+const PreviewLink = styled(Link)`
+  ${rowCss}
+  &:hover { background: #F9FAFB; }
+`;
+const PreviewRowBox = styled.div`
+  ${rowCss}
+`;
+const PreviewMain = styled.div`
+  min-width: 0;
+  flex: 1;
+`;
+const PreviewLabel = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  color: #111827;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+`;
+const Dot = styled.span`
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #EF4444;
+  flex-shrink: 0;
+`;
+const PreviewSub = styled.div`
+  font-size: 12px;
+  color: #6B7280;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+`;
+const PreviewSide = styled.div`
+  text-align: right;
+  flex-shrink: 0;
+`;
+const PreviewAmount = styled.div`
+  font-size: 13px;
+  font-weight: 600;
+  color: #111827;
+`;
+const PreviewWhen = styled.div`
+  font-size: 12px;
+  color: #6B7280;
+`;
+const MoreLink = styled(Link)`
+  display: inline-block;
+  margin-top: 8px;
+  font-size: 13px;
+  color: #635BFF;
+  text-decoration: none;
+  &:hover { text-decoration: underline; }
+`;

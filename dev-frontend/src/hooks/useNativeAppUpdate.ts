@@ -8,6 +8,7 @@ import { useIsNativeShell } from './useNativeShell';
 import {
   AndroidFeed, fetchAndroidFeed, isNewer, currentNativeVersion, isAndroidNativeApp,
   externalHandoffUrl, writeDismiss, isDismissed, installedFromPlay, PLAY_STORE_URL,
+  isRequired, writeSnooze, isSnoozed,
 } from '../utils/nativeAppUpdate';
 
 export type NativeUpdateStatus = 'idle' | 'checking' | 'up_to_date' | 'available' | 'installing' | 'handoff' | 'store' | 'permission' | 'error';
@@ -92,11 +93,24 @@ export function useNativeAppUpdate() {
     window.location.assign(externalHandoffUrl(feed.file));
   }, [feed]);
 
-  const dismiss = useCallback(() => {
-    if (feed) writeDismiss(feed.versionName);
-    setDismissedTick((n) => n + 1);
-  }, [feed]);
+  // 최소 버전보다 낮으면 «꼭 업데이트» — 미루기는 세션 한정 2시간(설계 D1). 설치 3갈래는 그대로.
+  const required = !!feed && isRequired(feed, current);
 
-  const dismissed = !!feed && isDismissed(feed) && dismissedTick >= 0;
-  return { inApp, feed, current, status, error, install, dismiss, dismissed, recheck: () => check(true) };
+  const dismiss = useCallback(() => {
+    if (feed) {
+      if (required) writeSnooze(feed.versionName);
+      else writeDismiss(feed.versionName);
+    }
+    setDismissedTick((n) => n + 1);
+  }, [feed, required]);
+
+  // 미룬 «꼭» 이 2시간 지나면 다시 보이게 — 다음 판정을 깨운다
+  useEffect(() => {
+    if (!required || !feed || !isSnoozed(feed)) return;
+    const t = window.setTimeout(() => setDismissedTick((n) => n + 1), 5 * 60 * 1000);
+    return () => window.clearTimeout(t);
+  }, [required, feed, dismissedTick]);
+
+  const dismissed = !!feed && dismissedTick >= 0 && (required ? isSnoozed(feed) : isDismissed(feed));
+  return { inApp, feed, current, status, error, install, dismiss, dismissed, required, recheck: () => check(true) };
 }

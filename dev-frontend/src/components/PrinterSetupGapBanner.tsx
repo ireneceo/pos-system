@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../contexts/AuthContext';
 import { findPrinterSetupGaps, PrinterGap } from '../utils/printerSetupGaps';
+import { getAuthToken } from '../utils/auth';
 
 /**
  * PrinterSetupGapBanner — «프린터가 안 정해진 주방» 을 매장 화면 어디서나 알린다 (2026-11-12 · 표시 전용).
@@ -19,13 +20,18 @@ const DISMISS_MS = 60 * 60 * 1000;
 const POLL_MS = 5 * 1000; // StoreContext 가 서버에서 받아 사본을 쓰는 시점을 놓치지 않게(읽기만 — 가벼움)
 const STAFF_ROUTE = /^\/(restaurant|pos)\//;
 
-const readGaps = (): PrinterGap[] => {
+type ActiveStation = { id: number | string; name?: string };
+// 2026-12-11 (Irene «거기 디바이스에서 했으면 된거 아니야?» · 운영 매장 29): 지운 주방(«Noodles» #29)의 칸이
+// printer_settings 에 남아(설정 자물쇠상 API 로 못 지움) 이 알림만 «프린터 없음» 을 계속 띄웠다.
+// 설정 › 프린터 상자(SettingsPage)·서버 지킴이처럼 **켜진 주방 목록**으로 거른다. 목록을 못 읽으면 예전처럼(null).
+const readGaps = (active: ActiveStation[] | null = null): PrinterGap[] => {
   try {
     const raw = localStorage.getItem('printerSettings');
     if (!raw) return [];
-    return findPrinterSetupGaps(JSON.parse(raw), localStorage.getItem('printerMode'));
+    return findPrinterSetupGaps(JSON.parse(raw), localStorage.getItem('printerMode'), active);
   } catch { return []; }
 };
+const STATIONS_REFRESH_MS = 5 * 60 * 1000;
 const sigOf = (gaps: PrinterGap[]) => gaps.map((g) => (g.kind === 'station' ? `s${g.stationId}` : 'k')).join(',');
 // 2026-11-18 (Fable 설계 B2): 띠의 왼쪽 기준 = 본문 칸 왼쪽 끝. 사이드바(매장 전환·내 정보)를 덮지 않게
 // 화면 왼쪽에 붙어 세로로 긴 메뉴 칸(nav)의 오른쪽 끝을 찾는다. 못 찾으면 예전처럼 16.
@@ -55,7 +61,10 @@ const PrinterSetupGapBanner: React.FC = () => {
   const { t } = useTranslation('common');
   const { user } = useAuth();
   const { pathname, search } = useLocation();
-  const [gaps, setGaps] = useState<PrinterGap[]>(readGaps);
+  const [active, setActive] = useState<ActiveStation[] | null>(null);
+  const [stationsTried, setStationsTried] = useState(false); // 목록을 한 번 읽어 본 뒤에만 알린다(지운 주방이 잠깐 번쩍이지 않게)
+  const activeRef = useRef<ActiveStation[] | null>(null);
+  const [gaps, setGaps] = useState<PrinterGap[]>(() => readGaps(null));
   const [dismissed, setDismissed] = useState(readDismissed);
   const [now, setNow] = useState(() => Date.now());
   const [left, setLeft] = useState(16);
@@ -64,7 +73,7 @@ const PrinterSetupGapBanner: React.FC = () => {
   const boxRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    const tick = () => { setGaps(readGaps()); setNow(Date.now()); setLeft(contentLeft()); };
+    const tick = () => { setGaps(readGaps(activeRef.current)); setNow(Date.now()); setLeft(contentLeft()); };
     const onResize = () => { setVw(window.innerWidth); setLeft(contentLeft()); };
     const id = window.setInterval(tick, POLL_MS);
     window.addEventListener('storage', tick);
@@ -74,7 +83,33 @@ const PrinterSetupGapBanner: React.FC = () => {
     const fast = window.setInterval(() => setLeft((prev) => { const v = contentLeft(); return v === prev ? prev : v; }), 400);
     return () => { window.clearInterval(id); window.clearInterval(fast); window.clearTimeout(first); window.removeEventListener('storage', tick); window.removeEventListener('resize', onResize); };
   }, []);
-  useEffect(() => { setGaps(readGaps()); setOpen(false); setLeft(contentLeft()); }, [pathname]);
+  useEffect(() => { setGaps(readGaps(activeRef.current)); setOpen(false); setLeft(contentLeft()); }, [pathname]);
+  const ridForStations = user?.restaurantId || (user as any)?.restaurant_id;
+  // 켜진 주방 목록 — 매장이 바뀔 때 + 5분마다(주방은 드물게 바뀜). 읽기만.
+  useEffect(() => {
+    activeRef.current = null; setActive(null); setStationsTried(false);
+    if (!ridForStations) return undefined;
+    let stop = false;
+    const load = async () => {
+      try {
+        const token = getAuthToken();
+        // 응답이 매달리면 진짜 알림까지 숨으므로 8초에서 끊는다(Fable 판정 권고) — 끊기면 예전 판정 그대로
+        const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const to = window.setTimeout(() => ac?.abort(), 8000);
+        const r = await fetch(`/api/kitchen-stations?restaurant_id=${ridForStations}`, { headers: token ? { Authorization: `Bearer ${token}` } : {}, signal: ac?.signal }).finally(() => window.clearTimeout(to));
+        if (!r.ok) return;
+        const j = await r.json();
+        const list = Array.isArray(j?.data) ? j.data : (Array.isArray(j?.data?.stations) ? j.data.stations : null);
+        if (stop || !Array.isArray(list) || list.length === 0) return;
+        const on = list.filter((st: any) => st && st.is_active !== false).map((st: any) => ({ id: st.id, name: st.name }));
+        activeRef.current = on; setActive(on);
+      } catch { /* 못 읽으면 예전 판정 그대로 */ } finally { if (!stop) setStationsTried(true); }
+    };
+    void load();
+    const id = window.setInterval(load, STATIONS_REFRESH_MS);
+    return () => { stop = true; window.clearInterval(id); };
+  }, [ridForStations]);
+  useEffect(() => { setGaps(readGaps(active)); }, [active]);
   // 펼친 상자는 바깥을 누르면 다시 알약으로
   useEffect(() => {
     if (!open) return undefined;
@@ -89,7 +124,7 @@ const PrinterSetupGapBanner: React.FC = () => {
   const sig = useMemo(() => sigOf(gaps), [gaps]);
   const rid = user?.restaurantId || (user as any)?.restaurant_id;
   const onPrinterTab = /\/settings/.test(pathname) && /tab=printer/.test(search);
-  if (!user || !rid || gaps.length === 0 || !STAFF_ROUTE.test(pathname) || onPrinterTab) return null;
+  if (!user || !rid || !stationsTried || gaps.length === 0 || !STAFF_ROUTE.test(pathname) || onPrinterTab) return null;
   if (dismissed && dismissed.sig === sig && now < dismissed.until) return null;
 
   const canEdit = user.role === 'Restaurant Admin' || user.role === 'System Admin';
@@ -101,6 +136,8 @@ const PrinterSetupGapBanner: React.FC = () => {
   };
 
   const compact = vw <= COMPACT_MAX && !open;
+  // 폰 POS 화면(≤768)은 맨 아래가 결제 단추 줄 — 그 위로 올려 단추를 덮지 않게(2026-12-11)
+  const bottomPx = vw <= 768 && /\/pos-terminal/.test(pathname) ? 100 : 16;
   const leftPx = Math.min(left, Math.max(16, vw - 276));
 
   if (compact) {
@@ -113,7 +150,7 @@ const PrinterSetupGapBanner: React.FC = () => {
         onClick={() => setOpen(true)}
         aria-expanded={false}
         style={{
-          position: 'fixed', left: leftPx, bottom: 16, zIndex: 100010,
+          position: 'fixed', left: leftPx, bottom: bottomPx, zIndex: 100010,
           maxWidth: 260, height: 40, boxSizing: 'border-box', display: 'inline-flex', alignItems: 'center', gap: 6,
           background: '#FFFBEB', color: '#92400E', border: '1px solid #FCD34D', borderRadius: 20,
           padding: '0 14px', boxShadow: '0 4px 14px rgba(0,0,0,0.16)', fontSize: 13, fontWeight: 700, cursor: 'pointer',
@@ -135,7 +172,7 @@ const PrinterSetupGapBanner: React.FC = () => {
       role="alert"
       data-testid="printer-gap-banner"
       style={{
-        position: 'fixed', left: vw <= COMPACT_MAX ? leftPx : left, bottom: 16, zIndex: 100010,
+        position: 'fixed', left: vw <= COMPACT_MAX ? leftPx : left, bottom: bottomPx, zIndex: 100010,
         width: `calc(100vw - ${(vw <= COMPACT_MAX ? leftPx : left) + 16}px)`, maxWidth: 440, boxSizing: 'border-box',
         background: '#FFFBEB', color: '#92400E', border: '1px solid #FDE68A', borderRadius: 10,
         padding: '12px 14px', boxShadow: '0 6px 20px rgba(0,0,0,0.18)', fontSize: 14,

@@ -702,6 +702,12 @@ const PurchaseOrdersPage: React.FC = () => {
             {t('list.ownerSuppliers', 'My suppliers')}
           </ThemedButton>
         )}
+        {/* 증빙 자료(영수증·인보이스 기간별 ZIP) — 사이드바(인쇄 보호 파일 MainLayout) 대신 발주 화면에서 들어간다 (2026-12-06 evidence-export §5·§10-6) */}
+        {['Restaurant Admin', 'Restaurant Owner', 'Brand General', 'Foodcourt General'].includes(role || '') && (
+          <ThemedButton size="small" variant="outline" onClick={() => navigate('/pos/purchase-orders/evidence')}>
+            {t('evidence.link')}
+          </ThemedButton>
+        )}
         <ParSuggestionsBadge count={suggestionsCount} onClick={() => setSuggestionsOpen(o => !o)} />
       </Header>
 

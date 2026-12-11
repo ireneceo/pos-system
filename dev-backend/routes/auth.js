@@ -707,6 +707,7 @@ router.get('/contexts', authenticateToken, async (req, res, next) => {
 
 // 내 매장 PIN 정하기(연결 매장) — 2026-11-13 Fable 설계 hat-admin-pin §2.4-2.
 // 대상 = 지금 토큰의 모자 행 하나(주소·본문으로 행을 고르지 않음 → IDOR 여지 없음) · 비밀번호 세션만 · 4자리 숫자 또는 null(지우기).
+// 본인 경로. 2026-12-11 부터 그 매장 관리자·시스템 관리자도 «새로 정하기» 가능(routes/users.js · 지우기는 본인만).
 router.put('/context-pin', authenticateToken, async (req, res, next) => {
   try {
     if (req.authMethod === 'pin') {
@@ -729,11 +730,15 @@ router.put('/context-pin', authenticateToken, async (req, res, next) => {
       user_id: req.user.id, entity_type: 'restaurant', entity_id: req.user.restaurant_id, role: req.user.role,
     } });
     if (!row) return errorResponse(res, 'Linked store not found', 404, 'CONTEXT_NOT_FOUND');
-    if (pin !== null) {
-      const taken = await require('../utils/storePin').isPinTaken(req.user.restaurant_id, pin, { exceptContextId: row.id });
-      if (taken) return errorResponse(res, 'PIN already used in this restaurant', 400, 'PIN_IN_USE');
-    }
-    await row.update({ pin_code: pin });
+    // 쓰기는 storePin.setHatPin 한 곳(겹침 검사·저장·기록 한 트랜잭션) — 2026-12-11 설계 admin-sets-hat-pin §2.4.
+    // 매장 관리자·시스템 관리자가 «새로 정하기» 하는 경로는 routes/users.js PUT /:id/contexts/:contextId/pin.
+    const result = await require('../utils/storePin').setHatPin({
+      contextRow: { id: row.id, user_id: row.user_id, entity_id: row.entity_id, role: row.role },
+      pin, actor: req.user, by: 'self', req,
+      targetName: req.user.full_name || req.user.username || req.user.email || null,
+    });
+    if (!result.ok && result.code === 'PIN_IN_USE') return errorResponse(res, 'PIN already used in this restaurant', 400, 'PIN_IN_USE');
+    if (!result.ok) return errorResponse(res, 'Linked store not found', 404, 'CONTEXT_NOT_FOUND');
     return successResponse(res, { has_pin: pin !== null }, pin === null ? 'PIN removed' : 'PIN saved');
   } catch (error) {
     next(error);

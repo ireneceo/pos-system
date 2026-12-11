@@ -655,6 +655,12 @@ P2/P3a 에 순증. 반대로 F1 재설계는 백필 폐기로 P1 을 **1일 단�
 - 같은 매장에 RA 모자와 Staff 모자를 함께 가질 수 없다(grantContext 400, 인스펙션 UC-008).
 - Staff 모자 보유자는 그 매장 PIN 캐셔 목록에 나오지 않는다(자기 세션으로 쓰는 사람).
 
+### §5.7 연결 관리자 PIN 을 정하는 사람 (2026-12-11)
+- 본인(`PUT /api/auth/context-pin` — 정하기·지우기) + **그 매장 Restaurant Admin(본래·연결)·System Admin**(`PUT /api/users/:id/contexts/:contextId/pin` — «새로 정하기» 만). 둘 다 비밀번호 세션만, PIN 값은 내려보내지 않는다.
+- 쓰기는 `utils/storePin.setHatPin` 한 곳 — 겹침 검사·저장·`activity_logs` 1행(바꾼 사람·대상·매장·by self/admin · PIN 숫자 없음)이 한 트랜잭션, 기록 실패 시 PIN 도 되돌림.
+- 판정 `canSetContextPin`(routes/users.js) — `canManageContextRow` 는 넓히지 않는다(관리자 모자 떼기·권한 수정은 여전히 SA 만). 화면: 매장 Staff 화면 남의 연결 관리자 줄 «Set new PIN» · SA 사용자 창 연결 매장 줄.
+- 설계: `.claude/fable-design-20261211-admin-sets-hat-pin.md`(11-13 hat-admin-pin §2.4-2·§2.7 을 바꿈).
+
 ### §6.4 역할 추가 요청 — 승인 주체 2종
 - 입구: 선택 화면(`/pos/select-context`) 리스트 맨 아래 «+ 역할 추가 요청». 사이드바 스위처·대시보드 퀵액션은 **SA 외 전 사용자 상시 표시**(§6.2 갱신 — 모자 0개인 사람의 입구).
 - 승인: Staff 요청 = **그 매장 RA**(+SA), 승인 순간 권한을 고른다(기본 0, 1개 이상 필수). RA·오너·BM 요청 = **SA 만**. 처리 자리 = Staff Management / 매장 Staff 화면 상단 패널(한 컴포넌트) + 메일 + SA 대시보드 알림.

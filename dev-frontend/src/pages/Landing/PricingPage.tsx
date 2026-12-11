@@ -659,14 +659,26 @@ const PricingPage: React.FC = () => {
     { name: 'Home', url: 'https://purplehere.com' },
     { name: 'Pricing', url: 'https://purplehere.com/pricing' }
   ]);
+  // 구조화 데이터용 요금(MYR) — 크롤러 HTML(utils/seoLandingBody planOffers)과 같은 규칙: MYR 가격 > 0 이면 유료, 기본가 0 이면 무료, 나머지(문의)는 뺀다
+  const planOffers = normalizedPlans.flatMap((plan) => {
+    const myr = plan.currency_prices?.MYR?.monthly ?? 0;
+    if (myr > 0) {
+      return [{ '@type': 'Offer', name: plan.display_name, price: myr.toFixed(2), priceCurrency: 'MYR', category: plan.plan_target, url: 'https://purplehere.com/pricing',
+        priceSpecification: { '@type': 'UnitPriceSpecification', price: myr.toFixed(2), priceCurrency: 'MYR', unitText: 'MONTH', referenceQuantity: { '@type': 'QuantitativeValue', value: 1, unitCode: 'MON' } } }];
+    }
+    if (Number(plan.base_price_monthly) === 0) {
+      return [{ '@type': 'Offer', name: plan.display_name, price: '0.00', priceCurrency: 'MYR', category: plan.plan_target, url: 'https://purplehere.com/pricing' }];
+    }
+    return [];
+  });
   return (
     <LandingLayout>
       <SEOHead
         title="Pricing - Subscription Plans"
-        description="Simple, transparent pricing for PurpleHere POS system. Choose from Basic, Professional, or Enterprise plans for restaurants, brands, and food courts. 7-day free trial available."
+        description="PurpleHere POS plans for restaurants, brands, food courts and owners, billed in Malaysian Ringgit. Free ordering plan and a 7-day free trial — no credit card."
         keywords="POS pricing, restaurant POS cost, POS subscription, PurpleHere plans, free trial POS"
         canonicalUrl="https://purplehere.com/pricing"
-        jsonLd={[breadcrumbSchema, generateLocalBusinessSchema()]}
+        jsonLd={[breadcrumbSchema, generateLocalBusinessSchema(planOffers)]}
       />
       <PageContainer>
         <HeroSection>

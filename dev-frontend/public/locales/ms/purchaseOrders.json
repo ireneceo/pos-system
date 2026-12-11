@@ -1253,5 +1253,97 @@
     "chip": "Sudah dibayar · {{method}}",
     "byLine": "{{name}} · {{date}}",
     "banner": "Staf menanda pesanan ini sudah dibeli dan dibayar ({{method}} · {{name}}). Ia direkodkan apabila Pemilik meluluskan."
+  },
+  "evidence": {
+    "link": "Resit & invois",
+    "title": "Resit & invois",
+    "back": "Sejarah pesanan",
+    "hint": "Resit dan invois pembekal yang dilampirkan pada pesanan belian, dikumpul ikut tarikh. ZIP mempunyai folder bagi setiap bulan dan hari; nama folder menunjukkan jumlah dan nama fail menunjukkan tarikh serta amaun. Amaun ialah bayaran yang direkodkan dalam sistem.",
+    "kind": {
+      "receipt": "Resit",
+      "invoice": "Invois"
+    },
+    "store": "Restoran",
+    "lastMonth": "Bulan lepas",
+    "thisMonth": "Bulan ini",
+    "payFilter": "Bayaran",
+    "pay": {
+      "all": "Semua",
+      "unpaid": "Belum dibayar",
+      "paid": "Dibayar"
+    },
+    "err": {
+      "title": "Tidak dapat diselesaikan",
+      "load": "Senarai tidak dapat dimuatkan. Sila cuba lagi.",
+      "tooLong": "Sila pilih tempoh 92 hari atau kurang (bahagikan ikut bulan).",
+      "file": "Fail ini tidak dapat dibuka.",
+      "zipFile": "Satu fail tidak dapat dibaca, jadi ZIP tidak dibuat. Senarai telah dimuat semula — sila cuba lagi.",
+      "zip": "Fail ZIP tidak dapat dibuat."
+    },
+    "method": {
+      "cash": "Tunai kedai",
+      "personal": "Wang peribadi",
+      "bank_transfer": "Pindahan bank",
+      "card": "Kad",
+      "internal": "Dalaman",
+      "none": "-"
+    },
+    "stat": {
+      "total": "Jumlah {{kind}} · {{n}}",
+      "cash": "Tunai kedai · {{n}}",
+      "personalOpen": "Wang peribadi, belum dibayar balik · {{n}}",
+      "other": "Bayaran lain · {{n}}",
+      "unpaid": "Belum dibayar · {{n}}",
+      "paid": "Dibayar · {{n}}"
+    },
+    "warn": {
+      "missingEvidence": "{{n}} bayaran tunai / wang peribadi ({{amount}}) belum ada resit — lihat senarai di bawah.",
+      "missingFile": "{{n}} fail tidak dijumpai dan tidak dikira dalam jumlah — sila lampirkan semula pada pesanan belian.",
+      "amountCheck": "{{n}} resit berbeza daripada amaun laci tunai — sila semak pesanan belian.",
+      "tooBig": "Terlalu banyak fail untuk satu ZIP (maks 300 fail / 300 MB). Sila pilih tempoh lebih pendek."
+    },
+    "zipping": "Menyediakan {{done}} / {{total}}…",
+    "downloadZip": "Muat turun ZIP",
+    "cancel": "Batal",
+    "downloadCsv": "Muat turun senarai (CSV)",
+    "zipNote": "Komputer disyorkan untuk fail ZIP yang besar.",
+    "col": {
+      "supplier": "Pembekal",
+      "po": "Pesanan belian",
+      "method": "Kaedah bayaran",
+      "payStatus": "Bayaran",
+      "amount": "Amaun",
+      "file": "Fail",
+      "date": "Tarikh",
+      "reason": "Sebab"
+    },
+    "loading": "Memuatkan…",
+    "empty": {
+      "receipt": "Tiada resit dilampirkan dalam tempoh ini.",
+      "invoice": "Tiada invois pembekal dilampirkan dalam tempoh ini."
+    },
+    "count": "{{n}} fail",
+    "invoiceNo": "Invois {{no}}",
+    "basis": {
+      "received": "Tarikh: diterima (tiada tarikh invois)",
+      "uploaded": "Tarikh: dimuat naik (tiada tarikh lain)"
+    },
+    "reimbursed": "Sudah dibayar balik",
+    "notReimbursed": "Belum dibayar balik",
+    "supplierAmount": "Amaun invois pembekal",
+    "flag": {
+      "amountCheck": "Semak amaun"
+    },
+    "viewFile": "Lihat fail",
+    "missingEvidenceTitle": "Dibayar tanpa resit",
+    "missingEvidenceHint": "Dibayar dengan tunai kedai atau wang peribadi, tetapi tiada resit dilampirkan. Buka pesanan belian untuk melampirkannya.",
+    "notCountedTitle": "Tidak dikira dalam jumlah",
+    "reason": {
+      "refunded": "Bayaran dipulangkan",
+      "cancelled": "Pesanan dibatalkan",
+      "other_currency": "Mata wang lain",
+      "missing_file": "Fail tiada"
+    },
+    "noAccess": "Hanya pentadbir restoran dan pemilik boleh melihat halaman ini."
   }
 }

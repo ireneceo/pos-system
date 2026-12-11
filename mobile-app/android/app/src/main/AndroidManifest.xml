@@ -29,6 +29,18 @@
              wipe locks; a native screen would be an unauthenticated back door around
              both. Setup lives in the web Settings page via window.__NATIVE_PRINT_SETUP. -->
 
+        <!-- 앱 알림(FCM · 2026-12-11 설계 fable-design-20261211-android-fcm-push D5). 채널은 브릿지가 만든다
+             (ph_urgent · ph_general). 서버가 채널을 안 주거나 채널이 아직 없을 때의 기본값. -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="ph_general" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_notify" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/notify_accent" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

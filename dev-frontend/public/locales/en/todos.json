@@ -1,0 +1,148 @@
+{
+  "title": "To-Do",
+  "lead": "Everything waiting for you, in one place. Open an item to handle it.",
+  "tabs": {
+    "all": "All",
+    "orders": "Orders & reservations",
+    "stock": "Purchasing & stock",
+    "money": "Money",
+    "people": "People",
+    "news": "Notices & inquiries"
+  },
+  "loading": "Loading…",
+  "loadError": "Could not load your to-dos.",
+  "retry": "Try again",
+  "failed": "Could not load: {{list}}",
+  "emptyAll": "Nothing to do right now.",
+  "emptyTab": "Nothing to do here right now.",
+  "count_one": "{{count}} item",
+  "count_other": "{{count}} items",
+  "urgent": "Urgent",
+  "open": "Open",
+  "more": "+ {{count}} more",
+  "preview": {
+    "party_one": "{{count}} guest",
+    "party_other": "{{count}} guests",
+    "onHand": "On hand {{qty}}",
+    "due": "Due {{date}}",
+    "standing_one": "+ {{count}} standing order",
+    "standing_other": "+ {{count}} standing orders",
+    "stock": {
+      "out": "Out of stock",
+      "order_now": "Order now"
+    },
+    "po": {
+      "shipped": "Shipped",
+      "in_transit": "On the way",
+      "delivered": "Arrived",
+      "partial_received": "Partly received"
+    }
+  },
+  "kinds": {
+    "new_orders": {
+      "title": "New orders",
+      "open": "Open Live Orders",
+      "urgent": "{{count}} waiting"
+    },
+    "reservations_pending": {
+      "title": "Reservations to confirm",
+      "open": "Open reservations",
+      "urgent": "{{count}} today"
+    },
+    "reorder_needed": {
+      "title": "Stock to reorder",
+      "open": "Open order suggestions",
+      "urgent": "{{count}} out of stock"
+    },
+    "po_drafts": {
+      "title": "Purchase orders not sent",
+      "open": "Open unsent orders"
+    },
+    "po_arriving": {
+      "title": "Deliveries to receive",
+      "open": "Open deliveries",
+      "urgent": "{{count}} arrived"
+    },
+    "brand_menu_updates": {
+      "title": "Brand menu updates",
+      "open": "Open brand menu updates"
+    },
+    "po_approvals": {
+      "title": "Purchase orders to approve",
+      "open": "Open approvals"
+    },
+    "incoming_orders": {
+      "title": "New orders from buyers",
+      "open": "Open sales orders",
+      "urgent": "{{count}} to confirm"
+    },
+    "orders_to_ship": {
+      "title": "Orders to ship",
+      "open": "Open orders to ship"
+    },
+    "stock_short": {
+      "title": "Orders short of stock",
+      "open": "Open sales orders",
+      "urgent": "{{count}} short"
+    },
+    "supplier_low_stock": {
+      "title": "Products low on stock",
+      "open": "Open stock",
+      "urgent": "{{count}} out of stock"
+    },
+    "contract_requests": {
+      "title": "New customer requests",
+      "open": "Open customers"
+    },
+    "receivables_overdue": {
+      "title": "Overdue payments to collect",
+      "open": "Open trade invoices",
+      "urgent": "{{count}} overdue"
+    },
+    "invoices_to_pay": {
+      "title": "Invoices to pay",
+      "open": "Open invoices",
+      "urgent": "{{count}} overdue"
+    },
+    "overdue_invoices_all": {
+      "title": "Overdue invoices",
+      "open": "Open invoices",
+      "urgent": "{{count}} overdue"
+    },
+    "leave_requests": {
+      "title": "Leave requests to approve",
+      "open": "Open leave",
+      "urgent": "{{count}} starting soon"
+    },
+    "payroll_issues": {
+      "title": "Payroll to check",
+      "open": "Open payroll",
+      "urgent": "{{count}} to fix"
+    },
+    "staff_requests": {
+      "title": "Staff join requests",
+      "open": "Open staff"
+    },
+    "support_open": {
+      "title": "Support requests to answer",
+      "open": "Open support"
+    },
+    "system_alerts": {
+      "title": "Critical system alerts",
+      "open": "Open system logs",
+      "urgent": "{{count}} critical"
+    },
+    "notices_unread": {
+      "title": "Unread notices",
+      "open": "Open notices"
+    },
+    "inquiries": {
+      "title": "Inquiries and replies",
+      "open": "Open inquiries"
+    },
+    "unknown": {
+      "title": "Other",
+      "open": "Open"
+    }
+  }
+}

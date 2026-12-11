@@ -47,7 +47,8 @@
       },
       "recent_failures": {
         "title": "Recent print failures",
-        "count": "{{n}} print(s) failed in the last {{hours}} hours."
+        "count": "{{n}} print(s) failed in the last {{hours}} hours (confirmed printed: {{okCount}}).",
+        "noSignal": "No failure reports, but no printed confirmation either — {{orders}} order(s) in the last {{hours}} hours. We can't tell whether tickets are coming out."
       },
       "device_reports_fresh": {
         "title": "Printing POS check-in",
@@ -150,7 +151,8 @@
       "unprinted": "Unprinted",
       "recentFails": "Fails (24h)",
       "autoDevice": "Printing device",
-      "lastResponse": "Last response"
+      "lastResponse": "Last response",
+      "printed24h": "Printed (24h)"
     },
     "severity": {
       "critical": "Attention",
@@ -194,7 +196,8 @@
         "unprinted_orders": "Auto-print on, orders not printed",
         "multi_auto_print": "Several auto-print devices",
         "old_app": "Old app version",
-        "settings_blocked": "Blocked printer setting changes"
+        "settings_blocked": "Blocked printer setting changes",
+        "no_success_signal": "No printed confirmation"
       },
       "detail": {
         "setup_gap": "Tickets will not print: {{kitchens}}",
@@ -202,8 +205,17 @@
         "unprinted_orders": "{{n}} orders waiting over 10 min — {{orders}}",
         "multi_auto_print": "{{n}} devices set to auto-print",
         "old_app": "{{devices}} — update to {{min}} or later",
-        "settings_blocked": "{{n}} attempts by non-admin accounts in 24h"
+        "settings_blocked": "{{n}} attempts by non-admin accounts in 24h",
+        "no_success_signal": "{{n}} orders in 24h but no printed confirmation — can't tell if tickets come out",
+        "signals": " · confirmed printed {{ok}} / {{orders}} orders · last success {{ago}}"
       }
+    },
+    "printed24h": {
+      "value": "{{ok}} confirmed / {{orders}} orders",
+      "retry": "{{n}} retried",
+      "last": "last {{ago}}",
+      "none": "No activity",
+      "manual": "Manual printing — not counted"
     }
   }
 }

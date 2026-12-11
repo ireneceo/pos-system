@@ -217,6 +217,7 @@
   },
   "nav": {
     "dashboard": "Papan Pemuka",
+    "todos": "Tugasan",
     "orders": "Pesanan",
     "liveOrders": "Pesanan Langsung",
     "salesOrders": "Pesanan Jualan",
@@ -887,7 +888,11 @@
     "row": "Versi aplikasi {{current}} · terkini {{latest}}",
     "upToDate": "Versi terkini",
     "store": "Google Play akan dibuka. Ketik 'Kemas kini' di sana.",
-    "openPlay": "Buka Google Play"
+    "openPlay": "Buka Google Play",
+    "requiredTitle": "Kemas kini diperlukan — Purple POS {{version}}",
+    "requiredBody": "Versi ini tidak lagi disokong dan mungkin mencetak dengan salah. Kemas kini sekarang — log masuk dan tetapan anda kekal. ({{current}} → {{version}})",
+    "remindLater": "Ingatkan saya dalam 2 jam",
+    "requiredShort": "Kemas kini diperlukan"
   },
   "loading": "Memuatkan…",
   "sellerProduct": {

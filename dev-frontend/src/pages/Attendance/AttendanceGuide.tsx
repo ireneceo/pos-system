@@ -9,7 +9,7 @@ import styled from 'styled-components';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/UI/Button';
 import { attendanceApi, StaffProfile } from './attendanceApi';
-import { Card, CardTitle, Muted, Row, Spacer, Badge, Steps, Step, Num, StepBody, StepTitle, StepActions } from './attendanceStyles';
+import { Card, CardTitle, Muted, Row, Spacer, Badge, Steps, Step, Num, StepBody, StepTitle, StepActions, InfoBox } from './attendanceStyles';
 
 interface Props { restaurantId: string; onOpenTab: (tab: 'leave' | 'settings' | 'schedule') => void; }
 
@@ -20,7 +20,13 @@ const MenuPath = styled.span`
   color: #0A2540;
 `;
 
-const readCollapsed = () => { try { return localStorage.getItem(COLLAPSE_KEY) === '1'; } catch { return false; } };
+const TellList = styled.ul`
+  margin: 6px 0 8px;
+  padding-left: 18px;
+  li { margin: 2px 0; }
+`;
+
+const readCollapsed =() => { try { return localStorage.getItem(COLLAPSE_KEY) === '1'; } catch { return false; } };
 const writeCollapsed = (v: boolean) => { try { localStorage.setItem(COLLAPSE_KEY, v ? '1' : '0'); } catch { /* 저장 못 해도 화면은 그대로 */ } };
 
 const AttendanceGuide: React.FC<Props> = ({ restaurantId, onOpenTab }) => {
@@ -53,6 +59,23 @@ const AttendanceGuide: React.FC<Props> = ({ restaurantId, onOpenTab }) => {
   const staffUrl = `/restaurant/${restaurantId}/staff`;
   const addStaff = () => navigate(`${staffUrl}?add=1&from=attendance`);
   const toggle = () => { const next = open; setCollapsed(next); writeCollapsed(next); };
+
+  const [copied, setCopied] = useState(false);
+  const copyStaffMsg = async () => {
+    const link = `${window.location.origin}/restaurant/${restaurantId}/my-attendance`;
+    const text = t('guide.wifiMsg', { link });
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // 클립보드 권한이 없는 브라우저 — 숨은 칸으로 복사
+      const ta = document.createElement('textarea');
+      ta.value = text; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); } catch { /* 복사 못 해도 화면은 그대로 */ }
+      document.body.removeChild(ta);
+    }
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 4000);
+  };
 
   return (
     <Card>
@@ -130,6 +153,24 @@ const AttendanceGuide: React.FC<Props> = ({ restaurantId, onOpenTab }) => {
                 <strong>{t('guide.step3PhoneLead', 'Own phone:')}</strong>{' '}
                 {t('guide.step3PhoneA', 'staff log in with their own account and open')} <MenuPath>{t('guide.myMenuPath', 'Team & Marketing › My Attendance')}</MenuPath>.
               </Muted>
+              {/* 2026-12-10 Irene «와이파이로 연결해서 하게 안내 … 제대로 직원에게 시킬 수 있게» — 켜기 전에도 읽을 수 있게 늘 보임 */}
+              {networkOn !== null && (
+                <InfoBox style={{ marginTop: 8 }}>
+                  <strong>{networkOn
+                    ? t('guide.wifiTellTitle', 'Tell your staff — this store only allows clocking on the store Wi-Fi')
+                    : t('guide.wifiTellTitleOff', 'If you turn on «store Wi-Fi only» in Settings, tell your staff this')}</strong>
+                  <TellList>
+                    <li>{t('guide.wifiTell1')}</li>
+                    <li>{t('guide.wifiTell2')}</li>
+                    <li>{t('guide.wifiTell3')}</li>
+                    <li>{t('guide.wifiTell4')}</li>
+                  </TellList>
+                  <Row>
+                    <Button size="small" variant="secondary" onClick={copyStaffMsg}>{t('guide.wifiCopy', 'Copy message for staff')}</Button>
+                    {copied && <Muted>{t('guide.wifiCopied', 'Copied — paste it into your staff group chat')}</Muted>}
+                  </Row>
+                </InfoBox>
+              )}
             </StepBody>
             <StepActions>
               <Button size="small" variant="secondary" onClick={() => window.open(`/restaurant/${restaurantId}/time-clock`, '_blank', 'noopener')}>{t('guide.openTimeClock', 'Open Time Clock')}</Button>

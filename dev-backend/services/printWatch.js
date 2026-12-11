@@ -16,7 +16,16 @@ const { findPrinterSetupGaps } = require('../utils/printerSetupGaps');
 const MIN_APP_VERSION = { 'android-app': '0.4.1' };
 
 const H = 3600 * 1000;
-const RULE_CODES = ['setup_gap', 'print_failures', 'unprinted_orders', 'multi_auto_print', 'old_app', 'settings_blocked'];
+const RULE_CODES = ['setup_gap', 'print_failures', 'unprinted_orders', 'multi_auto_print', 'old_app', 'settings_blocked', 'no_success_signal'];
+// 성공 신호 없음(2026-12-06 · .claude/fable-design-20261206-print-success-log.md §3-2) — 24시간 주문 이만큼 이상인데 «찍었다» 0
+const NO_SUCCESS_MIN_ORDERS = 5;
+// 집계 장치 고장 판정(§3-3) — 전 매장 주문 이만큼 이상인데 건수표 24시간 합 0
+const COLLECTOR_DOWN_MIN_ORDERS = 20;
+const SIGNAL_KINDS = ['confirmed', 'retry', 'backlog_skip', 'app_ok', 'app_fail'];
+
+function emptySignals() {
+  return { orders: 0, confirmed: 0, retry: 0, backlog_skip: 0, app_ok: 0, app_fail: 0, still_waiting: 0, last_ok_at: null };
+}
 
 function cmpVersion(a, b) {
   const pa = String(a || '').split('.').map((x) => parseInt(x, 10) || 0);
@@ -50,11 +59,20 @@ function judge(input) {
     } });
   }
   const fails = (input.failures || []).reduce((s, f) => s + Number(f.n || 0), 0);
+  const sig = input.signals || null;
   if (fails > 0) {
+    // 심각도 기준(1~4 warn · 5+ critical)은 그대로 — 성공 수는 옆에 붙이기만(§3-1)
     out.push({ code: 'print_failures', severity: fails >= 5 ? 'critical' : 'warn', evidence: {
       count: fails,
       top: (input.failures || []).slice(0, 5).map((f) => ({ reason: f.reason_code || '-', printer: f.intended_printer || '-', n: Number(f.n) })),
+      ...(sig ? { signals: sig } : {}),
     } });
+  }
+  // 성공 신호 없음(§3-2): 자동 인쇄 켜짐 · 24시간 주문 5건+ · «찍었다»(confirmed+app_ok) 0.
+  // 집계가 켜진 지 24시간 안 됐거나(countsMature=false) 집계 장치 자체가 0 이면(collectorDown) 건너뜀.
+  if (sig && input.countsMature && !input.collectorDown && kitchenAutoOn(input.ps)
+      && Number(sig.orders) >= NO_SUCCESS_MIN_ORDERS && Number(sig.confirmed) + Number(sig.app_ok) === 0) {
+    out.push({ code: 'no_success_signal', severity: 'warn', evidence: { signals: sig } });
   }
   if (kitchenAutoOn(input.ps) && input.unprinted && input.unprinted.count > 0) {
     out.push({ code: 'unprinted_orders', severity: 'critical', evidence: {
@@ -79,7 +97,51 @@ function judge(input) {
   return out;
 }
 
-async function evaluate({ now = new Date(), restaurantIds = null } = {}) {
+/**
+ * 성공·실패 신호(§3 공통 재료) — 매장별 지난 24시간.
+ * 돌려줌: { byRid: Map(rid → signals), mature: 건수표가 24시간 넘게 쌓였나, totals: { orders, counts } }
+ * still_waiting 은 여기서 안 채운다(지킴이는 unprinted 로 따로 넣음).
+ */
+async function loadSignals(rids, now = new Date()) {
+  const { sequelize } = require('../config/database');
+  const q = (sql, replacements) => sequelize.query(sql, { replacements, type: QueryTypes.SELECT });
+  const d24 = new Date(now.getTime() - 24 * H);
+  const byRid = new Map();
+  const totals = { orders: 0, counts: 0 };
+  if (!rids || !rids.length) return { byRid, mature: false, totals };
+  for (const rid of rids) byRid.set(Number(rid), emptySignals());
+  const counts = await q(
+    `SELECT restaurant_id, kind, SUM(n) n, MAX(last_at) last_at FROM print_hourly_counts
+     WHERE restaurant_id IN (:rids) AND hour_start >= :h24 GROUP BY restaurant_id, kind`,
+    { rids, h24: new Date(d24.getTime() - (d24.getTime() % H)) });
+  const orders = await q(
+    `SELECT restaurant_id, COUNT(*) n FROM orders WHERE restaurant_id IN (:rids)
+     AND (is_deleted = 0 OR is_deleted IS NULL) AND COALESCE(print_needed_at, createdAt) >= :d24
+     GROUP BY restaurant_id`, { rids, d24 });
+  const oldest = await q('SELECT MIN(hour_start) h FROM print_hourly_counts');
+  const mature = !!(oldest[0] && oldest[0].h && new Date(oldest[0].h).getTime() <= d24.getTime());
+  for (const c of counts) {
+    const s = byRid.get(Number(c.restaurant_id));
+    if (!s || !SIGNAL_KINDS.includes(c.kind)) continue;
+    s[c.kind] = Number(c.n) || 0;
+    totals.counts += s[c.kind];
+    if ((c.kind === 'confirmed' || c.kind === 'app_ok') && c.last_at && Number(c.n) > 0) {
+      const t = new Date(c.last_at);
+      if (!s.last_ok_at || t > new Date(s.last_ok_at)) s.last_ok_at = t.toISOString();
+    }
+  }
+  for (const o of orders) {
+    const s = byRid.get(Number(o.restaurant_id));
+    if (s) { s.orders = Number(o.n) || 0; totals.orders += s.orders; }
+  }
+  return { byRid, mature, totals };
+}
+
+function isCollectorDown(totals) {
+  return Number(totals.orders) >= COLLECTOR_DOWN_MIN_ORDERS && Number(totals.counts) === 0;
+}
+
+async function evaluate({ now = new Date(), restaurantIds = null, withMeta = false } = {}) {
   const { Restaurant } = require('../models');
   const { sequelize } = require('../config/database');
   const q = (sql, replacements) => sequelize.query(sql, { replacements, type: QueryTypes.SELECT });
@@ -93,7 +155,8 @@ async function evaluate({ now = new Date(), restaurantIds = null } = {}) {
        UNION SELECT DISTINCT restaurant_id FROM print_device_status WHERE last_report_at >= :d48`, { d48 });
     rids = rows.map((r) => r.rid).filter(Boolean);
   }
-  if (!rids.length) return [];
+  const empty = { byRid: new Map(), mature: false, totals: { orders: 0, counts: 0 } };
+  if (!rids.length) return withMeta ? { results: [], meta: { mature: false, totals: empty.totals, collectorDown: false } } : [];
 
   const restaurants = await Restaurant.findAll({ where: { id: { [Op.in]: rids } }, attributes: ['id', 'name', 'printer_settings', 'is_demo', 'is_test'] });
   const realRows = await q('SELECT id, is_real_customer FROM restaurants WHERE id IN (:rids)', { rids }).catch(() => []);
@@ -118,8 +181,19 @@ async function evaluate({ now = new Date(), restaurantIds = null } = {}) {
   const by = (rows) => { const m = new Map(); for (const r of rows) { if (!m.has(r.restaurant_id)) m.set(r.restaurant_id, []); m.get(r.restaurant_id).push(r); } return m; };
   const st = by(stations), fl = by(failures), un = by(unprinted), dv = by(devices);
   const bl = new Map(blocked.map((r) => [r.restaurant_id, Number(r.n)]));
+  // 새 집계 읽기가 실패해도 기존 규칙(setup_gap·print_failures·unprinted_orders…)은 그 회차에 그대로 돈다
+  // — signals 없이 판정(새 규칙만 건너뜀) + meta.signalsError 로 보고서 맨 위 한 줄 (Fable gate 보완 3).
+  let sigs, signalsError = null;
+  try { sigs = await module.exports.loadSignals(rids, now); } // exports 경유 — 시험이 «읽기 실패» 를 넣을 수 있게
+  catch (e) {
+    signalsError = (e && e.message) || 'signals failed';
+    console.warn('[printWatch] signals failed — new rule skipped this run:', signalsError);
+    sigs = null;
+  }
+  const collectorDown = sigs ? isCollectorDown(sigs.totals) : false;
 
-  return restaurants.map((r) => {
+  const sigOf = (rid, waiting) => (sigs ? { ...(sigs.byRid.get(rid) || emptySignals()), still_waiting: waiting } : null);
+  const results = restaurants.map((r) => {
     const devs = dv.get(r.id) || [];
     const ups = un.get(r.id) || [];
     const findings = judge({
@@ -130,10 +204,14 @@ async function evaluate({ now = new Date(), restaurantIds = null } = {}) {
       autoDevices: devs.filter((d) => d.is_auto_print && new Date(d.last_report_at) >= d24),
       appDevices: devs.filter((d) => /-app$/.test(d.platform || '')),
       blocked: bl.get(r.id) || 0,
+      signals: sigOf(r.id, ups.length),
+      countsMature: !!(sigs && sigs.mature),
+      collectorDown,
     });
     const demo = real.has(r.id) ? !real.get(r.id) : !!(r.is_demo || r.is_test);
-    return { restaurant_id: r.id, name: r.name, demo, findings };
+    return { restaurant_id: r.id, name: r.name, demo, findings, signals: sigOf(r.id, ups.length) };
   });
+  return withMeta ? { results, meta: { mature: !!(sigs && sigs.mature), totals: sigs ? sigs.totals : { orders: 0, counts: 0 }, collectorDown, signalsError } } : results;
 }
 
 async function runWatch({ now = new Date(), restaurantIds = null, cleanup = true } = {}) {
@@ -162,9 +240,12 @@ async function runWatch({ now = new Date(), restaurantIds = null, cleanup = true
   }
   if (cleanup) {
     stats.cleaned_events = await PrintEvent.destroy({ where: { created_at: { [Op.lt]: new Date(now.getTime() - 60 * 24 * H) } }, limit: 5000 }).catch(() => 0);
+    // 건수표 60일 보관(§2-1) — 기본키가 (매장, 시간, 종류)라 hour_start 범위 삭제
+    const { PrintHourlyCount } = require('../models');
+    stats.cleaned_counts = await PrintHourlyCount.destroy({ where: { hour_start: { [Op.lt]: new Date(now.getTime() - 60 * 24 * H) } }, limit: 5000 }).catch(() => 0);
     stats.cleaned_findings = await PrintWatchFinding.destroy({ where: { status: 'resolved', resolved_at: { [Op.lt]: new Date(now.getTime() - 90 * 24 * H) } }, limit: 5000 }).catch(() => 0);
   }
   return stats;
 }
 
-module.exports = { evaluate, runWatch, judge, cmpVersion, kitchenAutoOn, MIN_APP_VERSION, RULE_CODES };
+module.exports = { evaluate, runWatch, judge, cmpVersion, kitchenAutoOn, loadSignals, isCollectorDown, emptySignals, MIN_APP_VERSION, RULE_CODES, NO_SUCCESS_MIN_ORDERS, COLLECTOR_DOWN_MIN_ORDERS };

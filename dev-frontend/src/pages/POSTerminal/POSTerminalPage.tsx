@@ -13,6 +13,8 @@ import OnScreenKeyboard from '../../components/POSTerminal/OnScreenKeyboard';
 import { Modal as UIModal, ModalButton as UIModalButton } from '../../components/UI/Modal';
 import ConfirmDialog from '../../components/Common/ConfirmDialog';
 import AlertDialog from '../../components/Common/AlertDialog';
+import CouponSuggestList from '../../components/POSTerminal/CouponSuggestList';
+import { pickCoupon, couponErrorText, CouponErrorText } from '../../utils/couponPick';
 import NumberInputModal from '../../components/Common/NumberInputModal';
 import { useOrders } from '../../contexts/OrderContext';
 import { useStore } from '../../contexts/StoreContext';
@@ -208,13 +210,44 @@ const MainLayout = styled.div`
   overflow: hidden;
 `;
 
-const MenuSection = styled.div`
+/* 2026-12-11 (Irene «모바일에서는 포스시스템이 아예 안보이네. 보이긴 해야지 급할 때 기능체크 아니면 주문하지»):
+   폰(≤768)에선 주문 칸(400px)이 화면을 다 차지해 메뉴 칸이 0 폭이 됐다. 폰에서만 «메뉴 | 주문» 두 칸을
+   번갈아 보여 준다. 769px 이상(태블릿·PC)은 예전 그대로(이 막대는 안 보임). */
+const PhonePaneBar = styled.div`
+  display: none;
+  @media (max-width: 768px) {
+    display: flex;
+    gap: 8px;
+    padding: 8px 12px;
+    background: var(--pos-surface, #FFFFFF);
+    border-bottom: 1px solid var(--pos-border, #C7CED6);
+    flex-shrink: 0;
+  }
+`;
+
+const PhonePaneBtn = styled.button<{ $active: boolean }>`
+  flex: 1;
+  min-height: 44px;
+  border-radius: 8px;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid ${p => (p.$active ? '#635BFF' : 'var(--pos-border, #C7CED6)')};
+  background: ${p => (p.$active ? '#635BFF' : 'var(--pos-surface, #FFFFFF)')};
+  color: ${p => (p.$active ? '#FFFFFF' : 'var(--pos-text, #0A2540)')};
+`;
+
+const MenuSection = styled.div<{ $phoneHidden?: boolean }>`
   flex: 1;
   /* 메뉴 리스트 배경 — 흰 메뉴 카드가 또렷이 떠 보이도록 진한 회색 (가독성) */
   background: var(--pos-menu-bg, #E4E9EF);
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  @media (max-width: 768px) {
+    display: ${p => (p.$phoneHidden ? 'none' : 'flex')};
+    width: 100%;
+  }
 `;
 
 const SearchSection = styled.div`
@@ -591,7 +624,7 @@ const OptionButton = styled.button`
 `;
 
 
-const OrderSection = styled.div`
+const OrderSection = styled.div<{ $phoneHidden?: boolean }>`
   width: 400px;
   /* 패널 = 흰색. 상단(유형/고객/테이블)·하단(페이저/버튼) 고정 흰색,
      가운데 스크롤(품목/요약/할인)만 회색 밴드로 분리 — Irene 2026-06-02. */
@@ -599,6 +632,11 @@ const OrderSection = styled.div`
   border-left: 1px solid var(--pos-border, #C7CED6);
   display: flex;
   flex-direction: column;
+  @media (max-width: 768px) {
+    display: ${p => (p.$phoneHidden ? 'none' : 'flex')};
+    width: 100%;
+    border-left: none;
+  }
 `;
 
 // 2026-06-28 (5-4): 고객검색 + 테이블넘버 + 게스트를 한 행에 묶음(좁으면 wrap). 세로공간 절약.
@@ -1422,6 +1460,8 @@ const POSTerminalPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearchMode, setIsSearchMode] = useState(false); // 검색 모드 여부
   const [orderItems, setOrderItems] = useState<OrderItemType[]>([]);
+  // 폰(≤768)에서 지금 보이는 칸 — 태블릿·PC 에선 안 쓴다(두 칸 다 보임)
+  const [phonePane, setPhonePane] = useState<'menu' | 'order'>('menu');
   const [currentDateTime, setCurrentDateTime] = useState(new Date());
   const [showPaymentModal, setShowPaymentModal] = useState(false);
 
@@ -1449,6 +1489,10 @@ const POSTerminalPage: React.FC = () => {
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [showFeatureAlert, setShowFeatureAlert] = useState(false);
   const [showCouponError, setShowCouponError] = useState(false);
+  const [couponErrorInfo, setCouponErrorInfo] = useState<CouponErrorText | null>(null);
+  const couponAnchorRef = useRef<HTMLDivElement>(null);
+  const couponInputRef = useRef<HTMLInputElement>(null);
+  const [couponHint, setCouponHint] = useState<CouponErrorText | null>(null);
   // Initial order type is `dine-in` unless the URL says otherwise. Floor Plan's "+ Takeaway Walk-in"
   // pill navigates here with `?order_type=takeaway`, so we honor that on first mount.
   const [orderType, setOrderType] = useState<'dine-in' | 'takeaway'>(() => {
@@ -2277,48 +2321,75 @@ const POSTerminalPage: React.FC = () => {
   };
 
   const handleApplyCoupon = async (codeOverride?: string) => {
-    const codeToApply = (codeOverride ?? couponCode).toUpperCase();
-    if (!codeToApply) return;
+    // 2026-12-11 (Irene «등록한 쿠폰이 제대로 검색이 안되고 되고» · 운영 매장 29 nginx 기록 12-11 08:00:34·08:01:24 UTC:
+    // 목록은 새로 읽었는데 «쿠폰 적용» validate 가 404 두 번): 칸에 친 글자(이름·일부·띄어쓰기)를 그대로
+    // «코드» 로 보내 목록에서 고를 때만 됐다.
+    // 순서(Fable 판정 2026-12-11): ① 친 글자 그대로 서버에 묻는다 ② 서버가 «없음(404)» 일 때만 목록에서
+    // 고른다(utils/couponPick) — 하나면 그 코드로 한 번 더, 둘 이상이면 적용 안 하고 «목록에서 고르세요» + 목록 열기.
+    // 실패 문구는 서버가 준 이유(만료·최소 금액·주문 유형 등)로.
+    const typed = (codeOverride ?? couponCode).trim();
+    const codeTyped = typed.toUpperCase();
+    if (!codeTyped) return;
+    const fail = (info: CouponErrorText) => { setCouponErrorInfo(info); setShowCouponError(true); };
+
+    const validate = (code: string) => fetch(`${process.env.REACT_APP_API_URL}/api/coupons/validate`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${getAuthToken()}`
+      },
+      body: JSON.stringify({
+        code,
+        restaurant_id: user?.restaurantId,
+        order_amount: subtotal,
+        order_type: orderType,
+        customer_id: selectedCustomerForOrder?.id || null
+      })
+    });
 
     try {
-      const response = await fetch(`${process.env.REACT_APP_API_URL}/api/coupons/validate`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${getAuthToken()}`
-        },
-        body: JSON.stringify({
-          code: codeToApply,
-          restaurant_id: user?.restaurantId,
-          order_amount: subtotal,
-          order_type: orderType,
-          customer_id: selectedCustomerForOrder?.id || null
-        })
-      });
-
-      if (!response.ok) {
-        setShowCouponError(true);
-        return;
+      let codeToApply = codeTyped;
+      let response = await validate(codeToApply);
+      if (response.status === 404 && codeOverride === undefined) {
+        const pick = pickCoupon(typed, availableCoupons);
+        if (pick.kind === 'many') {
+          // 적용하지 않고 목록을 열어 둔 채 맨 위에 안내 — 칸 포커스를 다시 줘서 목록이 닫히지 않게
+          setCouponHint({ key: 'pos:couponError.pickFromList', fallback: '{{count}} coupons match. Tap the one you want below.', values: { count: pick.count } });
+          setShowCouponDropdown(true);
+          couponInputRef.current?.focus();
+          return;
+        }
+        if (pick.kind === 'one' && pick.code !== codeTyped) {
+          codeToApply = pick.code;
+          response = await validate(codeToApply);
+        }
       }
 
-      const result = await response.json();
+      const result = await response.json().catch(() => null);
 
-      if (result.valid && result.data) {
+      if (response.ok && result?.valid && result?.data) {
         setAppliedCoupon({ code: codeToApply, discount: result.data.discountAmount });
         setCouponCode('');
+        setCouponHint(null);
         setShowCouponDropdown(false);
+        couponInputRef.current?.blur();
       } else {
-        setShowCouponError(true);
+        const info = couponErrorText(response.status, result);
+        if (info.values && info.values.amount !== undefined && info.values.amount !== '') info.values = { ...info.values, amount: `${currency} ${info.values.amount}` };
+        fail(info);
       }
     } catch (error) {
       console.error('Coupon validation error:', error);
-      setShowCouponError(true);
+      fail({ key: 'pos:couponError.network', fallback: 'Could not check the coupon. Check the connection and try again.' });
     }
   };
 
-  // Lazy-load active coupons for this restaurant on first focus.
+  // Load active coupons for this restaurant on every focus of the coupon box.
+  // 2026-12-11 (Irene «쿠폰 하나 만들었는데 왜 거기 매장에서 검색하면 안뜨고 내가 하면 뜨는 거야»):
+  // 예전엔 첫 포커스 한 번만 읽어(couponsLoaded) 하루 종일 켜 둔 계산대는 새 쿠폰을 못 봤다.
+  // 열 때마다 다시 읽는다 — 읽는 동안은 지난 목록을 그대로 보여 준다.
   const fetchAvailableCoupons = async () => {
-    if (couponsLoaded || !user?.restaurantId) return;
+    if (!user?.restaurantId) return;
     try {
       const res = await fetch(`${process.env.REACT_APP_API_URL}/api/coupons?restaurantId=${user.restaurantId}&active=true`, {
         headers: { 'Authorization': `Bearer ${getAuthToken()}` }
@@ -3375,8 +3446,16 @@ const POSTerminalPage: React.FC = () => {
       </Header>
       )}
 
+      <PhonePaneBar data-testid="pos-phone-pane-bar">
+        <PhonePaneBtn type="button" $active={phonePane === 'menu'} onClick={() => setPhonePane('menu')} data-testid="pos-phone-pane-menu">
+          {t('pos:pOSTerminalPage.phonePaneMenu', 'Menu')}
+        </PhonePaneBtn>
+        <PhonePaneBtn type="button" $active={phonePane === 'order'} onClick={() => setPhonePane('order')} data-testid="pos-phone-pane-order">
+          {t('pos:pOSTerminalPage.phonePaneOrder', { count: orderItems.reduce((n, it) => n + (it.quantity || 0), 0), defaultValue: 'Order ({{count}})' })}
+        </PhonePaneBtn>
+      </PhonePaneBar>
       <MainLayout>
-        <MenuSection>
+        <MenuSection $phoneHidden={phonePane !== 'menu'}>
           <SearchSection>
             <SearchInputContainer style={{ maxWidth: 360 }}>
               <SearchIcon>🔍</SearchIcon>
@@ -3632,7 +3711,7 @@ const POSTerminalPage: React.FC = () => {
           </MenuGrid>
         </MenuSection>
 
-        <OrderSection>
+        <OrderSection $phoneHidden={phonePane !== 'order'}>
           <OrderTypeToggle>
             <OrderTypeBtn
               active={orderType === 'dine-in'}
@@ -3946,40 +4025,32 @@ const POSTerminalPage: React.FC = () => {
                       return `${currency} ${v.toFixed(2)} off`;
                     };
                     return (
-                      <div style={{ position: 'relative', flex: 1, display: 'flex', gap: '8px' }}>
+                      <div ref={couponAnchorRef} style={{ position: 'relative', flex: 1, display: 'flex', gap: '8px' }}>
                         <DiscountInput
+                          ref={couponInputRef}
                           type="text"
                           placeholder={t('pos:pOSTerminalPage.searchOrEnterCoupon', 'Search or enter coupon code') as string}
                           value={couponCode}
-                          onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
+                          onChange={(e) => { setCouponCode(e.target.value.toUpperCase()); setCouponHint(null); setShowCouponDropdown(true); }}
                           onFocus={() => { fetchAvailableCoupons(); setShowCouponDropdown(true); }}
                           onBlur={() => setTimeout(() => setShowCouponDropdown(false), 200)}
                           onKeyDown={(e) => { if (e.key === 'Enter') handleApplyCoupon(); if (e.key === 'Escape') { setCouponCode(''); setShowCouponDropdown(false); (e.target as HTMLInputElement).blur(); } }}
                           style={{ flex: 1 }}
                         />
                         <DiscountButton
+                          // 누를 때 칸 포커스를 빼앗지 않는다 — 여러 개 걸릴 때 목록을 열어 둔 채 고르게
+                          onMouseDown={(e) => e.preventDefault()}
                           onClick={() => handleApplyCoupon()}
                           disabled={!couponCode}
                         >
                           {t('pos:pOSTerminalPage.applyCoupon', 'Apply Coupon')}
                         </DiscountButton>
-                        {showCouponDropdown && (
-                          <div
-                            onMouseDown={(e) => e.preventDefault()}
-                            style={{
-                              position: 'absolute',
-                              top: 'calc(100% + 4px)',
-                              left: 0,
-                              right: 0,
-                              maxHeight: '280px',
-                              overflowY: 'auto',
-                              background: 'var(--pos-surface, #FFFFFF)',
-                              border: '1px solid var(--pos-border, #C7CED6)',
-                              borderRadius: '8px',
-                              boxShadow: '0 8px 16px rgba(0,0,0,0.12)',
-                              zIndex: 100
-                            }}
-                          >
+                        <CouponSuggestList anchorRef={couponAnchorRef} open={showCouponDropdown}>
+                            {couponHint && (
+                              <div data-testid="pos-coupon-hint" style={{ padding: '10px 14px', fontSize: '13px', fontWeight: 600, color: 'var(--pos-brand, #635BFF)', background: 'var(--pos-brand-tint, #F5F3FF)', borderBottom: '1px solid var(--pos-border, #C7CED6)' }}>
+                                {t(couponHint.key, { defaultValue: couponHint.fallback, ...(couponHint.values || {}) }) as string}
+                              </div>
+                            )}
                             {availableCoupons.length === 0 ? (
                               <div style={{ padding: '14px', textAlign: 'center', color: 'var(--pos-border-strong, #6B7280)', fontSize: '13px' }}>
                                 {couponsLoaded
@@ -4031,8 +4102,7 @@ const POSTerminalPage: React.FC = () => {
                                 );
                               })
                             )}
-                          </div>
-                        )}
+                        </CouponSuggestList>
                       </div>
                     );
                   })()}
@@ -4412,7 +4482,9 @@ const POSTerminalPage: React.FC = () => {
         isOpen={showCouponError}
         onClose={() => setShowCouponError(false)}
         title={t('pos:posScreen.invalidCoupon', 'Invalid Coupon')}
-        message="The coupon code you entered is not valid. Please check and try again."
+        message={couponErrorInfo
+          ? (t(couponErrorInfo.key, { defaultValue: couponErrorInfo.fallback, ...(couponErrorInfo.values || {}) }) as string)
+          : (t('pos:couponError.generic', 'This coupon cannot be used. Please check and try again.') as string)}
         variant="error"
       />
       

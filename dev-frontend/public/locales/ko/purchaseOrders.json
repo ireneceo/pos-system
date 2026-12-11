@@ -1253,5 +1253,97 @@
     "chip": "이미 결제함 · {{method}}",
     "byLine": "{{name}} · {{date}}",
     "banner": "직원이 이미 사 와서 결제했다고 표시한 발주입니다({{method}} · {{name}}). 오너가 승인하면 기록됩니다."
+  },
+  "evidence": {
+    "link": "증빙 자료",
+    "title": "증빙 자료",
+    "back": "발주 내역",
+    "hint": "발주에 붙인 영수증·공급업체 인보이스를 날짜별로 모았습니다. ZIP 은 달·날짜 폴더로 나뉘고, 폴더 이름에 합계, 파일 이름에 날짜와 금액이 들어갑니다. 금액은 시스템에 기록된 결제 금액입니다.",
+    "kind": {
+      "receipt": "영수증",
+      "invoice": "인보이스"
+    },
+    "store": "매장",
+    "lastMonth": "지난달",
+    "thisMonth": "이번 달",
+    "payFilter": "결제",
+    "pay": {
+      "all": "전체",
+      "unpaid": "아직 안 낸 것",
+      "paid": "낸 것"
+    },
+    "err": {
+      "title": "끝내지 못했습니다",
+      "load": "목록을 불러오지 못했습니다. 다시 시도해 주세요.",
+      "tooLong": "기간은 92일 이하로 골라 주세요(달 단위로 나눠 주세요).",
+      "file": "이 파일을 열지 못했습니다.",
+      "zipFile": "파일 하나를 읽지 못해 ZIP 을 만들지 않았습니다. 목록을 새로 불러왔으니 다시 눌러 주세요.",
+      "zip": "ZIP 파일을 만들지 못했습니다."
+    },
+    "method": {
+      "cash": "매장 현금",
+      "personal": "개인 돈",
+      "bank_transfer": "계좌이체",
+      "card": "카드",
+      "internal": "내부 정산",
+      "none": "-"
+    },
+    "stat": {
+      "total": "{{kind}} 합계 · {{n}}건",
+      "cash": "매장 현금 · {{n}}건",
+      "personalOpen": "개인 돈 — 아직 안 갚음 · {{n}}건",
+      "other": "그 밖의 결제 · {{n}}건",
+      "unpaid": "아직 안 낸 것 · {{n}}건",
+      "paid": "낸 것 · {{n}}건"
+    },
+    "warn": {
+      "missingEvidence": "현금·개인 돈으로 낸 결제 {{n}}건({{amount}})에 영수증이 없습니다 — 아래 목록을 보세요.",
+      "missingFile": "파일 {{n}}건을 찾지 못해 합계에서 뺐습니다 — 발주에서 다시 붙여 주세요.",
+      "amountCheck": "영수증 {{n}}건이 금고에서 나간 금액과 다릅니다 — 발주를 확인해 주세요.",
+      "tooBig": "한 ZIP 에 담기에는 파일이 너무 많습니다(최대 300개 · 300MB). 기간을 줄여 주세요."
+    },
+    "zipping": "준비 중 {{done}} / {{total}}…",
+    "downloadZip": "ZIP 내려받기",
+    "cancel": "취소",
+    "downloadCsv": "목록만 내려받기(CSV)",
+    "zipNote": "큰 ZIP 은 컴퓨터에서 받기를 권합니다.",
+    "col": {
+      "supplier": "공급업체",
+      "po": "발주",
+      "method": "결제수단",
+      "payStatus": "결제",
+      "amount": "금액",
+      "file": "파일",
+      "date": "날짜",
+      "reason": "사유"
+    },
+    "loading": "불러오는 중…",
+    "empty": {
+      "receipt": "이 기간에 붙인 영수증이 없습니다.",
+      "invoice": "이 기간에 붙인 공급업체 인보이스가 없습니다."
+    },
+    "count": "{{n}}건",
+    "invoiceNo": "인보이스 {{no}}",
+    "basis": {
+      "received": "날짜: 받은 날(인보이스 날짜 없음)",
+      "uploaded": "날짜: 올린 날(다른 날짜 없음)"
+    },
+    "reimbursed": "갚음",
+    "notReimbursed": "아직 안 갚음",
+    "supplierAmount": "공급업체 청구액",
+    "flag": {
+      "amountCheck": "금액 확인"
+    },
+    "viewFile": "파일 보기",
+    "missingEvidenceTitle": "영수증 없는 결제",
+    "missingEvidenceHint": "매장 현금이나 개인 돈으로 냈는데 영수증이 붙어 있지 않습니다. 발주를 열어 영수증을 붙여 주세요.",
+    "notCountedTitle": "합계에 넣지 않은 것",
+    "reason": {
+      "refunded": "결제 환불됨",
+      "cancelled": "발주 취소됨",
+      "other_currency": "다른 통화",
+      "missing_file": "파일 없음"
+    },
+    "noAccess": "매장 관리자와 오너만 볼 수 있는 화면입니다."
   }
 }

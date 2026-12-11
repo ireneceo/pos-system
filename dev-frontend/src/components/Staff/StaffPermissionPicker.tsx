@@ -77,9 +77,9 @@ const StaffPermissionPicker: React.FC<StaffPermissionPickerProps> = ({ value: pe
   return (
     <div style={{ marginTop: '20px', padding: '16px', background: '#F1F4F8', borderRadius: '8px', border: '1px solid #C7CED6' }}>
       {/* 작업 접근 — 어떤 운영 화면(포스/서빙/주방)을 보는지. 최소 1개 선택 권장. */}
-      <div style={{ fontSize: '14px', fontWeight: 600, color: '#0A2540', marginBottom: '4px' }}>Work access</div>
+      <div style={{ fontSize: '14px', fontWeight: 600, color: '#0A2540', marginBottom: '4px' }}>{t('staff:perm.workAccess', 'Work access')}</div>
       <div style={{ fontSize: '12px', color: '#4B5563', marginBottom: '12px' }}>
-        Which work screens this staff can open. Serving-only staff (no POS) won't see payment/cancel.
+        {t('staff:perm.workAccessHint', "Which work screens this staff can open. Serving-only staff (no POS) won't see payment/cancel.")}
       </div>
       <PermissionGrid>
         {WORK_ACCESS.map(group => (
@@ -95,13 +95,13 @@ const StaffPermissionPicker: React.FC<StaffPermissionPickerProps> = ({ value: pe
               }}
               style={{ accentColor: '#635BFF' }}
             />
-            {group.label}
+            {t(`staff:perm.${group.key}`, group.label)}
           </PermissionLabel>
         ))}
       </PermissionGrid>
       <div style={{ fontSize: '14px', fontWeight: 600, color: '#0A2540', margin: '16px 0 4px' }}>{t('staff:staffPage.menuAccess')}</div>
       <div style={{ fontSize: '12px', color: '#4B5563', marginBottom: '4px' }}>
-        Always visible: Profile. Back-office sections below are optional:
+        {t('staff:perm.menuAccessHint', 'Always visible: Profile. Back-office sections below are optional:')}
       </div>
       <PermissionGrid>
         {MENU_GROUPS.map(group => (
@@ -119,8 +119,8 @@ const StaffPermissionPicker: React.FC<StaffPermissionPickerProps> = ({ value: pe
               }}
               style={{ accentColor: '#635BFF' }}
             />
-            {group.label}
-            {group.alwaysOn && <AlwaysOnBadge>(Always ON)</AlwaysOnBadge>}
+            {t(`staff:perm.${group.key}`, group.label)}
+            {group.alwaysOn && <AlwaysOnBadge>({t('staff:perm.alwaysOn', 'Always ON')})</AlwaysOnBadge>}
           </PermissionLabel>
         ))}
       </PermissionGrid>

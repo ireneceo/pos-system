@@ -23,6 +23,7 @@ import { OfflineProvider } from './contexts/OfflineContext';
 import OfflineBanner from './components/Offline/OfflineBanner';
 import OfflineLockOverlay from './components/Offline/OfflineLockOverlay';
 import NotificationToaster from './components/Common/NotificationToaster';
+import NativePushOpenHandler from './components/Common/NativePushOpenHandler';
 import PwaInstallBanner from './components/Common/PwaInstallBanner';
 import NativeAppUpdateBanner from './components/Common/NativeAppUpdateBanner';
 import NativeVersionBadge from './components/Common/NativeVersionBadge';
@@ -128,6 +129,7 @@ const MyAttendancePage = React.lazy(() => import('./pages/Attendance/MyAttendanc
 const TimeClockPage = React.lazy(() => import('./pages/Attendance/TimeClockPage'));
 // 근무표 인쇄(A4 가로 · 앱 틀 없는 전체 화면 · fable-design-20261129-roster-board §4-6)
 const RosterPrintPage = React.lazy(() => import('./pages/Attendance/RosterPrintPage'));
+const PayslipPrintPage = React.lazy(() => import('./pages/Attendance/payroll/PayslipPrintPage'));
 // 수익성 분석 1단계 (2026-10-29 · .claude/fable-design-20261029-brand-profitability.md)
 const StoreProfitabilityPage = React.lazy(() => import('./pages/Profitability/StoreProfitabilityPage'));
 const OwnerProfitabilityPage = React.lazy(() => import('./pages/Profitability/OwnerProfitabilityPage'));
@@ -242,6 +244,8 @@ const BrandPaymentSettingsPage = React.lazy(() => import('./pages/BrandGeneral/B
 // Brand Menu System (v3.32+)
 const BrandMenusPage = React.lazy(() => import('./pages/BrandGeneral/BrandMenusPage'));
 const RestaurantBrandMenuUpdatesPage = React.lazy(() => import('./pages/Restaurant/BrandMenuUpdatesPage'));
+// «할 일» 모아 보기 — 모든 역할 공용 화면 하나(.claude/fable-design-20261209-all-todos.md)
+const TodosPage = React.lazy(() => import('./pages/Todos/TodosPage'));
 const FranchiseManagementPage = React.lazy(() => import('./pages/BrandGeneral/FranchiseManagementPage'));
 const BrandFranchiseMapStandalone = React.lazy(() => import('./pages/BrandGeneral/BrandFranchiseMapStandalone'));
 const TenancyManagementPage = React.lazy(() => import('./pages/FoodcourtGeneral/TenancyManagementPage'));
@@ -307,6 +311,7 @@ const StockLedgerLinkPage = React.lazy(() => import('./pages/StockLedger/StockLe
 const NewPurchaseOrderPage = React.lazy(() => import('./pages/PurchaseOrders/NewPurchaseOrderPage'));
 const PurchaseOrderStagingPage = React.lazy(() => import('./pages/PurchaseOrders/PurchaseOrderStagingPage'));
 const RecurringOrdersPage = React.lazy(() => import('./pages/PurchaseOrders/RecurringOrdersPage'));
+const EvidenceExportPage = React.lazy(() => import('./pages/PurchaseOrders/EvidenceExportPage'));
 const InvoiceReconcilePage = React.lazy(() => import('./pages/PurchaseOrders/InvoiceReconcilePage'));
 const PurchaseOrderDetailPage = React.lazy(() => import('./pages/PurchaseOrders/PurchaseOrderDetailPage'));
 
@@ -534,6 +539,7 @@ function App() {
                         <CookieConsentBanner />
                         <PageViewTracker />
                         <NotificationToaster />
+                        <NativePushOpenHandler />
                         <PwaInstallBanner />
                         <NativeAppUpdateBanner />
                         <InstallGuideModal />
@@ -614,6 +620,17 @@ function App() {
                       <Route path="/restaurant/:restaurantId/attendance/roster-print" element={
                         <ProtectedRoute requireRestaurantMatch={true} requiredRole={['System Admin', 'Restaurant Admin']}>
                           <RosterPrintPage />
+                        </ProtectedRoute>
+                      } />
+                      {/* 급여명세서 인쇄(2026-12-05 · fable-design-20261205-payroll §4-4) — 근무표 인쇄와 같은 전체 화면. 직원 쪽은 자기 마감 명세서만(서버가 막음) */}
+                      <Route path="/restaurant/:restaurantId/attendance/payslip-print" element={
+                        <ProtectedRoute requireRestaurantMatch={true} requiredRole={['System Admin', 'Restaurant Admin']}>
+                          <PayslipPrintPage />
+                        </ProtectedRoute>
+                      } />
+                      <Route path="/restaurant/:restaurantId/my-attendance/payslip" element={
+                        <ProtectedRoute requireRestaurantMatch={true} requiredRole={['Restaurant Admin', 'Staff']}>
+                          <PayslipPrintPage mine />
                         </ProtectedRoute>
                       } />
                       <Route path="/restaurant/:restaurantId/kitchen" element={
@@ -1122,6 +1139,38 @@ function App() {
                       <Route path="/pos/brand-menu-categories" element={<Navigate to="/pos/brand-menus?tab=categories" replace />} />
                       <Route path="/pos/brand-menu-option-groups" element={<Navigate to="/pos/brand-menus?tab=options" replace />} />
 
+                      {/* «할 일» — 역할마다 이미 열려 있는 주소 아래에 같은 화면(서버가 역할별 종류를 정한다) */}
+                      <Route path="/restaurant/:restaurantId/todos" element={
+                        <ProtectedRoute requiredRole={['Restaurant Admin', 'Staff']}>
+                          <TodosPage />
+                        </ProtectedRoute>
+                      } />
+                      <Route path="/pos/owner/todos" element={
+                        <ProtectedRoute requiredRole={['Restaurant Owner']}>
+                          <TodosPage />
+                        </ProtectedRoute>
+                      } />
+                      <Route path="/pos/brand/general/todos" element={
+                        <ProtectedRoute requiredRole={['Brand General', 'Brand Manager']}>
+                          <TodosPage />
+                        </ProtectedRoute>
+                      } />
+                      <Route path="/pos/foodcourt/general/todos" element={
+                        <ProtectedRoute requiredRole={['Foodcourt General', 'Foodcourt Manager']}>
+                          <TodosPage />
+                        </ProtectedRoute>
+                      } />
+                      <Route path="/pos/supplier/todos" element={
+                        <ProtectedRoute requiredRole={['Supplier Admin', 'Supplier Staff']}>
+                          <TodosPage />
+                        </ProtectedRoute>
+                      } />
+                      <Route path="/pos/admin/todos" element={
+                        <ProtectedRoute requiredRole={['System Admin']}>
+                          <TodosPage />
+                        </ProtectedRoute>
+                      } />
+
                       {/* Brand Menu System — Restaurant side */}
                       <Route path="/restaurant/:restaurantId/brand-menu-updates" element={
                         <ProtectedRoute requiredRole={['Restaurant Admin', 'Staff', 'Brand General', 'Brand Manager', 'Foodcourt General', 'System Admin', 'Restaurant Owner']}>
@@ -1607,6 +1656,12 @@ function App() {
                       <Route path="/pos/purchase-orders/staging" element={
                         <ProtectedRoute requiredRole={['Restaurant Admin','Staff','Restaurant Owner','Brand General','Brand Manager','Foodcourt General','Foodcourt Manager','System Admin']}>
                           <PurchaseOrderStagingPage />
+                        </ProtectedRoute>
+                      } />
+                      {/* 증빙 자료(영수증·인보이스 기간별 내려받기 · 읽기 전용) — 2026-12-06 Fable 설계 evidence-export §5. 회계 화면이라 관리자·오너만(서버도 같음). :id 보다 앞 */}
+                      <Route path="/pos/purchase-orders/evidence" element={
+                        <ProtectedRoute requiredRole={['Restaurant Admin','Restaurant Owner','Brand General','Foodcourt General']}>
+                          <EvidenceExportPage />
                         </ProtectedRoute>
                       } />
                       {/* 정기 발주(Standing order) 목록 — 2026-10-22 Fable 설계 recurring-po §8-2. :id 보다 앞 */}

@@ -14,6 +14,7 @@ import { getRoleDisplayName } from '../../utils/roleDisplay';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { getAuthToken } from '../../utils/auth';
+import StaffLoginGuide from '../../components/Staff/StaffLoginGuide';
 import StaffPermissionPicker, { MENU_GROUPS, WORK_ACCESS } from '../../components/Staff/StaffPermissionPicker';
 import ContextRequestsPanel from '../../components/ContextRequests/ContextRequestsPanel';
 import InviteExistingStaffModal from '../../components/Staff/InviteExistingStaffModal';
@@ -258,6 +259,8 @@ const StaffPage: React.FC = () => {
   const [myPin, setMyPin] = useState('');
   const [myPinError, setMyPinError] = useState('');
   const [myPinBusy, setMyPinBusy] = useState(false);
+  // 같은 창으로 «다른 연결 관리자 PIN 새로 정하기»(2026-12-11 admin-sets-hat-pin §3.1) — null = 내 PIN, 아니면 그 줄.
+  const [pinTarget, setPinTarget] = useState<Staff | null>(null);
   const [unlinking, setUnlinking] = useState(false);
   // 직원 삭제 — DELETE /api/users/:id (서버: RA 는 자기 매장 role=Staff 만 · 2026-11-13 버튼이 없던 것 붙임)
   const [removeTarget, setRemoveTarget] = useState<Staff | null>(null);
@@ -526,21 +529,21 @@ const StaffPage: React.FC = () => {
 
   const handleSubmitStaff = async () => {
     if (!newStaff.username || newStaff.username.trim() === '') {
-      setFormError('Staff ID (Username) is required.');
+      setFormError(t('staff:staffPage.errStaffId', "Staff ID (Username) is required."));
       return;
     }
     if (!newStaff.name || newStaff.name.trim() === '') {
-      setFormError('Full Name is required.');
+      setFormError(t('staff:staffPage.errFullName', "Full Name is required."));
       return;
     }
     // 2026-06-03: 직원 이메일 선택(사번+PIN 로그인). 입력 시 형식만 검증.
     const emailVal = (newStaff.email || '').trim();
     if (emailVal && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal)) {
-      setFormError('Please enter a valid email address (or leave it blank).');
+      setFormError(t('staff:staffPage.errEmail', "Please enter a valid email address (or leave it blank)."));
       return;
     }
     if (!newStaff.pin_code || newStaff.pin_code.length !== 4) {
-      setFormError('A 4-digit PIN code is required for POS cashier switch.');
+      setFormError(t('staff:staffPage.errPinRequired', "A 4-digit PIN code is required for POS cashier switch."));
       return;
     }
 
@@ -626,16 +629,16 @@ const StaffPage: React.FC = () => {
     if (!editingStaff) return;
 
     if (!editForm.name || editForm.name.trim() === '') {
-      setFormError('Full Name is required.');
+      setFormError(t('staff:staffPage.errFullName', "Full Name is required."));
       return;
     }
     const editEmailVal = (editForm.email || '').trim();
     if (editEmailVal && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(editEmailVal)) {
-      setFormError('Please enter a valid email address (or leave it blank).');
+      setFormError(t('staff:staffPage.errEmail', "Please enter a valid email address (or leave it blank)."));
       return;
     }
     if (editForm.pin_code && editForm.pin_code.length !== 4) {
-      setFormError('PIN code must be exactly 4 digits.');
+      setFormError(t('staff:staffPage.errPin4', "PIN code must be exactly 4 digits."));
       return;
     }
 
@@ -738,6 +741,13 @@ const StaffPage: React.FC = () => {
         {/* 역할 추가 요청 (멀티 로그인 v1.3) — 이 매장 Staff 요청만(서버 범위). 이 페이지는 BG/FG/매니저도 열므로 RA·SA 일 때만. */}
         {(user?.role === 'Restaurant Admin' || user?.role === 'System Admin') && <ContextRequestsPanel key={panelKey} scope="restaurant" onChanged={fetchStaff} />}
 
+        {/* 직원 계정·PIN 안내 — 직원 추가 → 로그인 아이디·임시 비밀번호 전달 → PIN/아이디로 로그인 (2026-12-06 Irene) */}
+        {(user?.role === 'Restaurant Admin' || user?.role === 'System Admin') && (
+          <div style={{ marginBottom: 16 }}>
+            <StaffLoginGuide variant="admin" restaurantId={user?.restaurantId} />
+          </div>
+        )}
+
         <Content>
           {fromAttendance && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', background: '#F5F3FF', border: '1px solid #DDD6FE', color: '#4C1D95', padding: '12px 16px', borderRadius: 8, marginBottom: 16, fontSize: 14, lineHeight: 1.5 }}>
@@ -803,10 +813,10 @@ const StaffPage: React.FC = () => {
             {filteredStaff.length === 0 ? (
               <EmptyState>
                 <div style={{ fontSize: '16px', fontWeight: '600', marginBottom: '8px' }}>
-                  No staff found
+                  {t('staff:staffPage.noStaff', "No staff found")}
                 </div>
                 <div style={{ fontSize: '14px' }}>
-                  Add staff members to manage your restaurant team
+                  {t('staff:staffPage.noStaffHint', "Add staff members to manage your restaurant team")}
                 </div>
               </EmptyState>
             ) : (
@@ -834,7 +844,7 @@ const StaffPage: React.FC = () => {
                             <StaffName>
                               {staff.name}
                               {staff.accessKind === 'context' && (
-                                <DataTableStatus variant="info" style={{ marginLeft: 8 }} title={staff.linkedAdmin ? t('staff:staffPage.linkedAdminHint', 'Restaurant admin linked from another store. Only they can set their own PIN here.') : t('staff:staffPage.linkedNoPin')}>
+                                <DataTableStatus variant="info" style={{ marginLeft: 8 }} title={staff.linkedAdmin ? t('staff:staffPage.linkedAdminHint', 'Restaurant admin linked from another store.') : t('staff:staffPage.linkedNoPin')}>
                                   {t('staff:staffPage.linkedAccount')}
                                 </DataTableStatus>
                               )}
@@ -895,8 +905,15 @@ const StaffPage: React.FC = () => {
                       <DataTableCell data-label="" align="right" mobileFullWidth>
                         {staff.linkedAdmin && staff.isSelf && (
                           <ActionGroup>
-                            <IconButton onClick={() => { setMyPin(''); setMyPinError(''); setMyPinOpen(true); }} data-testid="staff-set-my-pin">
+                            <IconButton onClick={() => { setPinTarget(null); setMyPin(''); setMyPinError(''); setMyPinOpen(true); }} data-testid="staff-set-my-pin">
                               {staff.hasPin ? t('staff:staffPage.changeMyPin', 'Change my PIN') : t('staff:staffPage.setMyPin', 'Set my PIN')}
+                            </IconButton>
+                          </ActionGroup>
+                        )}
+                        {staff.linkedAdmin && !staff.isSelf && staff.contextId != null && user?.role === 'Restaurant Admin' && (
+                          <ActionGroup>
+                            <IconButton onClick={() => { setPinTarget(staff); setMyPin(''); setMyPinError(''); setMyPinOpen(true); }} data-testid="staff-set-linked-admin-pin">
+                              {t('staff:staffPage.setNewPin', 'Set new PIN')}
                             </IconButton>
                           </ActionGroup>
                         )}
@@ -938,7 +955,7 @@ const StaffPage: React.FC = () => {
         <Modal
           isOpen={showAddModal}
           onClose={handleCloseAddModal}
-          title="Add New Staff Member"
+          title={t('staff:staffPage.addTitle', "Add New Staff Member")}
           size="large"
           footer={
             <>
@@ -949,25 +966,25 @@ const StaffPage: React.FC = () => {
         >
           <FormRow>
             <FormGroup>
-              <FormLabel>Staff ID (Username) *</FormLabel>
+              <FormLabel>{t('staff:staffPage.staffIdUsername')} *</FormLabel>
               <FormInput
                 type="text"
                 value={newStaff.username}
                 onChange={(e) => handleAddInputChange('username', e.target.value)}
-                placeholder="Enter unique staff ID"
+                placeholder={t('staff:staffPage.staffIdPlaceholder', "Enter unique staff ID")}
                 autoComplete="off"
               />
               <div style={{ fontSize: '12px', color: '#4B5563', marginTop: '4px' }}>
-                A strong password will be auto-generated
+                {t('staff:staffPage.pwAutoGen', "A strong password will be auto-generated")}
               </div>
             </FormGroup>
             <FormGroup>
-              <FormLabel>Full Name *</FormLabel>
+              <FormLabel>{t('staff:staffPage.fullName', "Full Name")} *</FormLabel>
               <FormInput
                 type="text"
                 value={newStaff.name}
                 onChange={(e) => handleAddInputChange('name', e.target.value)}
-                placeholder="Enter full name"
+                placeholder={t('staff:staffPage.fullNamePlaceholder', "Enter full name")}
                 autoComplete="off"
               />
             </FormGroup>
@@ -975,12 +992,12 @@ const StaffPage: React.FC = () => {
 
           <FormRow>
             <FormGroup>
-              <FormLabel>Email</FormLabel>
+              <FormLabel>{t('staff:staffPage.email', "Email")}</FormLabel>
               <FormInput
                 type="email"
                 value={newStaff.email}
                 onChange={(e) => handleAddInputChange('email', e.target.value)}
-                placeholder="Optional — staff log in with Staff ID + PIN"
+                placeholder={t('staff:staffPage.emailPlaceholder', "Optional \u2014 staff log in with Staff ID + PIN")}
                 autoComplete="off"
               />
             </FormGroup>
@@ -1015,7 +1032,7 @@ const StaffPage: React.FC = () => {
                 type="text"
                 value={newStaff.department}
                 onChange={(e) => handleAddInputChange('department', e.target.value)}
-                placeholder="e.g. Operations, Kitchen, Service"
+                placeholder={t('staff:staffPage.departmentPlaceholder', "e.g. Operations, Kitchen, Service")}
                 autoComplete="off"
               />
             </FormGroup>
@@ -1028,12 +1045,12 @@ const StaffPage: React.FC = () => {
                 type="text"
                 value={newStaff.company_name}
                 onChange={(e) => handleAddInputChange('company_name', e.target.value)}
-                placeholder="Enter company name"
+                placeholder={t('staff:staffPage.companyPlaceholder', "Enter company name")}
                 autoComplete="off"
               />
             </FormGroup>
             <FormGroup>
-              <FormLabel>PIN Code (4 digits) *</FormLabel>
+              <FormLabel>{t('staff:staffPage.pinCode4Digits')} *</FormLabel>
               <FormInput
                 type="text"
                 inputMode="numeric"
@@ -1043,12 +1060,12 @@ const StaffPage: React.FC = () => {
                   const val = e.target.value.replace(/[^0-9]/g, '');
                   handleAddInputChange('pin_code', val);
                 }}
-                placeholder="e.g. 1234"
+                placeholder={t('staff:staffPage.pinPlaceholder', "e.g. 1234")}
                 style={{ letterSpacing: '8px', fontSize: '18px', textAlign: 'center', fontFamily: 'monospace' }}
                 autoComplete="off"
               />
               <div style={{ fontSize: '12px', color: '#4B5563', marginTop: '4px' }}>
-                Used for quick cashier switch at POS terminal
+                {t('staff:staffGuide.pinHintFull', 'Staff sign in with this PIN on store devices, switch cashier on the POS and clock in on the Time Clock. Must be different from other staff in this store.')}
               </div>
             </FormGroup>
           </FormRow>
@@ -1077,7 +1094,7 @@ const StaffPage: React.FC = () => {
         <Modal
           isOpen={showEditModal}
           onClose={handleCloseEditModal}
-          title={`Edit Staff: ${editingStaff?.name || ''}`}
+          title={t('staff:staffPage.editTitle', 'Edit Staff: {{name}}', { name: editingStaff?.name || '' })}
           size="large"
           footer={
             <>
@@ -1116,22 +1133,22 @@ const StaffPage: React.FC = () => {
 
               <FormRow>
                 <FormGroup>
-                  <FormLabel>Full Name *</FormLabel>
+                  <FormLabel>{t('staff:staffPage.fullName', "Full Name")} *</FormLabel>
                   <FormInput
                     type="text"
                     value={editForm.name}
                     onChange={(e) => handleEditInputChange('name', e.target.value)}
-                    placeholder="Enter full name"
+                    placeholder={t('staff:staffPage.fullNamePlaceholder', "Enter full name")}
                     autoComplete="off"
                   />
                 </FormGroup>
                 <FormGroup>
-                  <FormLabel>Email</FormLabel>
+                  <FormLabel>{t('staff:staffPage.email', "Email")}</FormLabel>
                   <FormInput
                     type="email"
                     value={editForm.email || ''}
                     onChange={(e) => handleEditInputChange('email', e.target.value)}
-                    placeholder="Optional — staff log in with Staff ID + PIN"
+                    placeholder={t('staff:staffPage.emailPlaceholder', "Optional \u2014 staff log in with Staff ID + PIN")}
                     autoComplete="off"
                   />
                 </FormGroup>
@@ -1151,7 +1168,7 @@ const StaffPage: React.FC = () => {
                     type="text"
                     value={editForm.department}
                     onChange={(e) => handleEditInputChange('department', e.target.value)}
-                    placeholder="e.g. Operations, Kitchen, Service"
+                    placeholder={t('staff:staffPage.departmentPlaceholder', "e.g. Operations, Kitchen, Service")}
                     autoComplete="off"
                   />
                 </FormGroup>
@@ -1164,7 +1181,7 @@ const StaffPage: React.FC = () => {
                     type="text"
                     value={editForm.company_name}
                     onChange={(e) => handleEditInputChange('company_name', e.target.value)}
-                    placeholder="Enter company name"
+                    placeholder={t('staff:staffPage.companyPlaceholder', "Enter company name")}
                     autoComplete="off"
                   />
                 </FormGroup>
@@ -1179,12 +1196,12 @@ const StaffPage: React.FC = () => {
                       const val = e.target.value.replace(/[^0-9]/g, '');
                       handleEditInputChange('pin_code', val);
                     }}
-                    placeholder={editingStaff.pin_code ? '****' : 'Enter new PIN'}
+                    placeholder={editingStaff.pin_code ? '****' : t('staff:staffPage.pinNew', "Enter new PIN")}
                     style={{ letterSpacing: '8px', fontSize: '18px', textAlign: 'center', fontFamily: 'monospace' }}
                     autoComplete="off"
                   />
                   <div style={{ fontSize: '12px', color: '#4B5563', marginTop: '4px' }}>
-                    Leave empty to keep current PIN
+                    {t('staff:staffPage.pinKeep', "Leave empty to keep current PIN")}
                   </div>
                 </FormGroup>
               </FormRow>
@@ -1208,7 +1225,7 @@ const StaffPage: React.FC = () => {
         <Modal
           isOpen={showPasswordModal}
           onClose={() => setShowPasswordModal(false)}
-          title="Password Generated"
+          title={t('staff:staffPage.pwGenTitle', "Password Generated")}
           size="small"
           footer={
             <>
@@ -1220,16 +1237,16 @@ const StaffPage: React.FC = () => {
                   setTimeout(() => setPasswordCopied(false), 2000);
                 }}
               >
-                {passwordCopied ? 'Copied!' : 'Copy Password'}
+                {passwordCopied ? t('staff:staffPage.copied', "Copied!") : t('staff:staffPage.copyPw', "Copy Password")}
               </ModalButton>
               <ModalButton variant="primary" onClick={() => setShowPasswordModal(false)}>
-                Done
+                {t('staff:staffPage.done', 'Done')}
               </ModalButton>
             </>
           }
         >
           <div style={{ marginBottom: '20px', fontSize: '14px', color: '#4B5563' }}>
-            Please share this password with the staff member. They should change it after first login.
+            {t('staff:staffPage.pwShare', "Please share this password with the staff member. They should change it after first login.")}
           </div>
           {tempLoginId && (
             <div style={{
@@ -1260,7 +1277,7 @@ const StaffPage: React.FC = () => {
             marginBottom: '16px'
           }}>
             <div style={{ fontSize: '12px', color: '#4B5563', marginBottom: '8px', fontWeight: 600 }}>
-              Temporary Password
+              {t('staff:staffPage.tempPw', "Temporary Password")}
             </div>
             <div style={{
               fontSize: '18px',
@@ -1274,7 +1291,7 @@ const StaffPage: React.FC = () => {
             </div>
           </div>
           <div style={{ fontSize: '12px', color: '#DC2626' }}>
-            This password will not be shown again. Please copy it now.
+            {t('staff:staffPage.pwOnce', "This password will not be shown again. Please copy it now.")}
           </div>
         </Modal>
 
@@ -1297,7 +1314,7 @@ const StaffPage: React.FC = () => {
         <Modal
           isOpen={!!resetPasswordTarget}
           onClose={() => setResetPasswordTarget(null)}
-          title="Reset Password"
+          title={t('staff:staffPage.resetTitle', "Reset Password")}
           size="small"
           footer={
             <>
@@ -1307,10 +1324,15 @@ const StaffPage: React.FC = () => {
           }
         >
           <div style={{ fontSize: '14px', color: '#1F2937' }}>
-            Reset the password for <strong>{resetPasswordTarget?.name}</strong>?
+            {t('staff:staffPage.resetConfirm', 'Reset the password for {{name}}?', { name: resetPasswordTarget?.name || '' })}
           </div>
+          {resetPasswordTarget?.loginId && (
+            <div style={{ fontSize: '13px', color: '#4B5563', marginTop: '8px' }}>
+              {t('staff:staffPage.loginId', 'Login ID')}: <span style={{ fontFamily: 'monospace', color: '#0A2540', fontWeight: 600 }}>{resetPasswordTarget.loginId}</span>
+            </div>
+          )}
           <div style={{ fontSize: '13px', color: '#4B5563', marginTop: '8px' }}>
-            A new password will be generated. The current password will no longer work.
+            {t('staff:staffPage.resetNote', "A new password will be generated. The current password will no longer work.")}
           </div>
         </Modal>
 
@@ -1386,7 +1408,9 @@ const StaffPage: React.FC = () => {
         <Modal
           isOpen={myPinOpen}
           onClose={() => setMyPinOpen(false)}
-          title={t('staff:staffPage.myPinTitle', 'My PIN for this store')}
+          title={pinTarget
+            ? t('staff:staffPage.newPinTitle', 'Set new PIN for {{name}}', { name: pinTarget.name })
+            : t('staff:staffPage.myPinTitle', 'My PIN for this store')}
           size="small"
           footer={
             <>
@@ -1398,16 +1422,22 @@ const StaffPage: React.FC = () => {
                 onClick={async () => {
                   setMyPinBusy(true); setMyPinError('');
                   try {
-                    const r = await fetch('/api/auth/context-pin', {
+                    // 내 PIN = 본인 경로 · 남의 연결 관리자 = 관리자 «새로 정하기» 경로(서버가 매장·역할·세션을 판정)
+                    const url = pinTarget
+                      ? `/api/users/${pinTarget.id}/contexts/${pinTarget.contextId}/pin`
+                      : '/api/auth/context-pin';
+                    const r = await fetch(url, {
                       method: 'PUT',
                       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getAuthToken()}` },
                       body: JSON.stringify({ pin_code: myPin }),
                     });
                     const body = await r.json().catch(() => ({} as any));
                     if (!r.ok || !body?.success) {
-                      const code = body?.error?.code;
+                      const code = body?.error?.code || body?.code;
                       setMyPinError(code === 'PIN_IN_USE' ? t('staff:staffPage.myPinInUse', 'This PIN is already used in this store. Choose another.')
-                        : code === 'PIN_SESSION' ? t('staff:staffPage.myPinPinSession', 'You signed in with a PIN. Sign in with your email or username to change your PIN.')
+                        : code === 'PIN_SESSION' ? (pinTarget
+                          ? t('staff:staffPage.newPinPinSession', 'You signed in with a PIN. Sign in with your email or username to set a PIN.')
+                          : t('staff:staffPage.myPinPinSession', 'You signed in with a PIN. Sign in with your email or username to change your PIN.'))
                         : t('staff:staffPage.myPinFailed', 'Could not save the PIN. Please try again.'));
                       return;
                     }
@@ -1420,7 +1450,9 @@ const StaffPage: React.FC = () => {
           }
         >
           <div style={{ fontSize: 14, color: '#1F2937', lineHeight: 1.6, marginBottom: 12 }}>
-            {t('staff:staffPage.myPinBody', 'Use this 4-digit PIN on this store\'s devices to sign in as restaurant admin. It works only in this store.')}
+            {pinTarget
+              ? t('staff:staffPage.newPinBody', 'Enter a new 4-digit PIN for this admin at this store. Their current PIN stops working. This change is recorded with your name.')
+              : t('staff:staffPage.myPinBody', 'Use this 4-digit PIN on this store\'s devices to sign in as restaurant admin. It works only in this store.')}
           </div>
           <FormGroup>
             <FormLabel>{t('staff:staffPage.myPinLabel', 'PIN (4 digits)')}</FormLabel>

@@ -14,7 +14,7 @@ const NativeAppUpdateBanner: React.FC = () => {
   const { t } = useTranslation();
   const location = useLocation();
   const { isAuthenticated } = useAuth();
-  const { inApp, feed, current, status, error, install, dismiss, dismissed } = useNativeAppUpdate();
+  const { inApp, feed, current, status, error, install, dismiss, dismissed, required } = useNativeAppUpdate();
 
   const isCustomerDisplayRoute = /\/(checkout-display|display)(\/|\?|$)/.test(location.pathname);
   if (!inApp || !isAuthenticated || isCustomerDisplayRoute || !feed) return null;
@@ -32,15 +32,19 @@ const NativeAppUpdateBanner: React.FC = () => {
         ? t('common:nativeUpdate.error', 'Could not verify the file ({{error}}). Try again later or download it from {{host}}/download.', { error, host })
         : status === 'installing'
           ? t('common:nativeUpdate.installing', 'Downloading…')
-          : t('common:nativeUpdate.body', 'Now {{current}} → {{version}}. Your login and settings stay as they are.', { current: current.versionName || '?', version: feed.versionName });
+          : required
+            // 최소 버전보다 낮음 — «꼭 업데이트»(Fable 설계 .claude/fable-design-20261206-android-force-update.md D1 · 계산대는 막지 않음 D2)
+            ? t('common:nativeUpdate.requiredBody', 'This version is no longer supported and may print incorrectly. Update now — your login and settings stay as they are. ({{current}} → {{version}})', { current: current.versionName || '?', version: feed.versionName })
+            : t('common:nativeUpdate.body', 'Now {{current}} → {{version}}. Your login and settings stay as they are.', { current: current.versionName || '?', version: feed.versionName });
+  const laterLabel = required ? t('common:nativeUpdate.remindLater', 'Remind me in 2 hours') : t('common:nativeUpdate.later', 'Later');
 
   return (
     <div style={{
       position: 'fixed', bottom: 16, right: 16, maxWidth: 360, zIndex: 900, background: '#fff', borderRadius: 12,
-      boxShadow: '0 10px 30px rgba(10,37,64,0.15)', border: '1px solid #C7CED6', padding: 16,
-    }} data-testid="native-update-banner">
+      boxShadow: '0 10px 30px rgba(10,37,64,0.15)', border: required ? '2px solid #F59E0B' : '1px solid #C7CED6', padding: 16,
+    }} data-testid="native-update-banner" data-required={required ? 'true' : 'false'}>
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, position: 'relative' }}>
-        <button
+        {!required && <button
           type="button" onClick={dismiss}
           title={t('common:nativeUpdate.later', 'Later') as string} aria-label={t('common:nativeUpdate.later', 'Later') as string}
           style={{
@@ -48,11 +52,13 @@ const NativeAppUpdateBanner: React.FC = () => {
             background: 'white', color: '#4B5563', fontSize: 18, lineHeight: 1, cursor: 'pointer',
             display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
           }}
-        >×</button>
+        >×</button>}
         <img src="/logo192.png" alt="" width={40} height={40} style={{ borderRadius: 8 }} />
         <div style={{ flex: 1, minWidth: 0, paddingRight: 28 }}>
           <div style={{ fontSize: 15, fontWeight: 600, color: '#0A2540', marginBottom: 4 }}>
-            {t('common:nativeUpdate.title', 'New Purple POS version {{version}}', { version: feed.versionName })}
+            {required
+              ? t('common:nativeUpdate.requiredTitle', 'Update required — Purple POS {{version}}', { version: feed.versionName })
+              : t('common:nativeUpdate.title', 'New Purple POS version {{version}}', { version: feed.versionName })}
           </div>
           <div style={{ fontSize: 13, color: '#4B5563', lineHeight: 1.5 }}>{body}</div>
           {status === 'handoff' && (
@@ -68,7 +74,7 @@ const NativeAppUpdateBanner: React.FC = () => {
                   ? t('common:nativeUpdate.retry', 'Try again')
                   : t('common:nativeUpdate.update', 'Update')}
             </Button>
-            <Button variant="secondary" size="small" onClick={dismiss}>{t('common:nativeUpdate.later', 'Later')}</Button>
+            <Button variant="secondary" size="small" onClick={dismiss} data-testid="native-update-later">{laterLabel}</Button>
           </div>
         </div>
       </div>
@@ -84,7 +90,7 @@ export default NativeAppUpdateBanner;
  */
 export const NativeAppVersionRow: React.FC = () => {
   const { t } = useTranslation();
-  const { inApp, feed, current, status, install } = useNativeAppUpdate();
+  const { inApp, feed, current, status, install, required } = useNativeAppUpdate();
   if (!inApp || !feed) return null;
   const available = status === 'available' || status === 'handoff' || status === 'store' || status === 'permission' || status === 'error' || status === 'installing';
   return (
@@ -92,6 +98,11 @@ export const NativeAppVersionRow: React.FC = () => {
       <span>
         {t('common:nativeUpdate.row', 'App version {{current}} · latest {{latest}}', { current: current.versionName || '?', latest: feed.versionName })}
       </span>
+      {required && (
+        <span style={{ color: '#92400E', fontWeight: 600 }} data-testid="native-version-required">
+          {t('common:nativeUpdate.requiredShort', 'Update required')}
+        </span>
+      )}
       {available ? (
         <Button variant="primary" size="small" disabled={status === 'installing'} onClick={install}>
           {t('common:nativeUpdate.update', 'Update')}

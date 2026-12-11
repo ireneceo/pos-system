@@ -5,6 +5,7 @@ import styled from 'styled-components';
 import { useAuth } from '../../contexts/AuthContext';
 import { LanguageSelector } from '../../components/Common';
 import StaffPinLogin from './StaffPinLogin';
+import StaffLoginGuide from '../../components/Staff/StaffLoginGuide';
 import { useTranslation } from 'react-i18next';
 import { useRoleDisplayName } from '../../utils/roleDisplay';
 import { useIsNativeShell } from '../../hooks/useNativeShell';
@@ -672,6 +673,9 @@ const LoginPage: React.FC = () => {
               {t('auth:staffPin.staffEntry', { defaultValue: 'Staff sign-in with PIN' })}
             </button>
           )}
+
+          {/* 직원 로그인 안내 — 계정은 매장 관리자가 만든다 · PIN/아이디 두 길 (2026-12-06 Irene) */}
+          <StaffLoginGuide variant="login" />
 
           <Divider />
 

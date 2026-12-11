@@ -1253,5 +1253,97 @@
     "chip": "已付款 · {{method}}",
     "byLine": "{{name}} · {{date}}",
     "banner": "员工已标记此订单为已自购并付款（{{method}} · {{name}}）。老板批准后才会记账。"
+  },
+  "evidence": {
+    "link": "凭证资料",
+    "title": "凭证资料",
+    "back": "采购记录",
+    "hint": "按日期汇总采购单上附加的收据和供应商发票。ZIP 按月份和日期分文件夹，文件夹名显示合计，文件名包含日期和金额。金额为系统记录的付款金额。",
+    "kind": {
+      "receipt": "收据",
+      "invoice": "发票"
+    },
+    "store": "门店",
+    "lastMonth": "上个月",
+    "thisMonth": "本月",
+    "payFilter": "付款",
+    "pay": {
+      "all": "全部",
+      "unpaid": "未付",
+      "paid": "已付"
+    },
+    "err": {
+      "title": "未能完成",
+      "load": "无法加载列表，请重试。",
+      "tooLong": "请选择 92 天以内的期间（按月拆分）。",
+      "file": "无法打开此文件。",
+      "zipFile": "有文件无法读取，未生成 ZIP。列表已刷新，请重试。",
+      "zip": "无法生成 ZIP 文件。"
+    },
+    "method": {
+      "cash": "门店现金",
+      "personal": "个人垫付",
+      "bank_transfer": "银行转账",
+      "card": "刷卡",
+      "internal": "内部结算",
+      "none": "-"
+    },
+    "stat": {
+      "total": "{{kind}}合计 · {{n}} 件",
+      "cash": "门店现金 · {{n}} 件",
+      "personalOpen": "个人垫付 — 未还 · {{n}} 件",
+      "other": "其他付款 · {{n}} 件",
+      "unpaid": "未付 · {{n}} 件",
+      "paid": "已付 · {{n}} 件"
+    },
+    "warn": {
+      "missingEvidence": "{{n}} 笔现金 / 个人垫付付款（{{amount}}）没有收据 — 请看下方列表。",
+      "missingFile": "{{n}} 个文件找不到，未计入合计 — 请在采购单上重新附加。",
+      "amountCheck": "{{n}} 张收据与钱箱支出金额不同 — 请检查采购单。",
+      "tooBig": "文件太多，无法放入一个 ZIP（最多 300 个 / 300MB）。请缩短期间。"
+    },
+    "zipping": "准备中 {{done}} / {{total}}…",
+    "downloadZip": "下载 ZIP",
+    "cancel": "取消",
+    "downloadCsv": "只下载清单（CSV）",
+    "zipNote": "较大的 ZIP 建议用电脑下载。",
+    "col": {
+      "supplier": "供应商",
+      "po": "采购单",
+      "method": "付款方式",
+      "payStatus": "付款",
+      "amount": "金额",
+      "file": "文件",
+      "date": "日期",
+      "reason": "原因"
+    },
+    "loading": "加载中…",
+    "empty": {
+      "receipt": "此期间没有附加收据。",
+      "invoice": "此期间没有附加供应商发票。"
+    },
+    "count": "{{n}} 件",
+    "invoiceNo": "发票 {{no}}",
+    "basis": {
+      "received": "日期：收货日（无发票日期）",
+      "uploaded": "日期：上传日（无其他日期）"
+    },
+    "reimbursed": "已还",
+    "notReimbursed": "未还",
+    "supplierAmount": "供应商发票金额",
+    "flag": {
+      "amountCheck": "核对金额"
+    },
+    "viewFile": "查看文件",
+    "missingEvidenceTitle": "无收据的付款",
+    "missingEvidenceHint": "用门店现金或个人垫付付款，但没有附收据。请打开采购单附加收据。",
+    "notCountedTitle": "未计入合计",
+    "reason": {
+      "refunded": "付款已退款",
+      "cancelled": "采购单已取消",
+      "other_currency": "其他货币",
+      "missing_file": "文件缺失"
+    },
+    "noAccess": "只有门店管理员和业主可以查看此页面。"
   }
 }

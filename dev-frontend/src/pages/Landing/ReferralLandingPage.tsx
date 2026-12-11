@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import { useTranslation } from 'react-i18next';
 import { LandingLayout } from '../../components/Landing';
+import SEOHead, { generateBreadcrumbSchema } from '../../components/Common/SEOHead';
 
 interface PlanOption {
   id: number;
@@ -362,6 +363,16 @@ const ReferralLandingPage: React.FC = () => {
 
   return (
     <LandingLayout>
+      {/* 검색용 제목·설명 — dev-backend/config/seoPages.js 와 같은 글(scripts/check-seo-pipeline.js 가 대조) */}
+      <SEOHead
+        title="Referral Program - Earn 15% Recurring"
+        description="Tell other restaurant operators about Purple POS. They get 20% off their first month. You earn 15% commission every time they pay — for as long as they stay subscribed."
+        canonicalUrl="https://purplehere.com/referral-program"
+        jsonLd={[generateBreadcrumbSchema([
+          { name: 'Home', url: 'https://purplehere.com' },
+          { name: 'Referral Program', url: 'https://purplehere.com/referral-program' },
+        ])]}
+      />
       <Hero>
         <HeroBadge>{t('landing.heroBadge', 'REFER & EARN')}</HeroBadge>
         <HeroTitle>{t('landing.heroTitle', 'Earn 15% recurring on every referral.')}</HeroTitle>

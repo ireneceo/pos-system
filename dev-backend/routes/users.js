@@ -1521,6 +1521,63 @@ async function canManageContextRowOrOwnBrandHat(reqUser, row) {
   return false;
 }
 
+/**
+ * 연결 관리자(매장 × Restaurant Admin 모자) PIN 을 «새로 정할» 수 있나 — PUT /:id/contexts/:contextId/pin 만 쓴다.
+ * 2026-12-11 Fable 설계 .claude/fable-design-20261211-admin-sets-hat-pin.md §2.3: 그 매장 Restaurant Admin(본래·연결) 또는 SA.
+ * ⛔ canManageContextRow 를 넓히지 않는다(넓히면 매장 관리자가 다른 관리자 모자를 떼거나 권한을 고칠 수 있게 됨).
+ */
+function canSetContextPin(reqUser, row) {
+  if (!reqUser || !row) return false;
+  if (row.entity_type !== 'restaurant' || row.role !== 'Restaurant Admin') return false;
+  if (reqUser.role === 'System Admin') return true;
+  if (reqUser.role !== 'Restaurant Admin') return false;
+  const rid = userContexts.normalizeEntityId(reqUser.restaurant_id);
+  return !!rid && Number(row.entity_id) === rid;
+}
+
+// 연결 관리자 PIN «새로 정하기» — 값은 보이지 않고 바꾸기만 · 지우기는 본인 경로만 · 누가 바꿨는지 activity_logs(storePin.setHatPin).
+router.put('/:id/contexts/:contextId/pin', authenticateToken, async (req, res) => {
+  try {
+    if (req.authMethod === 'pin') {
+      return res.status(403).json({ success: false, code: 'PIN_SESSION', message: 'Sign in with email or username to set a PIN' });
+    }
+    const uid = userContexts.normalizeEntityId(req.params.id);
+    const ctxId = userContexts.normalizeEntityId(req.params.contextId);
+    if (!uid || !ctxId) {
+      return res.status(400).json({ success: false, message: 'Invalid id' });
+    }
+    const [rows] = await _seq.query(
+      'SELECT id, user_id, entity_type, entity_id, role FROM user_contexts WHERE id = :c AND user_id = :u',
+      { replacements: { c: ctxId, u: uid } }
+    );
+    // 범위 밖이면 존재 여부도 흘리지 않는다(404).
+    if (!rows.length || !canSetContextPin(req.user, rows[0])) {
+      return res.status(404).json({ success: false, message: 'Context not found' });
+    }
+    const raw = req.body ? req.body.pin_code : undefined;
+    const pin = raw == null ? '' : String(raw);
+    if (!/^\d{4}$/.test(pin)) {
+      return res.status(400).json({ success: false, code: 'VALIDATION_ERROR', message: 'PIN must be 4 digits' });
+    }
+    const target = await User.findByPk(uid, { attributes: ['id', 'full_name', 'username', 'email', 'is_active'] });
+    if (!target || target.is_active === false) {
+      return res.status(400).json({ success: false, code: 'TARGET_INACTIVE', message: 'This account is not active' });
+    }
+    const result = await require('../utils/storePin').setHatPin({
+      contextRow: rows[0], pin, actor: req.user, by: 'admin', req,
+      targetName: target.full_name || target.username || target.email || null,
+    });
+    if (!result.ok && result.code === 'PIN_IN_USE') {
+      return res.status(400).json({ success: false, code: 'PIN_IN_USE', message: 'PIN already used in this restaurant' });
+    }
+    if (!result.ok) return res.status(404).json({ success: false, message: 'Context not found' });
+    res.json({ success: true, data: { has_pin: true }, message: 'PIN saved' });
+  } catch (error) {
+    console.error('[users] PUT /:id/contexts/:contextId/pin error:', error.message);
+    res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+});
+
 // 연결 계정(Staff 모자·브랜드 매니저 모자)의 권한 수정 — 쓰기는 grantContext 하나(ON DUPLICATE 가 permissions 를 갱신).
 router.put('/:id/contexts/:contextId', authenticateToken, async (req, res) => {
   try {

@@ -64,6 +64,21 @@
 - **블로그 주소(M3)**: 기존 주소는 그대로. 새 글만 — 겹치면 `-2`·`-3`(예전 `-타임스탬프`), 비라틴 제목은 영어 형제 주소 + `-zh`/`-ms`/`-ko`, 형제 없으면 400 `SLUG_REQUIRED`. 제목 수정은 **제목이 실제로 바뀔 때만** 주소를 다시 정한다(예전엔 저장마다 다시 만들어 본문만 고쳐도 공개 주소가 바뀔 수 있었다).
 - **끝**: 배포 후 3주 뒤 Search Console 재판독(색인 수·미색인 이유). 방문자 증가는 이 작업으로 바로 오지 않는다(Fable).
 
+## 5-2. 본문·구조화 데이터·AI 요약 파이프라인 (2026-12-06 SEO/AEO)
+
+- **왜**: §5-1 크롤러 HTML 은 제목·설명 한 줄뿐이었다. 구글은 화면을 그려 보지만 **AI 검색 봇(GPTBot·ClaudeBot·PerplexityBot 등)은 스크립트를 실행하지 않아** 기능·FAQ·요금을 못 읽었다(운영 실측: /faq 질문 0개·FAQPage 없음 · 홈 JSON-LD 1개 · /logo.png 404 · llms.txt 3월에 멈춰 틀림).
+- **원본은 하나** — 새 문구 목록을 만들지 않는다:
+  | 내용 | 원본 | 크롤러 HTML(`routes/seo-html.js` + `utils/seoLandingBody.js`) | 화면 | llms |
+  |---|---|---|---|---|
+  | 기능 | `landing.json` featuresPage.<탭>.<코드>.* (빌드의 locales/en) | /features 전체 · 홈 역할 요약 | FeaturesPage ROLE_TABS | ✓ |
+  | 요금 | plan_templates + plan_prices(MYR) | /pricing 본문 + SoftwareApplication offers | PricingPage(같은 규칙으로 offers) | ✓(운영 API) |
+  | FAQ | contents(type=faq, en) | /faq 본문 전문 + FAQPage | FAQPage | ✓(운영 API) |
+  | 제목·설명 | `config/seoPages.js` = 각 페이지 SEOHead | ✓ | ✓ | Pages 절 |
+- **AI 요약**: `node dev-backend/scripts/generate-llms-txt.js` → `public/llms.txt`(요약)·`llms-full.txt`(기능 설명·FAQ 답 전문). 운영 공개 API 를 읽는다(sitemap 과 같은 이유). 사실 문장은 스크립트 `CORE_FACTS` 한 곳(근거 주석). `--check` 로 최신 여부.
+- **robots**: 모든 User-agent 묶음이 같은 차단 목록(AI 봇 15종 포함).
+- **자동 대조**: `node dev-backend/scripts/check-seo-pipeline.js` (verify-all `seo-pipeline`) — ① 기능 코드 화면↔글 ② seoPages↔SEOHead ③ robots 묶음 ④ llms 있음·개발 주소 없음 ⑤ /seo-html 실호출: canonical·JSON-LD 파싱·본문 길이·FAQPage ≥10·홈 Organization+SoftwareApplication·요금 Offer(MYR). 백엔드에 못 붙으면 실패.
+- **언제 다시 만드나**: 새 글·FAQ 를 운영에 올린 뒤, 랜딩 문구·요금·기능을 바꾼 뒤 → `generate-sitemap.js` + `generate-llms-txt.js` 를 함께 돌려 커밋 → `/배포`.
+
 ## 6. 기록
 
 | 날짜 | 작업 | 결과 |
@@ -75,3 +90,4 @@
 | 2026-09-21 | 배포 SW 5.49 — H3 sitemap 생성기(116개) · 홈 SoftwareApplication 1개로 (백업 `20260921_172118`, 스모크 10/10) | 운영 재검사: sitemap 116개·XML 유효·robots 참조 · 홈 JSON-LD Organization·WebSite·SoftwareApplication · 설명 1 · 링크 11. 대기: H5 dev noindex(sudo 명령 Irene) · H2 site_name(Irene) · C1·M3 Fable · H6 적용 안내 |
 | 2026-09-24 | 배포 SW 5.58 — C1 백엔드 페이지별 HTML(`/seo-html`) · M3 새 글 주소 · 뉴스 canonical /news/ · sitemap 117 (백업 `20260924_160526`, 스모크 10/10) + **운영 nginx 교체**(Irene sudo · 백업 `/etc/nginx/purplehere.com.bak-20260924` · 1월 사본 `sites-enabled/purplehere.com.bak` → `/etc/nginx/purplehere.com.bak-20260131`) | 운영 재검사: www /pricing → 301 apex · /pricing/ → 301 · Googlebot 로 /·/pricing·/features·/blog·/news·/news/release-v3.100 md5 전부 다름·canonical 각 1개 · 없는 글 404 · /pos·/restaurant/8/pos·/kitchen·/login·/api 200 · www /pos 200(그대로) · `health-check --host=https://purplehere.com` seo 3/3. **대기: 2026-10-15 전후 Search Console 재판독**(색인 수·미색인 이유). 개발 nginx 는 미적용(선택) |
 | 2026-10-18 | 마케팅 측정(GTM·GA4 이벤트·메타 픽셀)은 별도 문서 `docs/MARKETING_TRACKING.md` 로 분리 · 서치콘솔 사이트맵 제출·GA4 연결은 Irene 이미 해 둠(이 서버엔 서치콘솔 API 열쇠 없음 — 직접 확인 불가) | 개발서버·미배포 · GTM 번호 오면 index.html gtag 직접 삽입 제거(§5-1 «gtag 막히지 않게» 는 그때 «GTM» 으로 읽는다) |
+| 2026-12-06 | 개발 — §5-2 본문·구조화 데이터·llms 파이프라인 · 랜딩 문구 사실 보완(새 기능 7 · 틀린 문구 5) · FAQ 4문항(마이그 `migrate-faq-landing-aeo-20261206`) · robots AI 봇 통일 · sitemap 126 · 추천 페이지 SEOHead 추가 (작업방 e0ac775c) | 개발 검증: check-seo-pipeline 통과(고장주입 2 잡힘) · jest 7/7. 운영 반영: 다음 배포 — 배포 후 운영에서 `check-seo-pipeline.js --host=http://localhost:3002` 성격의 재검사(§4) |

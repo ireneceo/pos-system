@@ -245,5 +245,22 @@
   "cardTerminal.reason.voidDoneRetry": "Bayaran telah berjaya dan kini dibatalkan. Cuba lagi untuk menerima bayaran.",
   "cardTerminal.reason.voidDoneDouble": "Dibatalkan. Kad pelanggan hanya dicaj sekali.",
   "cardTerminal.reason.voidFailed": "Bayaran kad tidak dapat dibatalkan di terminal.",
-  "cardTerminal.reason.voidNoAnswer": "Tiada jawapan daripada terminal. Semak skrin terminal dan cuba lagi — jika sudah dibatalkan, ia akan diteruskan."
+  "cardTerminal.reason.voidNoAnswer": "Tiada jawapan daripada terminal. Semak skrin terminal dan cuba lagi — jika sudah dibatalkan, ia akan diteruskan.",
+  "pOSTerminalPage.phonePaneMenu": "Menu",
+  "pOSTerminalPage.phonePaneOrder": "Pesanan ({{count}})",
+  "couponError": {
+    "notFound": "Tiada kupon dengan kod ini. Semak kod atau pilih dari senarai.",
+    "inactive": "Kupon ini dimatikan.",
+    "notYetValid": "Kupon ini belum bermula.",
+    "expired": "Kupon ini telah tamat tempoh.",
+    "usageLimit": "Kupon ini telah habis digunakan.",
+    "perUserLimit": "Pelanggan ini telah menggunakan kupon ini sebanyak yang dibenarkan.",
+    "minOrder": "Pesanan mestilah sekurang-kurangnya {{amount}} untuk kupon ini.",
+    "orderType": "Kupon ini tidak sah untuk jenis pesanan ini.",
+    "customerOnly": "Kupon ini hanya untuk pelanggan tertentu. Pilih pelanggan dahulu.",
+    "tierOnly": "Kupon ini hanya untuk tahap keahlian tertentu.",
+    "generic": "Kupon ini tidak boleh digunakan. Sila semak dan cuba lagi.",
+    "network": "Tidak dapat menyemak kupon. Semak sambungan dan cuba lagi.",
+    "pickFromList": "{{count}} kupon sepadan. Ketik yang anda mahu di bawah."
+  }
 }

@@ -46,6 +46,8 @@ function isPublicKey(key) {
   return !(first === 0 || (first & 0xfe00) === 0xfc00 || (first & 0xffc0) === 0xfe80);
 }
 
+const { readPayroll } = require('./payrollSettings');
+
 /** 매장 설정(operation_settings.attendance) 기본값 — §2-7 */
 const DEFAULT_SETTINGS = Object.freeze({
   network_restriction: false,
@@ -64,7 +66,9 @@ function readSettings(operationSettings) {
   let os = operationSettings;
   if (typeof os === 'string') { try { os = JSON.parse(os); } catch { os = null; } }
   const a = (os && typeof os.attendance === 'object' && os.attendance) || {};
-  return { ...DEFAULT_SETTINGS, ...a };
+  // 급여 설정(2026-12-05 · fable-design-20261205-payroll §5-5)도 같이 돌려준다 — PUT /attendance/settings 가
+  // 이 반환값을 통째로 다시 쓰므로, 여기서 빠지면 출퇴근 설정 저장이 급여 설정을 지운다(검증 V-12).
+  return { ...DEFAULT_SETTINGS, ...a, payroll: readPayroll(a.payroll) };
 }
 
 /** 이 주소가 등록된(활성) 매장 네트워크인가 → 맞으면 그 행 */

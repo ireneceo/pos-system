@@ -282,3 +282,23 @@ PIN 4자리 → 직원 이름·현재 상태 확인 → «출근»/«퇴근» �
 - Fable 화면 점검(`.claude/fable-review-20261129-roster-board.md`) 보완 M1~M7 반영: 폰 윗줄(‹ 짧은 날짜 › 한 줄 · 단추 2×2) · 식사 카드의 «Every shift» 줄 삭제 · 시 눈금 끝 글자 · 인쇄 마지막 쪽 회색 · 주 내내 미정 한 줄 · Week 칸 줄마다 짧게(단·복수 키) · 인쇄 2쪽 주 범위.
 - 확인용 데이터 `scripts/seed-roster-board-demo.js`(개발만 · 데모 38 규칙 + «Sara (test roster)» 화~토 Open · 일 Close · 월 Off = 60 h work · 66 h incl. meals · 6 days).
 - 2단계(다음 · Irene 확인 뒤): 주간 기본에 근무지(`shift_places`) · 오너·브랜드 «Staff roster» 보드(보기·인쇄만).
+
+## 15. 급여관리 — 출퇴근·근무표·휴가에서 바로 (2026-12-05 · [Claude Code] 작업방 2229c224 · 레스토랑만)
+> 원본 설계 `.claude/fable-design-20261205-payroll.md`(Fable). Irene 가 보낸 지금 쓰는 급여 파일(명세서 1쪽 + 1년 표: Standard · Shop/Grab/Online 매출 · Incentive % · Incentive · Salary · Overtime · Total Salary · Advance · Payment · Balance)과 같은 구성.
+- 자리: Attendance › **Payroll** 탭(Leave 와 Calendar 사이 · 빨간 «꼭 고칠 것» 수 배지). 사이드바·MainLayout 무접촉. 급여를 열 수 있는 사람 = `attendance.payroll.admin_user_ids`(비면 매장 관리자 모두 · System Admin 은 늘) — 밖이면 탭이 안 보이고 API 403 `PAYROLL_FORBIDDEN`.
+- 표 4개(`scripts/migrate-create-payroll.js`, registry `deploy`): `staff_pay_settings`(사람별 월급/시급 · 인센티브 % · 시작 잔액 · 법정공제 기본값 · 신분/EPF/세금 번호) · `payroll_months`(매장×달 · open/finalized · 매출 · 다시 열기 기록) · `payroll_lines`(사람×달 · 직원 확인 · 마감 때 얼린 snapshot) · `payroll_items`(더하기/빼기/법정공제/가불/지급 · 지우지 않고 void). ENUM 없음(VARCHAR).
+- **계산 한 곳 `utils/payrollCalc.js`(순수 함수 · 센트 정수 · 반올림 half-up)** · 사실 모으기 `utils/payrollFacts.js`(출퇴근 기록 + 근무표 `workSchedule.resolveDay` + 승인 휴가) · 규칙 `utils/payrollSettings.js`(`operation_settings.attendance.payroll` · settingsGuard 보호). 화면은 계산하지 않는다.
+  - 월급 = 월급 − (켜면) 무급휴가 일수 × 월급 ÷ 26(또는 그 달 날짜 수) · 시급 = 출퇴근 시간(근무표 식사 시간 무급이면 뺌) × 시급 · 인센티브 = 매출 합 × 사람별 % · 실지급 = 지급 합 − 공제 합(직원 법정공제 포함 · 회사 부담은 명세서에만).
+  - 잔액 = 시작 잔액 + Σ(마감한 달 실지급 + 지금 진행 중인 달 실시간) − 가불 − 지급. 지급 단추는 «급여 전액» / «잔액 정산» 두 값을 미리 채움.
+  - 초과근무·결근·시급 유급휴가는 **제안만**(관리자가 «넣기» 눌러야 급여에 들어감 · 넘기기 가능).
+- 열린 달 = 매번 실시간 계산. **마감**하면 사람마다 snapshot(사실·계산·사람 정보·매출)을 얼리고 명세서 발행 — 이후 출퇴근을 고쳐도 급여는 그대로, 화면에 «마감 뒤 바뀜» 안내 + 고치기 창에 같은 안내(`payroll_finalized`). 다시 열기는 사유 필수(기록 남음 · 가불/지급은 유지).
+- «확인할 것»: 빨강(마감 막음) = 퇴근 안 찍은 기록 · 결정 안 한 휴가 신청 · 인센티브 있는데 매출 미입력 · 실지급 마이너스 / 노랑(마감 때 «봤어요» 체크) = 결근일 · 직원 «안 맞아요» · 남은 제안 · 급여 미설정 직원.
+- 매출: Shop = POS 매출(매출 보고와 같은 정의 `revenueOrderWhere` · 매장 타임존 달) 자동, 고치면 «직접 입력» · 다른 채널(기본 Grab Food · Online Shop · 최대 4)은 손 입력.
+- 직원: My Attendance 에 «지난 달 시간 확인(맞아요/안 맞아요+한 줄)» · «내 급여명세서»(마감한 달 · 설정으로 끌 수 있음) · 출퇴근 찍으면 «이번 달 누적 시간» 한 줄. **공용 태블릿 Time Clock 에는 돈이 절대 안 보임**(시간 한 줄만).
+- 명세서 인쇄: `/restaurant/:id/attendance/payslip-print?month=&user=`(관리자 · 한 사람이면 2쪽 1년 표) · `/restaurant/:id/my-attendance/payslip?month=`(직원 자기 것만) — 근무표 인쇄와 같은 전체 화면 경로. CSV 내보내기.
+- 검사: jest `tests/payroll-calc.test.js`(19 · 반올림 고장주입 4 실패 확인) · health-check `security`(익명 401·직원 403·다른 매장 403·급여 관리자 밖 403·열린 달 직원 명세서 404) · `payment`(인센티브·실지급·동시 마감 5→1·마감 뒤 잠금 409·지급·잔액·다시 열기·설정 보존) · e2e `e2e/payroll.spec.js`(3폭 · 명세서 · 직원 · Time Clock 돈 0).
+- 확인용 데이터 `scripts/seed-payroll-demo.js`(개발만 · 데모 38 · 급여 전용 시험 직원 Nora `r38:chk-pay-n` 월급 2,200+1%·시작 잔액 −500 · Ravi `r38:chk-pay-r` 시급 12 · Sara 월급 1,800 + 무급 1일). 출퇴근 health-check 가 지우는 `chk-att-a/b` 는 쓰지 않는다. 다시 돌리면 데모 38 급여 달·줄·항목을 지우고 새로 시작.
+- Fable 게이트 보완(2026-12-05): 가불·지급은 금액·날짜를 PATCH 로 못 고침(409 `CANCEL_AND_RECORD` — 취소(사유) 후 다시 기록) · 직원 «확인» 은 직전 달만(400 `WRONG_MONTH` · 달 행 안 생김) · 마감한 달에 그 달 급여에 없던 사람의 항목 409 `NOT_IN_MONTH` · 인센티브 0% 직원 명세서에 매장 매출 안 실음 · 결근 제안은 기본급까지만 · 명세서 맨 위 한 줄 요약(파일 1쪽 첫 줄) · 인쇄 때 명세서 밖 화면 안내 숨김.
+- 설계와 다름 — Fable 인정: 매장 급여 규칙을 Settings 탭이 아니라 Pay setup 안에(급여를 볼 수 있는 사람만 여는 곳) · Today 탭 한 줄 생략(탭 배지로 대신) · 급여 탭에선 위 «사용 순서» 안내를 접음.
+- 알아 둘 것: 마감 안 한 지난 달의 실지급액은 다음 달 잔액에 0 으로 들어간다(설계 공식) — 마감 전에 지급을 먼저 적으면 다음 달에 «갚을 돈» 처럼 보인다. 지급은 마감 뒤에 적는 것이 순서(화면 순서 줄 ⑤).
+- 1단계 범위 밖(다음): 법정공제 자동 계산표(EPF/SOCSO/EIS/PCB — 지금은 손 입력 · 외국인 EPF 2025-10 변경은 회계사 확인) · 오너·브랜드 여러 매장 급여 보기 · 은행 일괄이체 파일.

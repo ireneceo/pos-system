@@ -143,7 +143,7 @@ export const generateOrganizationSchema = (settings?: {
     '@type': 'Organization',
     name: settings?.site_name || 'PurpleHere',
     url: baseUrl,
-    logo: settings?.brand_logo_url || `${baseUrl}/logo.png`,
+    logo: settings?.brand_logo_url || `${baseUrl}/logo512.png`,
     description: 'Subscription-based cloud POS system for restaurants, brands, and food courts',
     contactPoint: {
       '@type': 'ContactPoint',
@@ -181,7 +181,7 @@ export const generateArticleSchema = (article: {
       name: 'PurpleHere',
       logo: {
         '@type': 'ImageObject',
-        url: `${baseUrl}/logo.png`
+        url: `${baseUrl}/logo512.png`
       }
     },
     datePublished: article.publishedTime,
@@ -258,15 +258,34 @@ export const generateWebSiteSchema = (siteName?: string) => ({
 });
 
 // Helper function to generate SoftwareApplication schema with provider info
-export const generateLocalBusinessSchema = () => ({
+// 크롤러 HTML(dev-backend/routes/seo-html.js softwareLd)과 같은 «@id» — 화면이 뜨면 이 값으로 바뀌므로 내용도 맞춘다 (2026-12-06)
+// offers: 요금 페이지는 실제 요금표(MYR)로 만든 Offer 목록을 넘긴다. 없으면 «무료 플랜부터» 묶음 가격.
+export const generateLocalBusinessSchema = (offers?: Array<Record<string, unknown>>) => ({
   '@context': 'https://schema.org',
   '@type': 'SoftwareApplication',
   '@id': 'https://purplehere.com/#software',
   name: 'PurpleHere POS',
   applicationCategory: 'BusinessApplication',
-  operatingSystem: 'Web Browser, Android, Windows',
+  applicationSubCategory: 'Restaurant POS',
+  operatingSystem: 'Web browser, Android, Windows',
   url: 'https://purplehere.com',
-  description: 'Cloud-based Point of Sale system for restaurants, brands, and food courts with real-time order management, inventory tracking, and multi-location support.',
+  description: 'Cloud POS and restaurant management platform for restaurants, multi-outlet brands, food courts, owners and suppliers — POS, QR mobile ordering, kitchen display, inventory, purchasing, staff and billing.',
+  featureList: [
+    'POS terminal with split bill and multiple payments',
+    'QR code mobile ordering',
+    'Self-order kiosk',
+    'Kitchen display and per-station kitchen printing',
+    'Card terminal and e-wallet QR payments',
+    'Offline mode for the main counter',
+    'Floor plan and table management',
+    'Menu, recipe and ingredient management',
+    'Inventory, purchase orders and supplier management',
+    'Staff attendance, roster and leave',
+    'Profitability analysis',
+    'Multi-outlet brand and franchise management',
+    'Food court tenancy and rent billing',
+    'Supplier portal for B2B orders and invoices',
+  ],
   provider: {
     '@type': 'Organization',
     name: 'GIT CONSULTING SDN. BHD.',
@@ -276,11 +295,12 @@ export const generateLocalBusinessSchema = () => ({
     },
     url: 'https://purplehere.com'
   },
-  offers: {
-    '@type': 'Offer',
+  offers: offers && offers.length ? offers : {
+    '@type': 'AggregateOffer',
+    lowPrice: '0',
     priceCurrency: 'MYR',
     url: 'https://purplehere.com/pricing',
-    description: 'Plans and prices are listed on the Pricing page (billed in Malaysian Ringgit). 7-day free trial with self-service signup at purplehere.com/signup — no credit card required.'
+    description: 'Plans and prices are listed on the Pricing page (billed in Malaysian Ringgit). Free ordering plan; 7-day free trial of paid plans with self-service signup at purplehere.com/signup — no credit card required.'
   }
 });
 

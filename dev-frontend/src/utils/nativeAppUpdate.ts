@@ -6,10 +6,13 @@
  * 상대경로라 dev 앱은 dev 피드, 운영 앱은 운영 피드를 읽는다.
  * ⛔ 검증 안 된 피드 텍스트로 URL 을 만들지 않는다 — file 이 정규식에 맞을 때만(데스크탑 피드와 같은 원칙).
  */
-export interface AndroidFeed { versionName: string; versionCode: number | null; file: string; sha256: string; size: number }
+export interface AndroidFeed { versionName: string; versionCode: number | null; file: string; sha256: string; size: number; minVersionCode: number | null }
 export const ANDROID_FEED_URL = '/desktop/android-latest.json';
 const FILE_RE = /^PurplePOS-\d+\.\d+\.\d+\.apk$/;
 const DISMISS_KEY = 'pos.native-update.dismissed';
+// «꼭 업데이트» 미루기 — 세션 한정 2시간(앱을 다시 켜면 다시 뜬다) · Fable 설계 .claude/fable-design-20261206-android-force-update.md D1
+const SNOOZE_KEY = 'pos.native-update.snoozed';
+export const REQUIRED_SNOOZE_MS = 2 * 3600 * 1000;
 
 /** 모양 검증 — 틀리면 null (throw 금지) */
 export function parseFeed(raw: unknown): AndroidFeed | null {
@@ -21,7 +24,10 @@ export function parseFeed(raw: unknown): AndroidFeed | null {
   const size = Number(r.size);
   if (!Number.isFinite(size) || size <= 0) return null;
   const vc = r.versionCode == null ? null : Number(r.versionCode);
-  return { versionName: r.versionName, versionCode: Number.isInteger(vc) ? (vc as number) : null, file: r.file, sha256: r.sha256, size };
+  // 최소 버전(선택 칸) — 없거나 모양이 틀리면 null(피드 전체는 버리지 않는다: 일반 카드는 살아야 함)
+  const mvc = r.minVersionCode == null ? null : Number(r.minVersionCode);
+  const minVersionCode = Number.isInteger(mvc) && (mvc as number) >= 1 ? (mvc as number) : null;
+  return { versionName: r.versionName, versionCode: Number.isInteger(vc) ? (vc as number) : null, file: r.file, sha256: r.sha256, size, minVersionCode };
 }
 
 /** "0.3.1-dev" → [0,3,1]. 못 읽으면 null */
@@ -45,6 +51,29 @@ export function isNewer(feed: AndroidFeed, current: { versionName: string | null
     if (nxt[i] !== cur[i]) return nxt[i] > cur[i];
   }
   return false;
+}
+
+/**
+ * «꼭 업데이트» 인가 — 피드가 새것이고, 피드에 최소 버전이 있고, 이 앱의 versionCode 가 그보다 낮을 때만.
+ * 현재 versionCode 를 못 읽으면 «꼭» 이 아니라 일반 카드(설계 §3-2). 0.3.1+ 는 브릿지가 versionCode 를 채운다.
+ */
+export function isRequired(feed: AndroidFeed, current: { versionName: string | null; versionCode: number | null }): boolean {
+  if (!isNewer(feed, current)) return false;
+  if (feed.minVersionCode == null || current.versionCode == null) return false;
+  return current.versionCode < feed.minVersionCode;
+}
+
+export function writeSnooze(version: string, ms = REQUIRED_SNOOZE_MS): void {
+  try { sessionStorage.setItem(SNOOZE_KEY, JSON.stringify({ version, until: Date.now() + ms })); } catch { /* 저장 불가 = 다시 뜸 */ }
+}
+
+export function isSnoozed(feed: AndroidFeed): boolean {
+  try {
+    const raw = sessionStorage.getItem(SNOOZE_KEY);
+    if (!raw) return false;
+    const j = JSON.parse(raw);
+    return !!j && j.version === feed.versionName && Number.isFinite(j.until) && Date.now() < j.until;
+  } catch { return false; }
 }
 
 export function readDismiss(): { version: string; until: number } | null {

@@ -63,6 +63,8 @@ const GATES = [
   { id: 'revenue-def', tier: 'static', label: '💰 매출 정의 단일 (서버·화면 같은 목록 · 결제상태로 매출 판정 금지)', cwd: BACKEND, cmd: ['node', 'scripts/check-revenue-definition.js', '--summary'] },
   // 2026-09-24 SEO C1: nginx 는 마케팅 주소를 정규식으로 따로 적는다 — config/seoPages.js 와 어긋나면 그 페이지가 조용히 빈 HTML/404
   { id: 'seo-nginx', tier: 'static', label: '🔎 마케팅 주소 목록 (seoPages.js ↔ nginx 초안 2개)', cwd: BACKEND, cmd: ['node', 'scripts/check-seo-nginx.js'] },
+  // 2026-12-06 SEO/AEO: 기능 목록·검색 문구·robots·llms 가 화면과 같은지 + 크롤러 HTML 본문·구조화 데이터(FAQPage·Offer) 실호출
+  { id: 'seo-pipeline', tier: 'runtime', label: '🔎 SEO/AEO 파이프라인 (화면 ↔ 크롤러 HTML ↔ llms)', cwd: BACKEND, cmd: ['node', 'scripts/check-seo-pipeline.js'] },
   { id: 'currency-display', tier: 'static', label: '💱 통화 표시 (저장=코드 MYR · 사람이 보는 자리=기호 RM)', cwd: BACKEND, cmd: ['node', 'scripts/check-currency-display.js'] },
   { id: 'hook-tdz', tier: 'static', label: '⏱️ 훅 TDZ (나중에 선언된 값을 먼저 씀 = 조건 맞는 순간 화면 사망)', cwd: BACKEND, cmd: ['node', 'scripts/check-hook-tdz.js', '--summary'] },
   { id: 'sensitive-diff', tier: 'static', label: '🧭 민감영역 diff 분류 (Fable 게이트 판정, 정보성)', cwd: BACKEND, cmd: ['node', 'scripts/check-sensitive-diff.js'], advisory: true },

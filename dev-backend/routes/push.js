@@ -59,8 +59,38 @@ router.get('/vapid-public-key', (req, res) => {
 // ────────────────────────────────────────────────────────────────────────────
 // POST /api/push/subscribe
 // ────────────────────────────────────────────────────────────────────────────
+// 안드로이드 앱(FCM) 토큰 — 문자·숫자·_:- 만, 20~4096자 (fable-design-20261211-android-fcm-push D4)
+const FCM_TOKEN_RE = /^[A-Za-z0-9_:\-]{20,4096}$/;
+
 router.post('/subscribe', authenticateToken, async (req, res) => {
   try {
+    // 안드로이드 앱 갈래: { transport:'fcm', token, user_agent, replaces? }
+    // 규칙은 웹과 같다 — 같은 토큰 줄이 있으면 지금 계정으로 옮김(지운 줄이면 되살림), 없으면 새 줄.
+    if (req.body && req.body.transport === 'fcm') {
+      const { token, user_agent, replaces } = req.body;
+      if (typeof token !== 'string' || !FCM_TOKEN_RE.test(token)) {
+        return res.status(400).json({ success: false, message: 'Invalid FCM token' });
+      }
+      const ua = (typeof user_agent === 'string' && user_agent) ? user_agent.slice(0, 500) : (req.get('User-Agent') || null);
+      let id, created;
+      const existing = await PushSubscription.findOne({ where: { endpoint: token } });
+      if (existing) {
+        await existing.update({ user_id: req.user.id, transport: 'fcm', p256dh: '', auth: '', user_agent: ua, expired_at: null, deleted_at: null });
+        id = existing.id; created = false;
+      } else {
+        const sub = await PushSubscription.create({ user_id: req.user.id, transport: 'fcm', endpoint: token, p256dh: '', auth: '', user_agent: ua });
+        id = sub.id; created = true;
+      }
+      // 앱이 갖고 있던 옛 토큰 — 지금 계정 줄일 때만 지움 표시(남의 줄은 건드리지 않음).
+      if (typeof replaces === 'string' && replaces && replaces !== token) {
+        await PushSubscription.update(
+          { deleted_at: new Date() },
+          { where: { endpoint: replaces, user_id: req.user.id, transport: 'fcm', deleted_at: null } }
+        );
+      }
+      return res.json({ success: true, data: { id, created } });
+    }
+
     const { endpoint, keys, user_agent } = req.body || {};
     if (!endpoint || !keys || !keys.p256dh || !keys.auth) {
       return res.status(400).json({ success: false, message: 'endpoint and keys.{p256dh,auth} are required' });
@@ -78,6 +108,7 @@ router.post('/subscribe', authenticateToken, async (req, res) => {
     if (existing) {
       await existing.update({
         user_id: req.user.id,
+        transport: 'webpush',
         p256dh: keys.p256dh,
         auth: keys.auth,
         user_agent: ua,
@@ -197,7 +228,7 @@ router.post('/test', authenticateToken, testLimiter, async (req, res) => {
   try {
     const result = await pushService.sendPushToUser(req.user.id, {
       title: 'Purple POS test notification',
-      body: 'If you see this, web push is working on this device.',
+      body: 'If you see this, notifications are working on this device.',
       category: req.body?.category || 'system',
       url: '/'
     });
@@ -221,7 +252,7 @@ router.get('/admin/stats', authenticateToken, requireRole('System Admin'), async
       PushSubscription.findAll({
         where: { expired_at: null, deleted_at: null },
         attributes: [
-          [literal("CASE WHEN user_agent LIKE '%Chrome%' AND user_agent NOT LIKE '%Edg%' THEN 'Chrome' WHEN user_agent LIKE '%Edg%' THEN 'Edge' WHEN user_agent LIKE '%Safari%' AND user_agent NOT LIKE '%Chrome%' THEN 'Safari' WHEN user_agent LIKE '%Firefox%' THEN 'Firefox' ELSE 'Other' END"), 'browser'],
+          [literal("CASE WHEN transport = 'fcm' THEN 'Android app' WHEN user_agent LIKE '%Chrome%' AND user_agent NOT LIKE '%Edg%' THEN 'Chrome' WHEN user_agent LIKE '%Edg%' THEN 'Edge' WHEN user_agent LIKE '%Safari%' AND user_agent NOT LIKE '%Chrome%' THEN 'Safari' WHEN user_agent LIKE '%Firefox%' THEN 'Firefox' ELSE 'Other' END"), 'browser'],
           [fn('COUNT', col('id')), 'count']
         ],
         group: ['browser'],

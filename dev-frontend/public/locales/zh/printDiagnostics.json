@@ -47,7 +47,8 @@
       },
       "recent_failures": {
         "title": "近期打印失败",
-        "count": "过去 {{hours}} 小时内有 {{n}} 次打印失败。"
+        "count": "过去 {{hours}} 小时内有 {{n}} 次打印失败（已确认打印：{{okCount}}）。",
+        "noSignal": "没有失败报告，但也没有打印确认 — 过去 {{hours}} 小时有 {{orders}} 笔订单。无法判断小票是否打出。"
       },
       "device_reports_fresh": {
         "title": "打印 POS 签到",
@@ -150,7 +151,8 @@
       "unprinted": "未打印",
       "recentFails": "失败（24h）",
       "autoDevice": "打印设备",
-      "lastResponse": "最近响应"
+      "lastResponse": "最近响应",
+      "printed24h": "打印（24小时）"
     },
     "severity": {
       "critical": "需注意",
@@ -194,7 +196,8 @@
         "unprinted_orders": "已开启自动打印但订单未打印",
         "multi_auto_print": "多台自动打印设备",
         "old_app": "旧版应用",
-        "settings_blocked": "被拦截的打印机设置更改"
+        "settings_blocked": "被拦截的打印机设置更改",
+        "no_success_signal": "没有打印确认"
       },
       "detail": {
         "setup_gap": "单据不会打印：{{kitchens}}",
@@ -202,8 +205,17 @@
         "unprinted_orders": "等待超过 10 分钟 {{n}} 单 — {{orders}}",
         "multi_auto_print": "{{n}} 台设备设为自动打印",
         "old_app": "{{devices}} — 请更新到 {{min}} 或更高",
-        "settings_blocked": "24 小时内非管理员账号尝试 {{n}} 次"
+        "settings_blocked": "24 小时内非管理员账号尝试 {{n}} 次",
+        "no_success_signal": "24小时内 {{n}} 笔订单但没有打印确认 — 无法判断小票是否打出",
+        "signals": " · 已确认打印 {{ok}} / 订单 {{orders}} · 最近成功 {{ago}}"
       }
+    },
+    "printed24h": {
+      "value": "已确认 {{ok}} / 订单 {{orders}}",
+      "retry": "重试 {{n}}",
+      "last": "最近 {{ago}}",
+      "none": "无活动",
+      "manual": "手动打印 — 不统计"
     }
   }
 }

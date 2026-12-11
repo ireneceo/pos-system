@@ -6,8 +6,15 @@ import {
   unsubscribeFromPush,
   getPreferences,
   updatePreferences,
-  sendTestPush
+  sendTestPush,
+  isInNativeApp,
+  getNativePushNow,
+  waitNativePush,
+  type NativePush
 } from '../../services/push';
+import { usePwaInstall } from '../../contexts/PwaInstallContext';
+import { useIsNativeShell } from '../../hooks/useNativeShell';
+import { Button } from '../UI/Button';
 
 /**
  * Push notification preferences card.
@@ -37,10 +44,33 @@ const Row: React.FC<{ label: string; desc?: string; right: React.ReactNode }> = 
 
 const PushPreferencesCard: React.FC = () => {
   const { t } = useTranslation();
-  const [supported] = useState(isPushSupported());
+  const [webSupported] = useState(isPushSupported());
+  const { platform, isStandalone, openInstallGuide } = usePwaInstall();
+  const nativeApp = useIsNativeShell('android');
+  // 안드로이드 앱 안: 앱 알림 브릿지(window.__NATIVE_PUSH)가 있으면 보통 카드를 보인다(설계 D6).
+  // 브릿지는 늦게 끼워지므로 최대 10초 기다리는 동안은 아무것도 안 그린다(«지원 안 함» 이 깜빡이지 않게).
+  const [inApp] = useState(isInNativeApp());
+  const [nativePush, setNativePush] = useState<NativePush | null>(() => getNativePushNow());
+  const [nativeChecked, setNativeChecked] = useState<boolean>(() => !isInNativeApp() || !!getNativePushNow());
+  const supported = inApp ? !!nativePush : webSupported;
   const [permission, setPermission] = useState<'default' | 'granted' | 'denied' | 'unknown'>(
-    typeof Notification !== 'undefined' ? Notification.permission as any : 'unknown'
+    !isInNativeApp() && typeof Notification !== 'undefined' ? Notification.permission as any : 'unknown'
   );
+  useEffect(() => {
+    if (!inApp) return;
+    let alive = true;
+    (async () => {
+      const n = nativePush || await waitNativePush();
+      if (!alive) return;
+      setNativePush(n);
+      setNativeChecked(true);
+      if (n) {
+        const p = await n.checkPermission().catch(() => 'prompt' as const);
+        if (alive) setPermission(p === 'prompt' ? 'default' : p);
+      }
+    })();
+    return () => { alive = false; };
+  }, [inApp]); // eslint-disable-line react-hooks/exhaustive-deps
   const [busy, setBusy] = useState(false);
   const [prefs, setPrefs] = useState<{
     push_enabled: boolean;
@@ -69,7 +99,9 @@ const PushPreferencesCard: React.FC = () => {
       if (next) {
         const result = await subscribeToPush();
         if (!result.ok) {
-          setTestStatus(`Failed to enable: ${result.reason}`);
+          if (inApp && result.reason === 'denied') { setPermission('denied'); setTestStatus(t('notifications:ui.push.nativeDenied')); }
+          else if (inApp && result.reason === 'token_failed') setTestStatus(t('notifications:ui.push.nativeNoGms'));
+          else setTestStatus(`Failed to enable: ${result.reason}`);
           setBusy(false);
           return;
         }
@@ -116,10 +148,26 @@ const PushPreferencesCard: React.FC = () => {
     setBusy(false);
   };
 
+  if (inApp && !nativeChecked) return null;
+
   if (!supported) {
+    // 아이폰·아이패드는 «홈 화면에 추가» 로 연 앱에서만 웹 알림이 된다(iOS 16.4+). 사파리 탭이면 설치 안내로,
+    // 설치했는데도 안 되면 iOS 가 낮은 것. 안드로이드 앱(WebView)은 웹 알림이 없다 — 앱 알림은 앱 업데이트로(2026-12-11).
+    const msg = (nativeApp || inApp)
+      ? t('notifications:ui.push.nativeAppNotYet')
+      : platform === 'ios'
+        ? (isStandalone ? t('notifications:ui.push.iosTooOld') : t('notifications:ui.push.iosNeedsInstall'))
+        : t('notifications:ui.push.unsupported');
     return (
       <div style={{ background: '#FEF3C7', border: '1px solid #F59E0B', borderRadius: 12, padding: 16, color: '#92400E' }}>
-        Web push is not supported on this browser. Use Chrome, Edge, Firefox, or Safari 16.4+.
+        <div style={{ fontSize: 14, lineHeight: 1.5 }}>{msg}</div>
+        {!nativeApp && platform === 'ios' && !isStandalone && (
+          <div style={{ marginTop: 12 }}>
+            <Button variant="secondary" size="small" onClick={openInstallGuide}>
+              {t('notifications:ui.push.iosHowToInstall')}
+            </Button>
+          </div>
+        )}
       </div>
     );
   }
@@ -129,7 +177,9 @@ const PushPreferencesCard: React.FC = () => {
       <Section title={t('notifications:ui.push.title')}>
         <Row
           label={t('notifications:ui.push.enable')}
-          desc={permission === 'denied'
+          desc={permission === 'denied' && inApp
+            ? t('notifications:ui.push.nativeDenied')
+            : permission === 'denied'
             ? 'Browser permission is blocked. Re-enable in your browser settings, then toggle this on.'
             : 'Receive OS-level alerts when you are not actively viewing the app.'}
           right={

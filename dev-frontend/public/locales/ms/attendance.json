@@ -38,7 +38,9 @@
     "howTo": "Staf: taip PIN anda sendiri, kemudian tekan Masuk atau Keluar. Skrin ini tidak perlu log masuk.",
     "adminHow": "Pengurus menaip PIN 4 digit mereka dan tekan Sahkan untuk membenarkan rekod ini.",
     "late": "Lewat {{minutes}} minit — ketik sebab",
-    "shift": "Syif {{hours}}"
+    "shift": "Syif {{hours}}",
+    "monthHours": "bulan ini {{hours}}",
+    "openIssue": "tiada punch keluar pada {{date}} — beritahu pengurus"
   },
   "common": {
     "loading": "Memuatkan…"
@@ -52,7 +54,8 @@
     "reasonRequired": "Sila tulis sebab.",
     "staffRequired": "Pilih pekerja.",
     "timeZoneNote": "Masa mengikut zon waktu kedai ({{tz}}).",
-    "title": "Betulkan rekod"
+    "title": "Betulkan rekod",
+    "payrollFinalized": "Disimpan. Gaji bulan ini sudah dimuktamadkan, jadi gaji tidak berubah. Untuk ubah gaji, buka semula bulan itu di Gaji."
   },
   "errors": {
     "load": "Tidak dapat dimuatkan",
@@ -243,7 +246,8 @@
     "records": "Rekod",
     "settings": "Tetapan",
     "today": "Hari ini",
-    "schedule": "Jadual"
+    "schedule": "Jadual",
+    "payroll": "Gaji"
   },
   "today": {
     "closeRecord": "Tutup",
@@ -309,7 +313,16 @@
     "step3PhoneA": "staf log masuk dengan akaun sendiri dan buka",
     "openSchedule": "Buka Jadual",
     "stepScheduleHelp": "Dalam tab Jadual, tetapkan waktu kerja biasa setiap orang. Kemudian aplikasi menunjukkan siapa lewat atau belum masuk, staf melihat jadual sendiri dan boleh memaklumkan jika akan lewat.",
-    "stepScheduleTitle": "Tetapkan waktu kerja (pilihan)"
+    "stepScheduleTitle": "Tetapkan waktu kerja (pilihan)",
+    "wifiTellTitle": "Beritahu staf — kedai ini hanya benarkan daftar masuk pada Wi-Fi kedai",
+    "wifiTellTitleOff": "Jika anda hidupkan «Wi-Fi kedai sahaja» dalam Tetapan, beritahu staf begini",
+    "wifiTell1": "Bila sampai, sambungkan telefon ke Wi-Fi kedai, kemudian tekan Masuk. Daftar keluar juga pada Wi-Fi kedai.",
+    "wifiTell2": "Dengan data mudah alih sahaja, mereka akan nampak «Bukan Wi-Fi kedai». Jika isyarat Wi-Fi lemah, telefon mungkin bertukar ke data mudah alih sendiri, jadi tekan di dalam kedai.",
+    "wifiTell3": "VPN atau «iCloud Private Relay» iPhone membuat telefon nampak seperti di luar kedai — matikan dahulu.",
+    "wifiTell4": "Jika masih «Bukan Wi-Fi kedai», minta pengurus sahkan dengan PIN. Pastikan tablet kedai (Jam Waktu) juga pada Wi-Fi kedai.",
+    "wifiCopy": "Salin mesej untuk staf",
+    "wifiCopied": "Disalin — tampal dalam kumpulan sembang staf",
+    "wifiMsg": "[Cara daftar masuk]\n1) Bila sampai, sambungkan telefon ke Wi-Fi kedai.\n2) Buka pautan di bawah, log masuk dengan akaun sendiri dan tekan «Masuk». Bila balik, tekan «Keluar» pada Wi-Fi kedai juga.\n{{link}}\n3) Jika VPN atau «Private Relay» iPhone hidup, matikan dahulu.\n4) Jika nampak «Bukan Wi-Fi kedai», semak sambungan Wi-Fi sekali lagi. Jika masih gagal, minta pengurus sahkan dengan PIN."
   },
   "late": {
     "badgeShort": "Lewat {{min}}m",

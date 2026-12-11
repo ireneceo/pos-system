@@ -1,7 +1,7 @@
 # PurpleHere - Cloud POS System for Restaurants
 # https://purplehere.com
+# Public = marketing pages, blog and news. Signed-in app paths are blocked for every crawler, including AI crawlers.
 
-# Allow all search engine crawlers
 User-agent: *
 Allow: /
 Disallow: /api/
@@ -12,60 +12,31 @@ Disallow: /pos/
 Disallow: /kitchen/
 Disallow: /customer-display/
 
-# AI Crawlers - Welcome!
-# These crawlers help AI assistants provide accurate information about PurpleHere
+# AI search and assistant crawlers — welcome on public pages (same blocked app paths)
 User-agent: GPTBot
-Allow: /
-Disallow: /api/
-Disallow: /pos/
-
+User-agent: OAI-SearchBot
 User-agent: ChatGPT-User
-Allow: /
-Disallow: /api/
-Disallow: /pos/
-
 User-agent: Google-Extended
-Allow: /
-Disallow: /api/
-Disallow: /pos/
-
-User-agent: Anthropic-ai
-Allow: /
-Disallow: /api/
-Disallow: /pos/
-
+User-agent: Applebot-Extended
+User-agent: anthropic-ai
 User-agent: ClaudeBot
-Allow: /
-Disallow: /api/
-Disallow: /pos/
-
+User-agent: Claude-SearchBot
+User-agent: Claude-User
 User-agent: Claude-Web
-Allow: /
-Disallow: /api/
-Disallow: /pos/
-
 User-agent: PerplexityBot
-Allow: /
-Disallow: /api/
-Disallow: /pos/
-
-User-agent: Cohere-ai
-Allow: /
-Disallow: /api/
-Disallow: /pos/
-
+User-agent: Perplexity-User
+User-agent: cohere-ai
 User-agent: Meta-ExternalAgent
-Allow: /
-Disallow: /api/
-Disallow: /pos/
-
 User-agent: meta-externalfetcher
 Allow: /
 Disallow: /api/
+Disallow: /admin/
+Disallow: /manager/
+Disallow: /staff/
 Disallow: /pos/
+Disallow: /kitchen/
+Disallow: /customer-display/
 
-# Sitemap
 Sitemap: https://purplehere.com/sitemap.xml
 
-# LLMs.txt for AI assistants
-# See: https://purplehere.com/llms.txt
+# LLM-friendly summary: https://purplehere.com/llms.txt (full text: https://purplehere.com/llms-full.txt)

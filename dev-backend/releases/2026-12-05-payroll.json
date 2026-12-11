@@ -1,0 +1,45 @@
+{
+  "tag": "payroll",
+  "sw_version": "6.36-payroll-20261205",
+  "date": "2026-12-05",
+  "in_progress": [
+    "급여 — 법정공제(EPF·SOCSO·EIS·PCB) 자동 계산은 다음 단계(지금은 사람별 금액 손 입력)"
+  ],
+  "completed": [
+    "레스토랑 급여관리 — Attendance › Payroll 탭: 출퇴근·근무표·휴가에서 월급/시급 직원 급여를 실시간 계산 · 매출 인센티브 % · 더하기/빼기 · 가불·급여 지급·잔액 · «확인할 것»(퇴근 안 찍음·휴가 결정 대기·매출 미입력 등) · 달 마감(숫자 고정) · 급여명세서 인쇄(지금 쓰는 급여 파일과 같은 구성 + 12개월 표) · CSV",
+    "직원 «My Attendance» — 지난 달 근무 시간 «맞아요/안 맞아요» 확인 · 내 급여명세서(마감한 달) · 출퇴근 찍을 때 이번 달 누적 시간 한 줄(공용 태블릿엔 돈 안 보임)",
+    "브랜드 매출 통계 카테고리 — 연결 끊긴 지난 발주 줄도 제 카테고리 · «별도 청구서» 줄 (12-05 개발 완료분)",
+    "증빙 자료 — 발주 화면 «증빙 자료»: 발주에 붙인 영수증·공급업체 인보이스를 기간별로 모아 날짜별 소계·합계를 보고 ZIP 으로 내려받기(달·날짜 폴더 · 폴더 이름에 합계 · 파일 이름에 날짜·금액 · 요약/목록 CSV) · «영수증 없는 결제» 목록 · 개인 돈 안 갚은 합계 (12-06)"
+  ],
+  "issues": [
+    "급여를 엑셀·PDF 로 따로 만들어 출퇴근·휴가와 손으로 맞추던 일"
+  ],
+  "upcoming": [
+    "법정공제 자동 계산표 · 오너·브랜드 여러 매장 급여 보기 · 은행 일괄이체 파일",
+    "오너·브랜드 «Staff roster» — 여러 매장을 한 표에"
+  ],
+  "behavior_changes": [
+    "새 표 4개(staff_pay_settings · payroll_months · payroll_lines · payroll_items) — migrate-create-payroll.js (registry deploy · 멱등 · ENUM 없음)",
+    "새 API /api/restaurants/:id/payroll/* (관리: Restaurant Admin + 급여 관리자 목록 · 직원: /me 자기 것만) — server.js 출퇴근 다음 줄에 마운트",
+    "출퇴근 응답에 hours(이번 달 누적 분 · 퇴근 안 찍은 지난 날) · 기록 고치기 응답에 payroll_finalized 칸 추가(기존 칸 그대로)",
+    "매장 설정 operation_settings.attendance.payroll 칸 추가(기본값 · 출퇴근 설정 저장이 지우지 않음)",
+    "새 화면 전체 경로 2개: /restaurant/:id/attendance/payslip-print · /restaurant/:id/my-attendance/payslip",
+    "보호 파일 0 · 새 화면 버전 6.36 — 운영 첫 접속 때 새로고침 두 번 될 수 있음",
+    "새 API /api/evidence-export/manifest·file (읽기 전용 · Restaurant Admin·Owner·Brand General·Foodcourt General · 오너는 소유 매장 전환 — buyerScope OWNER_ACTING_ROUTES 한 줄) · 새 화면 /pos/purchase-orders/evidence · 화면 의존성 fflate 0.8.2 직접 등록(이미 들어 있던 판) · DB 변경 0"
+  ],
+  "check_areas": [
+    "Attendance › Payroll — 지난 달 표·한 사람 창·마감·명세서 인쇄",
+    "Pay setup — 직원별 월급/시급·인센티브 %·규칙",
+    "직원 My Attendance — 지난 달 확인 카드·내 급여명세서",
+    "발주 내역 › 증빙 자료 — 지난달 영수증·인보이스 합계와 ZIP 폴더 금액"
+  ],
+  "verification": {
+    "sw_version": "6.36-payroll-20261205",
+    "api": "jest payroll-calc 19/19(반올림 고장주입 4 실패) · health-check security 121/121 · payment 28/28 · 고장주입 4회(마감 잠금·지급 금액 고치기·직원 확인 달·반올림) · 데모 38 실호출(11월 6,556.64 · 마감·지급·잔액 −500 · 0% 직원 명세서 매출 없음)",
+    "browser": "e2e payroll.spec.js(1280·768·390 · 명세서 · 직원 · Time Clock 돈 0) · verify-all --full (최종 결과는 작업기록)",
+    "fable_note": "Fable 설계 .claude/fable-design-20261205-payroll.md · Fable gate 1차 보완 5건 반영 후 재판정"
+  },
+  "notes": "급여관리(레스토랑) 1단계 — 운영 매장 급여 데이터 0에서 시작 · 매장이 Pay setup 에서 직원별 금액을 넣어야 표가 생김",
+  "irene_actions_after_deploy": [],
+  "resolves": []
+}

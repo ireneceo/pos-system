@@ -13432,6 +13432,92 @@ function defineStoreScopedNotificationTests() {
 }
 
 // ============================================
+// 안드로이드 앱 알림(FCM) 등록·옮기기·해제 — fable-design-20261211-android-fcm-push §6 V-3 (2026-12-11)
+//   데모 RA·BG 계정 · 시험 토큰은 HCFCMTOK_ 로 시작 · 시작·끝에 지움(멱등). Google 로 실제 발송하지 않는다.
+// ============================================
+function defineFcmPushTests() {
+  const jwtLib = require('jsonwebtoken');
+  const say = (m) => { console.log(c.gray(`      (${m})`)); return false; };
+  const PFX = 'HCFCMTOK_';
+  const WEB = 'https://fcm.googleapis.com/fcm/send/HCFCMWEB_endpoint';
+  let cached = null;
+  async function sweep() {
+    const { sequelize } = require('../config/database');
+    await sequelize.query("DELETE FROM push_subscriptions WHERE endpoint LIKE 'HCFCMTOK\\_%' OR endpoint = :w", { replacements: { w: WEB } });
+  }
+  async function scenario() {
+    if (cached) return cached;
+    const { sequelize } = require('../config/database');
+    const ids = {};
+    for (const [k, email] of [['A', 'demo-restaurant@purplehere.com'], ['B', 'demo-brand@purplehere.com']]) {
+      const [[u]] = await sequelize.query('SELECT id FROM users WHERE email = ? LIMIT 1', { replacements: [email] });
+      if (!u) return (cached = { skip: true });
+      ids[k] = u.id;
+    }
+    const H = (uid) => ({ Authorization: `Bearer ${jwtLib.sign({ userId: uid }, process.env.JWT_SECRET, { expiresIn: '5m' })}` });
+    const row = async (tok) => {
+      const [r] = await sequelize.query('SELECT user_id, transport, p256dh, deleted_at FROM push_subscriptions WHERE endpoint = ?', { replacements: [tok] });
+      return r;
+    };
+    const tok = (n) => `${PFX}${n}_${'x'.repeat(24)}`;
+    const T1 = tok(1), T2 = tok(2), T3 = tok(3);
+    const out = {};
+    await sweep();
+    try {
+      out.anon = (await request('POST', '/push/subscribe', { transport: 'fcm', token: T1 })).status;
+      out.badShort = (await request('POST', '/push/subscribe', { transport: 'fcm', token: 'abc' }, H(ids.A))).status;
+      out.badChars = (await request('POST', '/push/subscribe', { transport: 'fcm', token: `${PFX}has space ${'y'.repeat(20)}` }, H(ids.A))).status;
+      const a1 = await request('POST', '/push/subscribe', { transport: 'fcm', token: T1, user_agent: 'PurplePOS-Android/hc' }, H(ids.A));
+      out.a1 = { status: a1.status, created: a1.body?.data?.created, rows: await row(T1) };
+      const b1 = await request('POST', '/push/subscribe', { transport: 'fcm', token: T1 }, H(ids.B));
+      out.b1 = { status: b1.status, created: b1.body?.data?.created, rows: await row(T1) };
+      const b2 = await request('POST', '/push/subscribe', { transport: 'fcm', token: T2, replaces: T1 }, H(ids.B));
+      out.b2 = { status: b2.status, t1: await row(T1), t2: await row(T2) };
+      // A 가 남의(B) 줄 T2 를 replaces 로 보내도 지워지지 않는다
+      await request('POST', '/push/subscribe', { transport: 'fcm', token: T3, replaces: T2 }, H(ids.A));
+      out.foreign = await row(T2);
+      const del = await request('DELETE', '/push/subscribe', { endpoint: T2 }, H(ids.B));
+      out.del = { status: del.status, t2: await row(T2) };
+      const w = await request('POST', '/push/subscribe', { endpoint: WEB, keys: { p256dh: 'hc-p256dh', auth: 'hc-auth' } }, H(ids.A));
+      out.web = { status: w.status, rows: await row(WEB) };
+      out.ids = ids;
+      return (cached = out);
+    } finally {
+      await sweep().catch(() => {});
+    }
+  }
+  test('security', '앱 알림(FCM) 등록 — 익명 401 · 이상한 토큰 400', async () => {
+    const r = await scenario();
+    if (r.skip) { console.log(c.gray('      (건너뜀: 데모 계정 없음)')); return true; }
+    if (r.anon !== 401) return say(`익명 ${r.anon}`);
+    if (r.badShort !== 400 || r.badChars !== 400) return say(`이상한 토큰 ${r.badShort}/${r.badChars}`);
+    return true;
+  });
+  test('pos', '앱 알림(FCM) — 등록 줄 transport=fcm · 다른 계정은 같은 줄을 옮김 · replaces 는 내 줄만 · 해제 · 웹 등록 그대로', async () => {
+    const r = await scenario();
+    if (r.skip) { console.log(c.gray('      (건너뜀: 데모 계정 없음)')); return true; }
+    const { A, B } = r.ids;
+    const one = (rows) => rows.length === 1 ? rows[0] : null;
+    const a1 = one(r.a1.rows);
+    if (r.a1.status !== 200 || r.a1.created !== true || !a1 || a1.user_id !== A || a1.transport !== 'fcm' || a1.p256dh !== '') return say(`A 등록 ${JSON.stringify(r.a1)}`);
+    const b1 = one(r.b1.rows);
+    if (r.b1.status !== 200 || r.b1.created !== false || !b1 || b1.user_id !== B || b1.deleted_at) return say(`B 로 옮김 ${JSON.stringify(r.b1)}`);
+    if (r.b2.status !== 200 || !one(r.b2.t1)?.deleted_at || one(r.b2.t2)?.user_id !== B || one(r.b2.t2)?.deleted_at) return say(`replaces ${JSON.stringify(r.b2)}`);
+    if (!one(r.foreign) || one(r.foreign).deleted_at || one(r.foreign).user_id !== B) return say(`남의 줄 replaces ${JSON.stringify(r.foreign)}`);
+    if (r.del.status !== 200 || !one(r.del.t2)?.deleted_at) return say(`해제 ${JSON.stringify(r.del)}`);
+    const w = one(r.web.rows);
+    if (r.web.status !== 200 || !w || w.transport !== 'webpush' || w.user_id !== A) return say(`웹 등록 ${JSON.stringify(r.web)}`);
+    return true;
+  });
+  test('security', '앱 알림(FCM) — 개발서버 패키지 제한은 .dev 앱(설정됐을 때)', async () => {
+    const pkg = process.env.FCM_ANDROID_PACKAGE;
+    if (!pkg) { console.log(c.gray('      (FCM 미설정 — 앱 알림은 fcm_not_configured 로만 남음)')); return true; }
+    if (process.env.NODE_ENV === 'production') return true;
+    return pkg.endsWith('.dev') || say(`개발 FCM_ANDROID_PACKAGE=${pkg} — 정식 앱에 보낼 수 있음`);
+  });
+}
+
+// ============================================
 // 결제 원장 다섯 번째 경로 — «주문 넣는 순간 결제 완료» (2026-10-07 Fable 판정 C ·
 //   .claude/fable-verdict-20261007-structure-backlog.md). POS 먼저 받기 매장(매장8)에서 원장·amount_paid 가 비던 것.
 //   데모 매장 38 · 표지 __HC_LEDGER5__ 주문(printed_offline=true → 인쇄 대기 안 생김) · 시작·끝에 정리(멱등).
@@ -13918,8 +14004,218 @@ function defineHatPinTests() {
   });
 }
 
+// 매장 관리자·시스템 관리자가 연결 관리자 PIN «새로 정하기» (2026-12-11 · Fable 설계 .claude/fable-design-20261211-admin-sets-hat-pin.md §6.1)
+// 데모 매장 둘(A·B)에 시험 계정(hc-adminpin-*@example.com)을 만들고 허용 3갈래 · PIN 세션 403 · 범위 밖 404 · 겹침 · 형식 · 비활성 ·
+// 기록(PIN 숫자 없음) · 무회귀를 한 번에 본다. 끝에 시험 계정·모자·기록 지움(멱등 sweep).
+function defineAdminSetsHatPinTests() {
+  const jwt = require('jsonwebtoken');
+  const PREFIX = 'hc-adminpin-';
+  async function sweep(sequelize) {
+    const ids = (await sequelize.query('SELECT id FROM users WHERE username LIKE ?', { replacements: [PREFIX + '%'], type: sequelize.QueryTypes.SELECT })).map((r) => r.id);
+    for (const id of ids) {
+      for (const sql of ["DELETE FROM activity_logs WHERE user_id = ? OR (entity_type = 'user_context' AND entity_id = ?)", 'DELETE FROM user_contexts WHERE user_id = ?', 'DELETE FROM users WHERE id = ?']) {
+        try { await sequelize.query(sql, { replacements: sql.includes('OR') ? [id, String(id)] : [id] }); } catch (_) { /* 표 없음 */ }
+      }
+    }
+  }
+  test('security', '연결 관리자 PIN 새로 정하기: 매장 관리자(본래·연결)·SA 200 · PIN 세션 403 · 범위 밖 404 · 겹침·형식·비활성 400 · 기록에 PIN 숫자 없음 · 무회귀', async () => {
+    const { sequelize } = require('../config/database');
+    const Q = (sql, r = []) => sequelize.query(sql, { replacements: r, type: sequelize.QueryTypes.SELECT });
+    const demos = await Q('SELECT id FROM restaurants WHERE is_demo = 1 ORDER BY id LIMIT 2');
+    if (demos.length < 2) return true; // 데모 매장 둘 없음 → 검증 불가 skip
+    const A = demos[0].id, B = demos[1].id;
+    const sa = (await Q("SELECT id FROM users WHERE role = 'System Admin' AND is_active = 1 ORDER BY id LIMIT 1"))[0];
+    if (!sa) return true;
+    const { isPinTaken } = require('../utils/storePin');
+    const free = [];
+    for (let n = 7100; n < 7999 && free.length < 5; n++) { if (!(await isPinTaken(A, String(n)))) free.push(String(n)); }
+    if (free.length < 5) return true;
+    const [pinNA, pin1, pin2, pin3, pinSelf] = free;
+    await sweep(sequelize);
+    const mk = async (suffix, role, rid, extra = '') => {
+      await sequelize.query(`INSERT INTO users (username,email,password,role,restaurant_id,is_active,is_test${extra ? ',' + extra.split('=')[0] : ''},createdAt,updatedAt) VALUES (?, ?, 'x', ?, ?, 1, 1${extra ? ", '" + extra.split('=')[1] + "'" : ''}, NOW(), NOW())`,
+        { replacements: [PREFIX + suffix, PREFIX + suffix + '@example.com', role, rid] });
+      return (await Q('SELECT id FROM users WHERE username = ?', [PREFIX + suffix]))[0].id;
+    };
+    const hat = async (uid, type, eid, role) => {
+      await sequelize.query('INSERT INTO user_contexts (user_id,entity_type,entity_id,role,granted_by,created_at,updated_at) VALUES (?, ?, ?, ?, ?, NOW(), NOW())', { replacements: [uid, type, eid, role, sa.id] });
+      return (await Q('SELECT id FROM user_contexts WHERE user_id = ? AND entity_type = ? AND entity_id = ? AND role = ?', [uid, type, eid, role]))[0].id;
+    };
+    const tok = (uid) => jwt.sign({ userId: uid }, process.env.JWT_SECRET, { expiresIn: '5m' });
+    const H = (t) => ({ Authorization: `Bearer ${t}` });
+    try {
+      const X = await mk('x', 'Restaurant Admin', B);           // 대상: 본래 B · A 연결 관리자
+      const Y = await mk('y', 'Restaurant Admin', B);           // 다른 연결 관리자(A)
+      const NA = await mk('na', 'Restaurant Admin', A, 'pin_code=' + pinNA); // A 본래 관리자
+      const ST = await mk('st', 'Staff', A, 'permissions=["staff"]');      // A 직원(직원 관리 권한)
+      const RB = await mk('rb', 'Restaurant Admin', B);         // B 관리자
+      const BGU = await mk('bg', 'Brand General', null);
+      const OW = await mk('ow', 'Restaurant Owner', null);
+      const cX = await hat(X, 'restaurant', A, 'Restaurant Admin');
+      await hat(Y, 'restaurant', A, 'Restaurant Admin');
+      const cYstaff = await hat(Y, 'restaurant', B, 'Staff');
+      const brandRow = (await Q('SELECT brand_id FROM restaurants WHERE id = ?', [A]))[0];
+      const cXbrand = brandRow && brandRow.brand_id ? await hat(X, 'brand', brandRow.brand_id, 'Brand Manager') : null;
+      const url = (u, c) => `/users/${u}/contexts/${c}/pin`;
+      const put = (u, c, pin, t) => request('PUT', url(u, c), { pin_code: pin }, H(t));
+      const pinOf = async () => (await Q('SELECT pin_code FROM user_contexts WHERE id = ?', [cX]))[0].pin_code;
+      const results = {};
+      // 1 본래 관리자 → 200 · 그 PIN 으로 X 가 A 관리자로 들어옴
+      results.na = (await put(X, cX, pin1, tok(NA))).status === 200;
+      const lg = await request('POST', '/staff/verify-pin', { restaurant_id: A, pin_code: pin1 });
+      results.login = lg.status === 200 && lg.body?.user?.role === 'Restaurant Admin' && Number(lg.body?.user?.restaurant_id) === A && Number(lg.body?.user?.id) === X;
+      // 2 연결 관리자(모자 전환 토큰) → 200
+      const swY = await request('POST', '/auth/switch-context', { entity_type: 'restaurant', entity_id: A, role: 'Restaurant Admin' }, H(tok(Y)));
+      const TY = swY.body?.data?.token;
+      results.linked = !!TY && (await put(X, cX, pin2, TY)).status === 200;
+      // 3 SA → 200
+      results.sa = (await put(X, cX, pin3, tok(sa.id))).status === 200 && (await pinOf()) === pin3;
+      // 4 PIN 세션 → 403, PIN 그대로
+      const lgNA = await request('POST', '/staff/verify-pin', { restaurant_id: A, pin_code: pinNA });
+      const pinSess = lgNA.body?.token ? await put(X, cX, pin1, lgNA.body.token) : { status: 0 };
+      results.pinSession = pinSess.status === 403 && pinSess.body?.code === 'PIN_SESSION' && (await pinOf()) === pin3;
+      // 5 범위 밖 사람 → 404
+      results.outsiders = (await put(X, cX, pin1, tok(RB))).status === 404 && (await put(X, cX, pin1, tok(ST))).status === 404
+        && (await put(X, cX, pin1, tok(BGU))).status === 404 && (await put(X, cX, pin1, tok(OW))).status === 404 && (await pinOf()) === pin3;
+      // 6 범위 밖 행 → 404 (Staff 모자 · 브랜드 매니저 모자 · 주인 다른 행 번호)
+      results.rows = (await put(Y, cYstaff, pin1, tok(sa.id))).status === 404
+        && (!cXbrand || (await put(X, cXbrand, pin1, tok(sa.id))).status === 404)
+        && (await put(Y, cX, pin1, tok(NA))).status === 404;
+      // 7 겹침: 본래 PIN · 같은 값 다시
+      const dupNative = await put(X, cX, pinNA, tok(NA));
+      results.dup = dupNative.status === 400 && dupNative.body?.code === 'PIN_IN_USE' && (await put(X, cX, pin3, tok(NA))).status === 200;
+      // 8 형식
+      let fmtOk = true;
+      for (const bad of ['123', 'abcd', null, '', '12345']) { const r = await put(X, cX, bad, tok(NA)); if (r.status !== 400) fmtOk = false; }
+      results.format = fmtOk && (await pinOf()) === pin3;
+      // 9 비활성 대상
+      await sequelize.query('UPDATE users SET is_active = 0 WHERE id = ?', { replacements: [X] });
+      results.inactive = (await put(X, cX, pin1, tok(NA))).status === 400;
+      await sequelize.query('UPDATE users SET is_active = 1 WHERE id = ?', { replacements: [X] });
+      // 10 기록: 관리자 3갈래 by admin · 본인 경로 by self · PIN 숫자 없음
+      const swX = await request('POST', '/auth/switch-context', { entity_type: 'restaurant', entity_id: A, role: 'Restaurant Admin' }, H(tok(X)));
+      const selfSet = swX.body?.data?.token ? await request('PUT', '/auth/context-pin', { pin_code: pinSelf }, H(swX.body.data.token)) : { status: 0 };
+      const logs = await Q("SELECT user_id, restaurant_id, description, changes, username, entity_name FROM activity_logs WHERE entity_type = 'user_context' AND entity_id = ? AND description LIKE 'Store PIN%' ORDER BY id", [String(X)]);
+      const parse = (c) => { let v = c; for (let i = 0; i < 3 && typeof v === 'string'; i++) { try { v = JSON.parse(v); } catch { break; } } return v || {}; };
+      const byAdmin = logs.filter((l) => parse(l.changes).by === 'admin');
+      const actors = new Set(byAdmin.map((l) => Number(l.user_id)));
+      const noDigits = logs.every((l) => ![pinNA, pin1, pin2, pin3, pinSelf].some((p) => (l.description + JSON.stringify(parse(l.changes))).includes(p)));
+      results.log = selfSet.status === 200 && actors.has(NA) && actors.has(Y) && actors.has(sa.id)
+        && logs.every((l) => Number(l.restaurant_id) === A) && logs.some((l) => parse(l.changes).by === 'self') && noDigits;
+      // 11 무회귀: 매장 관리자는 관리자 모자 권한수정·떼기 여전히 404 · 직원 목록 연결 줄 pin_code null
+      const editHat = await request('PUT', `/users/${X}/contexts/${cX}`, { permissions: [] }, H(tok(NA)));
+      const delHat = await request('DELETE', `/users/${X}/contexts/${cX}`, null, H(tok(NA)));
+      const list = await request('GET', '/users?include_contexts=1', null, H(tok(NA)));
+      const xRow = (list.body?.data || []).find((u) => Number(u.id) === X && u.access_kind === 'context');
+      results.regress = editHat.status === 404 && delHat.status === 404 && !!xRow && xRow.pin_code === null && xRow.linked_admin === true && xRow.has_pin === true;
+      const failed = Object.entries(results).filter(([, v]) => !v).map(([k]) => k);
+      if (failed.length) console.log('    ↳ 실패 항목:', failed.join(', '));
+      return failed.length === 0;
+    } finally {
+      await sweep(sequelize);
+    }
+  });
+}
+
 function definePrintTests({ adminToken, demoRestId, demoRaToken, demoBgToken }) {
   const adminAuth = { Authorization: `Bearer ${adminToken}` };
+
+  // 인쇄 성공 집계(2026-12-06 · .claude/fable-design-20261206-print-success-log.md §6-2·9):
+  // /printed · /print-rearm · /print-dismiss · print-debug ok:true/false 가 200 이면 건수표(print_hourly_counts)에 +1.
+  // 403 · ok 없음 · 익명은 +0. 서버가 30초마다 저장하므로 최대 45초 기다린다. 끝나면 이 시험이 더한 만큼 되돌림.
+  // printTraceTee 의 bump 를 빼면 이 케이스가 실패한다(고장주입 확인).
+  test('print', '인쇄 성공 집계: 찍음·다시 시도·넘김·앱 성공/실패가 시간별 건수에 쌓임(403·ok 없음·익명은 안 셈)', async () => {
+    if (!demoRestId || !demoRaToken) return true;
+    const { sequelize } = require('../config/database');
+    const Order = require('../models/Order');
+    const auth = { Authorization: `Bearer ${demoRaToken}` };
+    const KINDS = ['confirmed', 'retry', 'backlog_skip', 'app_ok', 'app_fail'];
+    const hour = new Date(); hour.setUTCMinutes(0, 0, 0);
+    const read = async () => {
+      const rows = await sequelize.query('SELECT kind, n FROM print_hourly_counts WHERE restaurant_id = ? AND hour_start = ?',
+        { replacements: [demoRestId, hour], type: sequelize.QueryTypes.SELECT });
+      const m = Object.fromEntries(KINDS.map((k) => [k, 0]));
+      for (const r of rows) m[r.kind] = Number(r.n);
+      return m;
+    };
+    const other = (await sequelize.query('SELECT id FROM orders WHERE restaurant_id <> ? ORDER BY id DESC LIMIT 1',
+      { replacements: [demoRestId], type: sequelize.QueryTypes.SELECT }))[0];
+    const order = await Order.create({ restaurant_id: demoRestId, customer_name: '__HC_PRINT_TEST__', total_amount: 1, status: 'pending', source: 'pos', order_type: 'dine_in', needs_print: true, order_items: [{ id: 'hc-c', name: 'HC count', quantity: 1, price: 1 }] });
+    const before = await read();
+    const added = Object.fromEntries(KINDS.map((k) => [k, 0]));
+    try {
+      const p = await request('PATCH', `/orders/${order.id}/printed`, {}, auth); if (p.status === 200) added.confirmed++;
+      const r = await request('PATCH', `/orders/${order.id}/print-rearm`, {}, auth); if (r.status === 200) added.retry++;
+      const d = await request('PATCH', `/orders/${order.id}/print-dismiss`, {}, auth); if (d.status === 200) added.backlog_skip++;
+      const ok = await request('POST', '/orders/print-debug', { type: 'raw', printer: 'HC', ok: true, info: 'hc count' }, auth); if (ok.status === 200) added.app_ok++;
+      const bad = await request('POST', '/orders/print-debug', { type: 'raw', printer: 'HC', ok: false, info: 'err=HC_COUNT_PROBE' }, auth); if (bad.status === 200) added.app_fail++;
+      // 안 세는 것: ok 없음 · 익명 · 남의 매장 주문(403)
+      const noOk = await request('POST', '/orders/print-debug', { type: 'route-qz', printer: 'HC', info: 'hc' }, auth);
+      const anon = await request('POST', '/orders/print-debug', { ok: true, info: 'hc' });
+      const deny = other ? await request('PATCH', `/orders/${other.id}/print-rearm`, {}, auth) : { status: 403 };
+      const statusesOk = p.status === 200 && r.status === 200 && d.status === 200 && ok.status === 200 && bad.status === 200
+        && noOk.status === 200 && anon.status === 401 && deny.status === 403;
+      let after = before;
+      for (let i = 0; i < 23; i++) {
+        await new Promise((res) => setTimeout(res, 2000));
+        after = await read();
+        if (KINDS.every((k) => after[k] - before[k] >= added[k])) break;
+      }
+      // retry·backlog_skip 은 정확히 1(남의 매장 403 이 섞이면 2). confirmed·app_ok·app_fail 은 «이상» —
+      // 다른 기기 활동·바로 앞 실행의 앱 보고(30초 안 미저장분)가 섞일 수 있다. ok 없음·익명 «안 셈» 은 jest(tests/print-watch.test.js)가 정확히 본다.
+      const pass = statusesOk && ['confirmed', 'app_ok', 'app_fail'].every((k) => after[k] - before[k] >= 1)
+        && ['retry', 'backlog_skip'].every((k) => after[k] - before[k] === 1);
+      if (!pass) console.log('    [성공 집계] 응답', [p, r, d, ok, bad, noOk, anon, deny].map((x) => x.status).join(','), '전', JSON.stringify(before), '후', JSON.stringify(after));
+      return pass;
+    } finally {
+      await new Promise((res) => setTimeout(res, 500));
+      for (const k of KINDS) if (added[k]) await sequelize.query('UPDATE print_hourly_counts SET n = GREATEST(n - ?, 0) WHERE restaurant_id = ? AND hour_start = ? AND kind = ?', { replacements: [added[k], demoRestId, hour, k] });
+      await sequelize.query('DELETE FROM print_hourly_counts WHERE restaurant_id = ? AND hour_start = ? AND n = 0', { replacements: [demoRestId, hour] });
+      await sequelize.query('DELETE FROM print_events WHERE restaurant_id = ? AND reason_code = ?', { replacements: [demoRestId, 'HC_COUNT_PROBE'] });
+      await Order.destroy({ where: { id: order.id }, force: true });
+    }
+  });
+
+  // 성공 신호 없음(no_success_signal) 열림 → 풀림. 사흘 뒤 시각(now+3일)으로 판정해 실제 건수와 섞이지 않게 한다.
+  // 시험 주문 5건(인쇄 필요 시각 = 그 시각 1시간 전 · needs_print=0) · 자동 인쇄 켬 → 열림 / 그 시간 confirmed 1 → 풀림.
+  test('print', '인쇄 지킴이: 성공 신호 없음 열림 → 풀림 (주문 5건 · 찍음 0 → 1 · 데모 매장)', async () => {
+    if (!demoRestId) return true;
+    const { sequelize } = require('../config/database');
+    const Order = require('../models/Order');
+    const { PrintWatchFinding } = require('../models');
+    const { runWatch } = require('../services/printWatch');
+    const T = new Date(Date.now() + 3 * 24 * 3600 * 1000);
+    const need = new Date(T.getTime() - 3600 * 1000);
+    const hr = new Date(need.getTime()); hr.setUTCMinutes(0, 0, 0);
+    const nowHour = new Date(); nowHour.setUTCMinutes(0, 0, 0);
+    const orig = (await sequelize.query('SELECT printer_settings FROM restaurants WHERE id = ?', { replacements: [demoRestId], type: sequelize.QueryTypes.SELECT }))[0].printer_settings;
+    const ps = { printerMode: 'rawbt', kitchenPrinter: { enabled: true, autoPrint: true, method: 'qztray', address: 'HC-PRINTER' }, kitchenStationPrinters: {} };
+    const ids = [];
+    const openNs = () => PrintWatchFinding.findAll({ where: { restaurant_id: demoRestId, code: 'no_success_signal', status: 'open' } });
+    const run = (sec) => runWatch({ now: new Date(T.getTime() + sec * 1000), restaurantIds: [demoRestId], cleanup: false });
+    try {
+      await sequelize.query('UPDATE restaurants SET printer_settings = ? WHERE id = ?', { replacements: [JSON.stringify(ps), demoRestId] });
+      // 집계가 «24시간 넘게 쌓임» 이 되도록 지금 시간에 0 건 줄 하나(더하기라 실제 값은 안 바뀜)
+      await sequelize.query('INSERT INTO print_hourly_counts (restaurant_id, hour_start, kind, n, last_at) VALUES (?, ?, ?, 0, NULL) ON DUPLICATE KEY UPDATE n = n', { replacements: [demoRestId, nowHour, 'retry'] });
+      for (let i = 0; i < 5; i++) {
+        const o = await Order.create({ restaurant_id: demoRestId, customer_name: '__HC_PRINT_TEST__', total_amount: 1, status: 'completed', source: 'pos', order_type: 'dine_in', needs_print: false, print_needed_at: need, order_items: [] });
+        ids.push(o.id);
+      }
+      await run(1);
+      const o1 = await openNs();
+      await sequelize.query('INSERT INTO print_hourly_counts (restaurant_id, hour_start, kind, n, last_at) VALUES (?, ?, ?, 1, ?) ON DUPLICATE KEY UPDATE n = n + 1', { replacements: [demoRestId, hr, 'confirmed', need] });
+      await run(2);
+      const after = o1[0] ? await PrintWatchFinding.findByPk(o1[0].id) : null;
+      return o1.length === 1 && o1[0].severity === 'warn' && Number(o1[0].evidence?.signals?.orders) >= 5
+        && after && after.status === 'resolved';
+    } finally {
+      await sequelize.query('DELETE FROM print_hourly_counts WHERE restaurant_id = ? AND hour_start = ? AND kind = ?', { replacements: [demoRestId, hr, 'confirmed'] });
+      await sequelize.query('DELETE FROM print_hourly_counts WHERE restaurant_id = ? AND hour_start = ? AND n = 0', { replacements: [demoRestId, nowHour] });
+      if (ids.length) await Order.destroy({ where: { id: ids }, force: true });
+      await sequelize.query('UPDATE restaurants SET printer_settings = ? WHERE id = ?', { replacements: [orig, demoRestId] });
+      await PrintWatchFinding.destroy({ where: { restaurant_id: demoRestId, code: 'no_success_signal' } });
+    }
+  });
 
   // 인쇄 지킴이(2026-11-13 · .claude/fable-design-20261113-print-monitoring.md §6-2·5):
   // ① 앱이 보낸 인쇄 실패(print-debug ok:false)가 print_events 에 한 줄 남는다(관측 middleware/printTraceTee).
@@ -13933,11 +14229,20 @@ function definePrintTests({ adminToken, demoRestId, demoRaToken, demoBgToken }) 
       { replacements: [demoRestId, CODE], type: sequelize.QueryTypes.SELECT }))[0].n);
     const auth = { Authorization: `Bearer ${demoRaToken}` };
     const wait = () => new Promise((r) => setTimeout(r, 400));
+    // 이 검사의 ok:true·ok:false 는 성공 집계표에도 +1 씩 쌓인다(서버가 30초마다 씀) — 쓰일 때까지 기다렸다 뺀다(데모 매장 찌꺼기 방지).
+    const hour = new Date(); hour.setUTCMinutes(0, 0, 0);
+    const cnt = async (kind) => Number(((await sequelize.query(
+      'SELECT n FROM print_hourly_counts WHERE restaurant_id = ? AND hour_start = ? AND kind = ?',
+      { replacements: [demoRestId, hour, kind], type: sequelize.QueryTypes.SELECT }))[0] || {}).n || 0);
+    const base = { app_ok: await cnt('app_ok'), app_fail: await cnt('app_fail') };
+    let sent = { app_ok: 0, app_fail: 0 };
     try {
       const before = await count();
       const fail = await request('POST', '/orders/print-debug', { type: 'raw', printer: 'HC', ok: false, info: `ver=hc err=${CODE}` }, auth);
+      if (fail.status === 200) sent.app_fail++;
       await wait(); const a1 = await count();
       const okTrue = await request('POST', '/orders/print-debug', { type: 'raw', printer: 'HC', ok: true, info: `err=${CODE}` }, auth);
+      if (okTrue.status === 200) sent.app_ok++;
       const noOk = await request('POST', '/orders/print-debug', { type: 'route-qz', printer: 'HC', info: `err=${CODE}` }, auth);
       const anon = await request('POST', '/orders/print-debug', { ok: false, info: `err=${CODE}` });
       await wait(); const a2 = await count();
@@ -13945,6 +14250,35 @@ function definePrintTests({ adminToken, demoRestId, demoRaToken, demoBgToken }) 
         && okTrue.status === 200 && noOk.status === 200 && anon.status === 401 && a2 === a1;
     } finally {
       await sequelize.query('DELETE FROM print_events WHERE restaurant_id = ? AND reason_code = ?', { replacements: [demoRestId, CODE] });
+      // 집계표에 쓰일 때까지 최대 40초 기다린 뒤 보낸 만큼 뺌 · 0 된 줄은 지움
+      for (let i = 0; i < 80 && (sent.app_ok || sent.app_fail); i++) {
+        if ((await cnt('app_ok')) >= base.app_ok + sent.app_ok && (await cnt('app_fail')) >= base.app_fail + sent.app_fail) break;
+        await new Promise((r) => setTimeout(r, 500));
+      }
+      for (const k of ['app_ok', 'app_fail']) if (sent[k]) await sequelize.query('UPDATE print_hourly_counts SET n = GREATEST(n - ?, 0) WHERE restaurant_id = ? AND hour_start = ? AND kind = ?', { replacements: [sent[k], demoRestId, hour, k] });
+      await sequelize.query('DELETE FROM print_hourly_counts WHERE restaurant_id = ? AND hour_start = ? AND n = 0', { replacements: [demoRestId, hour] });
+    }
+  });
+
+  // 새 집계 읽기가 실패해도 기존 규칙은 그 회차에 그대로 돈다(Fable gate 보완 3) — loadSignals 를 던지게 바꿔 끼우고 판정.
+  // 데모 매장 프린터 칸을 비워 setup_gap 이 걸려야 하는 상태에서: 결과 1건 · setup_gap 있음 · signals null · meta.signalsError 있음.
+  test('print', '인쇄 지킴이: 성공 집계 읽기 실패해도 기존 규칙(setup_gap)은 판정됨', async () => {
+    if (!demoRestId) return true;
+    const { sequelize } = require('../config/database');
+    const pw = require('../services/printWatch');
+    const orig = (await sequelize.query('SELECT printer_settings FROM restaurants WHERE id = ?', { replacements: [demoRestId], type: sequelize.QueryTypes.SELECT }))[0].printer_settings;
+    const realLoad = pw.loadSignals;
+    const warn = console.warn; console.warn = () => {};
+    try {
+      await sequelize.query('UPDATE restaurants SET printer_settings = ? WHERE id = ?', { replacements: [JSON.stringify({ printerMode: 'rawbt', kitchenPrinter: { enabled: true, autoPrint: true, method: 'qztray', address: '' }, kitchenStationPrinters: {} }), demoRestId] });
+      pw.loadSignals = async () => { throw new Error('HC signals down'); };
+      const { results, meta } = await pw.evaluate({ restaurantIds: [demoRestId], withMeta: true });
+      const r = results[0];
+      return results.length === 1 && r.findings.some((f) => f.code === 'setup_gap') && r.signals === null
+        && !r.findings.some((f) => f.code === 'no_success_signal') && meta.signalsError === 'HC signals down';
+    } finally {
+      pw.loadSignals = realLoad; console.warn = warn;
+      await sequelize.query('UPDATE restaurants SET printer_settings = ? WHERE id = ?', { replacements: [typeof orig === 'string' ? orig : JSON.stringify(orig), demoRestId] });
     }
   });
 
@@ -15997,6 +16331,111 @@ function defineProfitabilityTests() {
 //   데모 매장 38 의 [확인용] 시험 계정만 쓴다(없으면 만든다 — is_test·이메일 없음/@example.com).
 //   매장 네트워크 검사는 localhost 직접 호출의 X-Real-IP 로 손님 주소를 흉내 낸다(utils/clientIp — 루프백만 믿음).
 // ============================================
+// ============================================
+// 급여 관리 (2026-12-05 · .claude/fable-design-20261205-payroll.md §8)
+//   데모 38 · 지난 달 2020-01(기록 없음 · 다른 달과 안 섞임)만 쓰고 끝에 그 달 급여 줄·설정을 그대로 되돌린다.
+//   시험 직원 = 출퇴근 시험의 r38:chk-att-a(월급) · 관리자 r38:chk-att-m.
+// ============================================
+function definePayrollTests() {
+  const jwtLib = require('jsonwebtoken');
+  const R = 38;
+  const M = '2020-01';
+  const P = `/restaurants/${R}/payroll`;
+  const auth = (id) => ({ Authorization: `Bearer ${jwtLib.sign({ userId: id }, process.env.JWT_SECRET, { expiresIn: '5m' })}` });
+  const who = async () => {
+    const { sequelize } = require('../config/database');
+    const [rows] = await sequelize.query("SELECT id, username FROM users WHERE username IN ('r38:chk-att-a','r38:chk-att-m') OR email = 'demo-restaurant@purplehere.com'");
+    const f = (u) => rows.find(r => r.username === u)?.id;
+    return { a: f('r38:chk-att-a'), m: f('r38:chk-att-m'), other: rows.find(r => !['r38:chk-att-a', 'r38:chk-att-m'].includes(r.username))?.id };
+  };
+  const snap = async () => {
+    const { sequelize } = require('../config/database');
+    const { a } = await who();
+    const [[os]] = await sequelize.query('SELECT operation_settings FROM restaurants WHERE id = :r', { replacements: { r: R } });
+    const [[ps]] = await sequelize.query('SELECT * FROM staff_pay_settings WHERE user_id = :a', { replacements: { a } });
+    return { os: os.operation_settings, ps: ps || null };
+  };
+  const clean = async () => {
+    const { sequelize } = require('../config/database');
+    const [rows] = await sequelize.query('SELECT id FROM payroll_months WHERE restaurant_id = :r AND month = :m', { replacements: { r: R, m: M } });
+    for (const row of rows) {
+      await sequelize.query('DELETE FROM payroll_items WHERE payroll_line_id IN (SELECT id FROM payroll_lines WHERE payroll_month_id = :id)', { replacements: { id: row.id } });
+      await sequelize.query('DELETE FROM payroll_lines WHERE payroll_month_id = :id', { replacements: { id: row.id } });
+      await sequelize.query('DELETE FROM payroll_months WHERE id = :id', { replacements: { id: row.id } });
+    }
+  };
+  const restore = async (s) => {
+    const { sequelize } = require('../config/database');
+    const { a } = await who();
+    await clean();
+    await sequelize.query('UPDATE restaurants SET operation_settings = :v WHERE id = :r', { replacements: { v: s.os, r: R } });
+    await sequelize.query('DELETE FROM staff_pay_settings WHERE user_id = :a', { replacements: { a } });
+    if (s.ps) {
+      const cols = Object.keys(s.ps);
+      await sequelize.query(`INSERT INTO staff_pay_settings (${cols.join(',')}) VALUES (${cols.map(c => `:${c}`).join(',')})`, { replacements: s.ps });
+    }
+  };
+
+  test('security', '급여 — 익명 401 · 직원이 관리 API 403 · 다른 매장 403 · Payroll 관리자 목록 밖 관리자 403 · 열린 달 내 명세서 404', async () => {
+    const { a, m, other } = await who();
+    if (!a || !m || !other) return false;
+    const s = await snap();
+    try {
+      const anon = await request('GET', `${P}/months/${M}`);
+      const staff = await request('GET', `${P}/months/${M}`, null, auth(a));
+      const cross = await request('GET', `/restaurants/39/payroll/months/${M}`, null, auth(m));
+      const set = await request('PUT', `${P}/settings`, { admin_user_ids: [m] }, auth(m));
+      const outsider = await request('GET', `${P}/months/${M}`, null, auth(other));
+      const insider = await request('GET', `${P}/months/${M}`, null, auth(m));
+      const mine = await request('GET', `${P}/me/payslips/${M}`, null, auth(a));
+      // 직원 «확인» 은 직전 달만 — 아무 달이면 400 · 달 행이 안 생김(Fable 게이트 ②)
+      const farConfirm = await request('POST', `${P}/me/confirm`, { month: '2099-01', result: 'ok' }, auth(a));
+      const { sequelize } = require('../config/database');
+      const [[ghost]] = await sequelize.query("SELECT COUNT(*) AS n FROM payroll_months WHERE restaurant_id = :r AND month = '2099-01'", { replacements: { r: R } });
+      if (!(farConfirm.status === 400 && farConfirm.body?.code === 'WRONG_MONTH' && Number(ghost.n) === 0)) return false;
+      return anon.status === 401 && staff.status === 403 && cross.status === 403 && set.status === 200
+        && outsider.status === 403 && outsider.body?.code === 'PAYROLL_FORBIDDEN' && insider.status === 200 && mine.status === 404;
+    } finally { await restore(s); }
+  });
+
+  test('payment', '급여 — 매출 1% 인센티브 2,341.87 · 마감 고정(항목 409 · 지급 201) · 잔액 −500 · 동시 마감 1번 · 다시 열기 사유 · 출퇴근 설정 저장이 급여 설정 안 지움', async () => {
+    const { a, m } = await who();
+    if (!a || !m) return false;
+    const s = await snap();
+    try {
+      await clean();
+      const setup = await request('PUT', `${P}/staff/${a}`, { pay_type: 'monthly', monthly_amount: '2200', incentive_pct: '1', opening_balance: '-500', is_active: true }, auth(m));
+      const sales = await request('PUT', `${P}/months/${M}/sales`, { sales: [{ key: 'shop', source: 'manual', amount: '5813.18' }, { key: 'ch1', amount: '2091.33' }, { key: 'ch2', amount: '6282.50' }] }, auth(m));
+      const view = await request('GET', `${P}/months/${M}`, null, auth(m));
+      const live = (view.body?.data?.people || []).find(p => p.user_id === a);
+      const fin = await Promise.all([1, 2, 3, 4, 5].map(() => request('POST', `${P}/months/${M}/finalize`, { ack: true, issue_date: '2020-02-05' }, auth(m))));
+      const okFin = fin.filter(r => r.status === 200).length === 1;
+      const locked = await request('POST', `${P}/months/${M}/lines/${a}/items`, { kind: 'earning', code: 'bonus', label: 'Bonus', amount: '10' }, auth(m));
+      const pay = await request('POST', `${P}/months/${M}/lines/${a}/items`, { kind: 'payment', amount: '2341.87', method: 'bank' }, auth(m));
+      // 지급 금액·날짜는 고치지 못함 — 취소 후 다시 기록(Fable 게이트 ①) · 메모는 고침
+      const payId = pay.body?.data?.id;
+      const editAmt = await request('PATCH', `${P}/items/${payId}`, { amount: '1' }, auth(m));
+      const editDate = await request('PATCH', `${P}/items/${payId}`, { item_date: '2020-02-01' }, auth(m));
+      const editNote = await request('PATCH', `${P}/items/${payId}`, { note: 'health-check' }, auth(m));
+      const moneyLocked = editAmt.status === 409 && editAmt.body?.code === 'CANCEL_AND_RECORD' && editDate.status === 409 && editNote.status === 200;
+      const after = await request('GET', `${P}/months/${M}`, null, auth(m));
+      const fp = (after.body?.data?.people || []).find(p => p.user_id === a);
+      const noReason = await request('POST', `${P}/months/${M}/reopen`, {}, auth(m));
+      const reopen = await request('POST', `${P}/months/${M}/reopen`, { reason: 'health-check' }, auth(m));
+      const rp = (reopen.body?.data?.people || []).find(p => p.user_id === a);
+      const pset = await request('PUT', `${P}/settings`, { ot_multiplier: 2 }, auth(m));
+      await request('PUT', `/restaurants/${R}/attendance/settings`, { late_grace_minutes: 5 }, auth(m));
+      const kept = await request('GET', `${P}/settings`, null, auth(m));
+      return setup.status === 200 && sales.status === 200 && sales.body?.data?.total === 14187.01
+        && live?.incentive === 141.87 && live?.net === 2341.87
+        && moneyLocked && okFin && locked.status === 409 && locked.body?.code === 'MONTH_FINALIZED' && pay.status === 201
+        && after.body?.data?.status === 'finalized' && fp?.net === 2341.87 && fp?.balance_after === -500
+        && noReason.status === 400 && reopen.status === 200 && rp?.payments_total === 2341.87
+        && pset.status === 200 && kept.body?.data?.ot_multiplier === 2;
+    } finally { await restore(s); }
+  });
+}
+
 function defineAttendanceTests() {
   const jwtLib = require('jsonwebtoken');
   const R = 38;
@@ -16038,14 +16477,19 @@ function defineAttendanceTests() {
     return anon.status === 401 && cross.status === 403 && adminApi.status === 403 && other.status === 403;
   });
 
-  test('security', '출퇴근 — PIN 찍기: 주방 전용 세션 403 · 틀린 PIN 401', async () => {
+  // 틀린 PIN 은 400(401 아님) — 화면 공용 통신(httpClient)이 401 을 «로그인 끊김» 으로 보고 태블릿을 로그아웃시킨다(2026-12-06 사고).
+  test('security', '출퇴근 — PIN 찍기: 주방 전용 세션 403 · 틀린 PIN 400(로그아웃 안 됨)', async () => {
     const { a, b } = await ensure();
     const kitchen = await request('POST', `${P}/clock`, { action: 'in', method: 'pos_pin', pin_code: '7101' }, auth(b));
     const wrong = await request('POST', `${P}/clock`, { action: 'in', method: 'pos_pin', pin_code: '0001' }, auth(a));
-    return kitchen.status === 403 && wrong.status === 401 && wrong.body?.code === 'INVALID_PIN';
+    const lookup = await request('POST', `${P}/pin-lookup`, { pin_code: '0001' }, auth(a));
+    const short = await request('POST', `${P}/pin-lookup`, { pin_code: '12' }, auth(a));
+    return kitchen.status === 403 && wrong.status === 400 && wrong.body?.code === 'INVALID_PIN'
+      && lookup.status === 400 && lookup.body?.code === 'INVALID_PIN'
+      && short.status === 400 && short.body?.code === 'INVALID_PIN';
   });
 
-  test('security', '출퇴근 — 매장 네트워크 제한: 다른 회선 409 · Cloudflare 아닌 상대의 CF/XFF 위조 무시 · 관리자 PIN 통과', async () => {
+  test('security', '출퇴근 — 매장 네트워크 제한: 다른 회선 409 · Cloudflare 아닌 상대의 CF/XFF 위조 무시 · 틀린 관리자 PIN 400 · 관리자 PIN 통과', async () => {
     const { a, m } = await ensure();
     await reset();
     try {
@@ -16053,8 +16497,10 @@ function defineAttendanceTests() {
       const on = await request('PUT', `${P}/settings`, { network_restriction: true }, auth(m));
       const mismatch = await request('POST', `${P}/clock`, { action: 'in' }, auth(a, '198.51.100.21'));
       const forged = await request('POST', `${P}/clock`, { action: 'in' }, { ...auth(a, '198.51.100.21'), 'X-Forwarded-For': '203.0.113.21', 'CF-Connecting-IP': '203.0.113.21' });
+      const badAdmin = await request('POST', `${P}/clock`, { action: 'in', admin_pin: '0009' }, auth(a, '203.0.113.22'));
       const override = await request('POST', `${P}/clock`, { action: 'in', admin_pin: '7100' }, auth(a, '203.0.113.22'));
       return on.status === 200 && mismatch.status === 409 && mismatch.body?.code === 'NETWORK_MISMATCH'
+        && badAdmin.status === 400 && badAdmin.body?.code === 'INVALID_ADMIN_PIN'
         && forged.status === 409 && override.status === 201 && override.body?.data?.record?.clock_in_network === 'override';
     } finally {
       await request('PUT', `${P}/settings`, { network_restriction: false }, auth(m));
@@ -16330,7 +16776,7 @@ function defineAttendanceTests() {
   // ── 근무지원 (2026-11-29 · .claude/fable-design-20261129-attendance-support.md §6-13) ──
   //   같은 오너 데모 쌍 2↔3 · 연결 없는 38. 시험 계정은 [확인용] 대신 영어 이름(화면에 보임) · is_test · 관리자는 @example.com.
   //   이 시험이 만든 이 날만 바꾸기·기록만 지운다(남겨 둔 «Support demo» 줄은 손대지 않는다 — 날짜·note 로 가림).
-  test('security', '근무지원 — 연결 없는 매장 배정 400 · 배정 없는 PIN 다른 매장 태블릿 401 · 지원 받은 매장 기록 고치기 404 · 연결 없는 매장 0줄', async () => {
+  test('security', '근무지원 — 연결 없는 매장 배정 400 · 배정 없는 PIN 다른 매장 태블릿 400 · 지원 받은 매장 기록 고치기 404 · 연결 없는 매장 0줄', async () => {
     const { User } = require('../models');
     const { sequelize } = require('../config/database');
     const mk = async (username, full_name, role, rid, pin) => (await User.findOrCreate({ where: { username }, defaults: {
@@ -16362,7 +16808,7 @@ function defineAttendanceTests() {
       const patch = await request('PATCH', `/restaurants/3/attendance/records/${recId}`, { reason: 'hc', clock_out_at: new Date().toISOString() }, auth(m3));
       const other = await request('GET', `/restaurants/38/attendance/records?scope=support_in&from=${D}&to=${D}`, null, auth(m38));
       return bad.status === 400 && bad.body?.code === 'NOT_SUPPORT_STORE'
-        && pin.status === 401 && pin.body?.code === 'INVALID_PIN'
+        && pin.status === 400 && pin.body?.code === 'INVALID_PIN'
         && (seen.body?.data?.records || []).some(r => r.id === recId && r.foreign === true)
         && patch.status === 404
         && other.status === 200 && (other.body?.data?.records || []).length === 0;
@@ -16734,6 +17180,7 @@ async function runTests(allTests, category) {
   defineOfflineEventsTests();
   defineSecurityTests(ctx);
   defineHatPinTests();
+  defineAdminSetsHatPinTests();
   definePosTests(ctx);
   defineMobileTests(ctx);
   defineSeoHtmlTests();
@@ -16742,6 +17189,7 @@ async function runTests(allTests, category) {
   defineInvoiceBoundaryTests();
   defineOrderLedgerTests();
   defineStoreScopedNotificationTests();
+  defineFcmPushTests();
   definePreflightSecurityTests();
   defineReferralTests(ctx);
   definePrintTests(ctx);
@@ -16753,10 +17201,13 @@ async function runTests(allTests, category) {
   defineInventoryTests(ctx);
   defineStockLedgerTests(ctx);
   defineAttendanceTests();
+  definePayrollTests();
   defineProfitabilityTests();
   defineProductFormCostStockTests();
   defineDirectDeductUnitTests();
   defineInternalSettlementTests();
+  defineEvidenceExportTests();
+  defineTodosTests();
 
   // 🔴 잔재 감시 — 검사 자체가 데모 매장에 **돈·재고 흔적을 남기는지** 실행 전후로 잰다.
   //   2026-09-18: 이 지문 함수는 **정의만 있고 호출이 0곳**이었다. 그래서 직접구매 계약이
@@ -17205,5 +17656,278 @@ function defineInternalSettlementTests() {
       }
       await restore(fx);
     }
+  });
+}
+
+// ============================================
+// 증빙 자료 모으기 (2026-12-06 · .claude/fable-design-20261206-evidence-export.md §10)
+//   읽기 전용 라우트. 고정물 = 데모 매장 38 의 CHK-EVD-* 발주(scripts/seed-evidence-demo.js · 없으면 실패 — 0건 통과 금지).
+//   경로 탈출 검사만 CHK-EVD-H 의 receipt_url 을 잠깐 바꾸고 finally 로 되돌린다.
+// ============================================
+function defineEvidenceExportTests() {
+  const jwtLib = require('jsonwebtoken');
+  const sign = (id) => ({ Authorization: `Bearer ${jwtLib.sign({ userId: id }, process.env.JWT_SECRET, { expiresIn: '5m' })}` });
+  const userBy = async (where, rep) => {
+    const { sequelize } = require('../config/database');
+    const [[u]] = await sequelize.query(`SELECT id FROM users WHERE ${where} LIMIT 1`, { replacements: rep });
+    return u ? sign(u.id) : null;
+  };
+  const M = (q) => `/evidence-export/manifest?${q}`;
+  const NOV = 'start=2026-11-01&end=2026-11-30';
+  const fixtureIds = async () => {
+    const { sequelize } = require('../config/database');
+    const [rows] = await sequelize.query("SELECT id, po_number FROM purchase_orders WHERE po_number LIKE 'CHK-EVD-%' AND entity_type = 'restaurant' AND entity_id = 38 AND deleted_at IS NULL");
+    return Object.fromEntries(rows.map(r => [r.po_number.replace('CHK-EVD-', ''), r.id]));
+  };
+
+  test('security', '증빙 자료 — 익명 401 · 직원·브랜드 매니저·공급업체 403 · 오너 남의 매장 403 · 다른 매장 발주 파일 404 · 관리자 주체 없음 400', async () => {
+    const ids = await fixtureIds();
+    if (!ids.A) return false;
+    const ra = await userBy("email = 'demo-restaurant@purplehere.com'");
+    const staff = await userBy("role = 'Staff' AND restaurant_id = 38 AND (is_active = 1 OR is_active IS NULL)");
+    const bm = await userBy("email = 'test-brand-manager@example.com'");
+    const sup = await userBy("email = 'demo-supplier@purplehere.com'");
+    const owner = await userBy("email = 'demo-owner@purplehere.com'");
+    const sa = await userBy("role = 'System Admin' AND is_active = 1");
+    const ra39 = await userBy("email = 'demo-brand@purplehere.com'"); // 다른 구매 주체(브랜드) — 매장 38 발주는 남의 것
+    if (!ra || !staff || !bm || !sup || !owner || !sa || !ra39) return false;
+    const anon = await request('GET', M(`kind=receipt&${NOV}`));
+    const anonF = await request('GET', `/evidence-export/file?kind=receipt&po_id=${ids.A}`);
+    const st = await request('GET', M(`kind=receipt&${NOV}`), null, staff);
+    const b = await request('GET', M(`kind=receipt&${NOV}`), null, bm);
+    const s = await request('GET', M(`kind=receipt&${NOV}`), null, sup);
+    const notOwned = await request('GET', M(`kind=receipt&${NOV}&entity_type=restaurant&entity_id=38`), null, owner);
+    const cross = await request('GET', `/evidence-export/file?kind=receipt&po_id=${ids.A}`, null, ra39);
+    const saNo = await request('GET', M(`kind=receipt&${NOV}`), null, sa);
+    const ownMine = await request('GET', M(`kind=receipt&${NOV}&entity_type=restaurant&entity_id=2`), null, owner);
+    const bad = await request('GET', M(`kind=abc&${NOV}`), null, ra);
+    const long = await request('GET', M('kind=receipt&start=2026-08-01&end=2026-11-30'), null, ra);
+    return anon.status === 401 && anonF.status === 401 && st.status === 403 && b.status === 403 && s.status === 403
+      && notOwned.status === 403 && ownMine.status === 200 && cross.status === 404 && saNo.status === 400 && bad.status === 400 && long.status === 400;
+  });
+
+  test('security', '증빙 자료 — 업로드 폴더 밖을 가리키는 주소는 404 · 목록에서도 «파일 없음»', async () => {
+    const { sequelize } = require('../config/database');
+    const ids = await fixtureIds();
+    const ra = await userBy("email = 'demo-restaurant@purplehere.com'");
+    if (!ids.H || !ra) return false;
+    const [[orig]] = await sequelize.query('SELECT receipt_url FROM purchase_orders WHERE id = ?', { replacements: [ids.H] });
+    // 진짜로 있는 jpg(허용 확장자)를 첨부 폴더 밖에서 가리킨다 — 확장자 검사가 아니라 폴더 검사가 막아야 404.
+    const jpg = require('fs').readdirSync('/var/www/uploads/products').find(n => n.endsWith('.jpg'));
+    if (!jpg) return false;
+    const escapes = [`/uploads/attachments/../products/${jpg}`, `/uploads/attachments/..%2Fproducts%2F${jpg}`];
+    let fs404 = true, miss = true, mOk = true;
+    try {
+      for (const u of escapes) {
+        await sequelize.query('UPDATE purchase_orders SET receipt_url = ? WHERE id = ?', { replacements: [u, ids.H] });
+        const f = await request('GET', `/evidence-export/file?kind=receipt&po_id=${ids.H}`, null, ra);
+        const m = await request('GET', M(`kind=receipt&${NOV}`), null, ra);
+        fs404 = fs404 && f.status === 404;
+        mOk = mOk && m.status === 200;
+        miss = miss && (m.body?.data?.missing_file || []).some(r => r.po_ids.includes(ids.H));
+      }
+    } finally {
+      await sequelize.query('UPDATE purchase_orders SET receipt_url = ? WHERE id = ?', { replacements: [orig.receipt_url, ids.H] });
+    }
+    return fs404 && mOk && miss;
+  });
+
+  test('inventory', '증빙 자료 — 영수증: 폴더 금액 = 파일 이름 금액 합 · 매장 시간대 달 경계 · 환불·파일 없음·영수증 없는 결제 분리 · 같은 파일 한 번', async () => {
+    const { checkFolderInvariant } = require('../utils/evidenceBundle');
+    const ids = await fixtureIds();
+    const ra = await userBy("email = 'demo-restaurant@purplehere.com'");
+    if (!ids.A || !ra) return false;
+    const r = await request('GET', M(`kind=receipt&${NOV}&lang=ko`), null, ra);
+    const d = r.body?.data;
+    if (r.status !== 200 || !d) return false;
+    const row = (k) => d.rows.find(x => x.po_ids.includes(ids[k]));
+    const inv = checkFolderInvariant(d);
+    const a = row('A'), i1 = row('I1'), g = row('G1'), k0 = row('K0');
+    const ok = inv.length === 0
+      && a && a.amount === '120.50' && a.date === '2026-11-03' && /\/2026-11-03_RM120\.50_.*CHK-EVD-A\.jpg$/.test(a.zip_path)
+      && i1 && i1.date === '2026-11-30'                       // 23:30 MYT — UTC 로는 15:30 같은 날, 밀리지 않음
+      && !row('I2')                                             // 12-01 00:10 MYT — 11월 밖
+      && g && g.amount === '55.00' && g.po_ids.length === 2 && row('G2') === g
+      && k0 && k0.amount === '0.00'
+      && !row('D') && d.excluded.some(x => x.po_ids.includes(ids.D) && x.reason === 'refunded')
+      && !row('H') && d.missing_file.some(x => x.po_ids.includes(ids.H))
+      && d.missing_evidence.some(x => x.po_id === ids.C && x.amount === '42.00')
+      && d.totals.by_method.personal_open && d.totals.by_method.personal_reimbursed
+      && d.csv.list.content.startsWith('﻿') && d.folders.length >= 3;
+    if (!ok) console.log('    evidence receipt detail:', JSON.stringify({ inv, a, i1: i1 && i1.date, g: g && g.amount, totals: d.totals }).slice(0, 600));
+    return ok;
+  });
+
+  test('inventory', '증빙 자료 — 인보이스: 금액 = 대조 청구액 − 반품(payableFrom) · 날짜 없으면 받은 날 · 낸 것/안 낸 것 · 파일 내려받기 크기 일치', async () => {
+    const fs = require('fs');
+    const { checkFolderInvariant } = require('../utils/evidenceBundle');
+    const ids = await fixtureIds();
+    const ra = await userBy("email = 'demo-restaurant@purplehere.com'");
+    if (!ids.E || !ra) return false;
+    const r = await request('GET', M(`kind=invoice&${NOV}&lang=en`), null, ra);
+    const d = r.body?.data;
+    if (r.status !== 200 || !d) return false;
+    const e = d.rows.find(x => x.po_ids.includes(ids.E));
+    const f = d.rows.find(x => x.po_ids.includes(ids.F));
+    const unpaidOnly = await request('GET', M(`kind=invoice&${NOV}&pay=unpaid`), null, ra);
+    const file = await request('GET', `/evidence-export/file?kind=receipt&po_id=${ids.A}`, null, ra);
+    const disk = fs.statSync('/var/www/uploads/attachments/2026-11/chk-evd-a.jpg').size;
+    return checkFolderInvariant(d).length === 0
+      && e && e.amount === '335.00' && e.amount_basis === 'supplier_invoice' && e.date === '2026-11-13' && e.date_basis === 'invoice'
+      && f && f.date === '2026-11-10' && f.date_basis === 'received'
+      && unpaidOnly.status === 200 && !unpaidOnly.body.data.rows.some(x => x.po_ids.includes(ids.F))
+      && file.status === 200 && Number(file.headers['content-length']) === disk
+      && file.headers['x-content-type-options'] === 'nosniff' && /no-store/.test(file.headers['cache-control'] || '');
+  });
+}
+
+// ============================================
+// «할 일» 모아 보기 (2026-12-09 · .claude/fable-design-20261209-all-todos.md)
+//   읽기 전용. 익명 401 · 역할마다 실패 0 · 숫자(count) == 목록 합 · 역할 밖 종류 0 · 빨간 점과 같은 숫자.
+// ============================================
+function defineTodosTests() {
+  const jwtLib = require('jsonwebtoken');
+  const authFor = async (email) => {
+    const { sequelize } = require('../config/database');
+    const [[u]] = await sequelize.query('SELECT id FROM users WHERE email = ? LIMIT 1', { replacements: [email] });
+    return u ? { Authorization: `Bearer ${jwtLib.sign({ userId: u.id }, process.env.JWT_SECRET, { expiresIn: '5m' })}` } : null;
+  };
+  // 역할마다 나올 수 있는 종류(이 밖의 종류가 available 에 있으면 범위 새는 것)
+  const ALLOWED = {
+    restaurant: ['new_orders', 'reservations_pending', 'reorder_needed', 'po_drafts', 'po_arriving', 'brand_menu_updates', 'invoices_to_pay', 'leave_requests', 'payroll_issues', 'staff_requests', 'notices_unread', 'inquiries'],
+    brand: ['reorder_needed', 'po_drafts', 'po_arriving', 'incoming_orders', 'orders_to_ship', 'stock_short', 'invoices_to_pay', 'notices_unread', 'inquiries'],
+    foodcourt: ['incoming_orders', 'orders_to_ship', 'invoices_to_pay', 'notices_unread', 'inquiries'],
+    owner: ['po_approvals', 'invoices_to_pay', 'notices_unread', 'inquiries'],
+    supplier: ['incoming_orders', 'orders_to_ship', 'supplier_low_stock', 'contract_requests', 'receivables_overdue', 'notices_unread', 'inquiries'],
+    supplier_staff: ['notices_unread', 'inquiries'],
+    brand_manager: ['reorder_needed', 'po_drafts', 'po_arriving', 'incoming_orders', 'orders_to_ship', 'stock_short', 'invoices_to_pay', 'notices_unread', 'inquiries'],
+    foodcourt_manager: ['incoming_orders', 'orders_to_ship', 'invoices_to_pay', 'notices_unread', 'inquiries'],
+  };
+
+  test('security', '할 일 — 익명 GET /todos · /todos/count → 401', async () => {
+    const a = await request('GET', '/todos'); const b = await request('GET', '/todos/count');
+    return a.status === 401 && b.status === 401;
+  });
+
+  test('security', '할 일 — 데모 역할 8개: 실패 0 · 역할 밖 종류 0 · 숫자 == 목록 합 · 0건이어도 0 으로 숨기지 않음', async () => {
+    const { DEV_LOGIN_ROLE_TO_EMAIL } = require('../utils/devLoginAccounts');
+    for (const [as, allowed] of Object.entries(ALLOWED)) {
+      const auth = await authFor(DEV_LOGIN_ROLE_TO_EMAIL[as]);
+      if (!auth) { console.log(`      ${as}: 계정 없음`); return false; }
+      const full = await request('GET', '/todos', null, auth);
+      const cnt = await request('GET', '/todos/count', null, auth);
+      const d = full.body?.data; const c = cnt.body?.data;
+      if (full.status !== 200 || cnt.status !== 200 || !d || !c) { console.log(`      ${as}: ${full.status}/${cnt.status}`); return false; }
+      if (d.failed.length || c.failed.length) { console.log(`      ${as}: 실패 ${d.failed}`); return false; }
+      const leak = d.available.filter(k => !allowed.includes(k));
+      if (leak.length) { console.log(`      ${as}: 역할 밖 종류 ${leak}`); return false; }
+      const sum = d.kinds.reduce((s, k) => s + k.count, 0);
+      if (sum !== d.total || c.total !== d.total || c.available !== d.available.length) { console.log(`      ${as}: 합 ${sum} · 목록 ${d.total} · 숫자 ${c.total}`); return false; }
+      if (d.kinds.some(k => !d.available.includes(k.kind))) { console.log(`      ${as}: available 밖 종류가 목록에`); return false; }
+      if (d.kinds.some(k => (k.preview || []).length > 5 || (k.preview || []).length > k.count)) { console.log(`      ${as}: 미리보기 초과`); return false; }
+    }
+    return true;
+  });
+
+  test('pos', '할 일 — 빨간 점과 같은 숫자(데모 RA 낼 인보이스 · 데모 브랜드 새 판매 주문)', async () => {
+    const ra = await authFor('demo-restaurant@purplehere.com');
+    const bg = await authFor('demo-brand@purplehere.com');
+    if (!ra || !bg) return false;
+    const [t1, b1, t2, b2] = await Promise.all([
+      request('GET', '/todos/count', null, ra).then(() => request('GET', '/todos', null, ra)),
+      request('GET', '/badge-counts', null, ra),
+      request('GET', '/todos', null, bg),
+      request('GET', '/badge-counts', null, bg),
+    ]);
+    const k = (r, kind) => r.body?.data?.kinds?.find(x => x.kind === kind)?.count;
+    const ok = k(t1, 'invoices_to_pay') === b1.body?.data?.invoices
+      && k(t2, 'invoices_to_pay') === b2.body?.data?.invoices
+      && k(t2, 'incoming_orders') === b2.body?.data?.livePoCount;
+    if (!ok) console.log('      ', k(t1, 'invoices_to_pay'), b1.body?.data?.invoices, k(t2, 'invoices_to_pay'), b2.body?.data?.invoices, k(t2, 'incoming_orders'), b2.body?.data?.livePoCount);
+    return ok;
+  });
+
+  // 설계 §9-1 «숫자 = 목적지 화면» — 할 일 숫자를 그 종류의 «열기» 화면이 부르는 API 숫자와 대조한다.
+  //   (같은 배열 합·같은 함수 두 번 비교는 틀릴 수 없어서 시험이 아니다 — Fable 판정 2026-12-09)
+  test('pos', '할 일 — 숫자 = 목적지 화면 API 숫자 (매장·브랜드·공급업체·오너·SA 종류별)', async () => {
+    const { ARRIVING_STATUSES } = require('../utils/poStatuses');
+    const { sequelize } = require('../config/database');
+    const [[saRow]] = await sequelize.query("SELECT id FROM users WHERE role = 'System Admin' AND is_active = 1 ORDER BY id LIMIT 1");
+    const who = {
+      restaurant: await authFor('demo-restaurant@purplehere.com'),
+      brand: await authFor('demo-brand@purplehere.com'),
+      supplier: await authFor('demo-supplier@purplehere.com'),
+      owner: await authFor('demo-owner@purplehere.com'),
+      sa: saRow ? { Authorization: `Bearer ${jwtLib.sign({ userId: saRow.id }, process.env.JWT_SECRET, { expiresIn: '5m' })}` } : null,
+    };
+    if (Object.values(who).some(v => !v)) return false;
+    const get = async (path, auth) => { const r = await request('GET', path, null, auth); if (r.status !== 200) throw new Error(`${path} ${r.status}`); return r.body; };
+    const todo = async (auth) => { const d = (await get('/todos', auth)).data; return (kind) => { const k = d.kinds.find(x => x.kind === kind); if (!k) throw new Error(`종류 없음 ${kind}`); return k; }; };
+    const poTotal = async (auth, st) => (await get(`/purchase-orders?status=${st}&limit=1`, auth)).pagination.total;
+    const bad = [];
+    const eq = (label, a, b) => { if (a !== b) bad.push(`${label} 할일 ${a} ≠ 화면 ${b}`); };
+    try {
+      // 매장 관리자(데모 38)
+      let T = await todo(who.restaurant);
+      eq('RA 예약', T('reservations_pending').count, (await get('/reservations/restaurant/38/pending', who.restaurant)).data.length);
+      eq('RA 안 보낸 발주', T('po_drafts').count, await poTotal(who.restaurant, 'draft'));
+      let arr = 0; for (const st of ARRIVING_STATUSES) arr += await poTotal(who.restaurant, st);
+      eq('RA 받을 배송', T('po_arriving').count, arr);
+      eq('RA 휴가', T('leave_requests').count, (await get('/restaurants/38/attendance/leave/requests?status=pending', who.restaurant)).data.length);
+      eq('RA 급여', T('payroll_issues').count, (await get('/restaurants/38/payroll/issues/count', who.restaurant)).data.red);
+      eq('RA 연결 요청', T('staff_requests').count, (await get('/context-requests/pending-count', who.restaurant)).data.count);
+      const sg = (await get('/purchase-orders/suggestions', who.restaurant)).data.summary;
+      eq('RA 재고 발주', T('reorder_needed').count, (sg.out || 0) + (sg.order_now || 0));
+      // 브랜드(판매자 + 구매자)
+      T = await todo(who.brand);
+      let st = (await get('/seller-orders/stats', who.brand)).data;
+      eq('BG 새 주문', T('incoming_orders').count, st.pending);
+      eq('BG 출고할 주문', T('orders_to_ship').count, st.confirmed);
+      eq('BG 재고 모자람', T('stock_short').count, st.stock_short);
+      eq('BG 안 보낸 발주', T('po_drafts').count, await poTotal(who.brand, 'draft'));
+      // 공급업체
+      T = await todo(who.supplier);
+      st = (await get('/seller-orders/stats', who.supplier)).data;
+      const dash = (await get('/supplier/dashboard', who.supplier)).data;
+      eq('SUP 새 주문', T('incoming_orders').count, st.pending);
+      eq('SUP 출고할 주문', T('orders_to_ship').count, st.confirmed);
+      eq('SUP 재고 부족', T('supplier_low_stock').count, dash.low_stock_count);
+      // 오너 — 일회 발주 승인(정기 발주는 extra.standing 으로 따로)
+      T = await todo(who.owner);
+      const pa = T('po_approvals');
+      eq('OWNER 발주 승인', pa.count - ((pa.extra && pa.extra.standing) || 0), (await get('/purchase-orders/pending-approval', who.owner)).data.length);
+      // SA
+      T = await todo(who.sa);
+      eq('SA 연체', T('overdue_invoices_all').count, (await get('/admin-reports/overdue-invoices', who.sa)).data.length);
+      eq('SA 심각 경고', T('system_alerts').count, (await get('/system-logs/alerts-summary', who.sa)).data.criticalCount);
+    } catch (e) { bad.push(e.message); }
+    if (bad.length) console.log('      ' + bad.join(' · '));
+    return bad.length === 0;
+  });
+
+  test('security', '할 일 — 발주·인보이스 권한 없는 매장 직원에게 그 종류가 안 내려옴 · 매장 없는 사용자 0종', async () => {
+    const { collectTodos } = require('../services/todos');
+    const staff = await collectTodos({ id: 0, role: 'Staff', restaurant_id: 38, permissions: ['access_pos'] }, { preview: false });
+    const money = staff.available.filter(k => ['reorder_needed', 'po_drafts', 'po_arriving', 'invoices_to_pay', 'leave_requests', 'payroll_issues'].includes(k));
+    const none = await collectTodos({ id: 0, role: 'Restaurant Admin', restaurant_id: null, permissions: [] }, { preview: false });
+    const ok = money.length === 0 && staff.available.includes('new_orders') && none.total === 0;
+    if (!ok) console.log('      ', money, staff.available, none.total, none.available);
+    return ok;
+  });
+
+  test('pos', '할 일 — 서버 종류표가 모두 화면에 알려져 있음(화면 KNOWN_KINDS + 4언어 번역 제목)', async () => {
+    const fs = require('fs'); const path = require('path');
+    const { KINDS } = require('../services/todos/kinds');
+    const page = fs.readFileSync(path.join(__dirname, '../../dev-frontend/src/pages/Todos/TodosPage.tsx'), 'utf8');
+    const missing = [];
+    for (const k of KINDS) {
+      if (!page.includes(`'${k.kind}'`)) missing.push(`화면 ${k.kind}`);
+      for (const l of ['en', 'ko', 'zh', 'ms']) {
+        const j = JSON.parse(fs.readFileSync(path.join(__dirname, `../../dev-frontend/public/locales/${l}/todos.json`), 'utf8'));
+        if (!j.kinds?.[k.kind]?.title || !j.kinds?.[k.kind]?.open) missing.push(`${l} ${k.kind}`);
+      }
+    }
+    if (missing.length) console.log('      ' + missing.join(' · '));
+    return missing.length === 0;
   });
 }

@@ -1,0 +1,148 @@
+{
+  "title": "Tugasan",
+  "lead": "Semua yang menunggu anda, di satu tempat. Buka item untuk menguruskannya.",
+  "tabs": {
+    "all": "Semua",
+    "orders": "Pesanan & tempahan",
+    "stock": "Pembelian & stok",
+    "money": "Wang",
+    "people": "Orang",
+    "news": "Notis & pertanyaan"
+  },
+  "loading": "Memuatkan…",
+  "loadError": "Tidak dapat memuatkan tugasan anda.",
+  "retry": "Cuba lagi",
+  "failed": "Tidak dapat dimuatkan: {{list}}",
+  "emptyAll": "Tiada tugasan buat masa ini.",
+  "emptyTab": "Tiada tugasan di sini buat masa ini.",
+  "count_one": "{{count}} item",
+  "count_other": "{{count}} item",
+  "urgent": "Segera",
+  "open": "Buka",
+  "more": "+ {{count}} lagi",
+  "preview": {
+    "party_one": "{{count}} tetamu",
+    "party_other": "{{count}} tetamu",
+    "onHand": "Ada {{qty}}",
+    "due": "Tamat tempoh {{date}}",
+    "standing_one": "+ {{count}} pesanan tetap",
+    "standing_other": "+ {{count}} pesanan tetap",
+    "stock": {
+      "out": "Habis stok",
+      "order_now": "Pesan sekarang"
+    },
+    "po": {
+      "shipped": "Dihantar",
+      "in_transit": "Dalam perjalanan",
+      "delivered": "Sudah tiba",
+      "partial_received": "Diterima sebahagian"
+    }
+  },
+  "kinds": {
+    "new_orders": {
+      "title": "Pesanan baharu",
+      "open": "Buka Live Orders",
+      "urgent": "{{count}} menunggu"
+    },
+    "reservations_pending": {
+      "title": "Tempahan untuk disahkan",
+      "open": "Buka tempahan",
+      "urgent": "{{count}} hari ini"
+    },
+    "reorder_needed": {
+      "title": "Stok perlu dipesan semula",
+      "open": "Buka cadangan pesanan",
+      "urgent": "{{count}} habis stok"
+    },
+    "po_drafts": {
+      "title": "Pesanan belian belum dihantar",
+      "open": "Buka pesanan belum dihantar"
+    },
+    "po_arriving": {
+      "title": "Barang untuk diterima",
+      "open": "Buka barang untuk diterima",
+      "urgent": "{{count}} sudah tiba"
+    },
+    "brand_menu_updates": {
+      "title": "Kemas kini menu jenama",
+      "open": "Buka kemas kini menu jenama"
+    },
+    "po_approvals": {
+      "title": "Pesanan belian untuk diluluskan",
+      "open": "Buka kelulusan"
+    },
+    "incoming_orders": {
+      "title": "Pesanan baharu daripada pembeli",
+      "open": "Buka pesanan jualan",
+      "urgent": "{{count}} untuk disahkan"
+    },
+    "orders_to_ship": {
+      "title": "Pesanan untuk dihantar",
+      "open": "Buka pesanan untuk dihantar"
+    },
+    "stock_short": {
+      "title": "Pesanan kurang stok",
+      "open": "Buka pesanan jualan",
+      "urgent": "{{count}} kurang"
+    },
+    "supplier_low_stock": {
+      "title": "Produk stok rendah",
+      "open": "Buka stok",
+      "urgent": "{{count}} habis stok"
+    },
+    "contract_requests": {
+      "title": "Permintaan pelanggan baharu",
+      "open": "Buka pelanggan"
+    },
+    "receivables_overdue": {
+      "title": "Bayaran tertunggak untuk dikutip",
+      "open": "Buka invois dagangan",
+      "urgent": "{{count}} tertunggak"
+    },
+    "invoices_to_pay": {
+      "title": "Invois untuk dibayar",
+      "open": "Buka invois",
+      "urgent": "{{count}} tertunggak"
+    },
+    "overdue_invoices_all": {
+      "title": "Invois tertunggak",
+      "open": "Buka invois",
+      "urgent": "{{count}} tertunggak"
+    },
+    "leave_requests": {
+      "title": "Permohonan cuti untuk diluluskan",
+      "open": "Buka cuti",
+      "urgent": "{{count}} bermula tidak lama lagi"
+    },
+    "payroll_issues": {
+      "title": "Gaji untuk disemak",
+      "open": "Buka gaji",
+      "urgent": "{{count}} perlu dibetulkan"
+    },
+    "staff_requests": {
+      "title": "Permintaan sertai kakitangan",
+      "open": "Buka kakitangan"
+    },
+    "support_open": {
+      "title": "Permintaan sokongan untuk dijawab",
+      "open": "Buka sokongan"
+    },
+    "system_alerts": {
+      "title": "Amaran sistem kritikal",
+      "open": "Buka log sistem",
+      "urgent": "{{count}} kritikal"
+    },
+    "notices_unread": {
+      "title": "Notis belum dibaca",
+      "open": "Buka notis"
+    },
+    "inquiries": {
+      "title": "Pertanyaan dan balasan",
+      "open": "Buka pertanyaan"
+    },
+    "unknown": {
+      "title": "Lain-lain",
+      "open": "Buka"
+    }
+  }
+}

@@ -39,6 +39,7 @@ const { sendNotificationBatch } = require('../utils/notificationService');
 const bcrypt = require('bcrypt');
 const { currencySymbol } = require('../utils/currency');
 
+const { isLowStockProduct, isOverdueReceivable } = require('../utils/supplierTodoSignals');
 router.use(authenticateToken);
 router.use(requireSupplierScope);
 
@@ -137,7 +138,7 @@ router.get('/dashboard', async (req, res) => {
         // 주문제작·서비스는 재고를 세지 않는다 — 재고 금액·«재고 부족» 어디에도 넣지 않는다(2026-11-28 · TRADE_STRUCTURE §2-6)
         const counted = !p.product_kind || p.product_kind === 'stock';
         if (counted) inventory_value += stock * price;
-        if (counted && (stock <= 0 || (threshold > 0 && stock <= threshold))) {
+        if (isLowStockProduct(p)) {   // 판정 = utils/supplierTodoSignals 한 곳(할 일 메뉴와 같은 식 · 2026-12-09)
           low_stock_count += 1;
           if (lowStockItems.length < 5) {
             lowStockItems.push({ id: p.id, name: p.name, current_stock: stock, low_stock_threshold: threshold, unit: p.unit });
@@ -198,7 +199,7 @@ router.get('/dashboard', async (req, res) => {
       }
       if (inv.status === 'pending_payment') {
         outstanding_balance += total;
-        if (inv.due_date && new Date(inv.due_date) < now) {
+        if (isOverdueReceivable(inv, now)) {   // 판정 = utils/supplierTodoSignals (할 일 메뉴와 같은 식)
           overdue_invoices_count += 1;
         }
       }
@@ -1147,7 +1148,7 @@ router.get('/reports/summary', async (req, res) => {
         // 주문제작·서비스는 재고를 세지 않는다 — 재고 금액·«재고 부족» 어디에도 넣지 않는다(2026-11-28 · TRADE_STRUCTURE §2-6)
         const counted = !p.product_kind || p.product_kind === 'stock';
         if (counted) inventory_value += stock * price;
-        if (counted && (stock <= 0 || (threshold > 0 && stock <= threshold))) {
+        if (isLowStockProduct(p)) {   // 판정 = utils/supplierTodoSignals 한 곳(할 일 메뉴와 같은 식 · 2026-12-09)
           low_stock_count += 1;
         }
       }

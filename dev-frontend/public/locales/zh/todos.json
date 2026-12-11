@@ -1,0 +1,148 @@
+{
+  "title": "待办事项",
+  "lead": "所有等待处理的事项都在这里。点击即可前往处理。",
+  "tabs": {
+    "all": "全部",
+    "orders": "订单与预订",
+    "stock": "采购与库存",
+    "money": "资金",
+    "people": "人员",
+    "news": "公告与咨询"
+  },
+  "loading": "加载中…",
+  "loadError": "无法加载待办事项。",
+  "retry": "重试",
+  "failed": "无法加载：{{list}}",
+  "emptyAll": "目前没有待办事项。",
+  "emptyTab": "此分类目前没有待办事项。",
+  "count_one": "{{count}} 项",
+  "count_other": "{{count}} 项",
+  "urgent": "紧急",
+  "open": "打开",
+  "more": "+ 另外 {{count}} 项",
+  "preview": {
+    "party_one": "{{count}} 位",
+    "party_other": "{{count}} 位",
+    "onHand": "现有 {{qty}}",
+    "due": "到期 {{date}}",
+    "standing_one": "+ 定期订单 {{count}} 张",
+    "standing_other": "+ 定期订单 {{count}} 张",
+    "stock": {
+      "out": "缺货",
+      "order_now": "立即订货"
+    },
+    "po": {
+      "shipped": "已发出",
+      "in_transit": "运输中",
+      "delivered": "已到达",
+      "partial_received": "部分收货"
+    }
+  },
+  "kinds": {
+    "new_orders": {
+      "title": "新订单",
+      "open": "打开实时订单",
+      "urgent": "{{count}} 待处理"
+    },
+    "reservations_pending": {
+      "title": "待确认的预订",
+      "open": "打开预订",
+      "urgent": "今天 {{count}}"
+    },
+    "reorder_needed": {
+      "title": "需要补货",
+      "open": "打开订货建议",
+      "urgent": "缺货 {{count}}"
+    },
+    "po_drafts": {
+      "title": "未发送的采购订单",
+      "open": "打开待发送订单"
+    },
+    "po_arriving": {
+      "title": "待收货",
+      "open": "打开待收货订单",
+      "urgent": "已到 {{count}}"
+    },
+    "brand_menu_updates": {
+      "title": "品牌菜单更新",
+      "open": "打开品牌菜单更新"
+    },
+    "po_approvals": {
+      "title": "待审批的采购订单",
+      "open": "打开审批"
+    },
+    "incoming_orders": {
+      "title": "买家新订单",
+      "open": "打开销售订单",
+      "urgent": "{{count}} 待确认"
+    },
+    "orders_to_ship": {
+      "title": "待发货订单",
+      "open": "打开待发货订单"
+    },
+    "stock_short": {
+      "title": "库存不足的订单",
+      "open": "打开销售订单",
+      "urgent": "{{count}} 不足"
+    },
+    "supplier_low_stock": {
+      "title": "库存不足的商品",
+      "open": "打开库存",
+      "urgent": "缺货 {{count}}"
+    },
+    "contract_requests": {
+      "title": "新顾客合作请求",
+      "open": "打开顾客"
+    },
+    "receivables_overdue": {
+      "title": "逾期应收款",
+      "open": "打开交易发票",
+      "urgent": "逾期 {{count}}"
+    },
+    "invoices_to_pay": {
+      "title": "待付发票",
+      "open": "打开发票",
+      "urgent": "逾期 {{count}}"
+    },
+    "overdue_invoices_all": {
+      "title": "逾期发票",
+      "open": "打开发票",
+      "urgent": "逾期 {{count}}"
+    },
+    "leave_requests": {
+      "title": "待批准的请假",
+      "open": "打开请假",
+      "urgent": "即将开始 {{count}}"
+    },
+    "payroll_issues": {
+      "title": "需检查的工资",
+      "open": "打开工资",
+      "urgent": "需修正 {{count}}"
+    },
+    "staff_requests": {
+      "title": "员工加入请求",
+      "open": "打开员工"
+    },
+    "support_open": {
+      "title": "待回复的支持请求",
+      "open": "打开支持"
+    },
+    "system_alerts": {
+      "title": "严重系统警报",
+      "open": "打开系统日志",
+      "urgent": "严重 {{count}}"
+    },
+    "notices_unread": {
+      "title": "未读公告",
+      "open": "打开公告"
+    },
+    "inquiries": {
+      "title": "咨询与回复",
+      "open": "打开咨询"
+    },
+    "unknown": {
+      "title": "其他",
+      "open": "打开"
+    }
+  }
+}

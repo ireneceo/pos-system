@@ -21,6 +21,7 @@ const { Op } = require('sequelize');
 const PushSubscription = require('../models/PushSubscription');
 const PushLog = require('../models/PushLog');
 const User = require('../models/User');
+const fcmSender = require('./fcmSender');
 
 // Trusted push service hosts — endpoint validation guards against arbitrary URLs.
 const PUSH_SERVICE_HOSTS = [
@@ -181,6 +182,19 @@ async function sendPushToUser(userId, payload, opts = {}) {
   });
 
   for (const sub of subs) {
+    // 안드로이드 앱 줄(transport='fcm' · endpoint = FCM 토큰) — 판정은 위에서 끝났고 보내는 길만 다르다(D3).
+    if (sub.transport === 'fcm') {
+      const r = await fcmSender.send(sub.endpoint, payload);
+      if (r.ok) {
+        sent++;
+        await logPush({ user_id: userId, subscription_id: sub.id, category: payload.category, title: payload.title, body: payload.body, status: 'sent' });
+      } else {
+        failed++;
+        if (r.expired) await sub.update({ expired_at: new Date() });
+        await logPush({ user_id: userId, subscription_id: sub.id, category: payload.category, title: payload.title, body: payload.body, status: r.expired ? 'expired_endpoint' : 'failed', error_code: r.code ? String(r.code).slice(0, 50) : null, error_message: r.message });
+      }
+      continue;
+    }
     try {
       await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, body);
       sent++;

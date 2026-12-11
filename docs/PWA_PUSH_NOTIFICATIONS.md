@@ -188,3 +188,14 @@ VAPID_SUBJECT=mailto:noreply@purplehere.com
   - `detachPushOnLogout()` — 로그아웃 때 토큰 지우기 전에 서버 줄만 뗀다. 브라우저 구독은 남겨 다음 로그인 계정이 이어받는다.
 - 알림 설정 «켜기»는 허락이 이미 있어도 `subscribeToPush()`(이 기기 등록)를 부른다 — 예전엔 건너뛰어 껐다 켜면 알림이 끊겼다.
 - 검증: 실브라우저(가짜 구독 주소) 7단계 — A 로그인 A · 새로고침 줄 1개 · 로그아웃 0 · B 로그인 B · 로그아웃 없이 A 로그인 A · PIN 세션 새로고침 그대로 · 화면 오류 0. 서버 고치기 전엔 ④⑤ 실패(반증).
+
+## 10. 안드로이드 앱 알림(FCM) — 2026-12-11 (Irene «권고대로» A안)
+
+> 설계(단일 기준): `.claude/fable-design-20261211-android-fcm-push.md`. 아이폰은 그대로 홈 화면 앱(PWA) 웹 알림.
+
+- 앱(Capacitor WebView)은 웹 알림이 없어 앱으로 쓰는 기기는 알림 0 이었다 → 같은 장치에 **보내는 길 하나(FCM)와 칸 하나(`push_subscriptions.transport`)** 만 더했다. 판정(마스터·카테고리·매장별·조용한 시간)·«지금 로그인 계정» 규칙은 그대로.
+- 서버: `services/fcmSender.js`(FCM HTTP v1 직접 · google-auth-library · 새 의존성 0) · `pushService` 줄 반복 안 갈래 · `POST /api/push/subscribe` 본문 `{transport:'fcm', token, user_agent, replaces?}` · 마이그 `migrate-push-subscription-transport.js`(deploy — **코드보다 먼저** 운영에 적용).
+- 환경 변수: `FCM_SERVICE_ACCOUNT_FILE`(/opt/secrets · 600) · `FCM_ANDROID_PACKAGE`(개발 `.dev` · 운영 정식). 없으면 FCM 줄은 `failed/fcm_not_configured` 로만 남고 웹 알림은 영향 없음. `restricted_package_name` 으로 개발서버는 정식 앱에 못 보낸다.
+- 채널: `ph_urgent`(order_new·staff_call·kitchen_alert·order_status · 600초) · `ph_general`(나머지 · 24시간). 404 UNREGISTERED 만 줄 만료, 400 은 만료 안 함.
+- 앱: `@capacitor/push-notifications@8` · `mobile-app/src/nativePushBridge.js` → `window.__NATIVE_PUSH`(contract 1) · 앱이 화면에 떠 있을 땐 OS 알림 안 띄움(화면 카드가 뜸) · 0.5.0(code 11).
+- 화면: `services/push.ts` 같은 함수 안 앱 갈래 · `NativePushOpenHandler`(알림 누르면 같은 사이트 경로만 새로고침 없이 이동) · 알림 설정 카드에 아이폰(홈 화면 추가 안내 · iOS 16.4+)·앱 문구 4언어.

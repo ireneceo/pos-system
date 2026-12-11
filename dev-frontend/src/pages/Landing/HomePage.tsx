@@ -185,7 +185,7 @@ const HomePage: React.FC = () => {
     <LandingLayout>
       <SEOHead
         title="Cloud POS System for Restaurants"
-        description="PurpleHere is a subscription-based cloud POS system for restaurants, brands, and food courts. Real-time order management, inventory tracking, multi-location support. Start your 7-day free trial today."
+        description="PurpleHere is a cloud POS system for restaurants, brands and food courts in Malaysia — QR ordering, kitchen display, inventory and multi-outlet reports. Start a 7-day free trial."
         keywords="POS system, restaurant POS, cloud POS, food court management, brand management, order management, inventory tracking"
         ogType="website"
         canonicalUrl="https://purplehere.com"

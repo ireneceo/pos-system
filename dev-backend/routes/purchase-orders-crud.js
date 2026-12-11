@@ -633,6 +633,67 @@ async function brandStockItemSuggestionsFor(brandId) {
   return buildSuggestionRows({ subjects, usage, onOrder, committed, links, staging });
 }
 
+/**
+ * 매장 발주 제안 계산 — GET /api/purchase-orders/suggestions(매장 갈래)와 «할 일» 의 «재고 발주 필요»
+ * (services/todos)가 같이 부른다. 2026-12-09 라우트 안에서 함수로 뺐다(계산은 그대로).
+ * buyerEntity = requireBuyerRole 이 푼 { type:'restaurant', id }.
+ */
+async function restaurantSuggestionsFor(buyerEntity) {
+  const req = { buyerEntity };
+  const rid = parseInt(req.buyerEntity.id, 10);
+  const brandId = await parentBrandIdOf(rid);
+  const ingredients = await Ingredient.findAll({
+    where: {
+      [Op.or]: [
+        { restaurant_id: rid },
+        ...(brandId ? [{ owner_type: 'brand', brand_id: brandId }] : [])
+      ],
+      is_active: true,
+      // 2026-09-01(Q5): track_stock 조건 제거 — 스위치가 꺼졌다고 발주 화면에서 사라지면 안 된다
+      // 준비 재료(출처 = 레시피)는 **사는 물건이 아니라 만드는 물건**이라 발주 대상이 아니다
+      //   (2026-09-17 Fable 판정 불변식 5). 저재고 경보는 그대로 두되 — 그게 «만들 때» 신호다.
+      source_recipe_id: null
+    }
+  });
+
+  // 브랜드 재료의 재고·임계치는 이 매장의 오버레이가 진실 (지점마다 발주점이 다르다)
+  const sugOverlay = await overlayMapFor(rid, ingredients.filter(i => i.owner_type === 'brand').map(i => i.id));
+  const reorderMath = require('../utils/reorderMath');
+  const ids = ingredients.map(i => Number(i.id));
+  const [usage, onOrder, linkRows, staging] = await Promise.all([
+    reorderMath.ledgerUsage(rid, ids),
+    reorderMath.onOrderQty(rid, ids),
+    ids.length ? IngredientSellerProduct.findAll({
+      where: { ingredient_id: { [Op.in]: ids }, is_active: true },
+      order: [['is_preferred', 'DESC'], ['unit_price', 'ASC']]
+    }) : [],
+    reorderMath.stagingQty(rid, ids)
+  ]);
+  // 이 구매자 눈에 보이는 연결만(2026-10-04 — 형제 매장 연결 제외). 같은 순서면
+  // 매장이 직접 붙인 연결을 공용 연결보다 먼저 고른다 — 매장이 정한 거래처가 그 매장의 답이다.
+  const ingById = new Map(ingredients.map(i => [Number(i.id), i]));
+  const links = preferredLinkMap(linkRows, s => Number(s.ingredient_id),
+    s => sellerLinkVisible(s, ingById.get(Number(s.ingredient_id)), req.buyerEntity));
+
+  const subjects = ingredients.map(ing => {
+    const isBrandShared = ing.owner_type === 'brand';
+    const overlay = isBrandShared ? sugOverlay[ing.id] : null;
+    const eff = effectiveSettings(ing, overlay);
+    return {
+      id: Number(ing.id), name: ing.name, unit: ing.unit,
+      on_hand: isBrandShared ? (overlay ? parseFloat(overlay.current_stock) || 0 : 0) : (parseFloat(ing.current_stock) || 0),
+      min_stock: parseFloat(eff.min_stock) || 0,
+      manual_daily_usage: eff.manual_daily_usage,
+      lead_time_days: eff.lead_time_days,
+      safety_stock_percent: eff.safety_stock_percent,
+      min_order: parseFloat(ing.min_order) || 0,
+      owner_type: ing.owner_type,
+      is_brand_shared: isBrandShared
+    };
+  });
+  return buildSuggestionRows({ subjects, usage, onOrder, committed: new Map(), links, req, staging });
+}
+
 // ============================================
 // 9. GET /api/purchase-orders/suggestions
 //    (defined BEFORE /:id to avoid route collision)
@@ -654,58 +715,7 @@ router.get('/purchase-orders/suggestions', async (req, res) => {
       return res.json({ success: true, data: { groups: [], summary: null, computed_at: new Date().toISOString() } });
     }
 
-    const rid = parseInt(req.buyerEntity.id, 10);
-    const brandId = await parentBrandIdOf(rid);
-    const ingredients = await Ingredient.findAll({
-      where: {
-        [Op.or]: [
-          { restaurant_id: rid },
-          ...(brandId ? [{ owner_type: 'brand', brand_id: brandId }] : [])
-        ],
-        is_active: true,
-        // 2026-09-01(Q5): track_stock 조건 제거 — 스위치가 꺼졌다고 발주 화면에서 사라지면 안 된다
-        // 준비 재료(출처 = 레시피)는 **사는 물건이 아니라 만드는 물건**이라 발주 대상이 아니다
-        //   (2026-09-17 Fable 판정 불변식 5). 저재고 경보는 그대로 두되 — 그게 «만들 때» 신호다.
-        source_recipe_id: null
-      }
-    });
-
-    // 브랜드 재료의 재고·임계치는 이 매장의 오버레이가 진실 (지점마다 발주점이 다르다)
-    const sugOverlay = await overlayMapFor(rid, ingredients.filter(i => i.owner_type === 'brand').map(i => i.id));
-    const reorderMath = require('../utils/reorderMath');
-    const ids = ingredients.map(i => Number(i.id));
-    const [usage, onOrder, linkRows, staging] = await Promise.all([
-      reorderMath.ledgerUsage(rid, ids),
-      reorderMath.onOrderQty(rid, ids),
-      ids.length ? IngredientSellerProduct.findAll({
-        where: { ingredient_id: { [Op.in]: ids }, is_active: true },
-        order: [['is_preferred', 'DESC'], ['unit_price', 'ASC']]
-      }) : [],
-      reorderMath.stagingQty(rid, ids)
-    ]);
-    // 이 구매자 눈에 보이는 연결만(2026-10-04 — 형제 매장 연결 제외). 같은 순서면
-    // 매장이 직접 붙인 연결을 공용 연결보다 먼저 고른다 — 매장이 정한 거래처가 그 매장의 답이다.
-    const ingById = new Map(ingredients.map(i => [Number(i.id), i]));
-    const links = preferredLinkMap(linkRows, s => Number(s.ingredient_id),
-      s => sellerLinkVisible(s, ingById.get(Number(s.ingredient_id)), req.buyerEntity));
-
-    const subjects = ingredients.map(ing => {
-      const isBrandShared = ing.owner_type === 'brand';
-      const overlay = isBrandShared ? sugOverlay[ing.id] : null;
-      const eff = effectiveSettings(ing, overlay);
-      return {
-        id: Number(ing.id), name: ing.name, unit: ing.unit,
-        on_hand: isBrandShared ? (overlay ? parseFloat(overlay.current_stock) || 0 : 0) : (parseFloat(ing.current_stock) || 0),
-        min_stock: parseFloat(eff.min_stock) || 0,
-        manual_daily_usage: eff.manual_daily_usage,
-        lead_time_days: eff.lead_time_days,
-        safety_stock_percent: eff.safety_stock_percent,
-        min_order: parseFloat(ing.min_order) || 0,
-        owner_type: ing.owner_type,
-        is_brand_shared: isBrandShared
-      };
-    });
-    const data = await buildSuggestionRows({ subjects, usage, onOrder, committed: new Map(), links, req, staging });
+    const data = await restaurantSuggestionsFor(req.buyerEntity);
     res.json({ success: true, data });
   } catch (err) {
     console.error('GET /api/purchase-orders/suggestions error:', err);
@@ -1722,3 +1732,4 @@ module.exports = router;
 // (Express router 는 함수라 프로퍼티를 붙여도 `require(...)` 를 라우터로 쓰는 기존 호출부는 그대로다.)
 module.exports.createPurchaseOrderCore = createPurchaseOrderCore;
 module.exports.brandStockItemSuggestionsFor = brandStockItemSuggestionsFor;
+module.exports.restaurantSuggestionsFor = restaurantSuggestionsFor;

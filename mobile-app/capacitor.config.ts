@@ -34,6 +34,11 @@ const config: CapacitorConfig = {
     SystemBars: {
       insetsHandling: 'disable'
     },
+    // 앱 알림(FCM · 2026-12-11 설계 fable-design-20261211-android-fcm-push D5): 앱이 화면에 떠 있을 때는 OS 알림을
+    // 띄우지 않는다 — 그때는 화면 안 카드+소리(NotificationToaster)가 이미 뜬다(두 번 울림 방지).
+    PushNotifications: {
+      presentationOptions: []
+    },
     // NativePrint plugin (Kotlin) backs window.__NATIVE_PRINT (the §4 contract shared
     // with the Windows app) and the Android-only window.__NATIVE_PRINT_SETUP (printer
     // registration / BT permission — read by the web Settings page only).

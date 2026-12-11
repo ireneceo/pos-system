@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { Modal } from '../../components/UI/Modal';
 import { Button } from '../../components/UI/Button';
 import { attendanceApi, AttendanceRecord, StaffProfile, toLocalInput, fromLocalInput } from './attendanceApi';
-import { Field, TextInput, TextArea, Select, ErrorBox, Muted } from './attendanceStyles';
+import { Field, TextInput, TextArea, Select, ErrorBox, InfoBox, Muted } from './attendanceStyles';
 import { formatDateTime } from '../../utils/dateFormat';
 
 interface Props {
@@ -17,14 +17,19 @@ interface Props {
   staff?: StaffProfile[];
   onClose: () => void;
   onSaved: () => void;
+  /** 수동 추가 시 미리 채울 직원·날짜(급여 창 «Add record») */
+  defaultUserId?: number;
+  defaultDate?: string;
 }
 
-const CorrectRecordModal: React.FC<Props> = ({ restaurantId, timeZone, record, staff = [], onClose, onSaved }) => {
+const CorrectRecordModal: React.FC<Props> = ({ restaurantId, timeZone, record, staff = [], onClose, onSaved, defaultUserId, defaultDate }) => {
   const { t } = useTranslation('attendance');
   const adding = !record;
-  const [userId, setUserId] = useState<string>(record ? String(record.user_id) : '');
-  const [inAt, setInAt] = useState(toLocalInput(record?.clock_in_at, timeZone));
-  const [outAt, setOutAt] = useState(toLocalInput(record?.clock_out_at, timeZone));
+  const [userId, setUserId] = useState<string>(record ? String(record.user_id) : (defaultUserId ? String(defaultUserId) : ''));
+  const [inAt, setInAt] = useState(record ? toLocalInput(record.clock_in_at, timeZone) : (defaultDate ? `${defaultDate}T09:00` : ''));
+  const [outAt, setOutAt] = useState(record ? toLocalInput(record.clock_out_at, timeZone) : (defaultDate ? `${defaultDate}T18:00` : ''));
+  // 급여를 이미 마감한 달의 기록을 고치면 — 저장은 되지만 급여는 그대로(다시 열어야 반영) · 설계 fable-design-20261205-payroll §5
+  const [finalizedNote, setFinalizedNote] = useState(false);
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
 
@@ -40,6 +45,7 @@ const CorrectRecordModal: React.FC<Props> = ({ restaurantId, timeZone, record, s
       ? await attendanceApi(restaurantId, '/records', { method: 'POST', body: { user_id: Number(userId), clock_in_at: inIso, clock_out_at: outIso, reason } })
       : await attendanceApi(restaurantId, `/records/${record!.id}`, { method: 'PATCH', body: { clock_in_at: inIso, clock_out_at: outIso, reason } });
     if (!r.ok) { setError(r.message || t('errors.save', 'Could not save')); return; }
+    if ((r.data as { payroll_finalized?: boolean } | null)?.payroll_finalized) { setFinalizedNote(true); return; }
     onSaved();
   };
 
@@ -49,14 +55,21 @@ const CorrectRecordModal: React.FC<Props> = ({ restaurantId, timeZone, record, s
       onClose={onClose}
       title={adding ? t('correct.addTitle', 'Add a record') : t('correct.title', 'Correct record')}
       size="small"
-      footer={
+      footer={finalizedNote ? (
+        <Button variant="primary" onClick={onSaved}>{t('actions.close', 'Close')}</Button>
+      ) : (
         <>
           <Button variant="cancel" onClick={onClose}>{t('actions.cancel', 'Cancel')}</Button>
           <Button variant="primary" onClick={save}>{t('actions.save', 'Save')}</Button>
         </>
-      }
+      )}
     >
       {error && <ErrorBox>{error}</ErrorBox>}
+      {finalizedNote && (
+        <InfoBox data-testid="correct-payroll-finalized">
+          {t('correct.payrollFinalized', 'Saved. Payroll for this month is already finalized, so pay did not change. To change pay, reopen the month in Payroll.')}
+        </InfoBox>
+      )}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         {adding ? (
           <Field>

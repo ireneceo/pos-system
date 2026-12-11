@@ -47,7 +47,8 @@
       },
       "recent_failures": {
         "title": "Kegagalan cetak terkini",
-        "count": "{{n}} cetakan gagal dalam {{hours}} jam yang lalu."
+        "count": "{{n}} cetakan gagal dalam {{hours}} jam lepas (disahkan dicetak: {{okCount}}).",
+        "noSignal": "Tiada laporan gagal, tetapi tiada pengesahan cetak juga — {{orders}} pesanan dalam {{hours}} jam lepas. Tidak dapat dipastikan sama ada tiket keluar."
       },
       "device_reports_fresh": {
         "title": "Daftar masuk POS pencetak",
@@ -150,7 +151,8 @@
       "unprinted": "Belum dicetak",
       "recentFails": "Gagal (24j)",
       "autoDevice": "Peranti pencetak",
-      "lastResponse": "Respons terakhir"
+      "lastResponse": "Respons terakhir",
+      "printed24h": "Dicetak (24j)"
     },
     "severity": {
       "critical": "Perhatian",
@@ -194,7 +196,8 @@
         "unprinted_orders": "Cetak automatik hidup, pesanan tidak dicetak",
         "multi_auto_print": "Beberapa peranti cetak automatik",
         "old_app": "Versi aplikasi lama",
-        "settings_blocked": "Perubahan tetapan pencetak disekat"
+        "settings_blocked": "Perubahan tetapan pencetak disekat",
+        "no_success_signal": "Tiada pengesahan cetak"
       },
       "detail": {
         "setup_gap": "Tiket tidak akan dicetak: {{kitchens}}",
@@ -202,8 +205,17 @@
         "unprinted_orders": "{{n}} pesanan menunggu lebih 10 minit — {{orders}}",
         "multi_auto_print": "{{n}} peranti ditetapkan cetak automatik",
         "old_app": "{{devices}} — kemas kini ke {{min}} atau lebih baharu",
-        "settings_blocked": "{{n}} percubaan oleh akaun bukan pentadbir dalam 24 jam"
+        "settings_blocked": "{{n}} percubaan oleh akaun bukan pentadbir dalam 24 jam",
+        "no_success_signal": "{{n}} pesanan dalam 24j tetapi tiada pengesahan cetak — tidak pasti tiket keluar",
+        "signals": " · disahkan dicetak {{ok}} / {{orders}} pesanan · kejayaan terakhir {{ago}}"
       }
+    },
+    "printed24h": {
+      "value": "{{ok}} disahkan / {{orders}} pesanan",
+      "retry": "{{n}} dicuba semula",
+      "last": "terakhir {{ago}}",
+      "none": "Tiada aktiviti",
+      "manual": "Cetakan manual — tidak dikira"
     }
   }
 }

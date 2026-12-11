@@ -18,6 +18,8 @@ import LateNoticeModal from './LateNoticeModal';
 import LateReasonPicker, { LateBadge } from './LateReasonPicker';
 import { Card, CardTitle, Muted, Row, Spacer, Badge, Dot, ErrorBox, InfoBox, TextInput, PersonGrid, PersonCard, PersonName } from './attendanceStyles';
 import LeaveRequestModal from './LeaveRequestModal';
+import MyPaySection from './payroll/MyPaySection';
+import { useStore } from '../../contexts/StoreContext';
 import { statusTone } from './tabs/LeaveTab';
 import NetworkStatus from './NetworkStatus';
 
@@ -72,6 +74,8 @@ const MyAttendancePage: React.FC = () => {
   const [schedule, setSchedule] = useState<ScheduleDay[]>([]);
   const [mealBreaks, setMealBreaks] = useState<MealBreak[]>([]);
   const tz = status?.time_zone || 'Asia/Kuala_Lumpur';
+  const { operationSettings } = useStore();
+  const currency = (operationSettings as { currency?: string })?.currency || 'MYR';
 
   const load = useCallback(async () => {
     const s = await attendanceApi<Status>(restaurantId, '/me/status');
@@ -118,9 +122,13 @@ const MyAttendancePage: React.FC = () => {
       return;
     }
     setNeedPin(false); setAdminPin(''); setLateReason(null);
-    setNotice(action === 'in'
+    // 급여 연동(2026-12-05 §4-2): 이번 달 누적 시간 · 퇴근 안 찍은 지난 날
+    const hrs = (r.data as { hours?: { month_minutes: number; open_issue_date: string | null } | null }).hours;
+    setNotice((action === 'in'
       ? t('my.clockedIn', 'Clocked in at {{time}}', { time: formatTime(r.data.record.clock_in_at, tz) })
-      : t('my.clockedOut', 'Clocked out at {{time}} · {{hours}} worked', { time: formatTime(r.data.record.clock_out_at, tz), hours: formatMinutes(r.data.record.minutes) }));
+      : t('my.clockedOut', 'Clocked out at {{time}} · {{hours}} worked', { time: formatTime(r.data.record.clock_out_at, tz), hours: formatMinutes(r.data.record.minutes) }))
+      + (hrs ? ` · ${t('clock.monthHours', 'this month {{hours}}', { hours: formatMinutes(hrs.month_minutes) })}` : '')
+      + (hrs?.open_issue_date ? ` · ${t('clock.openIssue', 'no clock-out on {{date}} — tell your manager', { date: hrs.open_issue_date })}` : ''));
     load();
   };
 
@@ -255,6 +263,8 @@ const MyAttendancePage: React.FC = () => {
             <Muted style={{ marginTop: 8 }}>{t('my.scheduleHelp', 'Your manager sets your hours. Ask them if something is wrong.')}</Muted>
           </Card>
         )}
+
+        <MyPaySection restaurantId={restaurantId} currency={currency} />
 
         <Card>
           <Row>

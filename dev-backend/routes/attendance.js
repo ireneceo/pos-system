@@ -34,6 +34,17 @@ const RR = require('../utils/rosterRules');
 
 const IDEMPOTENT_MS = 60 * 1000;
 
+// 급여 연동(2026-12-05 · .claude/fable-design-20261205-payroll.md §4-4·§6) — 응답에 칸만 더한다(판정·저장 로직 무변경).
+// 실패해도 출퇴근은 그대로 성공시킨다. 금액은 절대 싣지 않는다(공용 태블릿).
+async function payrollHints(restaurantId, userId, store) {
+  try { return await require('../utils/payrollFacts').clockSummary(restaurantId, userId, store); }
+  catch (e) { console.error('[attendance] payroll hints:', e.message); return null; }
+}
+async function payrollFinalizedFor(restaurantId, workDate) {
+  try { return await require('../utils/payrollFacts').isMonthFinalized(restaurantId, workDate); }
+  catch (e) { console.error('[attendance] payroll finalized check:', e.message); return false; }
+}
+
 // PIN 은 4자리 — 대입 공격을 세션 사용자·매장 단위로 막는다(태블릿 하나에서 1분 20회)
 const pinLimiter = rateLimit({
   windowMs: 60 * 1000, max: 20,
@@ -133,11 +144,11 @@ async function checkNetwork(req, store, restaurantId, adminPin, transaction) {
     return { network: 'ok' };
   }
   if (adminPin) {
-    if (!/^\d{4}$/.test(String(adminPin))) return { error: [401, 'INVALID_ADMIN_PIN', 'Invalid manager PIN'] };
+    if (!/^\d{4}$/.test(String(adminPin))) return { error: [400, 'INVALID_ADMIN_PIN', 'Invalid manager PIN'] };
     // PIN 조회 한 곳(utils/storePin · 2026-11-13) — 본래 관리자 → 매장 관리자 모자 · 비활성 제외. 관리자 역할만 통과.
     const holder = await require('../utils/storePin').findStorePinHolder(restaurantId, String(adminPin), { nativeRoles: ['Restaurant Admin'], transaction });
     const ra = holder && holder.role === 'Restaurant Admin' ? holder.user : null;
-    if (!ra || !isActiveUser(ra)) return { error: [401, 'INVALID_ADMIN_PIN', 'Invalid manager PIN'] };
+    if (!ra || !isActiveUser(ra)) return { error: [400, 'INVALID_ADMIN_PIN', 'Invalid manager PIN'] };
     if (store.settings.pin_override_registers_network) {
       await registerNetwork(restaurantId, ip, { source: 'pin_override', label: 'Auto (manager PIN)', userId: ra.id, transaction });
     }
@@ -147,18 +158,19 @@ async function checkNetwork(req, store, restaurantId, adminPin, transaction) {
 }
 
 /**
- * 태블릿 PIN → 직원 1명(근무지원 §3-4). 0명 = 401 INVALID_PIN · 2명 이상이고 user_id 없음 = 409 PIN_AMBIGUOUS(후보 목록).
- * user_id 가 오면 후보 안에서만(후보 밖이면 401). 응답을 보냈으면 null.
+ * ⚠ 틀린 PIN·관리자 PIN 은 400 — 401 을 주면 화면 공용 통신(utils/httpClient)이 «로그인 끊김» 으로 보고 태블릿을 로그아웃시킨다(2026-12-06).
+ * 태블릿 PIN → 직원 1명(근무지원 §3-4). 0명 = 400 INVALID_PIN · 2명 이상이고 user_id 없음 = 409 PIN_AMBIGUOUS(후보 목록).
+ * user_id 가 오면 후보 안에서만(후보 밖이면 400). 응답을 보냈으면 null.
  */
 async function pickPinTarget(res, restaurantId, store, pin, userId) {
   const today = localDate(new Date(), store.tz);
   const list = await findClockTarget(restaurantId, pin, today, W.addDays(today, -1));
   if (userId != null && userId !== '') {
     const t = list.find(u => u.id === Number(userId));
-    if (!t) { fail(res, 401, 'INVALID_PIN', 'Invalid PIN'); return null; }
+    if (!t) { fail(res, 400, 'INVALID_PIN', 'Invalid PIN'); return null; }
     return t;
   }
-  if (!list.length) { fail(res, 401, 'INVALID_PIN', 'Invalid PIN'); return null; }
+  if (!list.length) { fail(res, 400, 'INVALID_PIN', 'Invalid PIN'); return null; }
   if (list.length > 1) {
     const names = await placeNames(list.map(u => u.restaurant_id));
     res.status(409).json({ success: false, code: 'PIN_AMBIGUOUS', message: 'More than one person uses this PIN here — pick your name',
@@ -189,7 +201,7 @@ router.post('/clock', ...common, pinLimiter, async (req, res) => {
       const sessionOk = req.user.role === 'System Admin'
         || (belongs(req.user, restaurantId) && (req.user.role === 'Restaurant Admin' || (req.user.permissions || []).includes('access_pos')));
       if (!sessionOk) return fail(res, 403, 'FORBIDDEN', 'The time clock needs a POS session');
-      if (!/^\d{4}$/.test(String(pin_code || ''))) return fail(res, 401, 'INVALID_PIN', 'Invalid PIN');
+      if (!/^\d{4}$/.test(String(pin_code || ''))) return fail(res, 400, 'INVALID_PIN', 'Invalid PIN');
       // 태블릿 PIN 후보 — 이 매장 소속 + 오늘(어제) 이 매장으로 지원 온 직원(근무지원 §3-4)
       const picked = await pickPinTarget(res, restaurantId, store, String(pin_code), req.body?.user_id);
       if (!picked) return undefined;
@@ -259,7 +271,7 @@ router.post('/clock', ...common, pinLimiter, async (req, res) => {
         try { const n = await linkLateNotice(homeId, target.id, rec, judged, req.body || {}, req.user.id); reason = n?.reason_code || null; }
         catch (e) { console.error('[attendance] late notice on clock-in:', e.message); }
         const late = judged.late_minutes > 0 ? { minutes: judged.late_minutes, scheduled_start_at: judged.scheduled_start_at, reason_code: reason } : null;
-        return res.status(201).json({ success: true, data: { record: recordView(rec, homeStore.tz, names), user: who, late } });
+        return res.status(201).json({ success: true, data: { record: recordView(rec, homeStore.tz, names), user: who, late, hours: await payrollHints(homeId, target.id, homeStore) } });
       } catch (e) {
         // 동시에 두 번 눌러 UNIQUE(open_user_id) 에 걸림 = 이미 출근
         if (e.name === 'SequelizeUniqueConstraintError') return fail(res, 409, 'ALREADY_CLOCKED_IN', 'Already clocked in');
@@ -286,7 +298,7 @@ router.post('/clock', ...common, pinLimiter, async (req, res) => {
       return { record: open };
     });
     if (!result) return fail(res, 404, 'NO_OPEN_SESSION', 'Not clocked in');
-    return res.json({ success: true, data: { record: (await recordViews([result.record], homeStore.tz))[0], user: who, repeated: !!result.repeated } });
+    return res.json({ success: true, data: { record: (await recordViews([result.record], homeStore.tz))[0], user: who, repeated: !!result.repeated, hours: await payrollHints(homeId, target.id, homeStore) } });
   } catch (e) {
     return serverError(res, e, 'clock');
   }
@@ -300,7 +312,7 @@ router.post('/pin-lookup', ...common, pinLimiter, async (req, res) => {
       || (belongs(req.user, restaurantId) && (req.user.role === 'Restaurant Admin' || (req.user.permissions || []).includes('access_pos')));
     if (!sessionOk) return fail(res, 403, 'FORBIDDEN', 'The time clock needs a POS session');
     const pin = String(req.body?.pin_code || '');
-    if (!/^\d{4}$/.test(pin)) return fail(res, 401, 'INVALID_PIN', 'Invalid PIN');
+    if (!/^\d{4}$/.test(pin)) return fail(res, 400, 'INVALID_PIN', 'Invalid PIN');
     const store = await loadStore(restaurantId);
     const target = await pickPinTarget(res, restaurantId, store, pin, req.body?.user_id);
     if (!target) return undefined;
@@ -344,6 +356,7 @@ router.get('/me/status', ...common, requireOwnStaff, async (req, res) => {
       shift: sf.shift, late_notice: sf.late_notice,
       work_place: placeId ? (names.get(placeId) || null) : null,
       on_store_network: onStoreNetwork,
+      hours: await payrollHints(rid(req), req.user.id, store),
       settings: {
         network_restriction: netStore.settings.network_restriction,
         allow_self_clock: store.settings.allow_self_clock,
@@ -572,7 +585,7 @@ router.patch('/records/:id', ...admin, async (req, res) => {
       if (e.name === 'SequelizeUniqueConstraintError') return fail(res, 409, 'ALREADY_CLOCKED_IN', 'This staff member already has an open record');
       throw e;
     }
-    return res.json({ success: true, data: (await recordViews([rec], store.tz))[0] });
+    return res.json({ success: true, data: { ...(await recordViews([rec], store.tz))[0], payroll_finalized: await payrollFinalizedFor(rid(req), rec.work_date) } });
   } catch (e) { return serverError(res, e, 'records patch'); }
 });
 
@@ -608,7 +621,7 @@ router.post('/records', ...admin, async (req, res) => {
       corrected_by: req.user.id, corrected_at: new Date(), correction_reason: reason.slice(0, 500),
       clock_in_ip: clientIp(req),
     });
-    return res.status(201).json({ success: true, data: (await recordViews([rec], store.tz))[0] });
+    return res.status(201).json({ success: true, data: { ...(await recordViews([rec], store.tz))[0], payroll_finalized: await payrollFinalizedFor(restaurantId, rec.work_date) } });
   } catch (e) { return serverError(res, e, 'records post'); }
 });
 

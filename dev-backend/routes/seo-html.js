@@ -23,13 +23,20 @@ const { Op } = require('sequelize');
 const Content = require('../models/Content');
 const ContentCategory = require('../models/ContentCategory');
 const CompanySettings = require('../models/CompanySettings');
+const PlanTemplate = require('../models/PlanTemplate');
+const PlanPrice = require('../models/PlanPrice');
 const { SITE, STATIC_PAGES, NEWS_CATEGORY_SLUGS } = require('../config/seoPages');
+const { pageBodyHtml, featureCatalog, faqSchema, planOffers } = require('../utils/seoLandingBody');
 
 const router = express.Router();
 
 const BUILD_DIR = process.env.FRONTEND_BUILD_DIR
   || (process.env.NODE_ENV === 'production' ? '/var/www/production-frontend/build' : '/var/www/dev-frontend-build');
 const TEMPLATE_PATH = path.join(BUILD_DIR, 'index.html');
+// 화면 i18n 과 같은 파일(빌드에 복사된 public/locales) — 본문 글의 원본 (2026-12-06 SEO/AEO)
+const LANDING_PATH = path.join(BUILD_DIR, 'locales', 'en', 'landing.json');
+// 로고: /logo.png 는 없다(운영 404 · 2026-12-06 실측) — 실제 있는 512px 로고
+const LOGO_URL = `${SITE}/logo512.png`;
 
 const esc = (s) => String(s == null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -44,6 +51,63 @@ function readTemplate() {
     tplCache = { mtimeMs: st.mtimeMs, html: fs.readFileSync(TEMPLATE_PATH, 'utf8') };
   }
   return tplCache.html;
+}
+
+// ── 랜딩 글(landing.json): 새 빌드면 mtime 이 바뀌어 다시 읽힌다. 못 읽으면 null → 본문은 예전처럼 제목·설명만
+let landingCache = { mtimeMs: 0, data: null };
+function readLanding() {
+  try {
+    const st = fs.statSync(LANDING_PATH);
+    if (!landingCache.data || st.mtimeMs !== landingCache.mtimeMs) {
+      landingCache = { mtimeMs: st.mtimeMs, data: JSON.parse(fs.readFileSync(LANDING_PATH, 'utf8')) };
+    }
+    return landingCache.data;
+  } catch (e) {
+    console.error('[seo-html] landing.json read failed:', e.message);
+    return null;
+  }
+}
+
+// ── 요금표·FAQ: 공개 API(/api/public/plans · /api/contents/public/faq?lang=en)와 같은 범위. 1분 캐시
+let dataCache = { at: 0, plans: [], faqs: [] };
+async function getLandingData() {
+  if (Date.now() - dataCache.at < 60 * 1000) return dataCache;
+  try {
+    const plans = await PlanTemplate.findAll({
+      where: { is_active: true },
+      attributes: ['id', 'name', 'display_name', 'base_price_monthly', 'base_price_annual', 'plan_target',
+        'order_limit', 'menu_item_limit', 'staff_limit', 'restaurant_limit', 'manager_limit', 'included_modules'],
+      order: [['plan_target', 'ASC'], ['sort_order', 'ASC'], ['base_price_monthly', 'ASC']],
+    });
+    const prices = await PlanPrice.findAll({
+      where: { plan_id: { [Op.in]: plans.map((p) => p.id).concat(0) }, is_active: true },
+      attributes: ['plan_id', 'currency', 'monthly_price', 'annual_price'],
+    });
+    const planRows = plans.map((p) => {
+      const j = p.toJSON();
+      let mods = j.included_modules;
+      if (typeof mods === 'string') { try { mods = JSON.parse(mods); } catch { mods = []; } }
+      j.included_modules = Array.isArray(mods) ? mods : [];
+      j.currency_prices = {};
+      for (const r of prices.filter((x) => x.plan_id === j.id)) {
+        j.currency_prices[r.currency] = { monthly: parseFloat(r.monthly_price), annual: parseFloat(r.annual_price) };
+      }
+      return j;
+    });
+    const faqs = (await Content.findAll({
+      where: { type: 'faq', status: 'published', language: 'en' },
+      order: [['sort_order', 'ASC'], ['created_at', 'DESC']],
+      attributes: ['title', 'content', 'sort_order'],
+      include: [{ model: ContentCategory, as: 'category', attributes: ['slug', 'name', 'sort_order'] }],
+    })).map((f) => f.toJSON());
+    // 화면처럼 분류 순서대로 모은다
+    faqs.sort((a, b) => ((a.category && a.category.sort_order) || 0) - ((b.category && b.category.sort_order) || 0));
+    dataCache = { at: Date.now(), plans: planRows, faqs };
+  } catch (e) {
+    console.error('[seo-html] landing data failed:', e.message);
+    dataCache = { ...dataCache, at: Date.now() };
+  }
+  return dataCache;
 }
 
 // ── 사이트 이름: 화면 SEOHead 와 같은 규칙(`제목 | site_name`). 1분 캐시
@@ -148,20 +212,68 @@ async function postListHtml(isNews) {
   return `<ul>${posts.map((p) => `<li><a href="${base}/${encodeURIComponent(p.slug)}">${esc(p.title)}</a>${p.excerpt ? ` — ${esc(p.excerpt)}` : ''}</li>`).join('')}</ul>`;
 }
 
+// 홈·요금·기능에 붙는 회사·제품 구조화 데이터 (화면 SEOHead 의 Organization·SoftwareApplication 과 같은 «@id»)
+function organizationLd(siteName) {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'Organization',
+    '@id': `${SITE}/#organization`,
+    name: siteName,
+    legalName: 'GIT CONSULTING SDN. BHD.',
+    url: SITE,
+    logo: LOGO_URL,
+    address: { '@type': 'PostalAddress', addressCountry: 'MY' },
+    contactPoint: { '@type': 'ContactPoint', contactType: 'sales', url: `${SITE}/contact`, areaServed: 'MY', availableLanguage: ['English', 'Malay', 'Chinese'] },
+  };
+}
+function softwareLd(L, plans) {
+  const cat = L ? featureCatalog(L) : {};
+  const featureList = [...new Set([].concat(...Object.values(cat)).map((f) => f.title))].slice(0, 40);
+  const offers = planOffers(plans);
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'SoftwareApplication',
+    '@id': `${SITE}/#software`,
+    name: 'PurpleHere POS',
+    applicationCategory: 'BusinessApplication',
+    applicationSubCategory: 'Restaurant POS',
+    operatingSystem: 'Web browser, Android, Windows',
+    url: SITE,
+    description: 'Cloud POS and restaurant management platform for restaurants, multi-outlet brands, food courts, owners and suppliers — POS, QR mobile ordering, kitchen display, inventory, purchasing, staff and billing.',
+    provider: { '@id': `${SITE}/#organization` },
+    ...(featureList.length ? { featureList } : {}),
+    ...(offers.length ? { offers } : {}),
+  };
+}
+
 async function renderStatic(page, tpl) {
   const siteName = await getSiteName();
   const canonical = page.loc === '/' ? SITE : SITE + page.loc;
-  const jsonLd = page.loc === '/'
-    ? [{ '@context': 'https://schema.org', '@type': 'WebSite', name: siteName, url: SITE }]
-    : [breadcrumb([{ name: 'Home', url: SITE }, { name: page.title.split(/ [-—|] /)[0], url: canonical }])];
+  const L = readLanding();
+  const needsData = ['/', '/pricing', '/faq', '/features'].includes(page.loc);
+  const { plans, faqs } = needsData ? await getLandingData() : { plans: [], faqs: [] };
+  const crumbs = breadcrumb([{ name: 'Home', url: SITE }, { name: page.title.split(/ [-—|] /)[0], url: canonical }]);
+  let jsonLd;
+  if (page.loc === '/') {
+    jsonLd = [{ '@context': 'https://schema.org', '@type': 'WebSite', '@id': `${SITE}/#website`, name: siteName, url: SITE, publisher: { '@id': `${SITE}/#organization` } },
+      organizationLd(siteName), softwareLd(L, plans)];
+  } else if (page.loc === '/pricing' || page.loc === '/features') {
+    jsonLd = [crumbs, organizationLd(siteName), softwareLd(L, plans)];
+  } else if (page.loc === '/faq') {
+    jsonLd = [crumbs, faqSchema(faqs)].filter(Boolean);
+  } else {
+    jsonLd = [crumbs];
+  }
   let list = '';
   if (page.loc === '/blog') list = await postListHtml(false);
   if (page.loc === '/news') list = await postListHtml(true);
-  const body = `<header>${siteNav()}</header><main><h1>${esc(page.title)}</h1><p>${esc(page.description)}</p>${list}</main>`;
+  const extra = pageBodyHtml(page.loc, { L, plans, faqs, sanitize: sanitizeHtml });
+  const body = `<header>${siteNav()}</header><main><h1>${esc(page.title)}</h1><p>${esc(page.description)}</p>${extra}${list}</main>`;
   return renderPage(tpl, {
     fullTitle: `${page.title} | ${siteName}`,
     description: page.description,
     canonical,
+    ogImage: `${SITE}/og-image.png`,
     jsonLd,
     bodyHtml: body,
   });
@@ -195,7 +307,7 @@ async function renderPost(post, tpl) {
 
   const title = post.seo_title || post.title;
   const description = post.seo_description || post.excerpt || post.ai_summary || `Read ${post.title} on PurpleHere Blog`;
-  const image = absUrl(post.og_image_url) || absUrl(post.thumbnail_url);
+  const image = absUrl(post.og_image_url) || absUrl(post.thumbnail_url) || `${SITE}/og-image.png`;
   const author = post.author_name && !post.author_name.includes('@') ? post.author_name : 'PurpleHere';
   const published = post.published_at ? new Date(post.published_at).toISOString() : null;
 
@@ -207,7 +319,7 @@ async function renderPost(post, tpl) {
     url: canonical,
     ...(image ? { image } : {}),
     author: { '@type': 'Organization', name: author },
-    publisher: { '@type': 'Organization', name: 'PurpleHere', logo: { '@type': 'ImageObject', url: `${SITE}/logo.png` } },
+    publisher: { '@type': 'Organization', name: 'PurpleHere', logo: { '@type': 'ImageObject', url: LOGO_URL } },
     ...(published ? { datePublished: published, dateModified: published } : {}),
   };
   const crumbs = breadcrumb([

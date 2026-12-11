@@ -38,7 +38,9 @@
     "howTo": "员工：输入自己的 PIN，然后点上班或下班。此页面无需登录。",
     "adminHow": "经理输入自己的 4 位 PIN 并点确认，即可允许本次打卡。",
     "late": "迟到 {{minutes}} 分钟 — 请点选原因",
-    "shift": "班次 {{hours}}"
+    "shift": "班次 {{hours}}",
+    "monthHours": "本月 {{hours}}",
+    "openIssue": "{{date}} 没有下班打卡 — 请告诉经理"
   },
   "common": {
     "loading": "加载中…"
@@ -52,7 +54,8 @@
     "reasonRequired": "请填写原因。",
     "staffRequired": "请选择员工。",
     "timeZoneNote": "时间按门店时区（{{tz}}）。",
-    "title": "更正记录"
+    "title": "更正记录",
+    "payrollFinalized": "已保存。本月工资已结算，工资未改变。如需调整工资，请在「工资」中重新打开该月。"
   },
   "errors": {
     "load": "无法加载",
@@ -243,7 +246,8 @@
     "records": "记录",
     "settings": "设置",
     "today": "今天",
-    "schedule": "排班"
+    "schedule": "排班",
+    "payroll": "工资"
   },
   "today": {
     "closeRecord": "补下班",
@@ -309,7 +313,16 @@
     "step3PhoneA": "员工用自己的账号登录后打开",
     "openSchedule": "打开排班",
     "stepScheduleHelp": "在排班页为每位员工设置平时的工作时间。之后系统会显示谁迟到或还没到，员工能看到自己的排班，也能提前告诉您会迟到。",
-    "stepScheduleTitle": "设置工作时间（可选）"
+    "stepScheduleTitle": "设置工作时间（可选）",
+    "wifiTellTitle": "告诉员工 — 本店只能在门店 Wi-Fi 打卡",
+    "wifiTellTitleOff": "在设置中开启«仅限门店 Wi-Fi»后，请这样告诉员工",
+    "wifiTell1": "到店后先把手机连上门店 Wi-Fi，再点上班。下班也要在门店 Wi-Fi 上点。",
+    "wifiTell2": "只用移动数据时会显示«未连接店内 Wi-Fi»。Wi-Fi 信号弱时手机可能自动切到移动数据，请在店内点。",
+    "wifiTell3": "开着 VPN 或 iPhone«iCloud 专用代理»会看起来像在店外 — 请先关闭再点。",
+    "wifiTell4": "仍显示«未连接店内 Wi-Fi»时，请经理用 PIN 确认。门店平板（打卡机）也要连门店 Wi-Fi。",
+    "wifiCopy": "复制发给员工的说明",
+    "wifiCopied": "已复制 — 请粘贴到员工群",
+    "wifiMsg": "[打卡方法]\n1) 到店后把手机连上门店 Wi-Fi。\n2) 打开下面的链接，用自己的账号登录后点«上班»。下班时也在门店 Wi-Fi 上点«下班»。\n{{link}}\n3) 如果开着 VPN 或 iPhone«专用代理»，请先关闭。\n4) 显示«未连接店内 Wi-Fi»时，请再检查 Wi-Fi 连接；仍不行请经理用 PIN 确认。"
   },
   "late": {
     "badgeShort": "迟到 {{min}} 分",

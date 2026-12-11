@@ -136,6 +136,7 @@
     "migrate-create-staff-attendance.js",
     "migrate-attendance-roster.js",
     "migrate-attendance-support.js",
+    "migrate-create-payroll.js",
     "migrate-create-profitability.js",
     "migrate-po-schedules-20261022.js",
     "migrate-po-payment-mirror-backfill.js",
@@ -147,13 +148,16 @@
     "migrate-brand-menu-push-frozen-ipc.js",
     "migrate-contact-inquiry-type-card-terminal.js",
     "migrate-faq-card-terminal-20261109.js",
+    "migrate-faq-landing-aeo-20261206.js",
     "migrate-create-print-watch-findings.js",
+    "migrate-create-print-hourly-counts.js",
     "migrate-add-user-context-pin.js",
     "migrate-push-store-off.js",
     "migrate-po-return-deduction.js",
     "migrate-po-cancel-refund.js",
     "migrate-supplier-product-kind-audience.js",
-    "migrate-invoice-detail-lines-br13261128001.js"
+    "migrate-invoice-detail-lines-br13261128001.js",
+    "migrate-push-subscription-transport.js"
   ],
   "manual": {
     "fix-ingredient-data-debt-20260917.js": "일회성 — 고아 셀러매핑 정리 · 코드 중복 재채번(2026-09-17 Fable 판정 ②④). 드라이런 기본 · --apply · --undo.",

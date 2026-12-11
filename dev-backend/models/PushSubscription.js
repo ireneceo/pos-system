@@ -12,6 +12,13 @@ const PushSubscription = sequelize.define('PushSubscription', {
     allowNull: false,
     references: { model: 'users', key: 'id' }
   },
+  // 'webpush' = 브라우저 웹 알림 · 'fcm' = 안드로이드 앱(endpoint 에 FCM 토큰, p256dh/auth 는 '').
+  // 칸은 scripts/migrate-push-subscription-transport.js 가 만든다(2026-12-11 · fable-design-20261211-android-fcm-push D1).
+  transport: {
+    type: DataTypes.STRING(16),
+    allowNull: false,
+    defaultValue: 'webpush'
+  },
   endpoint: {
     type: DataTypes.TEXT,
     allowNull: false

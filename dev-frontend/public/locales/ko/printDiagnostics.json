@@ -47,7 +47,8 @@
       },
       "recent_failures": {
         "title": "최근 인쇄 실패",
-        "count": "최근 {{hours}}시간 동안 인쇄 {{n}}건이 실패했습니다."
+        "count": "최근 {{hours}}시간 동안 인쇄 {{n}}건이 실패했습니다 (찍힘 확인 {{okCount}}건).",
+        "noSignal": "실패 보고는 없지만 «찍었다» 확인도 없습니다 — 최근 {{hours}}시간 주문 {{orders}}건. 주문서가 나오는지 알 수 없습니다."
       },
       "device_reports_fresh": {
         "title": "인쇄 담당 POS 접속",
@@ -150,7 +151,8 @@
       "unprinted": "미인쇄",
       "recentFails": "실패(24h)",
       "autoDevice": "인쇄 기기",
-      "lastResponse": "최근 응답"
+      "lastResponse": "최근 응답",
+      "printed24h": "지난 24시간 인쇄"
     },
     "severity": {
       "critical": "주의",
@@ -194,7 +196,8 @@
         "unprinted_orders": "자동 인쇄인데 안 나간 주문",
         "multi_auto_print": "자동 인쇄 기기 여러 대",
         "old_app": "옛 앱 버전",
-        "settings_blocked": "막힌 프린터 설정 변경"
+        "settings_blocked": "막힌 프린터 설정 변경",
+        "no_success_signal": "«찍었다» 확인 없음"
       },
       "detail": {
         "setup_gap": "주문서가 안 나감: {{kitchens}}",
@@ -202,8 +205,17 @@
         "unprinted_orders": "10분 넘게 대기 {{n}}건 — {{orders}}",
         "multi_auto_print": "자동 인쇄로 설정된 기기 {{n}}대",
         "old_app": "{{devices}} — {{min}} 이상으로 업데이트",
-        "settings_blocked": "24시간 관리자 아닌 계정의 시도 {{n}}회"
+        "settings_blocked": "24시간 관리자 아닌 계정의 시도 {{n}}회",
+        "no_success_signal": "24시간 주문 {{n}}건인데 «찍었다» 확인 0 — 주문서가 나오는지 알 수 없음",
+        "signals": " · 찍힘 확인 {{ok}} / 주문 {{orders}} · 마지막 성공 {{ago}}"
       }
+    },
+    "printed24h": {
+      "value": "확인 {{ok}} / 주문 {{orders}}",
+      "retry": "다시 시도 {{n}}",
+      "last": "마지막 {{ago}}",
+      "none": "활동 없음",
+      "manual": "수동 인쇄 — 집계 없음"
     }
   }
 }

@@ -245,5 +245,22 @@
   "cardTerminal.reason.voidDoneRetry": "The payment had gone through and has now been cancelled. Try again to take the payment.",
   "cardTerminal.reason.voidDoneDouble": "Cancelled. The customer’s card is charged only once.",
   "cardTerminal.reason.voidFailed": "The card payment could not be cancelled on the terminal.",
-  "cardTerminal.reason.voidNoAnswer": "No answer from the terminal. Check the terminal screen and try again — if it was already cancelled, it will continue."
+  "cardTerminal.reason.voidNoAnswer": "No answer from the terminal. Check the terminal screen and try again — if it was already cancelled, it will continue.",
+  "pOSTerminalPage.phonePaneMenu": "Menu",
+  "pOSTerminalPage.phonePaneOrder": "Order ({{count}})",
+  "couponError": {
+    "notFound": "No coupon with this code. Check the code or pick one from the list.",
+    "inactive": "This coupon is turned off.",
+    "notYetValid": "This coupon has not started yet.",
+    "expired": "This coupon has expired.",
+    "usageLimit": "This coupon has been used up.",
+    "perUserLimit": "This customer has already used this coupon as many times as allowed.",
+    "minOrder": "Order must be at least {{amount}} for this coupon.",
+    "orderType": "This coupon does not apply to this order type.",
+    "customerOnly": "This coupon is only for certain customers. Select the customer first.",
+    "tierOnly": "This coupon is only for certain membership levels.",
+    "generic": "This coupon cannot be used. Please check and try again.",
+    "network": "Could not check the coupon. Check the connection and try again.",
+    "pickFromList": "{{count}} coupons match. Tap the one you want below."
+  }
 }

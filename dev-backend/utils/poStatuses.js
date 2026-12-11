@@ -16,4 +16,9 @@ const RECEIVABLE_STATUSES = ['submitted', 'confirmed', 'shipped', 'in_transit', 
 //   (2026-11-03 Fable 설계 .claude/fable-design-20261103-stock-foresight-oneclick-po.md §3-2)
 const OPEN_OUTBOUND_STATUSES = ['submitted', 'confirmed', 'shipped'];
 
-module.exports = { RECEIVABLE_STATUSES, OPEN_OUTBOUND_STATUSES };
+// 구매자 «받을 배송» — 판매자가 보냈거나(shipped·in_transit) 도착했거나(delivered) 일부만 받은 발주.
+//   RECEIVABLE_STATUSES 의 부분집합: submitted·confirmed 는 아직 판매자 차례라 구매자 할 일이 아니다.
+//   «할 일» 메뉴(services/todos)가 센다(2026-12-09 .claude/fable-design-20261209-all-todos.md §4-1 #5).
+const ARRIVING_STATUSES = ['shipped', 'in_transit', 'delivered', 'partial_received'];
+
+module.exports = { RECEIVABLE_STATUSES, OPEN_OUTBOUND_STATUSES, ARRIVING_STATUSES };

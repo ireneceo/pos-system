@@ -20,7 +20,7 @@ import { useAllowedRoutes } from '../../hooks/useAllowedRoutes';
 
 import { getAuthToken } from '../../utils/auth';
 import { isNativeDesktop } from '../../utils/nativeDesktop';
-import { LayoutDashboard, Users, Truck, Briefcase, MessageSquare, CreditCard, Settings as SettingsIcon, ChevronsLeft, ChevronsRight, LogOut, Activity, Store, Package, ShoppingCart, FileText, Monitor, LayoutGrid, ChefHat, Tv, Smartphone, Tablet, TrendingUp, HelpCircle, BookOpen, Download, RotateCw, Building2, MapPin, Gift, Bell, Target, Clock, PieChart } from 'lucide-react';
+import { LayoutDashboard, Users, Truck, Briefcase, MessageSquare, CreditCard, Settings as SettingsIcon, ChevronsLeft, ChevronsRight, LogOut, Activity, Store, Package, ShoppingCart, FileText, Monitor, LayoutGrid, ChefHat, Tv, Smartphone, Tablet, TrendingUp, HelpCircle, BookOpen, Download, RotateCw, Building2, MapPin, Gift, Bell, Target, Clock, PieChart, ListChecks } from 'lucide-react';
 import { appDownloadTarget } from '../../utils/nativeAppUpdate';
 import { usePwaInstall } from '../../contexts/PwaInstallContext';
 
@@ -429,6 +429,32 @@ const RailLabel = styled.span<{ $collapsed?: boolean }>`
   ${p => p.$collapsed && `display: none;`}
   overflow: hidden;
   text-overflow: ellipsis;
+`;
+
+// «할 일» 메뉴만 숫자를 보인다(다른 메뉴는 빨간 점) — .claude/fable-design-20261209-all-todos.md §5
+const RailCount = styled.span<{ $collapsed?: boolean }>`
+  margin-left: auto;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: #635BFF;
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+  flex-shrink: 0;
+  ${p => p.$collapsed && `
+    position: absolute;
+    top: 3px;
+    right: 6px;
+    min-width: 16px;
+    height: 16px;
+    line-height: 16px;
+    padding: 0 4px;
+    font-size: 10px;
+  `}
 `;
 
 const SecondaryPanel = styled.aside<{ $sidebarW: number }>`
@@ -1136,6 +1162,12 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
         const data = await res.json();
         if (data.success) setBadgeCounts(prev => ({ ...prev, ...data.data }));
       }
+      // «할 일» 숫자 — 빨간 점과 같은 때(15초·화면 이벤트·주문/판매자 소켓)에 같이 받는다(따로 타이머 없음 · 설계 §6)
+      const tres = await fetch('/api/todos/count', { headers: { 'Authorization': `Bearer ${token}` } });
+      if (tres.ok) {
+        const tj = await tres.json();
+        if (tj.success) setBadgeCounts(prev => ({ ...prev, todoTotal: Number(tj.data.total) || 0, todoAvailable: Number(tj.data.available) || 0 }));
+      }
     } catch (e) { /* silent */ }
   }, []);
 
@@ -1598,7 +1630,9 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
   // `locked` = 요금제에 없는 기능 (2026-09-12 · 발주 전용 무료 등급). **숨기지 않고 잠금으로 보여 준다** —
   //   있는 줄 알아야 «업그레이드하면 자동 계산»을 보고 전환한다(docs/BUYER_FREE_TIER_DESIGN.md §5-2).
   type AdminSubItem = { path: string; label: string; hasPending?: boolean; visible?: boolean; openInNewTab?: boolean; matchTabs?: string[]; locked?: boolean };
-  type AdminCategory = { id: string; label: string; icon: React.ReactNode; path?: string; items?: AdminSubItem[]; hasPending?: boolean; visible?: boolean; openInNewTab?: boolean; mobileOrder?: boolean; kiosk?: boolean; locked?: boolean };
+  type AdminCategory = { id: string; label: string; icon: React.ReactNode; path?: string; items?: AdminSubItem[]; hasPending?: boolean; visible?: boolean; openInNewTab?: boolean; mobileOrder?: boolean; kiosk?: boolean; locked?: boolean; count?: number };
+  // «할 일» 메뉴 한 줄(모든 역할 · 대시보드 바로 아래) — 할 일 종류가 하나도 안 내려오는 사람(주방 전용 직원 등)에겐 안 보인다
+  const todoItem = (path: string): AdminCategory => ({ id: 'todos', label: t('nav.todos', 'To-Do'), icon: <ListChecks />, path, count: (badgeCounts as any).todoTotal || 0, visible: ((badgeCounts as any).todoAvailable || 0) > 0 });
 
   const adminCategories: AdminCategory[] = useMemo(() => !isSystemAdmin ? [] : [
     {
@@ -1607,6 +1641,7 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
       icon: <LayoutDashboard />,
       path: '/pos/admin/dashboard'
     },
+    ...(((badgeCounts as any).todoAvailable || 0) > 0 ? [todoItem('/pos/admin/todos')] : []),
     {
       id: 'management',
       label: t('nav.section.management'),
@@ -1686,6 +1721,7 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
         { path: '/pos/admin/history', label: t('nav.changeHistory', 'Change History') }
       ]
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   ], [isSystemAdmin, t, badgeCounts]);
 
   // Brand General/Manager categories
@@ -1701,6 +1737,7 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
         path: '/pos/brand/general/dashboard',
         visible: hasManagerPermission('dashboard') && isRouteAllowed('/pos/brand/general/dashboard')
       },
+      todoItem('/pos/brand/general/todos'),
       {
         id: 'live-orders', label: t('nav.salesOrders', 'Sales Orders'), icon: <Activity />,
         path: '/pos/brand/general/incoming-orders',
@@ -1849,6 +1886,7 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
     if (!isFoodcourt) return [];
     const items: AdminCategory[] = [
       { id: 'dashboard', label: t('nav.dashboard'), icon: <LayoutDashboard />, path: '/pos/foodcourt/general/dashboard', visible: hasManagerPermission('dashboard') && isRouteAllowed('/pos/foodcourt/general/dashboard') },
+      todoItem('/pos/foodcourt/general/todos'),
       { id: 'live-orders', label: t('nav.salesOrders', 'Sales Orders'), icon: <Activity />, path: '/pos/foodcourt/general/incoming-orders', hasPending: badgeCounts.livePoCount > 0, visible: true },
       { id: 'branch-map', label: t('nav.branchMap', 'Branch Map'), icon: <MapPin />, path: '/pos/foodcourt/tenancy-map', visible: isRouteAllowed('/pos/foodcourt/tenancy-map') },
       // Floor Plan — 풀화면 새 창
@@ -1936,6 +1974,7 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
     if (!isOwner) return [];
     const items: AdminCategory[] = [
       { id: 'dashboard', label: t('nav.dashboard'), icon: <LayoutDashboard />, path: '/pos/owner/dashboard', visible: isRouteAllowed('/pos/owner/dashboard') },
+      todoItem('/pos/owner/todos'),
       { id: 'restaurants', label: t('nav.restaurants'), icon: <Store />, path: '/pos/owner/restaurants', visible: isRouteAllowed('/pos/owner/restaurants') },
       {
         id: 'operations', label: t('nav.section.operations'), icon: <Briefcase />,
@@ -1995,6 +2034,7 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
     if (!isSupplier) return [];
     const items: AdminCategory[] = [
       { id: 'dashboard', label: t('nav.dashboard'), icon: <LayoutDashboard />, path: '/pos/supplier/dashboard', visible: true },
+      todoItem('/pos/supplier/todos'),
       { id: 'live-orders', label: t('nav.salesOrders', 'Sales Orders'), icon: <Activity />, path: '/pos/supplier/orders', hasPending: badgeCounts.livePoCount > 0, visible: true },
       {
         id: 'operations', label: t('nav.section.operations'), icon: <Briefcase />,
@@ -2044,6 +2084,7 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
     const rid = restaurantId;
     const items: AdminCategory[] = [
       { id: 'dashboard', label: t('nav.dashboard'), icon: <LayoutDashboard />, path: `/restaurant/${rid}/dashboard`, visible: canOpenStaffRoute(`/restaurant/${rid}/dashboard`) },
+      todoItem(`/restaurant/${rid}/todos`),
       { id: 'live-orders', label: t('nav.liveOrders'), icon: <Activity />, path: `/restaurant/${rid}/live-orders`, hasPending: badgeCounts.pendingOrders > 0, visible: canOpenStaffRoute(`/restaurant/${rid}/live-orders`) },
       // Reservations is a base feature — sidebar always visible for RA/Staff.
       // Mobile customer-facing visibility is controlled by reservation_settings.enabled.
@@ -2806,6 +2847,7 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
                   {cat.label}
                   {cat.locked && <span style={{ marginLeft: 6, fontSize: 11, opacity: 0.8 }}>◍</span>}
                 </RailLabel>
+                {!!cat.count && cat.count > 0 && <RailCount $collapsed={isSidebarCollapsed}>{cat.count > 99 ? '99+' : cat.count}</RailCount>}
               </RailItem>
               {cat.items && cat.items.length > 0 && mobileExpandedCatId === cat.id && (
                 <MobileSubmenu>

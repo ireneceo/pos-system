@@ -217,6 +217,7 @@
   },
   "nav": {
     "dashboard": "仪表盘",
+    "todos": "待办事项",
     "orders": "订单",
     "liveOrders": "实时订单",
     "salesOrders": "销售订单",
@@ -887,7 +888,11 @@
     "row": "应用版本 {{current}} · 最新 {{latest}}",
     "upToDate": "已是最新版本",
     "store": "将打开 Google Play。请在那里点击“更新”。",
-    "openPlay": "打开 Google Play"
+    "openPlay": "打开 Google Play",
+    "requiredTitle": "需要更新 — Purple POS {{version}}",
+    "requiredBody": "此版本已不再支持，打印可能出错。请立即更新 — 登录和设置都会保留。（{{current}} → {{version}}）",
+    "remindLater": "2 小时后提醒我",
+    "requiredShort": "需要更新"
   },
   "loading": "加载中…",
   "sellerProduct": {

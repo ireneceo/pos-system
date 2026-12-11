@@ -59,7 +59,109 @@ function authHeaders(): HeadersInit {
   return token ? { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` } : { 'Content-Type': 'application/json' };
 }
 
+// ── 안드로이드 앱 알림(FCM) 갈래 — .claude/fable-design-20261211-android-fcm-push.md D6 ─────────────────────
+// 앱(Capacitor) 안에서는 WebView 에 웹 알림이 없다. 앱이 끼워 넣는 window.__NATIVE_PUSH(mobile-app/src/nativePushBridge.js)
+// 로 FCM 토큰을 받아 같은 POST /api/push/subscribe 에 { transport:'fcm', token } 로 등록한다.
+// 규칙은 웹과 글자 그대로 같다: 비밀번호 로그인·세션 복원 때 옮기고, 로그아웃 때 떼고, 직원 PIN 전환으로는 주인이 안 바뀐다.
+export type NativePushPermission = 'granted' | 'denied' | 'prompt';
+export interface NativePush {
+  available: true;
+  contract: number;
+  checkPermission(): Promise<NativePushPermission>;
+  requestPermission(): Promise<NativePushPermission>;
+  getToken(): Promise<{ ok: true; token: string } | { ok: false; error: string }>;
+  onToken(cb: (token: string) => void): void;
+  takePendingOpen(): { url: string; category?: string } | null;
+  onOpen(cb: (open: { url: string; category?: string }) => void): void;
+  deviceLabel: string;
+}
+
+const NATIVE_TOKEN_KEY = 'ph_native_push_token';
+
+/** 안드로이드 앱(Capacitor) 안인가 — 이 값은 페이지 시작 때 이미 있다(브릿지는 늦게 끼워짐). */
+export function isInNativeApp(): boolean {
+  const cap = (window as any).Capacitor;
+  return !!(cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform());
+}
+
+export function getNativePushNow(): NativePush | null {
+  const n = (window as any).__NATIVE_PUSH;
+  return n && n.available ? (n as NativePush) : null;
+}
+
+/** 앱 안이면 브릿지를 최대 10초(0.5초 간격) 기다린다. 앱 밖이거나 끝까지 없으면(옛 앱) null. */
+export async function waitNativePush(maxMs = 10000): Promise<NativePush | null> {
+  if (!isInNativeApp()) return null;
+  const start = Date.now();
+  for (;;) {
+    const n = getNativePushNow();
+    if (n) return n;
+    if (Date.now() - start >= maxMs) return null;
+    await new Promise(r => setTimeout(r, 500));
+  }
+}
+
+function readNativeToken(): string | null {
+  try { return localStorage.getItem(NATIVE_TOKEN_KEY); } catch { return null; }
+}
+function writeNativeToken(tok: string | null) {
+  try {
+    if (tok) localStorage.setItem(NATIVE_TOKEN_KEY, tok);
+    else localStorage.removeItem(NATIVE_TOKEN_KEY);
+  } catch { /* 저장 못 해도 다음 로그인 때 다시 등록된다 */ }
+}
+
+async function postNativeToken(n: NativePush, token: string, replaces?: string | null): Promise<boolean> {
+  const r = await fetch('/api/push/subscribe', {
+    method: 'POST',
+    headers: authHeaders(),
+    body: JSON.stringify({ transport: 'fcm', token, user_agent: n.deviceLabel, ...(replaces && replaces !== token ? { replaces } : {}) })
+  });
+  if (r.ok) writeNativeToken(token);
+  return r.ok;
+}
+
+async function deleteNativeToken(): Promise<void> {
+  const tok = readNativeToken();
+  if (!tok || !getAuthToken()) return;
+  await fetch('/api/push/subscribe', {
+    method: 'DELETE',
+    headers: authHeaders(),
+    body: JSON.stringify({ endpoint: tok })
+  }).catch(() => {});
+}
+
+async function subscribeNative(): Promise<{ ok: boolean; reason?: string }> {
+  const n = await waitNativePush();
+  if (!n) return { ok: false, reason: 'unsupported' };
+  let perm = await n.checkPermission();
+  if (perm !== 'granted') perm = await n.requestPermission();
+  if (perm !== 'granted') return { ok: false, reason: 'denied' };
+  const t = await n.getToken();
+  if (!t.ok) return { ok: false, reason: 'token_failed' };
+  const ok = await postNativeToken(n, t.token, readNativeToken());
+  return ok ? { ok: true } : { ok: false, reason: 'server_reject' };
+}
+
+let nativeTokenWatchOn = false;
+/** 토큰이 바뀌면(앱 재설치·FCM 갱신) 로그인 중·PIN 아님·허락 있음일 때 새 토큰으로 옮긴다 — 한 번만 건다. */
+export function watchNativeTokenChanges(n: NativePush): void {
+  if (nativeTokenWatchOn) return;
+  nativeTokenWatchOn = true;
+  n.onToken(async (token) => {
+    try {
+      const old = readNativeToken();
+      if (!token || token === old) return;
+      const auth = getAuthToken();
+      if (!auth || isPinSessionToken(auth)) return;
+      if ((await n.checkPermission()) !== 'granted') return;
+      await postNativeToken(n, token, old);
+    } catch { /* 조용히 */ }
+  });
+}
+
 export async function subscribeToPush(): Promise<{ ok: boolean; reason?: string }> {
+  if (isInNativeApp()) return subscribeNative();
   if (!isPushSupported()) return { ok: false, reason: 'unsupported' };
 
   const reg = await registerServiceWorker();
@@ -102,6 +204,8 @@ export async function subscribeToPush(): Promise<{ ok: boolean; reason?: string 
 }
 
 export async function unsubscribeFromPush(): Promise<void> {
+  // 앱: 서버 줄만 뗀다(FCM 토큰 자체는 지우지 않음 — 다시 켜면 같은 토큰으로 되살린다).
+  if (isInNativeApp()) { await deleteNativeToken(); return; }
   if (!isPushSupported()) return;
   const reg = await navigator.serviceWorker.getRegistration();
   if (!reg) return;
@@ -139,6 +243,17 @@ function isPinSessionToken(token: string | null): boolean {
  */
 export async function attachPushToCurrentUser(): Promise<void> {
   try {
+    if (isInNativeApp()) {
+      // 앱: 허락이 이미 있을 때만(새로 묻지 않음) · PIN 세션 제외 — 웹과 같은 규칙.
+      const tok = getAuthToken();
+      if (!tok || isPinSessionToken(tok)) return;
+      const n = await waitNativePush();
+      if (!n || (await n.checkPermission()) !== 'granted') return;
+      const t = await n.getToken();
+      if (!t.ok) return;
+      await postNativeToken(n, t.token, readNativeToken());
+      return;
+    }
     if (!isPushSupported()) return;
     if (Notification.permission !== 'granted') return;
     const token = getAuthToken();
@@ -165,6 +280,7 @@ export async function attachPushToCurrentUser(): Promise<void> {
  */
 export async function detachPushOnLogout(): Promise<void> {
   try {
+    if (isInNativeApp()) { await deleteNativeToken(); return; }
     if (!isPushSupported()) return;
     if (!getAuthToken()) return;
     const reg = await navigator.serviceWorker.getRegistration();
@@ -186,6 +302,12 @@ export async function detachPushOnLogout(): Promise<void> {
  * Call from a focus listener so we catch revocations made in browser settings.
  */
 export async function reconcilePermissionState(): Promise<void> {
+  if (isInNativeApp()) {
+    // 안드로이드 설정에서 알림을 끄면 서버 줄도 뗀다(등록한 토큰이 있을 때만).
+    const n = getNativePushNow();
+    if (n && readNativeToken() && (await n.checkPermission().catch(() => 'granted')) === 'denied') await deleteNativeToken();
+    return;
+  }
   if (!isPushSupported()) return;
   if (Notification.permission === 'denied') {
     await unsubscribeFromPush();

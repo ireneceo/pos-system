@@ -38,7 +38,9 @@
     "howTo": "Staff: type your own PIN, then tap Clock in or Clock out. No login needed on this screen.",
     "adminHow": "A manager types their own 4-digit PIN and taps Confirm to allow this clock-in/out.",
     "late": "{{minutes}} min late — tap a reason",
-    "shift": "Shift {{hours}}"
+    "shift": "Shift {{hours}}",
+    "monthHours": "this month {{hours}}",
+    "openIssue": "no clock-out on {{date}} — tell your manager"
   },
   "common": {
     "loading": "Loading…"
@@ -52,7 +54,8 @@
     "reasonRequired": "Please write a reason.",
     "staffRequired": "Choose a staff member.",
     "timeZoneNote": "Times are in the store time zone ({{tz}}).",
-    "title": "Correct record"
+    "title": "Correct record",
+    "payrollFinalized": "Saved. Payroll for this month is already finalized, so pay did not change. To change pay, reopen the month in Payroll."
   },
   "errors": {
     "load": "Could not load",
@@ -243,7 +246,8 @@
     "records": "Records",
     "settings": "Settings",
     "today": "Today",
-    "schedule": "Schedule"
+    "schedule": "Schedule",
+    "payroll": "Payroll"
   },
   "today": {
     "closeRecord": "Close",
@@ -309,7 +313,16 @@
     "step3PhoneA": "staff log in with their own account and open",
     "openSchedule": "Open Schedule",
     "stepScheduleHelp": "In the Schedule tab, set each person's usual hours. Then the app shows who is late or not in yet, staff see their own schedule, and they can tell you if they will be late.",
-    "stepScheduleTitle": "Set work hours (optional)"
+    "stepScheduleTitle": "Set work hours (optional)",
+    "wifiTellTitle": "Tell your staff — this store only allows clocking on the store Wi-Fi",
+    "wifiTellTitleOff": "If you turn on «store Wi-Fi only» in Settings, tell your staff this",
+    "wifiTell1": "When they arrive, connect the phone to the store Wi-Fi, then tap Clock in. Clock out on the store Wi-Fi too.",
+    "wifiTell2": "On mobile data only, they will see «Not on the store Wi-Fi». If the Wi-Fi signal is weak the phone may switch to mobile data by itself, so tap inside the store.",
+    "wifiTell3": "A VPN or iPhone «iCloud Private Relay» makes the phone look like it is outside the store — turn it off before tapping.",
+    "wifiTell4": "If it still says «Not on the store Wi-Fi», ask a manager to confirm with their PIN. Keep the store tablet (Time Clock) on the store Wi-Fi too.",
+    "wifiCopy": "Copy message for staff",
+    "wifiCopied": "Copied — paste it into your staff group chat",
+    "wifiMsg": "[How to clock in]\n1) When you arrive, connect your phone to the store Wi-Fi.\n2) Open the link below, log in with your own account and tap «Clock in». When you leave, tap «Clock out» on the store Wi-Fi too.\n{{link}}\n3) If a VPN or iPhone «Private Relay» is on, turn it off first.\n4) If you see «Not on the store Wi-Fi», check the Wi-Fi connection again. If it still fails, ask a manager to confirm with their PIN."
   },
   "late": {
     "badgeShort": "Late {{min}}m",

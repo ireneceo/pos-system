@@ -25,6 +25,8 @@ interface FleetRow {
   recentFails: number;
   pollerSinceSec: number | null;
   autoDevice: { label: string; appVersion: string | null; lastReportSec: number | null } | null;
+  // 2026-12-06 인쇄 성공 집계(.claude/fable-design-20261206-print-success-log.md §3-5) — 지난 24시간
+  printed24h?: { confirmed: number; appOk: number; orders: number; retry: number; appFail: number; lastOkAt: string | null; auto?: boolean } | null;
 }
 
 // 인쇄 지킴이 발견(2026-11-13 · .claude/fable-design-20261113-print-monitoring.md §4-1) — GET /api/print-diagnostics/watch
@@ -127,11 +129,30 @@ const PrintHealthPage: React.FC = () => {
   };
 
   const agoOf = (iso: string | null) => fmtAgo(iso ? Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000)) : null);
+  // «지난 24시간 인쇄» — 확인/주문 · 다시 시도 · 마지막 성공. 주문이 있는데 확인 0 이면 주황 글씨(되는지 알 수 없음).
+  // 보여 주는 «확인» 은 주문 단위 confirmed 만(앱의 장 수 appOk 는 주문보다 많아질 수 있어 안 더함). «성공 0» 판단은 confirmed+appOk.
+  // 자동 인쇄가 꺼진 매장은 성공 신호가 원래 없다 → 회색 «수동 인쇄 — 집계 없음».
+  const printedCell = (p: FleetRow['printed24h']) => {
+    if (!p) return <span style={{ color: '#9CA3AF' }}>-</span>;
+    const anyOk = Number(p.confirmed || 0) + Number(p.appOk || 0);
+    if (!p.orders && !anyOk && !p.retry) return <span style={{ color: '#9CA3AF' }}>{t('admin.printed24h.none')}</span>;
+    if (p.auto === false && anyOk === 0) return <span style={{ color: '#9CA3AF' }}>{t('admin.printed24h.manual')}</span>;
+    const blind = p.orders > 0 && anyOk === 0;
+    return (
+      <span style={{ fontSize: 13, color: blind ? '#B45309' : '#374151', fontWeight: blind ? 700 : 400 }}>
+        {t('admin.printed24h.value', { ok: Number(p.confirmed || 0), orders: p.orders })}
+        {p.retry > 0 && <> · {t('admin.printed24h.retry', { n: p.retry })}</>}
+        {p.lastOkAt && <span style={{ color: '#6B7280', fontWeight: 400 }}> · {t('admin.printed24h.last', { ago: agoOf(p.lastOkAt) })}</span>}
+      </span>
+    );
+  };
   const watchDetail = (f: WatchFinding): string => {
     const e = f.evidence || {};
     switch (f.code) {
       case 'setup_gap': return t('admin.watch.detail.setup_gap', { kitchens: (e.kitchens || []).join(', ') });
-      case 'print_failures': return t('admin.watch.detail.print_failures', { n: e.count, top: (e.top || []).map((x: any) => `${x.reason} ×${x.n} (${x.printer})`).join(', ') });
+      case 'print_failures': return t('admin.watch.detail.print_failures', { n: e.count, top: (e.top || []).map((x: any) => `${x.reason} ×${x.n} (${x.printer})`).join(', ') })
+        + (e.signals ? t('admin.watch.detail.signals', { ok: Number(e.signals.confirmed || 0), orders: e.signals.orders ?? 0, ago: agoOf(e.signals.last_ok_at || null) }) : '');
+      case 'no_success_signal': return t('admin.watch.detail.no_success_signal', { n: e.signals?.orders ?? 0 });
       case 'unprinted_orders': return t('admin.watch.detail.unprinted_orders', { n: e.count, orders: (e.orders || []).join(', ') });
       case 'multi_auto_print': return t('admin.watch.detail.multi_auto_print', { n: e.count });
       case 'old_app': return t('admin.watch.detail.old_app', { devices: (e.devices || []).join(', '), min: e.min });
@@ -229,6 +250,7 @@ const PrintHealthPage: React.FC = () => {
                 <DataTableHeaderCell>{t('admin.col.status')}</DataTableHeaderCell>
                 <DataTableHeaderCell>{t('admin.col.unprinted')}</DataTableHeaderCell>
                 <DataTableHeaderCell>{t('admin.col.recentFails')}</DataTableHeaderCell>
+                <DataTableHeaderCell align="left">{t('admin.col.printed24h')}</DataTableHeaderCell>
                 <DataTableHeaderCell align="left">{t('admin.col.autoDevice')}</DataTableHeaderCell>
                 <DataTableHeaderCell>{t('admin.col.lastResponse')}</DataTableHeaderCell>
               </tr>
@@ -240,6 +262,7 @@ const PrintHealthPage: React.FC = () => {
                   <DataTableCell align="center" data-label={t('admin.col.status')}>{sevBadge(r.severity)}</DataTableCell>
                   <DataTableCell align="center" data-label={t('admin.col.unprinted')}>{r.stuck}</DataTableCell>
                   <DataTableCell align="center" data-label={t('admin.col.recentFails')}>{r.recentFails}</DataTableCell>
+                  <DataTableCell align="left" data-label={t('admin.col.printed24h')}>{printedCell(r.printed24h)}</DataTableCell>
                   <DataTableCell align="left" data-label={t('admin.col.autoDevice')}>
                     {r.autoDevice
                       ? <span>{r.autoDevice.label || '-'}{r.autoDevice.appVersion ? ` · v${r.autoDevice.appVersion}` : ''}</span>

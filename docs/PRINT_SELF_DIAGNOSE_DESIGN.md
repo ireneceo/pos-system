@@ -335,3 +335,21 @@ print_device_status
 - **setup_gap 규칙은 두 벌**(화면 `dev-frontend/src/utils/printerSetupGaps.ts` · 서버 `dev-backend/utils/printerSetupGaps.js`) — 같은 입력·기대값 `dev-backend/tests/fixtures/printer-setup-gaps.json` 을 양쪽 테스트가 읽는다. 화면 테스트는 🔒 billPrint.js 의 해당 줄과도 대조한다.
 - **옛 앱 기준판** = `services/printWatch.js` `MIN_APP_VERSION`(android-app `0.4.1`). 새 앱을 내면 같이 올린다.
 - 못 잡는 것: 브라우저(QZ·RawBT) 매장의 «찍혔다는데 종이 안 나옴»(클라이언트가 안 보냄 — 🔒 billPrint 관찰 줄 필요, Irene 결정 대기) · 1시간 간격(실시간은 KDS 미인쇄 알림·매장 화면 설정 알림).
+
+### 9-1. 성공도 센다 (2026-12-06 · Fable 설계 `.claude/fable-design-20261206-print-success-log.md`)
+> Irene «프린터가 성공했다는 로그도 실패처럼 남겨야 하는 거 아니야? 제대로 되는지를 알 수가 없으면 실패가 없다고 의미 없지 않나 해서» — 11-13 «성공은 안 쓴다(분모는 주문 수)» 를 바꿈. «실패 0» 이 «다 잘 나감» 인지 «보고가 끊김» 인지 가릴 수 없었다.
+
+| 무엇 | 어디 |
+|---|---|
+| 시간별 건수표 | 표 `print_hourly_counts`(매장 · 시간(UTC 정각) · 종류 · n · last_at · 마이그 `migrate-create-print-hourly-counts.js` · deploy) — 주문마다 쌓지 않고 더하기만 |
+| 종류 5 | `confirmed`(PATCH /orders/:id/printed 200 — 자동 인쇄 기기가 찍은 뒤에만 부름) · `retry`(print-rearm 200 — 실패해서 다시 대기열) · `backlog_skip`(print-dismiss 200) · `app_ok`/`app_fail`(print-debug ok 가 정확히 true/false) — 앱·브라우저 매장 모두 |
+| 세는 곳 | `middleware/printTraceTee.js`(응답 코드만 관측 · 🔒 orders-crud·server.js 무변경) → `utils/printCounters.js`(메모리 → 30초마다 한 문장 더하기 저장 · 실패 시 다음 회 재시도) |
+| 규칙 | `print_failures` evidence 에 `signals`(주문·확인·다시 시도·마지막 성공) — 심각도 기준 그대로 · 새 `no_success_signal`(자동 인쇄 켜짐 + 24h 주문 5+ + confirmed+app_ok 0 → warn · 집계 24h 미만이면 건너뜀) · 집계 장치 고장(전 매장 주문 20+ 인데 건수 0 → 보고 맨 위 한 줄, 매장별 발견 안 냄) |
+| 자가진단 S7 | 성공 수 표시 · 실패 0·성공 0·주문 있음·자동 인쇄 켜짐 → `unknown` |
+| Print Health | 매장 목록 «지난 24시간 인쇄»(확인/주문 · 다시 시도 · 마지막) — `/fleet` 칸 `printed24h` 추가만 |
+| 보고 | `print-watch-report.js` 끝에 «전 매장 주문·확인·다시 시도·앱 성공/실패» 한 줄 + «성공 신호 없는 매장» 절 |
+| 정리 | `runWatch` 정리 자리에서 60일 지난 건수표 삭제 |
+
+- «성공» 은 «기기가 프린터로 보냈고 오류 없음» 까지 — 종이가 실제로 나왔는지는 모른다(용지 없음·걸림·윈도우 대기열·RawBT). 사람 눈(시험 인쇄 «나왔어요»)으로만 닫힌다.
+- 손으로 누른 인쇄는 안 센다 · 브라우저 매장은 실패 «사유» 없음 · 주방별이 아니라 주문 단위 · `confirmed` 는 확인 «횟수»(+Round 마다 늘어남) · 재시작 때 마지막 30초 분 유실.
+- 배포 24시간 뒤 정기 점검 방이 숫자를 Fable 에게 넘겨 `no_success_signal` critical 승격 · `print_failures` 비율 기준 여부를 판정받는다.

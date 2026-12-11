@@ -59,6 +59,26 @@ public class MainActivity extends BridgeActivity {
             }
         });
 
+        // 앱 알림(FCM) 브릿지 — 인쇄 브릿지와 같은 방식, 따로 끼운다(인쇄 쪽은 한 글자도 안 바꿈).
+        // public/nativePushBridge.js 가 공식 플러그인 PushNotifications 를 window.__NATIVE_PUSH 로 비춘다.
+        // 설계 /var/www/.claude/fable-design-20261211-android-fcm-push.md D5 (2026-12-11).
+        getBridge().addWebViewListener(new WebViewListener() {
+            @Override
+            public void onPageLoaded(WebView webView) {
+                try {
+                    InputStream is = getAssets().open("public/nativePushBridge.js");
+                    byte[] buf = new byte[is.available()];
+                    int n = is.read(buf);
+                    is.close();
+                    String js = new String(buf, 0, n, StandardCharsets.UTF_8);
+                    webView.post(() -> webView.evaluateJavascript(js, null));
+                    Log.i("NativePush", "bridge injected on page load");
+                } catch (Exception e) {
+                    Log.w("NativePush", "bridge inject failed: " + e.getMessage());
+                }
+            }
+        });
+
         // Android 16(targetSdk 36)은 화면을 상태바·내비바 밑까지 깐다(끌 수 없음). 원격 페이지는 그 여백을 모르므로
         // WebView 를 감싼 틀에 시스템바·키보드 높이만큼 패딩을 줘 지금(0.3.4)과 같은 모양을 유지한다 — 웹 코드 0줄
         // (Play 등록 설계 D5). capacitor.config 의 SystemBars.insetsHandling='disable' 과 한 쌍.

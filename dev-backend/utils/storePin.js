@@ -83,4 +83,61 @@ async function isPinTaken(restaurantId, pin, opts = {}) {
   return rows.length > 0;
 }
 
-module.exports = { findStorePinHolder, isPinTaken, RESTAURANT_HAT_ROLES };
+/**
+ * 연결(모자) 관리자 PIN 쓰기 한 곳 — 본인 경로(PUT /api/auth/context-pin)·관리자 경로(PUT /api/users/:id/contexts/:contextId/pin)
+ * 둘 다 이것만 부른다(2026-12-11 Fable 설계 .claude/fable-design-20261211-admin-sets-hat-pin.md §2.4·§4).
+ * 한 트랜잭션: 겹침 검사 → pin_code 갱신 → activity_logs 1행. 기록 쓰기가 실패하면 PIN 도 되돌린다(기록이 조건).
+ * ⛔ PIN 값은 기록·콘솔 어디에도 남기지 않는다.
+ *
+ * @param {{ contextRow: {id:number, user_id:number, entity_id:number, role:string}, pin: string|null,
+ *           actor: {id:number, username?:string, email?:string, full_name?:string, name?:string, role:string},
+ *           by: 'self'|'admin', req?: any, targetName?: string|null }} args
+ * @returns {Promise<{ok:true, has_pin:boolean} | {ok:false, code:'PIN_IN_USE'|'CONTEXT_NOT_FOUND'}>}
+ */
+async function setHatPin({ contextRow, pin, actor, by, req, targetName }) {
+  const { sequelize } = require('../config/database');
+  const ActivityLog = require('../models/ActivityLog');
+  const code = pin == null || pin === '' ? null : String(pin);
+  const rid = parseInt(contextRow.entity_id, 10);
+  const ctxId = parseInt(contextRow.id, 10);
+  const targetUserId = parseInt(contextRow.user_id, 10);
+  let ip = null;
+  try { ip = req ? require('./clientIp').clientIp(req) : null; } catch { ip = req ? (req.ip || null) : null; }
+  const userAgent = req && typeof req.get === 'function' ? (req.get('User-Agent') || null) : null;
+
+  return sequelize.transaction(async (transaction) => {
+    const [cur] = await sequelize.query(
+      'SELECT pin_code FROM user_contexts WHERE id = :c FOR UPDATE',
+      { replacements: { c: ctxId }, type: QueryTypes.SELECT, transaction });
+    if (!cur) return { ok: false, code: 'CONTEXT_NOT_FOUND' };
+    const hadPinBefore = !!(cur.pin_code && String(cur.pin_code) !== '');
+    if (code !== null) {
+      const taken = await isPinTaken(rid, code, { exceptContextId: ctxId, transaction });
+      if (taken) return { ok: false, code: 'PIN_IN_USE' };
+    }
+    await sequelize.query('UPDATE user_contexts SET pin_code = :p, updated_at = NOW() WHERE id = :c',
+      { replacements: { p: code, c: ctxId }, transaction });
+    const verb = code === null ? 'removed' : 'set';
+    // 기록 — 실패하면 던져서 트랜잭션째 되돌린다(createLog 의 «조용히 넘어감» 을 쓰지 않음).
+    await ActivityLog.create({
+      restaurant_id: rid,
+      user_id: actor.id,
+      username: actor.username || actor.email || 'unknown',
+      full_name: actor.full_name || actor.name || null,
+      action_type: 'update',
+      entity_type: 'user_context',
+      entity_id: String(targetUserId),
+      entity_name: targetName || null,
+      changes: {
+        field: 'pin_code', context_id: ctxId, target_user_id: targetUserId, by,
+        actor_role: actor.role || null, had_pin_before: hadPinBefore, has_pin_after: code !== null,
+      },
+      description: `Store PIN ${verb} for ${contextRow.role} context of restaurant #${rid}, user #${targetUserId} (by ${by})`,
+      ip_address: ip,
+      user_agent: userAgent,
+    }, { transaction });
+    return { ok: true, has_pin: code !== null };
+  });
+}
+
+module.exports = { findStorePinHolder, isPinTaken, setHatPin, RESTAURANT_HAT_ROLES };

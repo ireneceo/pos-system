@@ -1,0 +1,98 @@
+{
+  "generated": "2026-12-06",
+  "design": "랜딩 사실 보완 · SEO/AEO (작업방 e0ac775c) — 기능 페이지에 새로 넣은 기능과 «말레이시아용인가» 질문을 FAQ 로. 사실 근거: routes/attendance*.js · services/profitability.js · plan_templates buyer_free · routes/purchase-orders-recurring.js · src/i18n.ts · plan_prices MYR",
+  "entries": [
+    {
+      "slug": "is-purplehere-for-malaysia",
+      "category_slug": "getting-started",
+      "sort_order": 33,
+      "tr": {
+        "en": {
+          "title": "Is PurpleHere made for restaurants in Malaysia?",
+          "content": "Yes. PurpleHere is built and run in Malaysia by GIT Consulting Sdn. Bhd., and it is built for restaurants, brands and food courts here.\n\nWhat that means day to day:\n• Plans are billed in Malaysian Ringgit (RM)\n• The app is available in English, Bahasa Malaysia and Chinese (and Korean)\n• Customers can pay with your e-wallet QR (Touch 'n Go, GrabPay, Boost and more) or on a GHL card terminal with card and DuitNow QR\n• Food courts and mall outlets can send daily sales to the mall's sales reporting system\n\nYou can try it yourself: sign up at purplehere.com/signup for a 7-day free trial — no credit card required."
+        },
+        "ms": {
+          "title": "Adakah PurpleHere dibina untuk restoran di Malaysia?",
+          "content": "Ya. PurpleHere dibina dan dikendalikan di Malaysia oleh GIT Consulting Sdn. Bhd., dan dibina untuk restoran, jenama dan medan selera di sini.\n\nMaksudnya dalam operasi harian:\n• Pelan dibilkan dalam Ringgit Malaysia (RM)\n• Aplikasi tersedia dalam bahasa Inggeris, Bahasa Malaysia dan Cina (serta Korea)\n• Pelanggan boleh membayar dengan QR e-dompet anda (Touch 'n Go, GrabPay, Boost dan lain-lain) atau pada terminal kad GHL dengan kad dan DuitNow QR\n• Medan selera dan cawangan di pusat beli-belah boleh menghantar jualan harian ke sistem laporan jualan pusat beli-belah\n\nCuba sendiri: daftar di purplehere.com/signup untuk percubaan percuma 7 hari — tiada kad kredit diperlukan."
+        },
+        "zh": {
+          "title": "PurpleHere 是为马来西亚餐厅打造的吗？",
+          "content": "是的。PurpleHere 由马来西亚公司 GIT Consulting Sdn. Bhd. 开发和运营，专为本地餐厅、品牌和美食广场打造。\n\n日常使用中意味着：\n• 方案以马来西亚令吉（RM）计费\n• 应用支持英文、马来文和中文（以及韩文）\n• 顾客可扫描您的电子钱包二维码付款（Touch 'n Go、GrabPay、Boost 等），或在 GHL 刷卡机上用银行卡和 DuitNow QR 付款\n• 美食广场和商场门店可以把每日销售额发送到商场的销售申报系统\n\n欢迎亲自试用：在 purplehere.com/signup 注册即可免费试用 7 天，无需信用卡。"
+        },
+        "ko": {
+          "title": "PurpleHere 는 말레이시아 레스토랑용인가요?",
+          "content": "네. PurpleHere 는 말레이시아 회사 GIT Consulting Sdn. Bhd. 가 만들고 운영하며, 현지 레스토랑·브랜드·푸드코트를 위해 만들었습니다.\n\n매일 쓰는 데서 달라지는 점:\n• 요금은 말레이시아 링깃(RM)으로 청구\n• 앱은 영어·말레이어·중국어(그리고 한국어) 지원\n• 손님은 매장 전자지갑 QR(Touch 'n Go, GrabPay, Boost 등)이나 GHL 카드 단말기의 카드·DuitNow QR 로 결제\n• 푸드코트·몰 입점 매장은 일 매출을 몰 매출 보고 시스템으로 보낼 수 있음\n\npurplehere.com/signup 에서 직접 가입해 7일 무료로 써 보세요 — 신용카드는 필요 없습니다."
+        }
+      }
+    },
+    {
+      "slug": "staff-attendance-time-clock",
+      "category_slug": "features",
+      "sort_order": 34,
+      "tr": {
+        "en": {
+          "title": "Can staff clock in and out with PurpleHere?",
+          "content": "Yes. Attendance is included in every restaurant plan, including the free Ordering plan.\n\nHow it works:\n• Put a tablet at the store and open the Time Clock — staff clock in and out with their own PIN\n• Clock-in can be limited to your store's network, so staff can't clock in from home\n• Managers build the weekly roster, and each staff member sees their own schedule\n• Staff request leave in the app; managers approve it and leave balances update\n• Late notices, attendance records and a monthly summary are kept for you\n\nSet it up under Attendance in the restaurant menu."
+        },
+        "ms": {
+          "title": "Bolehkah staf daftar masuk dan keluar dengan PurpleHere?",
+          "content": "Ya. Kehadiran termasuk dalam setiap pelan restoran, termasuk pelan Pesanan percuma.\n\nCara ia berfungsi:\n• Letakkan tablet di kedai dan buka Jam Waktu — staf daftar masuk dan keluar dengan PIN masing-masing\n• Daftar masuk boleh dihadkan kepada rangkaian kedai anda, jadi staf tidak boleh daftar masuk dari rumah\n• Pengurus menyediakan jadual syif mingguan dan setiap staf melihat jadual sendiri\n• Staf memohon cuti dalam aplikasi; pengurus meluluskan dan baki cuti dikemas kini\n• Notis lewat, rekod kehadiran dan ringkasan bulanan disimpan untuk anda\n\nTetapkan di bawah Kehadiran dalam menu restoran."
+        },
+        "zh": {
+          "title": "员工可以用 PurpleHere 打卡上下班吗？",
+          "content": "可以。所有餐厅方案（包括免费的采购方案）都包含考勤功能。\n\n使用方式：\n• 在店里放一台平板并打开打卡页面，员工用自己的 PIN 打卡上下班\n• 可设置为只能在门店网络内打卡，员工无法在家打卡\n• 经理安排每周排班，每位员工都能看到自己的班表\n• 员工在应用里申请请假，经理审批后假期余额自动更新\n• 系统保存迟到通知、考勤记录和月度汇总\n\n在餐厅菜单的“考勤”中设置。"
+        },
+        "ko": {
+          "title": "직원이 PurpleHere 로 출퇴근을 찍을 수 있나요?",
+          "content": "네. 출퇴근은 무료 발주 플랜을 포함한 모든 레스토랑 플랜에 들어 있습니다.\n\n쓰는 방법:\n• 매장에 태블릿을 두고 출퇴근 화면을 열면 직원이 자기 PIN 으로 출퇴근\n• 매장 네트워크에서만 출근이 찍히게 설정할 수 있어 집에서는 찍을 수 없음\n• 관리자가 주간 근무표를 짜고 직원은 자기 근무표를 봄\n• 직원이 앱에서 휴가를 신청하고 관리자가 승인하면 잔여 휴가가 바뀜\n• 지각 알림·출퇴근 기록·월 요약이 남음\n\n레스토랑 메뉴의 출퇴근에서 설정합니다."
+        }
+      }
+    },
+    {
+      "slug": "order-from-suppliers-free-plan",
+      "category_slug": "features",
+      "sort_order": 35,
+      "tr": {
+        "en": {
+          "title": "Can I order from my suppliers in PurpleHere? Is there a free plan for that?",
+          "content": "Yes. You can run your purchasing in PurpleHere, and if ordering is all you need there is a free Ordering plan.\n\nWhat you can do:\n• Find suppliers in the supplier directory, or add your own suppliers who aren't on PurpleHere\n• Send purchase orders and track them until delivery\n• Set up standing orders that repeat every week instead of typing them again\n• Let the restaurant owner approve orders before they are sent\n• Receive deliveries into stock, then keep supplier invoices and payments in one place\n\nThe free Ordering plan covers supplier ordering, staff attendance and profitability. Upgrade to a paid plan when you want the POS, kitchen display and mobile ordering."
+        },
+        "ms": {
+          "title": "Bolehkah saya membuat pesanan daripada pembekal dalam PurpleHere? Adakah pelan percuma untuknya?",
+          "content": "Ya. Anda boleh mengurus pembelian dalam PurpleHere, dan jika anda hanya perlukan pesanan, ada pelan Pesanan percuma.\n\nApa yang boleh dilakukan:\n• Cari pembekal dalam direktori pembekal, atau tambah pembekal sendiri yang tiada dalam PurpleHere\n• Hantar pesanan pembelian dan jejak sehingga penghantaran\n• Tetapkan pesanan berulang setiap minggu tanpa menaipnya semula\n• Biar pemilik restoran meluluskan pesanan sebelum dihantar\n• Terima penghantaran ke dalam stok, kemudian simpan invois dan bayaran pembekal di satu tempat\n\nPelan Pesanan percuma merangkumi pesanan pembekal, kehadiran staf dan analisis keuntungan. Naik taraf ke pelan berbayar apabila anda mahukan POS, paparan dapur dan pesanan mudah alih."
+        },
+        "zh": {
+          "title": "可以在 PurpleHere 向供应商下单吗？有免费方案吗？",
+          "content": "可以。采购可以在 PurpleHere 完成；如果只需要下单，还有免费的采购方案。\n\n可以做的事：\n• 在供应商目录中查找供应商，或添加不在 PurpleHere 上的自有供应商\n• 发送采购单并跟踪到送达\n• 设置每周自动重复的定期采购单，无需重新录入\n• 让餐厅业主在发送前审批订单\n• 收货入库，并在同一处管理供应商发票和付款\n\n免费采购方案包含供应商下单、员工考勤和盈利分析。需要 POS、厨房显示和手机点餐时再升级为付费方案。"
+        },
+        "ko": {
+          "title": "PurpleHere 에서 공급업체에 발주할 수 있나요? 무료 플랜이 있나요?",
+          "content": "네. 발주를 PurpleHere 에서 할 수 있고, 발주만 필요하면 무료 발주 플랜이 있습니다.\n\n할 수 있는 일:\n• 공급업체 목록에서 찾거나, PurpleHere 에 없는 거래처를 직접 추가\n• 발주를 보내고 배송까지 추적\n• 매주 같은 발주는 정기 발주로 반복(다시 입력하지 않음)\n• 보내기 전에 레스토랑 오너가 승인\n• 받은 물건을 재고로 넣고, 공급업체 청구서·결제를 한곳에서 관리\n\n무료 발주 플랜에는 공급업체 발주·직원 출퇴근·수익성 분석이 들어 있습니다. POS·주방 화면·모바일 주문이 필요하면 유료 플랜으로 올리세요."
+        }
+      }
+    },
+    {
+      "slug": "profitability-per-outlet",
+      "category_slug": "features",
+      "sort_order": 36,
+      "tr": {
+        "en": {
+          "title": "Can I see how much profit each outlet makes?",
+          "content": "Yes. Profitability analysis shows what each outlet really earns, not just what it sells.\n\nWhat you see:\n• Net sales, food cost and contribution for any period\n• Contribution by menu item, using your recipe costs\n• Monthly operating costs such as rent, wages and utilities, entered once a month\n• A what-if simulator to test new prices or costs\n\nWho can see it: restaurant admins for their store, owners across all their restaurants, and brand HQs across their outlets (brand managers see ratios without amounts). It is included in every restaurant plan."
+        },
+        "ms": {
+          "title": "Bolehkah saya melihat berapa keuntungan setiap cawangan?",
+          "content": "Ya. Analisis keuntungan menunjukkan pendapatan sebenar setiap cawangan, bukan sekadar jualan.\n\nApa yang anda lihat:\n• Jualan bersih, kos makanan dan sumbangan untuk mana-mana tempoh\n• Sumbangan mengikut item menu, menggunakan kos resipi anda\n• Kos operasi bulanan seperti sewa, gaji dan utiliti, dimasukkan sekali sebulan\n• Simulator untuk menguji harga atau kos baharu\n\nSiapa boleh melihat: pentadbir restoran untuk kedai mereka, pemilik untuk semua restoran mereka, dan ibu pejabat jenama untuk cawangan mereka (pengurus jenama melihat nisbah tanpa amaun). Ia termasuk dalam setiap pelan restoran."
+        },
+        "zh": {
+          "title": "可以看到每家门店的利润吗？",
+          "content": "可以。盈利分析显示每家门店的真实收益，而不只是销售额。\n\n可以看到：\n• 任意期间的净销售额、食材成本和贡献利润\n• 按菜品计算的贡献利润（基于您的配方成本）\n• 每月录入一次的租金、工资、水电等运营成本\n• 测试新价格或成本的模拟器\n\n谁能查看：餐厅管理员查看自己的门店，业主查看名下所有餐厅，品牌总部查看旗下门店（品牌经理只看比率不看金额）。所有餐厅方案都包含此功能。"
+        },
+        "ko": {
+          "title": "매장마다 이익이 얼마인지 볼 수 있나요?",
+          "content": "네. 수익성 분석은 매출이 아니라 매장이 실제로 버는 돈을 보여 줍니다.\n\n보이는 것:\n• 기간별 순매출·재료 원가·공헌이익\n• 레시피 원가로 계산한 메뉴별 공헌이익\n• 한 달에 한 번 넣는 임대료·인건비·공과금 등 운영비\n• 가격·원가를 바꿔 보는 시뮬레이터\n\n볼 수 있는 사람: 레스토랑 관리자는 자기 매장, 오너는 자기 모든 매장, 브랜드 본사는 소속 매장(브랜드 매니저는 금액 없이 비율만). 모든 레스토랑 플랜에 들어 있습니다."
+        }
+      }
+    }
+  ]
+}

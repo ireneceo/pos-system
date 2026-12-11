@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import { LandingLayout, CounterSetupStrip } from '../../components/Landing';
-import SEOHead, { generateHowToSchema, generateBreadcrumbSchema } from '../../components/Common/SEOHead';
+import SEOHead, { generateHowToSchema, generateBreadcrumbSchema, generateLocalBusinessSchema } from '../../components/Common/SEOHead';
 import { useTranslation } from 'react-i18next';
 
 // ─── Types ───
@@ -485,10 +485,12 @@ const ROLE_TABS: RoleTab[] = [
       { code: 'offline_mode', points: 4, category: 'basic', images: getImages('offline_mode', 0) },
       { code: 'invoice_billing', points: 5, category: 'basic', images: getImages('invoice_billing', 3) },
       { code: 'reports', points: 4, category: 'basic', images: getImages('reports', 6) },
+      { code: 'profit_analysis', points: 4, category: 'basic', images: getImages('profit_analysis', 0) },
       { code: 'cash_management', points: 4, category: 'basic', images: getImages('cash_management', 0) },
       { code: 'menu_management', points: 4, category: 'basic', images: getImages('menu_management', 4) },
       { code: 'menu_categories', points: 3, category: 'basic', images: getImages('menu_categories', 0) },
       { code: 'staff_management', points: 4, category: 'basic', images: getImages('staff_management', 2) },
+      { code: 'staff_attendance', points: 5, category: 'basic', images: getImages('staff_attendance', 0) },
       { code: 'customer_crm', points: 4, category: 'basic', images: getImages('customer_crm', 3) },
       { code: 'coupons', points: 4, category: 'basic', images: getImages('coupons', 3) },
       { code: 'membership', points: 4, category: 'basic', images: getImages('membership', 0) },
@@ -497,6 +499,7 @@ const ROLE_TABS: RoleTab[] = [
       { code: 'mobile_ordering', points: 5, category: 'advanced', images: getImages('mobile_ordering', 6) },
       { code: 'kiosk_mode', points: 4, category: 'advanced', images: getImages('kiosk_mode', 0) },
       { code: 'card_terminal', points: 5, category: 'advanced', images: getImages('card_terminal', 0) },
+      { code: 'mall_sales_reporting', points: 4, category: 'advanced', images: getImages('mall_sales_reporting', 0) },
       { code: 'reservations', points: 6, category: 'advanced', images: getImages('reservations', 0) },
       { code: 'recipe_management', points: 4, category: 'advanced', images: getImages('recipe_management', 3) },
       { code: 'ingredients', points: 4, category: 'advanced', images: getImages('ingredients', 1) },
@@ -508,6 +511,7 @@ const ROLE_TABS: RoleTab[] = [
       { code: 'buyer_supplier_contracts', points: 4, category: 'advanced', images: getImages('buyer_supplier_contracts', 1) },
       { code: 'buyer_purchase_orders', points: 4, category: 'advanced', images: getImages('buyer_purchase_orders', 1) },
       { code: 'po_owner_approval', points: 4, category: 'advanced', images: getImages('po_owner_approval', 0) },
+      { code: 'buyer_recurring_orders', points: 4, category: 'advanced', images: getImages('buyer_recurring_orders', 0) },
       { code: 'buyer_purchase_invoices', points: 4, category: 'advanced', images: getImages('buyer_purchase_invoices', 1) },
       { code: 'invoice_check', points: 4, category: 'advanced', images: getImages('invoice_check', 0) },
       { code: 'work_manuals', points: 4, category: 'advanced', images: getImages('work_manuals', 1) },
@@ -541,6 +545,7 @@ const ROLE_TABS: RoleTab[] = [
       { code: 'buyer_purchase_orders', points: 4, category: 'advanced', images: getImages('buyer_purchase_orders', 1) },
       { code: 'buyer_purchase_invoices', points: 4, category: 'advanced', images: getImages('buyer_purchase_invoices', 1) },
       { code: 'brand_performance', points: 4, category: 'advanced', images: getImages('brand_performance', 2) },
+      { code: 'brand_profitability', points: 4, category: 'advanced', images: getImages('brand_profitability', 0) },
       { code: 'brand_system_inquiry', points: 4, category: 'advanced', images: getImages('brand_system_inquiry', 3) },
       { code: 'brand_operation_inquiry', points: 4, category: 'advanced', images: getImages('brand_operation_inquiry', 2) },
       { code: 'brand_activity_logs', points: 4, category: 'advanced', images: getImages('brand_activity_logs', 0) },
@@ -561,6 +566,7 @@ const ROLE_TABS: RoleTab[] = [
       { code: 'fc_admin_staff', points: 4, category: 'basic', images: getImages('fc_admin_staff', 1) },
       { code: 'fc_manager_mgmt', points: 4, category: 'basic', images: getImages('fc_manager_mgmt', 0) },
       { code: 'fc_invoices', points: 5, category: 'basic', images: getImages('fc_invoices', 1) },
+      { code: 'fc_rent_billing', points: 4, category: 'basic', images: getImages('fc_rent_billing', 0) },
       { code: 'fc_notices', points: 4, category: 'basic', images: getImages('fc_notices', 1) },
       { code: 'fc_floor_plan', points: 5, category: 'advanced', images: getImages('fc_floor_plan', 1) },
       { code: 'fc_products', points: 4, category: 'advanced', images: getImages('fc_products', 0) },
@@ -588,6 +594,7 @@ const ROLE_TABS: RoleTab[] = [
       { code: 'owner_po_approvals', points: 3, category: 'basic', images: getImages('owner_po_approvals', 0) },
       { code: 'owner_notices', points: 4, category: 'basic', images: getImages('owner_notices', 1) },
       { code: 'owner_performance', points: 4, category: 'advanced', images: getImages('owner_performance', 1) },
+      { code: 'owner_profitability', points: 4, category: 'advanced', images: getImages('owner_profitability', 0) },
       { code: 'owner_reports', points: 4, category: 'advanced', images: getImages('owner_reports', 1) },
       { code: 'owner_system_inquiry', points: 4, category: 'advanced', images: getImages('owner_system_inquiry', 1) },
       { code: 'owner_operation_inquiry', points: 4, category: 'advanced', images: getImages('owner_operation_inquiry', 1) },
@@ -721,11 +728,12 @@ const FeaturesPage: React.FC = () => {
     <LandingLayout>
       <SEOHead
         title="Features - Powerful POS Tools for Every Business"
-        description="Explore PurpleHere's powerful features: POS terminal, menu management, real-time analytics, multi-branch support, kitchen display, and more."
+        description="Explore PurpleHere features: POS terminal, QR mobile ordering, kitchen display, inventory and purchasing, staff attendance, profitability, multi-outlet reports and a supplier portal."
         keywords="POS features, restaurant management features, kitchen display, menu management, order management, analytics"
         canonicalUrl="https://purplehere.com/features"
         jsonLd={[
           generateHowToSchema(),
+          generateLocalBusinessSchema(),
           generateBreadcrumbSchema([
             { name: 'Home', url: 'https://purplehere.com' },
             { name: 'Features', url: 'https://purplehere.com/features' }

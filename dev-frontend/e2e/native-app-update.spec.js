@@ -151,3 +151,85 @@ test.describe('안드로이드 앱 업데이트 안내', () => {
     await ctx.close();
   });
 });
+
+// 2026-12-06 최소 버전 «꼭 업데이트» (Fable 설계 .claude/fable-design-20261206-android-force-update.md §3-5)
+//   피드는 route 로 바꿔 끼운다 — 실제 desktop/android-latest.json 은 건드리지 않는다.
+test.describe('안드로이드 앱 — 최소 버전', () => {
+  const F42 = { versionName: '0.4.2', versionCode: 10, file: 'PurplePOS-0.4.2.apk', sha256: SHA, size: 3000000 };
+  async function open(page, request, baseURL, { feed, version, versionCode, path = null }) {
+    const { token, user } = await demoLogin(request, baseURL, 'demo_restaurant_admin');
+    await page.route('**/desktop/android-latest.json', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(feed) }));
+    await page.addInitScript(([t, role, v, vc]) => {
+      if (!localStorage.getItem('auth_token')) { localStorage.setItem('auth_token', t); localStorage.setItem('currentUserRole', role); localStorage.setItem('i18nextLng', 'en'); }
+      window.__PURPLE_DESKTOP = { isDesktop: true, platform: 'android' };
+      window.__NATIVE_PRINT = { available: true, version: v, versionCode: vc };
+    }, [token, user.role, version, versionCode]);
+    const errors = [];
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    await page.goto(path || `/restaurant/${user.restaurant_id}/dashboard`);
+    await page.waitForLoadState('networkidle');
+    return { errors, user };
+  }
+
+  test('0.3.4(code 7) + 피드 min 10 → 꼭 카드 · × 없음 · 2시간 미루기 → 새 세션에서 다시', async ({ browser, request, baseURL }) => {
+    assertDevBaseURL(baseURL);
+    const ctx = await browser.newContext();
+    const page = await ctx.newPage();
+    await open(page, request, baseURL, { feed: { ...F42, minVersionCode: 10 }, version: '0.3.4', versionCode: 7 });
+    const banner = page.getByTestId('native-update-banner');
+    await expect(banner).toBeVisible({ timeout: 15000 });
+    await expect(banner).toHaveAttribute('data-required', 'true');
+    await expect(banner).toContainText('Update required');
+    await expect(banner).toContainText('0.3.4');
+    await expect(banner.getByRole('button', { name: 'Later' })).toHaveCount(0); // × 없음 · «Later» 없음
+    await banner.getByTestId('native-update-later').click();
+    await expect(banner).toHaveCount(0);
+    const s = await page.evaluate(() => JSON.parse(sessionStorage.getItem('pos.native-update.snoozed') || 'null'));
+    expect(s && s.version).toBe('0.4.2');
+    expect(await page.evaluate(() => localStorage.getItem('pos.native-update.dismissed'))).toBeNull();
+    // 같은 세션 새로고침 → 안 뜸
+    await page.reload(); await page.waitForLoadState('networkidle'); await page.waitForTimeout(2000);
+    await expect(page.getByTestId('native-update-banner')).toHaveCount(0);
+    // 앱을 다시 켬(새 탭 = 새 세션) → 다시 뜸
+    const page2 = await ctx.newPage();
+    await open(page2, request, baseURL, { feed: { ...F42, minVersionCode: 10 }, version: '0.3.4', versionCode: 7 });
+    await expect(page2.getByTestId('native-update-banner')).toHaveAttribute('data-required', 'true', { timeout: 15000 });
+    await ctx.close();
+  });
+
+  test('0.4.2(code 10) + 피드 min 10 → 카드 없음', async ({ page, request, baseURL }) => {
+    assertDevBaseURL(baseURL);
+    const { errors } = await open(page, request, baseURL, { feed: { ...F42, minVersionCode: 10 }, version: '0.4.2', versionCode: 10 });
+    await page.waitForTimeout(3000);
+    await expect(page.getByTestId('native-update-banner')).toHaveCount(0);
+    expect(errors.filter((e) => /nativeUpdate|android-latest/i.test(e))).toEqual([]);
+  });
+
+  test('code 9 + 피드 min 8 → 일반 카드(Later 24시간 그대로)', async ({ page, request, baseURL }) => {
+    assertDevBaseURL(baseURL);
+    await open(page, request, baseURL, { feed: { ...F42, minVersionCode: 8 }, version: '0.4.1', versionCode: 9 });
+    const banner = page.getByTestId('native-update-banner');
+    await expect(banner).toBeVisible({ timeout: 15000 });
+    await expect(banner).toHaveAttribute('data-required', 'false');
+    await banner.getByRole('button', { name: 'Later' }).last().click();
+    const d = await page.evaluate(() => JSON.parse(localStorage.getItem('pos.native-update.dismissed') || 'null'));
+    expect(d && d.version).toBe('0.4.2');
+  });
+
+  test('피드에 min 없음 → 지금과 같은 일반 카드', async ({ page, request, baseURL }) => {
+    assertDevBaseURL(baseURL);
+    await open(page, request, baseURL, { feed: F42, version: '0.3.4', versionCode: 7 });
+    const banner = page.getByTestId('native-update-banner');
+    await expect(banner).toBeVisible({ timeout: 15000 });
+    await expect(banner).toHaveAttribute('data-required', 'false');
+    await expect(banner).toContainText('New Purple POS version 0.4.2');
+  });
+
+  test('손님 화면에는 안 뜸', async ({ page, request, baseURL }) => {
+    assertDevBaseURL(baseURL);
+    const { user } = await demoLogin(request, baseURL, 'demo_restaurant_admin');
+    await open(page, request, baseURL, { feed: { ...F42, minVersionCode: 10 }, version: '0.3.4', versionCode: 7, path: `/restaurant/${user.restaurant_id}/checkout-display` });
+    await page.waitForTimeout(3000);
+    await expect(page.getByTestId('native-update-banner')).toHaveCount(0);
+  });
+});

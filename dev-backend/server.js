@@ -498,6 +498,8 @@ app.use('/api/categories', categoriesRouter);
 // router.use(authenticateToken) which would otherwise gate all /api/restaurants/* requests)
 // 직원 출퇴근·휴가·휴일 — 가드는 파일 안(정확한 경로 마운트, 다른 /api/restaurants 라우터보다 먼저) · .claude/fable-design-20261016-staff-attendance.md
 app.use('/api/restaurants/:restaurantId/attendance', require('./routes/attendance'));
+// 급여 관리(출퇴근·휴가와 한 몸) — 가드는 파일 안(정확한 경로 마운트, 다른 /api/restaurants 라우터보다 먼저) · .claude/fable-design-20261205-payroll.md
+app.use('/api/restaurants/:restaurantId/payroll', require('./routes/payroll-me'), require('./routes/payroll-docs'), require('./routes/payroll'));
 // 수익성 분석(매장 1개 · 오너/브랜드 비교) — 가드는 파일 안(정확한 경로 마운트) · .claude/fable-design-20261029-brand-profitability.md
 const profitabilityRoutes = require('./routes/profitability');
 app.use('/api/restaurants/:restaurantId/profitability', profitabilityRoutes.store);
@@ -559,6 +561,8 @@ app.use('/api/seller-orders', sellerOrdersRouter);  // routes are relative insid
 app.use('/api', supplierDirectoryRouter);  // exposes /api/supplier-directory + /api/supplier-contracts
 // Sprint 3 — Supply Chain Design 3
 // 발주 오너 승인 라우터를 먼저 마운트(승인/반려/대기큐가 requireBuyerRole 일괄가드를 건너뛰도록)
+// 증빙 자료 모으기(영수증·인보이스 기간별 목록·파일 — 읽기 전용) 2026-12-06 · 가드는 파일 안(경로 붙인 router.use)
+app.use('/api', require('./routes/evidence-export'));
 app.use('/api', purchaseOrdersApprovalRouter);  // /api/purchase-orders/{pending-approval,:id/approve,:id/reject}
 app.use('/api', purchaseOrdersRouter);  // exposes /api/purchase-orders/*
 app.use('/api', costReconciliationRouter);  // /api/purchase-orders/:id/reconcile + /api/cost-changes
@@ -601,6 +605,7 @@ app.use('/api/admin/scheduler-runs', schedulerRunsRouter);  // Scheduler monitor
 app.use('/api/sales-integrations', salesIntegrationsRouter);  // 입점몰 매출보고 API 연동 설정
 app.use('/api/work-manuals', workManualsRouter);  // Work Manuals (업무매뉴얼) system
 app.use('/api/badge-counts', badgeCountsRouter);  // Sidebar badge counts
+app.use('/api/todos', require('./routes/todos'));  // «할 일» 모아 보기 (.claude/fable-design-20261209-all-todos.md)
 app.use('/api/kitchen-stations', kitchenStationsRouter);  // Kitchen station management
 app.use('/api/diagnostic/autoprint', autoprintDiagnosticRouter);  // Auto-print preview + self-test
 app.use('/api/print-events', require('./routes/print-events'));  // Print Visibility & Diagnostics (additive; never touches existing print path)

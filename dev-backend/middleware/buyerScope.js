@@ -79,6 +79,8 @@ const OWNER_ACTING_ROUTES = [
   ['POST',   /^\/api\/supplier-contracts\/\d+\/terminate$/],          // 계약 종료
   ['GET',    /^\/api\/supplier-directory(\/|$)/],                       // 찾기·프로필
   ['GET',    /^\/api\/supplier-catalog$/],                             // 상품 전체 보기(읽기)
+  // 2026-12-06 증빙 자료(영수증·인보이스 기간별 내려받기 — 읽기 전용) · .claude/fable-design-20261206-evidence-export.md §8-4
+  ['GET',    /^\/api\/evidence-export(\/|$)/],
 ];
 
 function isOwnerActingRoute(method, originalUrl) {
