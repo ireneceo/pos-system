@@ -18,6 +18,8 @@ import InviteExistingManagerModal from '../../components/Brand/InviteExistingMan
 import ConfirmModal from '../../components/ConfirmModal';
 
 // 보낸 초대(대기) — GET /api/context-requests/sent 의 BG 가지 = 내 브랜드의 브랜드 매니저 초대만(2026-11-24)
+interface InvitePreset { identifier?: string; locked?: boolean; permissions?: string[]; brandIds?: number[] }
+
 interface PendingInvite {
   id: number;
   entity_id: number;
@@ -233,11 +235,12 @@ const BrandStaffPage: React.FC = () => {
 
   // Form error
   const [formError, setFormError] = useState('');
-  const [addEmailInUse, setAddEmailInUse] = useState(false);
+  // «Add New Manager» 에서 이미 있는 계정을 만났을 때 — 'email' | 'username' (2026-12-12 아이디 겹침도 초대로 잇기)
+  const [addInUse, setAddInUse] = useState<'' | 'email' | 'username'>('');
 
   // 기존 계정 초대(2026-11-24) — 초대 모달 · 대기 초대 · 취소 · 연결 매니저 떼기
   const [showInvite, setShowInvite] = useState(false);
-  const [invitePreset, setInvitePreset] = useState<{ email?: string; permissions?: string[] }>({});
+  const [invitePreset, setInvitePreset] = useState<InvitePreset>({});
   const [pendingInvites, setPendingInvites] = useState<PendingInvite[]>([]);
   const [cancelInviteTarget, setCancelInviteTarget] = useState<PendingInvite | null>(null);
   const [removeLinkedTarget, setRemoveLinkedTarget] = useState<Manager | null>(null);
@@ -331,9 +334,19 @@ const BrandStaffPage: React.FC = () => {
     if (user) fetchPendingInvites();
   }, [user, fetchPendingInvites]);
 
-  const openInvite = (preset: { email?: string; permissions?: string[] } = {}) => {
+  const openInvite = (preset: InvitePreset = {}) => {
     setInvitePreset(preset);
     setShowInvite(true);
+  };
+
+  // «Add New Manager» → «기존 아이디 추가» 로 넘기기 — 친 아이디(또는 이메일)·권한·브랜드를 그대로 들고 간다(2026-12-12).
+  //   «All company brands» 였으면 지금 있는 브랜드 전부(연결 매니저엔 «나중 브랜드 포함» 이 없다 — Fable E7).
+  const switchToInvite = (identifier: string, locked: boolean) => {
+    const brandIds = newManager.brand_scope_all ? ownedBrands.map(b => b.id) : newManager.brand_ids;
+    setShowAddModal(false);
+    setFormError('');
+    setAddInUse('');
+    openInvite({ identifier: identifier || undefined, locked: locked && !!identifier, permissions: newManager.permissions, brandIds });
   };
 
   const executeCancelInvite = async () => {
@@ -391,7 +404,7 @@ const BrandStaffPage: React.FC = () => {
     // 기본 = 회사 브랜드 전체(Fable 판정 §2-1 · Irene «권고대로»)
     setNewManager({ username: '', name: '', email: '', phone: '', permissions: ['dashboard'], brand_scope_all: true, brand_ids: [] });
     setFormError('');
-    setAddEmailInUse(false);
+    setAddInUse('');
     setShowAddModal(true);
   };
 
@@ -437,7 +450,7 @@ const BrandStaffPage: React.FC = () => {
         const errorData = await response.json();
         setFormError(errorData.message || 'Failed to create manager');
         // 이메일이 이미 다른 계정 것이면 «그 계정을 초대하기» 로 잇는다(2026-11-24)
-        setAddEmailInUse(errorData.code === 'EMAIL_IN_USE');
+        setAddInUse(errorData.code === 'EMAIL_IN_USE' ? 'email' : errorData.code === 'USERNAME_IN_USE' ? 'username' : '');
       }
     } catch (error) {
       setFormError((error as Error).message);
@@ -883,15 +896,17 @@ const BrandStaffPage: React.FC = () => {
         isOpen={showInvite}
         onClose={() => setShowInvite(false)}
         brands={ownedBrands}
-        presetEmail={invitePreset.email}
+        presetIdentifier={invitePreset.identifier}
+        presetLocked={invitePreset.locked}
         presetPermissions={invitePreset.permissions}
+        presetBrandIds={invitePreset.brandIds}
         onSent={() => { fetchPendingInvites(); }}
       />
 
       <ConfirmModal
         isOpen={!!cancelInviteTarget}
         title={t('common:brandStaffPage.cancelInvite', 'Cancel invitation')}
-        message={t('common:brandStaffPage.cancelInviteConfirm', { email: cancelInviteTarget?.email || '', brand: cancelInviteTarget?.label || '', defaultValue: 'Cancel the invitation for {{email}} to {{brand}}?' })}
+        message={t('common:brandStaffPage.cancelInviteConfirm', { email: cancelInviteTarget?.full_name || cancelInviteTarget?.email || '', brand: cancelInviteTarget?.label || '', defaultValue: 'Cancel the invitation for {{email}} to {{brand}}?' })}
         onConfirm={executeCancelInvite}
         onCancel={() => setCancelInviteTarget(null)}
         confirmText={t('common:brandStaffPage.cancelInvite', 'Cancel invitation')}
@@ -923,6 +938,14 @@ const BrandStaffPage: React.FC = () => {
           </>
         }
       >
+        {isGeneral && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: '10px 12px', marginBottom: 16, background: '#F1F4F8', border: '1px solid #C7CED6', borderRadius: 8, fontSize: 13, color: '#1F2937' }}>
+            <span style={{ flex: '1 1 240px' }}>{t('common:brandStaffPage.addExistingHint', "Does this person already have a PurpleHere username (for example a restaurant admin)? Don't create a new one.")}</span>
+            <Button variant="secondary" onClick={() => switchToInvite(newManager.username.trim(), false)}>
+              {t('common:brandStaffPage.addExistingLink', 'Add the existing account')}
+            </Button>
+          </div>
+        )}
         <FormRow>
           <FormGroup>
             <FormLabel>Username *</FormLabel>
@@ -984,19 +1007,15 @@ const BrandStaffPage: React.FC = () => {
         {formError && showAddModal && (
           <ModalWarning>{formError}</ModalWarning>
         )}
-        {addEmailInUse && showAddModal && (
+        {addInUse && showAddModal && (
           <div style={{ marginTop: 8 }}>
             <Button
               variant="secondary"
-              onClick={() => {
-                const preset = { email: newManager.email.trim(), permissions: newManager.permissions };
-                setShowAddModal(false);
-                setFormError('');
-                setAddEmailInUse(false);
-                openInvite(preset);
-              }}
+              onClick={() => switchToInvite(addInUse === 'email' ? newManager.email.trim() : newManager.username.trim(), true)}
             >
-              {t('common:brandStaffPage.inviteInstead', 'This email already has an account — invite it instead')}
+              {addInUse === 'email'
+                ? t('common:brandStaffPage.inviteInstead', 'This email already has an account — invite it instead')
+                : t('common:brandStaffPage.inviteInsteadUsername', { username: newManager.username.trim(), defaultValue: '"{{username}}" already has an account — add that account as a manager' })}
             </Button>
           </div>
         )}

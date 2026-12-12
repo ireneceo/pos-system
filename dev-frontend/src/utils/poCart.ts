@@ -30,7 +30,7 @@ export function poCartNamespacedKey(row: PoCartKeySource): string | null {
     : null;
 }
 
-interface SellerLike { id: number; is_preferred?: boolean }
+interface SellerLike { id: number; is_preferred?: boolean; order_mode?: string | null }
 interface MineLike extends PoCartKeySource { id: number; sellers: SellerLike[] }
 interface CartLike extends PoCartKeySource {
   cart_key: string;
@@ -57,8 +57,17 @@ export function hydratePoCart<C extends CartLike, M extends MineLike>(cart: C[],
   if (!cart.length || !mine.length) return cart;
   let changed = false;
   const fixed = cart.map((row) => {
-    const hasSeller = row.available_sellers?.some(s => s.id === row.selected_seller_id);
-    if (hasSeller) return row;
+    const picked = row.available_sellers?.find(s => s.id === row.selected_seller_id);
+    // 판매처는 있는데 규격·주문방식이 빠진 줄(카탈로그에서 담은 옛 줄 — 2026-12-12 전) → 내 품목의 같은 판매처로 바꿔 끼운다.
+    //   안 그러면 수량 옆 단위가 재고 단위로 떨어진다(«4 g · 40.00», 실제 4 kg).
+    if (picked && picked.order_mode == null) {
+      const m0 = findMine(row, mine);
+      if (m0?.sellers?.some(s => s.id === row.selected_seller_id)) {
+        changed = true;
+        return { ...row, available_sellers: m0.sellers };
+      }
+    }
+    if (picked) return row;
     const m = findMine(row, mine);
     if (!m || !m.sellers?.length) return row;
     const preferred = m.sellers.find(s => s.is_preferred) || m.sellers[0];

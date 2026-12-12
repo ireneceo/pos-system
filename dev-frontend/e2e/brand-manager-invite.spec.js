@@ -5,6 +5,7 @@
  *   받는 사람(임시 RA): /pos/select-context 초대 카드 2장(브랜드 매니저 문구) → 하나 수락
  *   주인: 연결 매니저 행 → «Remove from this brand» → 확인 → 행 사라짐
  *   «Add Manager» 에 기존 이메일 → «invite it instead» → 초대 창 이메일 고정
+ *   (2026-12-12) «Add Manager» 창 맨 위 길 안내 · 이미 있는 아이디 → «add that account as a manager» → 아이디·브랜드 채워진 초대 → 보냄
  * 데모 계정은 초대 금지라 임시 is_test 사용자·임시 브랜드를 만들고 끝에 지운다(실매장·실브랜드 무접촉).
  */
 const { test, expect } = require('@playwright/test');
@@ -72,17 +73,17 @@ test('주인 — 기존 계정 초대 → 대기 2줄 (1440 · 390)', async ({ p
     await page.setViewportSize({ width: vp.w, height: vp.h });
     await page.goto('/pos/brand/manager', { waitUntil: 'networkidle' });
     await dismiss(page);
-    await expect(page.getByRole('button', { name: 'Invite existing account' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add existing account', exact: true })).toBeVisible();
     if (vp.w === 390) {
-      await page.getByRole('button', { name: 'Invite existing account' }).click();
-      await expect(page.getByText('Email of the existing account')).toBeVisible();
+      await page.getByRole('button', { name: 'Add existing account', exact: true }).click();
+      await expect(page.getByText('Username or email of the existing account')).toBeVisible();
       expect(await noHScroll(page)).toBe(true);
       await page.screenshot({ path: `/tmp/e2e-bm-invite-modal-${vp.w}.png` });
       await page.getByRole('button', { name: 'Cancel', exact: true }).click();
       continue;
     }
-    await page.getByRole('button', { name: 'Invite existing account' }).click();
-    await page.getByPlaceholder('name@example.com').fill(`${TAG}tgt@example.com`);
+    await page.getByRole('button', { name: 'Add existing account', exact: true }).click();
+    await page.getByPlaceholder('username or name@example.com').fill(`${TAG}tgt@example.com`);
     // 브랜드 기본 = 전부 체크
     await expect(page.getByLabel(`ZZ E2E Alpha ${TAG}`)).toBeChecked();
     await expect(page.getByLabel(`ZZ E2E Beta ${TAG}`)).toBeChecked();
@@ -90,7 +91,9 @@ test('주인 — 기존 계정 초대 → 대기 2줄 (1440 · 390)', async ({ p
     await page.screenshot({ path: `/tmp/e2e-bm-invite-modal-${vp.w}.png` });
     await page.getByRole('button', { name: 'Send invitation' }).click();
     await expect(page.getByText('Invited — waiting for acceptance')).toBeVisible();
-    await expect(page.locator('tr', { hasText: `${TAG}tgt@example.com` })).toHaveCount(2);
+    // 2026-12-12: 수락 전 이메일은 가려서 보인다 — 이름으로 찾고, 진짜 이메일은 화면에 없어야 한다
+    await expect(page.locator('tr', { hasText: 'ZZ E2E tgt' })).toHaveCount(2);
+    await expect(page.getByText(`${TAG}tgt@example.com`)).toHaveCount(0);
     await page.screenshot({ path: `/tmp/e2e-bm-pending-${vp.w}.png`, fullPage: true });
   }
   expect(errors).toEqual([]);
@@ -135,8 +138,51 @@ test('주인 — 연결 매니저 떼기 · 기존 이메일로 Add → 초대�
   await page.getByPlaceholder('Enter email address').fill(`${TAG}tgt@example.com`);
   await page.getByRole('button', { name: 'Add Manager' }).last().click();
   await page.getByRole('button', { name: /invite it instead/ }).click();
-  await expect(page.getByPlaceholder('name@example.com')).toHaveValue(`${TAG}tgt@example.com`);
-  await expect(page.getByPlaceholder('name@example.com')).toBeDisabled();
+  await expect(page.getByPlaceholder('username or name@example.com')).toHaveValue(`${TAG}tgt@example.com`);
+  await expect(page.getByPlaceholder('username or name@example.com')).toBeDisabled();
   await page.screenshot({ path: '/tmp/e2e-bm-invite-instead.png' });
+  expect(errors).toEqual([]);
+});
+
+test('주인 — Add Manager 에 이미 있는 아이디 → 이 아이디를 매니저로 추가 (2026-12-12)', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  for (const vp of [{ w: 1440, h: 900 }, { w: 390, h: 844 }]) {
+    await page.setViewportSize({ width: vp.w, height: vp.h });
+    await login(page, bg, 'Brand General');
+    await page.goto('/pos/brand/manager', { waitUntil: 'networkidle' });
+    await dismiss(page);
+    await page.getByRole('button', { name: 'Add Manager' }).first().click();
+    await expect(page.getByText(/already have a PurpleHere username/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add the existing account' })).toBeVisible();
+    expect(await noHScroll(page)).toBe(true);
+    await page.screenshot({ path: `/tmp/e2e-bm-add-hint-${vp.w}.png` });
+    if (vp.w === 390) {
+      // 길 안내 단추 → 초대 창(칸 비어 있고 고칠 수 있음)
+      await page.getByRole('button', { name: 'Add the existing account' }).click();
+      await expect(page.getByPlaceholder('username or name@example.com')).toBeEnabled();
+      await expect(page.getByText(/No request is needed first/)).toBeVisible();
+      expect(await noHScroll(page)).toBe(true);
+      await page.screenshot({ path: `/tmp/e2e-bm-invite-from-hint-${vp.w}.png` });
+      continue;
+    }
+    await page.getByPlaceholder('Enter unique username').fill(`${TAG}tgt`);
+    await page.getByPlaceholder('Enter full name').fill('ZZ Dup');
+    await page.getByPlaceholder('Enter email address').fill(`${TAG}fresh@example.com`);
+    await page.getByRole('button', { name: 'Add Manager' }).last().click();
+    const go = page.getByRole('button', { name: /already has an account — add that account as a manager/ });
+    await expect(go).toBeVisible();
+    await go.click();
+    const field = page.getByPlaceholder('username or name@example.com');
+    await expect(field).toHaveValue(`${TAG}tgt`);
+    await expect(field).toBeDisabled();
+    await expect(page.getByLabel(`ZZ E2E Alpha ${TAG}`)).toBeChecked();
+    await page.screenshot({ path: `/tmp/e2e-bm-invite-username-${vp.w}.png` });
+    await page.getByRole('button', { name: 'Send invitation' }).click();
+    await expect.poll(async () => (await Q(
+      "SELECT COUNT(*) c FROM user_context_requests WHERE user_id = ? AND entity_type='brand' AND entity_id = ? AND status='pending'", [tgt, brandA]))[0][0].c).toBe(1);
+  }
+  // 새 계정은 안 생김
+  expect((await Q('SELECT COUNT(*) c FROM users WHERE email = ?', [`${TAG}fresh@example.com`]))[0][0].c).toBe(0);
   expect(errors).toEqual([]);
 });

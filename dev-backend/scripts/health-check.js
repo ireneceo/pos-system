@@ -736,6 +736,18 @@ function defineContextRequestTests({ adminToken }) {
       && bgPut.status === 404;
   });
 
+  // 2026-12-12 기존 아이디 추가(.claude/fable-design-20261212-existing-id-manager.md §7) — 쓰기 없음.
+  //   ⓐ 브랜드 매니저 새로 만들기에서 아이디만 겹침 → 400 USERNAME_IN_USE · 역할 문구 없음 ⓑ 없는 아이디 초대 → 403/404(200·201 아님)
+  test('security', '브랜드 매니저 만들기 아이디 겹침 USERNAME_IN_USE · 없는 아이디 초대 403/404', async () => {
+    const bg = await tokenFor('demo-brand@purplehere.com');
+    if (!bg) return false;
+    const r = await request('POST', '/brands/10/staff', { username: 'demo-restaurant', email: 'hc-unused-dup-check@example.com', full_name: 'HC dup' }, bg);
+    const text = JSON.stringify(r.body || {});
+    const inv = await request('POST', '/context-requests/invite/brand-manager', { identifier: 'hc-no-such-user-zz', brand_ids: [10], permissions: ['products'] }, bg);
+    return r.status === 400 && r.body?.code === 'USERNAME_IN_USE' && !/Restaurant Admin|Brand General|restaurant ID|system user/i.test(text)
+      && (inv.status === 403 || inv.status === 404);
+  });
+
   test('security', '직원 생성 중복 400 — 기존 계정 역할·매장 번호를 문구에 싣지 않음(EMAIL_IN_USE)', async () => {
     const ra = await tokenFor('demo-restaurant@purplehere.com');
     if (!ra) return false;

@@ -985,9 +985,9 @@
   "similarName.useProductInstead": "Use this product",
   "similarName.productInsteadInfo": "\"{{name}}\" is already a product you sell. Don't create a stock item for it — pick the product in recipes instead.",
   "brandStaffPage.linkedTag": "Linked account",
-  "brandStaffPage.inviteExisting": "Invite existing account",
-  "brandStaffPage.inviteTitle": "Invite an existing account",
-  "brandStaffPage.inviteHint": "The person keeps their own account and password. They will see the invitation when they sign in and must accept it for each brand.",
+  "brandStaffPage.inviteExisting": "Add existing account",
+  "brandStaffPage.inviteTitle": "Add an existing account as a manager",
+  "brandStaffPage.inviteHint": "No request is needed first. The person keeps their own username and password. After you send this, they sign in, see the invitation and accept it for each brand.",
   "brandStaffPage.inviteEmail": "Email of the existing account",
   "brandStaffPage.invitePerBrandHint": "Linked managers are added per brand. Brands you add later are not included.",
   "brandStaffPage.selectAllBrands": "Select all",
@@ -1292,5 +1292,9 @@
     "clear": "Clear",
     "done": "Done"
   },
-  "phoneInput.helper": "{{country}} phone number ({{min}}-{{max}} digits)"
+  "phoneInput.helper": "{{country}} phone number ({{min}}-{{max}} digits)",
+  "brandStaffPage.inviteIdentifier": "Username or email of the existing account",
+  "brandStaffPage.inviteInsteadUsername": "\"{{username}}\" already has an account — add that account as a manager",
+  "brandStaffPage.addExistingHint": "Does this person already have a PurpleHere username (for example a restaurant admin)? Don't create a new one.",
+  "brandStaffPage.addExistingLink": "Add the existing account"
 }

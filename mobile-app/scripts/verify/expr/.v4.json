@@ -1,1 +1,1 @@
-[{"label":"e","expression":"(async () => { location.href = '/pos'; return true; })()"}]
+[{"label":"e","expression":"(async () => { const was = localStorage.getItem('kitchenAutoPrintEnabledAt'); localStorage.setItem('kitchenAutoPrintEnabledAt', '1'); return JSON.stringify({ wasArmed: was, guestNow: Date.now() }); })()"}]

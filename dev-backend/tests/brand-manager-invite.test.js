@@ -120,10 +120,13 @@ describe('① 주인이 브랜드 2개로 초대', () => {
   test('보낸 초대(/sent) — 주인에겐 보이고 다른 BG 에겐 안 보임', async () => {
     const mine = await api('get', '/context-requests/sent').set(bearer(tBG));
     expect(mine.status).toBe(200);
-    expect(mine.body.data.filter(x => x.email === tgtEmail()).map(x => x.entity_id).sort()).toEqual([brandA, brandB].sort());
+    // 2026-12-12: BG 에겐 이메일을 가려서 준다 → 이름으로 찾는다
+    const mineRows = mine.body.data.filter(x => x.full_name === 'ZZ BMI tgt');
+    expect(mineRows.map(x => x.entity_id).sort()).toEqual([brandA, brandB].sort());
+    for (const x of mineRows) { expect(x.email).not.toBe(tgtEmail()); expect(x.email).toContain('•••'); expect(x).not.toHaveProperty('username'); }
     const other = await api('get', '/context-requests/sent').set(bearer(tBG2));
     expect(other.status).toBe(200);
-    expect(other.body.data.filter(x => x.email === tgtEmail())).toHaveLength(0);
+    expect(other.body.data.filter(x => x.full_name === 'ZZ BMI tgt')).toHaveLength(0);
   });
   test('대상의 받은 초대 목록에 브랜드 2건', async () => {
     const r = await api('get', '/context-requests/mine').set(bearer(tTgt));
@@ -267,6 +270,131 @@ describe('⑨ 이미 가진·대기 중 브랜드는 건너뜀', () => {
     const u = await api('post', `/brands/${brandA}/staff`).set(bearer(tBG))
       .send({ username: `${TAG}tgt`, email: `${TAG}fresh@example.com`, full_name: 'x' });
     expect(u.status).toBe(400);
-    expect(u.body.code).toBeUndefined();
+    expect(u.body.code).toBe('USERNAME_IN_USE'); // 2026-12-12 아이디 겹침도 초대로 잇는다
+  });
+});
+
+// ── 2026-12-12 아이디로도 초대 (.claude/fable-design-20261212-existing-id-manager.md §7) ──
+describe('⑩ 아이디로 초대 · 이메일 안 샘 · 겹침 코드', () => {
+  let tgt3, tgt4, tTgt3;
+  const t3Email = () => `${TAG}t3@example.com`;
+  beforeAll(async () => {
+    tgt3 = await mkUser('t3', 'Restaurant Admin', { rid: OWN_RID });
+    // 아이디가 이메일 꼴인 계정(사례 5) — 이메일은 다른 값
+    const [id4] = await sequelize.query(
+      `INSERT INTO users (username, email, password, role, restaurant_id, full_name, is_active, email_verified, is_demo, is_test, createdAt, updatedAt)
+       VALUES (?, ?, 'x', 'Restaurant Admin', ?, 'ZZ BMI t4', 1, 1, 0, 1, NOW(), NOW())`,
+      { replacements: [`${TAG}t4@login.example.com`, `${TAG}t4real@example.com`, OWN_RID] });
+    tgt4 = id4;
+    tTgt3 = sign(tgt3, { role: 'Restaurant Admin', restaurant_id: OWN_RID });
+  });
+  afterAll(async () => {
+    const us = [tgt3, tgt4].filter(Boolean);
+    await q('DELETE FROM user_context_requests WHERE user_id IN (:us)', { us });
+    await q('DELETE FROM user_contexts WHERE user_id IN (:us)', { us });
+    await q("DELETE FROM activity_logs WHERE entity_type = 'user_context' AND entity_id IN (:us)", { us });
+  });
+
+  test('사례 1·2 아이디로 초대 → 201 · 응답에 대상 이메일·id 없음 · /sent 가림', async () => {
+    const r = await inviteBM(tBG, { identifier: `${TAG}t3`, brand_ids: [brandA], permissions: PERMS });
+    expect(r.status).toBe(201);
+    const text = JSON.stringify(r.body);
+    expect(text).not.toContain(t3Email());
+    expect(text).not.toMatch(new RegExp(`"(user_id|id)":${tgt3}\\b`));
+    expect(r.body.data.identifier).toBe(`${TAG}t3`);
+    expect(r.body.data).not.toHaveProperty('email');
+    expect(await pending(tgt3, brandA)).toHaveLength(1);
+    const sent = await api('get', '/context-requests/sent').set(bearer(tBG));
+    const row = sent.body.data.find(x => x.full_name === 'ZZ BMI t3');
+    expect(row).toBeTruthy();
+    expect(row.email).not.toBe(t3Email());
+    expect(row.email).not.toContain(`${TAG}t3@`);
+    expect(row).not.toHaveProperty('username');
+    // 기록 문구에도 대상 이메일 없음
+    const logs = await q("SELECT description FROM activity_logs WHERE entity_type='user_context' AND entity_id = :u", { u: tgt3 });
+    expect(logs.length).toBeGreaterThan(0);
+    for (const l of logs) expect(l.description).not.toContain(t3Email());
+  });
+  test('사례 3 옛 본문 { email } → 201 · 응답 email = 친 값', async () => {
+    const r = await inviteBM(tBG, { email: t3Email(), brand_ids: [brandB], permissions: PERMS });
+    expect(r.status).toBe(201);
+    expect(r.body.data.email).toBe(t3Email());
+  });
+  test('사례 4 없는 아이디 · 없는 이메일 → 둘 다 404 · 같은 문구', async () => {
+    const a = await inviteBM(tBG, { identifier: `${TAG}nobody`, brand_ids: [brandA], permissions: PERMS });
+    const b = await inviteBM(tBG, { identifier: `${TAG}nobody@example.com`, brand_ids: [brandA], permissions: PERMS });
+    expect([a.status, b.status]).toEqual([404, 404]);
+    expect(a.body.message).toBe(b.body.message);
+    const c = await inviteBM(tBG, { identifier: 'ab', brand_ids: [brandA], permissions: PERMS });
+    expect(c.status).toBe(400);
+  });
+  test('사례 5 아이디가 이메일 꼴인 계정을 그 아이디로 → 찾음', async () => {
+    const r = await inviteBM(tBG, { identifier: `${TAG}t4@login.example.com`, brand_ids: [brandA], permissions: PERMS });
+    expect(r.status).toBe(201);
+    expect(await pending(tgt4, brandA)).toHaveLength(1);
+    expect(JSON.stringify(r.body)).not.toContain(`${TAG}t4real@example.com`);
+  });
+  test('사례 6 아이디로 초대 → 수락 → 모자 · 권한 = 고른 값', async () => {
+    const [row] = await pending(tgt3, brandA);
+    const acc = await api('post', `/context-requests/${row.id}/accept`).set(bearer(tTgt3));
+    expect(acc.status).toBe(200);
+    const h = await hat(tgt3, brandA);
+    expect(h).toBeTruthy();
+    expect(parse(h.permissions)).toEqual(['dashboard', ...PERMS]);
+  });
+  test('사례 7 다른 BG 가 남의 브랜드에 아이디로 → 404 Brand not found · 행 0', async () => {
+    const r = await inviteBM(tBG2, { identifier: `${TAG}t4@login.example.com`, brand_ids: [brandB], permissions: PERMS });
+    expect(r.status).toBe(404);
+    expect(r.body.message).toMatch(/Brand not found/i);
+    expect(await pending(tgt4, brandB)).toHaveLength(0);
+  });
+  test('사례 8 아이디로 자기 자신 → 400', async () => {
+    const r = await inviteBM(tBG, { identifier: `${TAG}bg`, brand_ids: [brandA], permissions: PERMS });
+    expect(r.status).toBe(400);
+  });
+  test('사례 9 새 매니저 만들기 겹침 코드 3종 · 문구에 역할 없음 · 계정 생성 0', async () => {
+    const before = (await q('SELECT COUNT(*) c FROM users WHERE username LIKE :p', { p: `${TAG}%` }))[0].c;
+    const u = await api('post', `/brands/${brandA}/staff`).set(bearer(tBG)).send({ username: `${TAG}t3`, email: `${TAG}fresh2@example.com`, full_name: 'x' });
+    const e = await api('post', `/brands/${brandA}/staff`).set(bearer(tBG)).send({ username: `${TAG}fresh2`, email: t3Email(), full_name: 'x' });
+    const c = await api('post', `/brands/${brandA}/staff`).set(bearer(tBG)).send({ username: `${TAG}t3`, email: `${TAG}tgt@example.com`, full_name: 'x' });
+    expect([u.status, e.status, c.status]).toEqual([400, 400, 400]);
+    expect([u.body.code, e.body.code, c.body.code]).toEqual(['USERNAME_IN_USE', 'EMAIL_IN_USE', 'IN_USE_CONFLICT']);
+    for (const x of [u, e, c]) expect(x.body.message).not.toMatch(/Restaurant Admin|Brand|#\d/);
+    const after = (await q('SELECT COUNT(*) c FROM users WHERE username LIKE :p', { p: `${TAG}%` }))[0].c;
+    expect(after).toBe(before);
+  });
+});
+
+// ── 2026-12-12 Fable 게이트 보강 — 주인에게 가는 «초대받은 사람» 표시(utils/inviteDisplay) ──
+//   알림은 is_test 계정에 안 나가서 실호출로는 못 본다 → 알림이 쓰는 함수를 직접 본다.
+describe('⑪ 주인에게 보이는 초대받은 사람 — 이름 없으면 가린 이메일(브랜드)', () => {
+  const { maskEmail, inviteeNameForInviter } = require('../utils/inviteDisplay');
+  test('이름이 있으면 이름', () => {
+    expect(inviteeNameForInviter({ full_name: 'Min Kim', email: 'withmin1@gmail.com' }, 'brand')).toBe('Min Kim');
+  });
+  test('브랜드 초대 · 이름 없음 → 이메일 전체가 아니라 가린 값', () => {
+    for (const full_name of [null, '', '   ']) {
+      const v = inviteeNameForInviter({ full_name, email: 'withmin1@gmail.com' }, 'brand');
+      expect(v).toBe('wi•••@g•••.com');
+      expect(v).not.toContain('withmin1');
+      expect(v).not.toContain('gmail');
+    }
+  });
+  test('매장 초대는 종전대로 이메일 그대로(주인이 직접 친 값)', () => {
+    expect(inviteeNameForInviter({ full_name: null, email: 'a@b.com' }, 'restaurant')).toBe('a@b.com');
+  });
+  test('이메일 없는 계정 · 대상 없음 → null', () => {
+    expect(inviteeNameForInviter({ full_name: null, email: null }, 'brand')).toBeNull();
+    expect(inviteeNameForInviter(null, 'brand')).toBeNull();
+  });
+  test('가림은 @ 앞부분 전체를 절대 싣지 않는다(짧은 주소 포함)', () => {
+    for (const e of ['a@x.io', 'ab@x.io', 'abc@x.io', 'withmin1@gmail.com']) {
+      const local = e.split('@')[0];
+      const m = maskEmail(e);
+      expect(m).toContain('•••@');
+      expect(m.split('•••@')[0].length).toBeLessThan(local.length);
+    }
+    expect(maskEmail(null)).toBeNull();
+    expect(maskEmail('no-at-sign')).toBeNull();
   });
 });

@@ -19,7 +19,7 @@ import { fetchAPI } from '../../utils/api';
 import ImageUploadDropzone from '../../components/Common/ImageUploadDropzone';
 import { useBrandCurrency } from '../../hooks/useBrandCurrency';
 import { formatCurrency, getCurrencySymbol } from '../../utils/currency';
-import { sellerSpecLabel, stockSpecLabel, PACKAGE_UNIT_SUGGESTIONS, withCurrentUnit } from '../../utils/unitConversion';
+import { sellerSpecLabel, stockSpecLabel, PACKAGE_UNIT_SUGGESTIONS, withCurrentUnit, buyBasisOf, buyBasisSpecText } from '../../utils/unitConversion';
 
 import { getAuthToken } from '../../utils/auth';
 import { useStore } from '../../contexts/StoreContext';
@@ -72,6 +72,7 @@ interface Ingredient {
     seller_package_unit?: string | null;
     order_mode?: string | null;
     unit_price?: number;
+    unit_conversion?: number | string | null;
     is_preferred?: boolean;
   }>;
 }
@@ -991,7 +992,8 @@ const ProductIngredientsTab: React.FC<ProductIngredientsTabProps> = ({ brandId, 
                       <InfoLabel>{t('brand:productIngredientsTab.baseQty')}</InfoLabel>
                       <InfoValue>
                         {/* 규격 한 줄 «2000 g/pack» — 판매 상품·발주와 같은 함수 (2026-09-11 Irene 「모든 아이템 정보에 다 똑같이」) */}
-                        {stockSpecLabel(ingredient)}
+                        {/* 공급업체 1곳이면 «1 kg = 1,000 g»(구매 기준 · 2026-12-12 Fable 설계) */}
+                        {buyBasisSpecText(buyBasisOf(ingredient, ingredient.sellers)) || stockSpecLabel(ingredient)}
                         {pending && <span style={{ color: '#9CA3AF', marginLeft: 6 }}>({t('brand:productIngredientsTab.pendingSpec')})</span>}
                         {perUsage != null && perUsage > 0 && (
                           <span style={{ color: '#6B7280', marginLeft: 6 }}>

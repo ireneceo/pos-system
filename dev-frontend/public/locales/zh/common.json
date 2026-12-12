@@ -985,9 +985,9 @@
   "similarName.useProductInstead": "使用此商品",
   "similarName.productInsteadInfo": "\"{{name}}\" 已是您在售的商品。请不要为其创建库存项目——在配方中选择该商品。",
   "brandStaffPage.linkedTag": "关联账户",
-  "brandStaffPage.inviteExisting": "邀请已有账户",
-  "brandStaffPage.inviteTitle": "邀请已有账户",
-  "brandStaffPage.inviteHint": "对方继续使用自己的账户和密码。登录后会看到邀请，需逐个品牌接受。",
+  "brandStaffPage.inviteExisting": "添加已有账户",
+  "brandStaffPage.inviteTitle": "将已有账户添加为管理员",
+  "brandStaffPage.inviteHint": "无需对方先申请。对方继续使用自己的用户名和密码。发送后，对方登录即可看到邀请，并逐个品牌接受。",
   "brandStaffPage.inviteEmail": "已有账户的邮箱",
   "brandStaffPage.invitePerBrandHint": "关联管理员按品牌添加。之后新增的品牌不会自动包含。",
   "brandStaffPage.selectAllBrands": "全选",
@@ -1292,5 +1292,9 @@
     "clear": "清除",
     "done": "完成"
   },
-  "phoneInput.helper": "{{country}} 电话号码（{{min}}-{{max}} 位）"
+  "phoneInput.helper": "{{country}} 电话号码（{{min}}-{{max}} 位）",
+  "brandStaffPage.inviteIdentifier": "已有账户的用户名或邮箱",
+  "brandStaffPage.inviteInsteadUsername": "“{{username}}”已有账户——将该账户添加为管理员",
+  "brandStaffPage.addExistingHint": "此人已有 PurpleHere 用户名（例如餐厅管理员）？无需新建。",
+  "brandStaffPage.addExistingLink": "添加已有账户"
 }

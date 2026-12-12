@@ -38,9 +38,16 @@ export function costPerBaseText(
   notSetLabel: string,
   item?: { unit?: string | null; base_quantity?: number | string | null } | null,
   perUnitLabel?: string,
+  basis?: { unit: string; contains: number } | null,
 ): string {
   const n = Number(value);
   if (!(n > 0)) return notSetLabel;
+  // 구매 기준(공급업체 1곳 · utils/unitConversion buyBasisOf) — 그 업체 주문 단위 하나로만 (2026-12-12 Fable)
+  if (basis && basis.contains > 0) {
+    const bq0 = Number(item?.base_quantity);
+    const per = n / (Number.isFinite(bq0) && bq0 > 0 ? bq0 : 1) * basis.contains;
+    return `${formatCurrency(per, currency)} / ${basis.unit}`;
+  }
   const unit = item?.unit || '';
   const bqRaw = Number(item?.base_quantity);
   const bq = Number.isFinite(bqRaw) && bqRaw > 0 ? bqRaw : 1;

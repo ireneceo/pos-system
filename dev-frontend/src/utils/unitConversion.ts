@@ -333,6 +333,13 @@ export const stockSpecLabel = (item?: {
   if (!item || !item.unit) return '';
   const pq = Number(item.package_quantity);
   const pkg = String(item.package_unit || '').trim() || item.unit;
+  // 기준단위 = 취급단위면 접는다 — 9/5 임시값(g·1000·g·1000)이 «1000 g/1000 g» 로 찍혔다
+  //   (2026-12-12 Fable 설계 .claude/fable-design-20261212-supplier-basis-stock.md).
+  if (pkg.toLowerCase() === String(item.unit).toLowerCase()) {
+    const bq = Number(item.base_quantity);
+    // 기준숫자 1 이면 «1 pack» — 기존 계약(packSpec.test) 그대로
+    return `${formatQuantity(Number.isFinite(bq) && bq > 0 ? bq : 1)} ${item.unit}`;
+  }
   if (Number.isFinite(pq) && pq > 0 && pq !== 1) {
     const bq = Number(item.base_quantity);
     return `${formatQuantity(Number.isFinite(bq) && bq > 0 ? bq : 1)} ${item.unit}/${formatQuantity(pq)} ${pkg}`;
@@ -390,4 +397,42 @@ export const lineQtyText = (line: LineSpec | null | undefined, quantity: number 
   const q = `${formatQuantity(Number(quantity) || 0)}${unit ? ' ' + unit : ''}`;
   const base = lineBaseText(line);
   return base ? `${base} × ${q}` : q;
+};
+
+/**
+ * 구매 기준 표시 (2026-12-12 Fable 설계 — Irene «공급업체 하나만 연결되어 있으면 공급업체 기준으로 해줄래?»).
+ * **저장값은 안 바꾼다.** 공급업체가 정확히 1곳일 때만 화면이 그 업체 주문 단위로 읽어 준다.
+ *   대파: 취급 g · 연결 kg(무게 주문) · 환산 1000 → { unit:'kg', contains:1000, usageUnit:'g' }
+ * 같은 단위·환산 1 이면 따로 보여 줄 게 없으니 null. 환산이 0·빈 값이면 null(나눗셈 없음).
+ */
+export interface BuyBasis { unit: string; contains: number; usageUnit: string; needsConfirm: boolean }
+export const buyBasisOf = (
+  item?: { unit?: string | null } | null,
+  sellers?: Array<SellerUnitFields & { unit_conversion?: number | string | null; conversion_status?: string | null }> | null,
+): BuyBasis | null => {
+  if (!item || !item.unit || !sellers || sellers.length !== 1) return null;
+  const s = sellers[0];
+  const conv = Number(s.unit_conversion);
+  if (!Number.isFinite(conv) || conv <= 0) return null;
+  const unit = sellerOrderUnitOf(s, item.unit);
+  if (!unit) return null;
+  if (unit.toLowerCase() === String(item.unit).toLowerCase() && conv === 1) return null;
+  return { unit, contains: conv, usageUnit: item.unit, needsConfirm: s.conversion_status === 'needs_confirm' };
+};
+
+/** «1 kg = 1,000 g» — 구매 기준 규격 한 줄 */
+export const buyBasisSpecText = (b?: BuyBasis | null): string =>
+  b ? `1 ${b.unit} = ${groupThousands(b.contains)} ${b.usageUnit}` : '';
+
+/** 수량 천 단위 쉼표(«10,000») — 소수 4자리까지 · 끝 0 버림. 금액·날짜용 아님 */
+const groupThousands = (n: number): string => {
+  const [i, d] = String(Math.round(n * 10000) / 10000).split('.');
+  return i.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (d ? `.${d}` : '');
+};
+
+/** 재고 괄호 «4,000 g (4 kg)» 의 괄호 안 — 재고 > 0 일 때만 */
+export const buyBasisStockText = (stock: number | string | null | undefined, b?: BuyBasis | null): string => {
+  const n = Number(stock);
+  if (!b || !Number.isFinite(n) || n <= 0) return '';
+  return `${formatQuantity(Math.round((n / b.contains) * 100) / 100)} ${b.unit}`;
 };

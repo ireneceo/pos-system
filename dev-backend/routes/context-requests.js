@@ -20,6 +20,7 @@ const { sanitizeString } = require('../middleware/validation');
 const { logActivity } = require('../utils/activityLogger');
 const userContexts = require('../services/userContexts');
 const { emitContextChanged } = require('../services/contextSignals');
+const { maskEmail, inviteeNameForInviter } = require('../utils/inviteDisplay');
 
 const MAX_PENDING = 5;
 const BASE_URL = process.env.FRONTEND_URL || (process.env.NODE_ENV === 'production' ? 'https://purplehere.com' : 'https://dev.purplehere.com');
@@ -289,7 +290,8 @@ async function notifyInviteResult({ inviterId, accepted, invitee, targetName, en
   try {
     const ns = require('../utils/notificationService');
     const { contextInviteResultEmail } = require('../utils/notificationTemplates');
-    const inviteeName = invitee ? (invitee.full_name || invitee.email || null) : null;
+    // 브랜드 초대는 아이디로도 보낸다 — 이름 없는 계정이 거절해도 이메일 전체가 주인에게 가지 않게(utils/inviteDisplay · 2026-12-12 게이트)
+    const inviteeName = inviteeNameForInviter(invitee, entityType);
     const { goLink } = require('../utils/notificationLinks');
     // 행 종류대로 — 브랜드 초대 결과는 브랜드 자격(→ /pos/brand/manager)으로 (2026-11-24)
     const addressee = await ns.getUserAddressee(inviterId, entityType === 'brand' ? 'brand' : 'restaurant', entityId);
@@ -386,6 +388,18 @@ router.post('/invite', authenticateToken, async (req, res) => {
 // 브랜드마다 한 행(모자는 브랜드 하나에 고정). 남의 브랜드가 하나라도 섞이면 전체 404(부분 진행 없음).
 // 매장 초대(POST /invite)와 별도 리터럴 경로 — /:id 계열보다 위.
 const MAX_PENDING_INVITES_PER_BRAND = 20;
+const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+// 초대 대상 찾기 — 이메일 꼴이면 이메일로 먼저, 못 찾으면(또는 이메일 꼴이 아니면) 아이디 정확히 일치 1건.
+async function findInviteTarget(raw) {
+  const User = require('../models/User');
+  if (EMAIL_SHAPE.test(raw)) {
+    const byEmail = await User.findOne({ where: { email: raw.toLowerCase() } });
+    if (byEmail) return byEmail;
+  }
+  return User.findOne({ where: { username: raw } });
+}
+
 const MAX_BRANDS_PER_INVITE = 50;
 
 router.post('/invite/brand-manager', authenticateToken, async (req, res) => {
@@ -418,12 +432,14 @@ router.post('/invite/brand-manager', authenticateToken, async (req, res) => {
     const norm = userContexts.normalizeBrandManagerPermissions(body.permissions);
     if (norm.error) return bad(res, 400, norm.error);
 
-    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase().slice(0, 255) : '';
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return bad(res, 400, 'A valid email is required');
+    // 2026-12-12 아이디 또는 이메일로 찾는다(.claude/fable-design-20261212-existing-id-manager.md §3.1).
+    //   옛 본문 { email } 도 통함. 찾은 계정의 이메일·id·역할은 응답·기록에 싣지 않는다.
+    const raw = String(body.identifier ?? body.email ?? '').trim().slice(0, 255);
+    if (raw.length < 3) return bad(res, 400, 'A username or email is required');
+    const rawIsEmail = EMAIL_SHAPE.test(raw);
 
-    const User = require('../models/User');
-    const target = await User.findOne({ where: { email } });
-    if (!target) return bad(res, 404, 'No account with this email');
+    const target = await findInviteTarget(raw);
+    if (!target) return bad(res, 404, 'No account with this username or email');
     if (Number(target.id) === Number(req.user.id)) return bad(res, 400, 'You cannot invite yourself');
     if (target.role === 'System Admin') return bad(res, 400, 'Cannot invite a system administrator');
     if (target.is_demo) return bad(res, 400, 'Demo accounts cannot be invited');
@@ -480,7 +496,7 @@ router.post('/invite/brand-manager', authenticateToken, async (req, res) => {
         action_type: 'create',
         entity_type: 'user_context',
         entity_id: target.id,
-        description: `Invited ${email} to brand "${b.name}" (#${b.id}) as Brand Manager [${norm.permissions.join(', ')}] (invitation #${row.id})`
+        description: `Invited ${raw} to brand "${b.name}" (#${b.id}) as Brand Manager [${norm.permissions.join(', ')}] (invitation #${row.id})`
       });
       emitContextChanged({ kind: 'invited', userId: target.id, entityType: 'brand', entityId: b.id, role: 'Brand Manager', requestId: row.id, label: b.name });
     }
@@ -493,7 +509,7 @@ router.post('/invite/brand-manager', authenticateToken, async (req, res) => {
     // 브랜드 순서대로 · 대상의 id·역할·소속은 싣지 않는다.
     const order = new Map(brandIds.map((id, i) => [id, i]));
     results.sort((a, b) => order.get(a.brand_id) - order.get(b.brand_id));
-    res.status(201).json({ success: true, data: { email, results }, message: 'Invitation sent' });
+    res.status(201).json({ success: true, data: { identifier: raw, ...(rawIsEmail ? { email: raw } : {}), results }, message: 'Invitation sent' });
   } catch (error) {
     console.error('[context-requests] POST /invite/brand-manager error:', error.message);
     res.status(500).json({ success: false, message: 'Internal server error' });
@@ -582,7 +598,8 @@ router.get('/sent', authenticateToken, async (req, res) => {
       success: true,
       data: rows.map(r => ({
         id: r.id, entity_type: r.entity_type, entity_id: r.entity_id, role: r.role, label: r.label ?? null,
-        email: r.email, full_name: r.full_name, permissions: parsePermissions(r.permissions),
+        // BG 는 수락 전 상대 이메일을 가려서 본다(아이디로 초대해도 이메일이 새지 않게 · 2026-12-12)
+        email: req.user.role === 'Brand General' ? maskEmail(r.email) : r.email, full_name: r.full_name, permissions: parsePermissions(r.permissions),
         message: r.message, created_at: r.created_at, created_by: r.created_by
       }))
     });

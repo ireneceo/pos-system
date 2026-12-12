@@ -1,0 +1,735 @@
+diff --git a/dev-backend/routes/brands-core.js b/dev-backend/routes/brands-core.js
+index f35bfef32..57ba2e04c 100644
+--- a/dev-backend/routes/brands-core.js
++++ b/dev-backend/routes/brands-core.js
+@@ -965,27 +965,26 @@ router.post('/:id/staff', authenticateToken, async (req, res) => {
+       return res.status(400).json({ success: false, message: 'Username, email, and full name are required' });
+     }
+ 
+-    // Check duplicate email/username
+-    const existingUser = await User.findOne({
+-      where: {
+-        [Op.or]: [{ email }, { username }]
++    // Check duplicate email/username — 두 번 따로 찾는다(2026-12-12 · .claude/fable-design-20261212-existing-id-manager.md §3.3).
++    //   이메일 겹침 → EMAIL_IN_USE(종전) · 아이디만 겹침 → USERNAME_IN_USE · 서로 다른 두 계정 → IN_USE_CONFLICT.
++    //   화면이 EMAIL_IN_USE · USERNAME_IN_USE 를 «기존 아이디 추가»(POST /api/context-requests/invite/brand-manager)로 잇는다.
++    //   기존 계정의 역할·소속·번호는 문구에 싣지 않는다.
++    const byEmail = await User.findOne({ where: { email } });
++    const byUsername = await User.findOne({ where: { username } });
++    if (byEmail || byUsername) {
++      if (byEmail && byUsername && Number(byEmail.id) !== Number(byUsername.id)) {
++        return res.status(400).json({
++          success: false, code: 'IN_USE_CONFLICT',
++          message: `Username "${username}" and email "${email}" belong to two different accounts`
++        });
+       }
+-    });
+-
+-    if (existingUser) {
+-      let errorDetail = '';
+-      if (existingUser.email === email && existingUser.username === username) {
+-        errorDetail = `Both email "${email}" and username "${username}" are already in use`;
+-      } else if (existingUser.email === email) {
+-        errorDetail = `Email "${email}" is already in use`;
+-      } else {
+-        errorDetail = `Username "${username}" is already in use`;
++      if (byEmail) {
++        return res.status(400).json({
++          success: false, code: 'EMAIL_IN_USE',
++          message: byUsername ? `Both email "${email}" and username "${username}" are already in use` : `Email "${email}" is already in use`
++        });
+       }
+-      // 이메일이 겹치면 화면이 «이 계정을 초대하기»(POST /api/context-requests/invite/brand-manager)로 잇는다(2026-11-24).
+-      return res.status(400).json({
+-        success: false, message: errorDetail,
+-        ...(existingUser.email === email ? { code: 'EMAIL_IN_USE' } : {})
+-      });
++      return res.status(400).json({ success: false, code: 'USERNAME_IN_USE', message: `Username "${username}" is already in use` });
+     }
+ 
+     // Auto-generate password (12 chars)
+diff --git a/dev-backend/routes/context-requests.js b/dev-backend/routes/context-requests.js
+index ad90f1b63..f79f2c1e9 100644
+--- a/dev-backend/routes/context-requests.js
++++ b/dev-backend/routes/context-requests.js
+@@ -386,6 +386,26 @@ router.post('/invite', authenticateToken, async (req, res) => {
+ // 브랜드마다 한 행(모자는 브랜드 하나에 고정). 남의 브랜드가 하나라도 섞이면 전체 404(부분 진행 없음).
+ // 매장 초대(POST /invite)와 별도 리터럴 경로 — /:id 계열보다 위.
+ const MAX_PENDING_INVITES_PER_BRAND = 20;
++const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
++
++// 초대 대상 찾기 — 이메일 꼴이면 이메일로 먼저, 못 찾으면(또는 이메일 꼴이 아니면) 아이디 정확히 일치 1건.
++async function findInviteTarget(raw) {
++  const User = require('../models/User');
++  if (EMAIL_SHAPE.test(raw)) {
++    const byEmail = await User.findOne({ where: { email: raw.toLowerCase() } });
++    if (byEmail) return byEmail;
++  }
++  return User.findOne({ where: { username: raw } });
++}
++
++// 수락 전 주인 화면용 이메일 가림 — 앞 2글자 + ••• + @ + 도메인 첫 글자 + ••• + 마지막 .xxx
++function maskEmail(e) {
++  if (!e || typeof e !== 'string' || !e.includes('@')) return null;
++  const [local, domain] = [e.slice(0, e.lastIndexOf('@')), e.slice(e.lastIndexOf('@') + 1)];
++  const dot = domain.lastIndexOf('.');
++  const tld = dot > 0 ? domain.slice(dot) : '';
++  return `${local.slice(0, 2)}•••@${domain.slice(0, 1)}•••${tld}`;
++}
+ const MAX_BRANDS_PER_INVITE = 50;
+ 
+ router.post('/invite/brand-manager', authenticateToken, async (req, res) => {
+@@ -418,12 +438,14 @@ router.post('/invite/brand-manager', authenticateToken, async (req, res) => {
+     const norm = userContexts.normalizeBrandManagerPermissions(body.permissions);
+     if (norm.error) return bad(res, 400, norm.error);
+ 
+-    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase().slice(0, 255) : '';
+-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return bad(res, 400, 'A valid email is required');
++    // 2026-12-12 아이디 또는 이메일로 찾는다(.claude/fable-design-20261212-existing-id-manager.md §3.1).
++    //   옛 본문 { email } 도 통함. 찾은 계정의 이메일·id·역할은 응답·기록에 싣지 않는다.
++    const raw = String(body.identifier ?? body.email ?? '').trim().slice(0, 255);
++    if (raw.length < 3) return bad(res, 400, 'A username or email is required');
++    const rawIsEmail = EMAIL_SHAPE.test(raw);
+ 
+-    const User = require('../models/User');
+-    const target = await User.findOne({ where: { email } });
+-    if (!target) return bad(res, 404, 'No account with this email');
++    const target = await findInviteTarget(raw);
++    if (!target) return bad(res, 404, 'No account with this username or email');
+     if (Number(target.id) === Number(req.user.id)) return bad(res, 400, 'You cannot invite yourself');
+     if (target.role === 'System Admin') return bad(res, 400, 'Cannot invite a system administrator');
+     if (target.is_demo) return bad(res, 400, 'Demo accounts cannot be invited');
+@@ -480,7 +502,7 @@ router.post('/invite/brand-manager', authenticateToken, async (req, res) => {
+         action_type: 'create',
+         entity_type: 'user_context',
+         entity_id: target.id,
+-        description: `Invited ${email} to brand "${b.name}" (#${b.id}) as Brand Manager [${norm.permissions.join(', ')}] (invitation #${row.id})`
++        description: `Invited ${raw} to brand "${b.name}" (#${b.id}) as Brand Manager [${norm.permissions.join(', ')}] (invitation #${row.id})`
+       });
+       emitContextChanged({ kind: 'invited', userId: target.id, entityType: 'brand', entityId: b.id, role: 'Brand Manager', requestId: row.id, label: b.name });
+     }
+@@ -493,7 +515,7 @@ router.post('/invite/brand-manager', authenticateToken, async (req, res) => {
+     // 브랜드 순서대로 · 대상의 id·역할·소속은 싣지 않는다.
+     const order = new Map(brandIds.map((id, i) => [id, i]));
+     results.sort((a, b) => order.get(a.brand_id) - order.get(b.brand_id));
+-    res.status(201).json({ success: true, data: { email, results }, message: 'Invitation sent' });
++    res.status(201).json({ success: true, data: { identifier: raw, ...(rawIsEmail ? { email: raw } : {}), results }, message: 'Invitation sent' });
+   } catch (error) {
+     console.error('[context-requests] POST /invite/brand-manager error:', error.message);
+     res.status(500).json({ success: false, message: 'Internal server error' });
+@@ -582,7 +604,8 @@ router.get('/sent', authenticateToken, async (req, res) => {
+       success: true,
+       data: rows.map(r => ({
+         id: r.id, entity_type: r.entity_type, entity_id: r.entity_id, role: r.role, label: r.label ?? null,
+-        email: r.email, full_name: r.full_name, permissions: parsePermissions(r.permissions),
++        // BG 는 수락 전 상대 이메일을 가려서 본다(아이디로 초대해도 이메일이 새지 않게 · 2026-12-12)
++        email: req.user.role === 'Brand General' ? maskEmail(r.email) : r.email, full_name: r.full_name, permissions: parsePermissions(r.permissions),
+         message: r.message, created_at: r.created_at, created_by: r.created_by
+       }))
+     });
+diff --git a/dev-backend/scripts/health-check.js b/dev-backend/scripts/health-check.js
+index adb6465e0..5aa79b16a 100644
+--- a/dev-backend/scripts/health-check.js
++++ b/dev-backend/scripts/health-check.js
+@@ -736,6 +736,18 @@ function defineContextRequestTests({ adminToken }) {
+       && bgPut.status === 404;
+   });
+ 
++  // 2026-12-12 기존 아이디 추가(.claude/fable-design-20261212-existing-id-manager.md §7) — 쓰기 없음.
++  //   ⓐ 브랜드 매니저 새로 만들기에서 아이디만 겹침 → 400 USERNAME_IN_USE · 역할 문구 없음 ⓑ 없는 아이디 초대 → 403/404(200·201 아님)
++  test('security', '브랜드 매니저 만들기 아이디 겹침 USERNAME_IN_USE · 없는 아이디 초대 403/404', async () => {
++    const bg = await tokenFor('demo-brand@purplehere.com');
++    if (!bg) return false;
++    const r = await request('POST', '/brands/10/staff', { username: 'demo-restaurant', email: 'hc-unused-dup-check@example.com', full_name: 'HC dup' }, bg);
++    const text = JSON.stringify(r.body || {});
++    const inv = await request('POST', '/context-requests/invite/brand-manager', { identifier: 'hc-no-such-user-zz', brand_ids: [10], permissions: ['products'] }, bg);
++    return r.status === 400 && r.body?.code === 'USERNAME_IN_USE' && !/Restaurant Admin|Brand General|restaurant ID|system user/i.test(text)
++      && (inv.status === 403 || inv.status === 404);
++  });
++
+   test('security', '직원 생성 중복 400 — 기존 계정 역할·매장 번호를 문구에 싣지 않음(EMAIL_IN_USE)', async () => {
+     const ra = await tokenFor('demo-restaurant@purplehere.com');
+     if (!ra) return false;
+diff --git a/dev-backend/tests/brand-manager-invite.test.js b/dev-backend/tests/brand-manager-invite.test.js
+index 6a6f215ac..8c0a24f4c 100644
+--- a/dev-backend/tests/brand-manager-invite.test.js
++++ b/dev-backend/tests/brand-manager-invite.test.js
+@@ -120,10 +120,13 @@ describe('① 주인이 브랜드 2개로 초대', () => {
+   test('보낸 초대(/sent) — 주인에겐 보이고 다른 BG 에겐 안 보임', async () => {
+     const mine = await api('get', '/context-requests/sent').set(bearer(tBG));
+     expect(mine.status).toBe(200);
+-    expect(mine.body.data.filter(x => x.email === tgtEmail()).map(x => x.entity_id).sort()).toEqual([brandA, brandB].sort());
++    // 2026-12-12: BG 에겐 이메일을 가려서 준다 → 이름으로 찾는다
++    const mineRows = mine.body.data.filter(x => x.full_name === 'ZZ BMI tgt');
++    expect(mineRows.map(x => x.entity_id).sort()).toEqual([brandA, brandB].sort());
++    for (const x of mineRows) { expect(x.email).not.toBe(tgtEmail()); expect(x.email).toContain('•••'); expect(x).not.toHaveProperty('username'); }
+     const other = await api('get', '/context-requests/sent').set(bearer(tBG2));
+     expect(other.status).toBe(200);
+-    expect(other.body.data.filter(x => x.email === tgtEmail())).toHaveLength(0);
++    expect(other.body.data.filter(x => x.full_name === 'ZZ BMI tgt')).toHaveLength(0);
+   });
+   test('대상의 받은 초대 목록에 브랜드 2건', async () => {
+     const r = await api('get', '/context-requests/mine').set(bearer(tTgt));
+@@ -267,6 +270,97 @@ describe('⑨ 이미 가진·대기 중 브랜드는 건너뜀', () => {
+     const u = await api('post', `/brands/${brandA}/staff`).set(bearer(tBG))
+       .send({ username: `${TAG}tgt`, email: `${TAG}fresh@example.com`, full_name: 'x' });
+     expect(u.status).toBe(400);
+-    expect(u.body.code).toBeUndefined();
++    expect(u.body.code).toBe('USERNAME_IN_USE'); // 2026-12-12 아이디 겹침도 초대로 잇는다
++  });
++});
++
++// ── 2026-12-12 아이디로도 초대 (.claude/fable-design-20261212-existing-id-manager.md §7) ──
++describe('⑩ 아이디로 초대 · 이메일 안 샘 · 겹침 코드', () => {
++  let tgt3, tgt4, tTgt3;
++  const t3Email = () => `${TAG}t3@example.com`;
++  beforeAll(async () => {
++    tgt3 = await mkUser('t3', 'Restaurant Admin', { rid: OWN_RID });
++    // 아이디가 이메일 꼴인 계정(사례 5) — 이메일은 다른 값
++    const [id4] = await sequelize.query(
++      `INSERT INTO users (username, email, password, role, restaurant_id, full_name, is_active, email_verified, is_demo, is_test, createdAt, updatedAt)
++       VALUES (?, ?, 'x', 'Restaurant Admin', ?, 'ZZ BMI t4', 1, 1, 0, 1, NOW(), NOW())`,
++      { replacements: [`${TAG}t4@login.example.com`, `${TAG}t4real@example.com`, OWN_RID] });
++    tgt4 = id4;
++    tTgt3 = sign(tgt3, { role: 'Restaurant Admin', restaurant_id: OWN_RID });
++  });
++  afterAll(async () => {
++    const us = [tgt3, tgt4].filter(Boolean);
++    await q('DELETE FROM user_context_requests WHERE user_id IN (:us)', { us });
++    await q('DELETE FROM user_contexts WHERE user_id IN (:us)', { us });
++    await q("DELETE FROM activity_logs WHERE entity_type = 'user_context' AND entity_id IN (:us)", { us });
++  });
++
++  test('사례 1·2 아이디로 초대 → 201 · 응답에 대상 이메일·id 없음 · /sent 가림', async () => {
++    const r = await inviteBM(tBG, { identifier: `${TAG}t3`, brand_ids: [brandA], permissions: PERMS });
++    expect(r.status).toBe(201);
++    const text = JSON.stringify(r.body);
++    expect(text).not.toContain(t3Email());
++    expect(text).not.toMatch(new RegExp(`"(user_id|id)":${tgt3}\\b`));
++    expect(r.body.data.identifier).toBe(`${TAG}t3`);
++    expect(r.body.data).not.toHaveProperty('email');
++    expect(await pending(tgt3, brandA)).toHaveLength(1);
++    const sent = await api('get', '/context-requests/sent').set(bearer(tBG));
++    const row = sent.body.data.find(x => x.full_name === 'ZZ BMI t3');
++    expect(row).toBeTruthy();
++    expect(row.email).not.toBe(t3Email());
++    expect(row.email).not.toContain(`${TAG}t3@`);
++    expect(row).not.toHaveProperty('username');
++    // 기록 문구에도 대상 이메일 없음
++    const logs = await q("SELECT description FROM activity_logs WHERE entity_type='user_context' AND entity_id = :u", { u: tgt3 });
++    expect(logs.length).toBeGreaterThan(0);
++    for (const l of logs) expect(l.description).not.toContain(t3Email());
++  });
++  test('사례 3 옛 본문 { email } → 201 · 응답 email = 친 값', async () => {
++    const r = await inviteBM(tBG, { email: t3Email(), brand_ids: [brandB], permissions: PERMS });
++    expect(r.status).toBe(201);
++    expect(r.body.data.email).toBe(t3Email());
++  });
++  test('사례 4 없는 아이디 · 없는 이메일 → 둘 다 404 · 같은 문구', async () => {
++    const a = await inviteBM(tBG, { identifier: `${TAG}nobody`, brand_ids: [brandA], permissions: PERMS });
++    const b = await inviteBM(tBG, { identifier: `${TAG}nobody@example.com`, brand_ids: [brandA], permissions: PERMS });
++    expect([a.status, b.status]).toEqual([404, 404]);
++    expect(a.body.message).toBe(b.body.message);
++    const c = await inviteBM(tBG, { identifier: 'ab', brand_ids: [brandA], permissions: PERMS });
++    expect(c.status).toBe(400);
++  });
++  test('사례 5 아이디가 이메일 꼴인 계정을 그 아이디로 → 찾음', async () => {
++    const r = await inviteBM(tBG, { identifier: `${TAG}t4@login.example.com`, brand_ids: [brandA], permissions: PERMS });
++    expect(r.status).toBe(201);
++    expect(await pending(tgt4, brandA)).toHaveLength(1);
++    expect(JSON.stringify(r.body)).not.toContain(`${TAG}t4real@example.com`);
++  });
++  test('사례 6 아이디로 초대 → 수락 → 모자 · 권한 = 고른 값', async () => {
++    const [row] = await pending(tgt3, brandA);
++    const acc = await api('post', `/context-requests/${row.id}/accept`).set(bearer(tTgt3));
++    expect(acc.status).toBe(200);
++    const h = await hat(tgt3, brandA);
++    expect(h).toBeTruthy();
++    expect(parse(h.permissions)).toEqual(['dashboard', ...PERMS]);
++  });
++  test('사례 7 다른 BG 가 남의 브랜드에 아이디로 → 404 Brand not found · 행 0', async () => {
++    const r = await inviteBM(tBG2, { identifier: `${TAG}t4@login.example.com`, brand_ids: [brandB], permissions: PERMS });
++    expect(r.status).toBe(404);
++    expect(r.body.message).toMatch(/Brand not found/i);
++    expect(await pending(tgt4, brandB)).toHaveLength(0);
++  });
++  test('사례 8 아이디로 자기 자신 → 400', async () => {
++    const r = await inviteBM(tBG, { identifier: `${TAG}bg`, brand_ids: [brandA], permissions: PERMS });
++    expect(r.status).toBe(400);
++  });
++  test('사례 9 새 매니저 만들기 겹침 코드 3종 · 문구에 역할 없음 · 계정 생성 0', async () => {
++    const before = (await q('SELECT COUNT(*) c FROM users WHERE username LIKE :p', { p: `${TAG}%` }))[0].c;
++    const u = await api('post', `/brands/${brandA}/staff`).set(bearer(tBG)).send({ username: `${TAG}t3`, email: `${TAG}fresh2@example.com`, full_name: 'x' });
++    const e = await api('post', `/brands/${brandA}/staff`).set(bearer(tBG)).send({ username: `${TAG}fresh2`, email: t3Email(), full_name: 'x' });
++    const c = await api('post', `/brands/${brandA}/staff`).set(bearer(tBG)).send({ username: `${TAG}t3`, email: `${TAG}tgt@example.com`, full_name: 'x' });
++    expect([u.status, e.status, c.status]).toEqual([400, 400, 400]);
++    expect([u.body.code, e.body.code, c.body.code]).toEqual(['USERNAME_IN_USE', 'EMAIL_IN_USE', 'IN_USE_CONFLICT']);
++    for (const x of [u, e, c]) expect(x.body.message).not.toMatch(/Restaurant Admin|Brand|#\d/);
++    const after = (await q('SELECT COUNT(*) c FROM users WHERE username LIKE :p', { p: `${TAG}%` }))[0].c;
++    expect(after).toBe(before);
+   });
+ });
+diff --git a/dev-frontend/e2e/brand-manager-invite.spec.js b/dev-frontend/e2e/brand-manager-invite.spec.js
+index 11dcea558..5234b2c40 100644
+--- a/dev-frontend/e2e/brand-manager-invite.spec.js
++++ b/dev-frontend/e2e/brand-manager-invite.spec.js
+@@ -5,6 +5,7 @@
+  *   받는 사람(임시 RA): /pos/select-context 초대 카드 2장(브랜드 매니저 문구) → 하나 수락
+  *   주인: 연결 매니저 행 → «Remove from this brand» → 확인 → 행 사라짐
+  *   «Add Manager» 에 기존 이메일 → «invite it instead» → 초대 창 이메일 고정
++ *   (2026-12-12) «Add Manager» 창 맨 위 길 안내 · 이미 있는 아이디 → «add that account as a manager» → 아이디·브랜드 채워진 초대 → 보냄
+  * 데모 계정은 초대 금지라 임시 is_test 사용자·임시 브랜드를 만들고 끝에 지운다(실매장·실브랜드 무접촉).
+  */
+ const { test, expect } = require('@playwright/test');
+@@ -72,17 +73,17 @@ test('주인 — 기존 계정 초대 → 대기 2줄 (1440 · 390)', async ({ p
+     await page.setViewportSize({ width: vp.w, height: vp.h });
+     await page.goto('/pos/brand/manager', { waitUntil: 'networkidle' });
+     await dismiss(page);
+-    await expect(page.getByRole('button', { name: 'Invite existing account' })).toBeVisible();
++    await expect(page.getByRole('button', { name: 'Add existing account', exact: true })).toBeVisible();
+     if (vp.w === 390) {
+-      await page.getByRole('button', { name: 'Invite existing account' }).click();
+-      await expect(page.getByText('Email of the existing account')).toBeVisible();
++      await page.getByRole('button', { name: 'Add existing account', exact: true }).click();
++      await expect(page.getByText('Username or email of the existing account')).toBeVisible();
+       expect(await noHScroll(page)).toBe(true);
+       await page.screenshot({ path: `/tmp/e2e-bm-invite-modal-${vp.w}.png` });
+       await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+       continue;
+     }
+-    await page.getByRole('button', { name: 'Invite existing account' }).click();
+-    await page.getByPlaceholder('name@example.com').fill(`${TAG}tgt@example.com`);
++    await page.getByRole('button', { name: 'Add existing account', exact: true }).click();
++    await page.getByPlaceholder('username or name@example.com').fill(`${TAG}tgt@example.com`);
+     // 브랜드 기본 = 전부 체크
+     await expect(page.getByLabel(`ZZ E2E Alpha ${TAG}`)).toBeChecked();
+     await expect(page.getByLabel(`ZZ E2E Beta ${TAG}`)).toBeChecked();
+@@ -90,7 +91,9 @@ test('주인 — 기존 계정 초대 → 대기 2줄 (1440 · 390)', async ({ p
+     await page.screenshot({ path: `/tmp/e2e-bm-invite-modal-${vp.w}.png` });
+     await page.getByRole('button', { name: 'Send invitation' }).click();
+     await expect(page.getByText('Invited — waiting for acceptance')).toBeVisible();
+-    await expect(page.locator('tr', { hasText: `${TAG}tgt@example.com` })).toHaveCount(2);
++    // 2026-12-12: 수락 전 이메일은 가려서 보인다 — 이름으로 찾고, 진짜 이메일은 화면에 없어야 한다
++    await expect(page.locator('tr', { hasText: 'ZZ E2E tgt' })).toHaveCount(2);
++    await expect(page.getByText(`${TAG}tgt@example.com`)).toHaveCount(0);
+     await page.screenshot({ path: `/tmp/e2e-bm-pending-${vp.w}.png`, fullPage: true });
+   }
+   expect(errors).toEqual([]);
+@@ -135,8 +138,51 @@ test('주인 — 연결 매니저 떼기 · 기존 이메일로 Add → 초대
+   await page.getByPlaceholder('Enter email address').fill(`${TAG}tgt@example.com`);
+   await page.getByRole('button', { name: 'Add Manager' }).last().click();
+   await page.getByRole('button', { name: /invite it instead/ }).click();
+-  await expect(page.getByPlaceholder('name@example.com')).toHaveValue(`${TAG}tgt@example.com`);
+-  await expect(page.getByPlaceholder('name@example.com')).toBeDisabled();
++  await expect(page.getByPlaceholder('username or name@example.com')).toHaveValue(`${TAG}tgt@example.com`);
++  await expect(page.getByPlaceholder('username or name@example.com')).toBeDisabled();
+   await page.screenshot({ path: '/tmp/e2e-bm-invite-instead.png' });
+   expect(errors).toEqual([]);
+ });
++
++test('주인 — Add Manager 에 이미 있는 아이디 → 이 아이디를 매니저로 추가 (2026-12-12)', async ({ page }) => {
++  const errors = [];
++  page.on('pageerror', (e) => errors.push(e.message));
++  for (const vp of [{ w: 1440, h: 900 }, { w: 390, h: 844 }]) {
++    await page.setViewportSize({ width: vp.w, height: vp.h });
++    await login(page, bg, 'Brand General');
++    await page.goto('/pos/brand/manager', { waitUntil: 'networkidle' });
++    await dismiss(page);
++    await page.getByRole('button', { name: 'Add Manager' }).first().click();
++    await expect(page.getByText(/already have a PurpleHere username/)).toBeVisible();
++    await expect(page.getByRole('button', { name: 'Add the existing account' })).toBeVisible();
++    expect(await noHScroll(page)).toBe(true);
++    await page.screenshot({ path: `/tmp/e2e-bm-add-hint-${vp.w}.png` });
++    if (vp.w === 390) {
++      // 길 안내 단추 → 초대 창(칸 비어 있고 고칠 수 있음)
++      await page.getByRole('button', { name: 'Add the existing account' }).click();
++      await expect(page.getByPlaceholder('username or name@example.com')).toBeEnabled();
++      await expect(page.getByText(/No request is needed first/)).toBeVisible();
++      expect(await noHScroll(page)).toBe(true);
++      await page.screenshot({ path: `/tmp/e2e-bm-invite-from-hint-${vp.w}.png` });
++      continue;
++    }
++    await page.getByPlaceholder('Enter unique username').fill(`${TAG}tgt`);
++    await page.getByPlaceholder('Enter full name').fill('ZZ Dup');
++    await page.getByPlaceholder('Enter email address').fill(`${TAG}fresh@example.com`);
++    await page.getByRole('button', { name: 'Add Manager' }).last().click();
++    const go = page.getByRole('button', { name: /already has an account — add that account as a manager/ });
++    await expect(go).toBeVisible();
++    await go.click();
++    const field = page.getByPlaceholder('username or name@example.com');
++    await expect(field).toHaveValue(`${TAG}tgt`);
++    await expect(field).toBeDisabled();
++    await expect(page.getByLabel(`ZZ E2E Alpha ${TAG}`)).toBeChecked();
++    await page.screenshot({ path: `/tmp/e2e-bm-invite-username-${vp.w}.png` });
++    await page.getByRole('button', { name: 'Send invitation' }).click();
++    await expect.poll(async () => (await Q(
++      "SELECT COUNT(*) c FROM user_context_requests WHERE user_id = ? AND entity_type='brand' AND entity_id = ? AND status='pending'", [tgt, brandA]))[0][0].c).toBe(1);
++  }
++  // 새 계정은 안 생김
++  expect((await Q('SELECT COUNT(*) c FROM users WHERE email = ?', [`${TAG}fresh@example.com`]))[0][0].c).toBe(0);
++  expect(errors).toEqual([]);
++});
+diff --git a/dev-frontend/public/locales/en/common.json b/dev-frontend/public/locales/en/common.json
+index 6d781f470..f1ae3d4c1 100644
+--- a/dev-frontend/public/locales/en/common.json
++++ b/dev-frontend/public/locales/en/common.json
+@@ -985,9 +985,9 @@
+   "similarName.useProductInstead": "Use this product",
+   "similarName.productInsteadInfo": "\"{{name}}\" is already a product you sell. Don't create a stock item for it — pick the product in recipes instead.",
+   "brandStaffPage.linkedTag": "Linked account",
+-  "brandStaffPage.inviteExisting": "Invite existing account",
+-  "brandStaffPage.inviteTitle": "Invite an existing account",
+-  "brandStaffPage.inviteHint": "The person keeps their own account and password. They will see the invitation when they sign in and must accept it for each brand.",
++  "brandStaffPage.inviteExisting": "Add existing account",
++  "brandStaffPage.inviteTitle": "Add an existing account as a manager",
++  "brandStaffPage.inviteHint": "No request is needed first. The person keeps their own username and password. After you send this, they sign in, see the invitation and accept it for each brand.",
+   "brandStaffPage.inviteEmail": "Email of the existing account",
+   "brandStaffPage.invitePerBrandHint": "Linked managers are added per brand. Brands you add later are not included.",
+   "brandStaffPage.selectAllBrands": "Select all",
+@@ -1292,5 +1292,9 @@
+     "clear": "Clear",
+     "done": "Done"
+   },
+-  "phoneInput.helper": "{{country}} phone number ({{min}}-{{max}} digits)"
++  "phoneInput.helper": "{{country}} phone number ({{min}}-{{max}} digits)",
++  "brandStaffPage.inviteIdentifier": "Username or email of the existing account",
++  "brandStaffPage.inviteInsteadUsername": "\"{{username}}\" already has an account — add that account as a manager",
++  "brandStaffPage.addExistingHint": "Does this person already have a PurpleHere username (for example a restaurant admin)? Don't create a new one.",
++  "brandStaffPage.addExistingLink": "Add the existing account"
+ }
+diff --git a/dev-frontend/public/locales/ko/common.json b/dev-frontend/public/locales/ko/common.json
+index d1ea87584..34804f2d1 100644
+--- a/dev-frontend/public/locales/ko/common.json
++++ b/dev-frontend/public/locales/ko/common.json
+@@ -985,9 +985,9 @@
+   "similarName.useProductInstead": "이 상품을 쓰기",
+   "similarName.productInsteadInfo": "\"{{name}}\" 은(는) 이미 파는 상품입니다. 재고아이템을 만들지 말고 레시피에서 상품을 고르세요.",
+   "brandStaffPage.linkedTag": "연결 계정",
+-  "brandStaffPage.inviteExisting": "기존 계정 초대",
+-  "brandStaffPage.inviteTitle": "기존 계정 초대",
+-  "brandStaffPage.inviteHint": "상대는 자기 계정·비밀번호를 그대로 씁니다. 로그인하면 초대가 보이고, 브랜드마다 수락해야 매니저가 됩니다.",
++  "brandStaffPage.inviteExisting": "기존 아이디 추가",
++  "brandStaffPage.inviteTitle": "기존 아이디를 매니저로 추가",
++  "brandStaffPage.inviteHint": "먼저 신청을 받을 필요 없습니다. 상대는 자기 아이디·비밀번호를 그대로 씁니다. 보내면 상대가 로그인해서 초대를 보고 브랜드마다 수락하면 매니저가 됩니다.",
+   "brandStaffPage.inviteEmail": "기존 계정 이메일",
+   "brandStaffPage.invitePerBrandHint": "연결 매니저는 브랜드마다 붙습니다. 나중에 추가하는 브랜드에는 자동으로 붙지 않습니다.",
+   "brandStaffPage.selectAllBrands": "전체 선택",
+@@ -1292,5 +1292,9 @@
+     "clear": "지우기",
+     "done": "완료"
+   },
+-  "phoneInput.helper": "{{country}} 전화번호 ({{min}}~{{max}}자리)"
++  "phoneInput.helper": "{{country}} 전화번호 ({{min}}~{{max}}자리)",
++  "brandStaffPage.inviteIdentifier": "기존 계정의 아이디 또는 이메일",
++  "brandStaffPage.inviteInsteadUsername": "«{{username}}» 은 이미 있는 아이디입니다 — 이 아이디를 매니저로 추가하기",
++  "brandStaffPage.addExistingHint": "이미 PurpleHere 아이디가 있는 사람(예: 매장 관리자)인가요? 새로 만들지 마세요.",
++  "brandStaffPage.addExistingLink": "기존 아이디 추가"
+ }
+diff --git a/dev-frontend/public/locales/ms/common.json b/dev-frontend/public/locales/ms/common.json
+index 944359f7f..00bb6629a 100644
+--- a/dev-frontend/public/locales/ms/common.json
++++ b/dev-frontend/public/locales/ms/common.json
+@@ -985,9 +985,9 @@
+   "similarName.useProductInstead": "Guna produk ini",
+   "similarName.productInsteadInfo": "\"{{name}}\" sudah menjadi produk yang anda jual. Jangan cipta item stok untuknya — pilih produk itu dalam resipi.",
+   "brandStaffPage.linkedTag": "Akaun dipautkan",
+-  "brandStaffPage.inviteExisting": "Jemput akaun sedia ada",
+-  "brandStaffPage.inviteTitle": "Jemput akaun sedia ada",
+-  "brandStaffPage.inviteHint": "Orang itu kekal menggunakan akaun dan kata laluan sendiri. Mereka akan melihat jemputan apabila log masuk dan perlu menerimanya bagi setiap jenama.",
++  "brandStaffPage.inviteExisting": "Tambah akaun sedia ada",
++  "brandStaffPage.inviteTitle": "Tambah akaun sedia ada sebagai pengurus",
++  "brandStaffPage.inviteHint": "Tiada permohonan diperlukan dahulu. Orang itu kekal menggunakan nama pengguna dan kata laluan sendiri. Selepas dihantar, mereka log masuk, melihat jemputan dan menerimanya bagi setiap jenama.",
+   "brandStaffPage.inviteEmail": "E-mel akaun sedia ada",
+   "brandStaffPage.invitePerBrandHint": "Pengurus dipautkan ditambah mengikut jenama. Jenama yang ditambah kemudian tidak termasuk.",
+   "brandStaffPage.selectAllBrands": "Pilih semua",
+@@ -1292,5 +1292,9 @@
+     "clear": "Kosongkan",
+     "done": "Selesai"
+   },
+-  "phoneInput.helper": "Nombor telefon {{country}} ({{min}}-{{max}} digit)"
++  "phoneInput.helper": "Nombor telefon {{country}} ({{min}}-{{max}} digit)",
++  "brandStaffPage.inviteIdentifier": "Nama pengguna atau e-mel akaun sedia ada",
++  "brandStaffPage.inviteInsteadUsername": "\"{{username}}\" sudah mempunyai akaun — tambah akaun itu sebagai pengurus",
++  "brandStaffPage.addExistingHint": "Orang ini sudah ada nama pengguna PurpleHere (contohnya pentadbir restoran)? Jangan cipta yang baharu.",
++  "brandStaffPage.addExistingLink": "Tambah akaun sedia ada"
+ }
+diff --git a/dev-frontend/public/locales/zh/common.json b/dev-frontend/public/locales/zh/common.json
+index 95d778ea6..121f75993 100644
+--- a/dev-frontend/public/locales/zh/common.json
++++ b/dev-frontend/public/locales/zh/common.json
+@@ -985,9 +985,9 @@
+   "similarName.useProductInstead": "使用此商品",
+   "similarName.productInsteadInfo": "\"{{name}}\" 已是您在售的商品。请不要为其创建库存项目——在配方中选择该商品。",
+   "brandStaffPage.linkedTag": "关联账户",
+-  "brandStaffPage.inviteExisting": "邀请已有账户",
+-  "brandStaffPage.inviteTitle": "邀请已有账户",
+-  "brandStaffPage.inviteHint": "对方继续使用自己的账户和密码。登录后会看到邀请，需逐个品牌接受。",
++  "brandStaffPage.inviteExisting": "添加已有账户",
++  "brandStaffPage.inviteTitle": "将已有账户添加为管理员",
++  "brandStaffPage.inviteHint": "无需对方先申请。对方继续使用自己的用户名和密码。发送后，对方登录即可看到邀请，并逐个品牌接受。",
+   "brandStaffPage.inviteEmail": "已有账户的邮箱",
+   "brandStaffPage.invitePerBrandHint": "关联管理员按品牌添加。之后新增的品牌不会自动包含。",
+   "brandStaffPage.selectAllBrands": "全选",
+@@ -1292,5 +1292,9 @@
+     "clear": "清除",
+     "done": "完成"
+   },
+-  "phoneInput.helper": "{{country}} 电话号码（{{min}}-{{max}} 位）"
++  "phoneInput.helper": "{{country}} 电话号码（{{min}}-{{max}} 位）",
++  "brandStaffPage.inviteIdentifier": "已有账户的用户名或邮箱",
++  "brandStaffPage.inviteInsteadUsername": "“{{username}}”已有账户——将该账户添加为管理员",
++  "brandStaffPage.addExistingHint": "此人已有 PurpleHere 用户名（例如餐厅管理员）？无需新建。",
++  "brandStaffPage.addExistingLink": "添加已有账户"
+ }
+diff --git a/dev-frontend/src/components/Brand/InviteExistingManagerModal.tsx b/dev-frontend/src/components/Brand/InviteExistingManagerModal.tsx
+index bede8a4ed..3e0c03d3c 100644
+--- a/dev-frontend/src/components/Brand/InviteExistingManagerModal.tsx
++++ b/dev-frontend/src/components/Brand/InviteExistingManagerModal.tsx
+@@ -5,6 +5,7 @@ import { getAuthToken } from '../../utils/auth';
+ import { BRAND_MANAGER_PERMISSION_GROUPS } from '../../utils/brandManagerPermissions';
+ 
+ /**
++ * 2026-12-12: 아이디 또는 이메일로 찾는다(.claude/fable-design-20261212-existing-id-manager.md §4.1).
+  * 기존 계정을 내 브랜드의 «연결된 매니저» 로 초대 (2026-11-24 · .claude/fable-design-20261124-brand-manager-invite.md §3.1).
+  * 브랜드마다 초대 한 장 → 받은 사람이 역할 선택 화면에서 브랜드마다 수락해야 매니저가 된다.
+  * 서버가 «내 브랜드» 인지 판정한다(남의 브랜드가 섞이면 전체 404). 실패 문구는 서버 message 그대로 — fetchAPI 는 실패 본문을 버려서 직접 fetch.
+@@ -13,9 +14,13 @@ interface Props {
+   isOpen: boolean;
+   onClose: () => void;
+   brands: Array<{ id: number; name: string }>;
+-  /** «Add Manager» 400(EMAIL_IN_USE) 에서 넘어오면 이메일·권한 미리 채움 */
+-  presetEmail?: string;
++  /** «Add Manager» 에서 넘어오면 아이디(또는 이메일)·권한·브랜드 미리 채움 (2026-12-12 아이디로도) */
++  presetIdentifier?: string;
++  /** 겹침(EMAIL_IN_USE·USERNAME_IN_USE)에서 넘어왔으면 칸 잠금 — 길 안내 링크로 왔으면 고칠 수 있게 */
++  presetLocked?: boolean;
+   presetPermissions?: string[];
++  /** 있으면 그 브랜드만 체크(없으면 종전처럼 전부) */
++  presetBrandIds?: number[];
+   onSent: () => void;
+ }
+ 
+@@ -29,30 +34,32 @@ const optionStyle = (on: boolean, locked = false): React.CSSProperties => ({
+ });
+ const gridStyle: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 8 };
+ 
+-const InviteExistingManagerModal: React.FC<Props> = ({ isOpen, onClose, brands, presetEmail, presetPermissions, onSent }) => {
++const InviteExistingManagerModal: React.FC<Props> = ({ isOpen, onClose, brands, presetIdentifier, presetLocked, presetPermissions, presetBrandIds, onSent }) => {
+   const { t } = useTranslation('common');
+-  const [email, setEmail] = useState('');
++  const [identifier, setIdentifier] = useState('');
+   const [brandIds, setBrandIds] = useState<number[]>([]);
+   const [permissions, setPermissions] = useState<string[]>(['dashboard']);
+   const [message, setMessage] = useState('');
+   const [error, setError] = useState('');
+   const [sending, setSending] = useState(false);
+   const [results, setResults] = useState<InviteResult[] | null>(null);
+-  const locked = !!presetEmail;
++  const locked = !!presetLocked && !!presetIdentifier;
+ 
+   useEffect(() => {
+     if (!isOpen) return;
+-    setEmail(presetEmail || '');
+-    setBrandIds(brands.map(b => b.id));
++    setIdentifier(presetIdentifier || '');
++    const own = brands.map(b => b.id);
++    const picked = (presetBrandIds || []).filter(id => own.includes(id));
++    setBrandIds(picked.length ? picked : own);
+     setPermissions(presetPermissions && presetPermissions.length ? Array.from(new Set(['dashboard', ...presetPermissions])) : ['dashboard']);
+     setMessage('');
+     setError('');
+     setSending(false);
+     setResults(null);
+-  }, [isOpen, presetEmail, presetPermissions, brands]);
++  }, [isOpen, presetIdentifier, presetPermissions, presetBrandIds, brands]);
+ 
+-  const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+-  const canSend = emailValid && brandIds.length > 0 && !sending && !results;
++  const identifierValid = identifier.trim().length >= 3;
++  const canSend = identifierValid && brandIds.length > 0 && !sending && !results;
+   const allSelected = brands.length > 0 && brandIds.length === brands.length;
+ 
+   const toggleBrand = (id: number, on: boolean) => {
+@@ -71,7 +78,7 @@ const InviteExistingManagerModal: React.FC<Props> = ({ isOpen, onClose, brands,
+       const res = await fetch('/api/context-requests/invite/brand-manager', {
+         method: 'POST',
+         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getAuthToken()}` },
+-        body: JSON.stringify({ email: email.trim(), brand_ids: brandIds, permissions, message: message.trim() || undefined })
++        body: JSON.stringify({ identifier: identifier.trim(), brand_ids: brandIds, permissions, message: message.trim() || undefined })
+       });
+       const body = await res.json().catch(() => ({}));
+       if (!res.ok || body?.success === false) {
+@@ -95,7 +102,7 @@ const InviteExistingManagerModal: React.FC<Props> = ({ isOpen, onClose, brands,
+     <Modal
+       isOpen={isOpen}
+       onClose={onClose}
+-      title={t('common:brandStaffPage.inviteTitle', 'Invite an existing account')}
++      title={t('common:brandStaffPage.inviteTitle', 'Add an existing account as a manager')}
+       size="large"
+       footer={results ? (
+         <ModalButton variant="primary" onClick={onClose}>{t('common:brandStaffPage.ok', 'OK')}</ModalButton>
+@@ -125,17 +132,17 @@ const InviteExistingManagerModal: React.FC<Props> = ({ isOpen, onClose, brands,
+       ) : (
+         <>
+           <div style={{ fontSize: 13, color: '#4B5563', lineHeight: 1.5, marginBottom: 16 }}>
+-            {t('common:brandStaffPage.inviteHint', 'The person keeps their own account and password. They will see the invitation when they sign in and must accept it for each brand.')}
++            {t('common:brandStaffPage.inviteHint', 'No request is needed first. The person keeps their own username and password. After you send this, they sign in, see the invitation and accept it for each brand.')}
+           </div>
+           <FormGroup>
+-            <FormLabel>{t('common:brandStaffPage.inviteEmail', 'Email of the existing account')}</FormLabel>
++            <FormLabel>{t('common:brandStaffPage.inviteIdentifier', 'Username or email of the existing account')}</FormLabel>
+             <FormInput
+-              type="email"
+-              value={email}
+-              onChange={(e) => { setEmail(e.target.value); if (error) setError(''); }}
++              type="text"
++              value={identifier}
++              onChange={(e) => { setIdentifier(e.target.value); if (error) setError(''); }}
+               disabled={locked}
+               style={locked ? { backgroundColor: '#F1F4F8', color: '#4B5563' } : undefined}
+-              placeholder="name@example.com"
++              placeholder="username or name@example.com"
+               autoComplete="off"
+             />
+           </FormGroup>
+diff --git a/dev-frontend/src/pages/Brand/BrandStaffPage.tsx b/dev-frontend/src/pages/Brand/BrandStaffPage.tsx
+index 1a3ae7c07..dad645459 100644
+--- a/dev-frontend/src/pages/Brand/BrandStaffPage.tsx
++++ b/dev-frontend/src/pages/Brand/BrandStaffPage.tsx
+@@ -18,6 +18,8 @@ import InviteExistingManagerModal from '../../components/Brand/InviteExistingMan
+ import ConfirmModal from '../../components/ConfirmModal';
+ 
+ // 보낸 초대(대기) — GET /api/context-requests/sent 의 BG 가지 = 내 브랜드의 브랜드 매니저 초대만(2026-11-24)
++interface InvitePreset { identifier?: string; locked?: boolean; permissions?: string[]; brandIds?: number[] }
++
+ interface PendingInvite {
+   id: number;
+   entity_id: number;
+@@ -233,11 +235,12 @@ const BrandStaffPage: React.FC = () => {
+ 
+   // Form error
+   const [formError, setFormError] = useState('');
+-  const [addEmailInUse, setAddEmailInUse] = useState(false);
++  // «Add New Manager» 에서 이미 있는 계정을 만났을 때 — 'email' | 'username' (2026-12-12 아이디 겹침도 초대로 잇기)
++  const [addInUse, setAddInUse] = useState<'' | 'email' | 'username'>('');
+ 
+   // 기존 계정 초대(2026-11-24) — 초대 모달 · 대기 초대 · 취소 · 연결 매니저 떼기
+   const [showInvite, setShowInvite] = useState(false);
+-  const [invitePreset, setInvitePreset] = useState<{ email?: string; permissions?: string[] }>({});
++  const [invitePreset, setInvitePreset] = useState<InvitePreset>({});
+   const [pendingInvites, setPendingInvites] = useState<PendingInvite[]>([]);
+   const [cancelInviteTarget, setCancelInviteTarget] = useState<PendingInvite | null>(null);
+   const [removeLinkedTarget, setRemoveLinkedTarget] = useState<Manager | null>(null);
+@@ -331,11 +334,21 @@ const BrandStaffPage: React.FC = () => {
+     if (user) fetchPendingInvites();
+   }, [user, fetchPendingInvites]);
+ 
+-  const openInvite = (preset: { email?: string; permissions?: string[] } = {}) => {
++  const openInvite = (preset: InvitePreset = {}) => {
+     setInvitePreset(preset);
+     setShowInvite(true);
+   };
+ 
++  // «Add New Manager» → «기존 아이디 추가» 로 넘기기 — 친 아이디(또는 이메일)·권한·브랜드를 그대로 들고 간다(2026-12-12).
++  //   «All company brands» 였으면 지금 있는 브랜드 전부(연결 매니저엔 «나중 브랜드 포함» 이 없다 — Fable E7).
++  const switchToInvite = (identifier: string, locked: boolean) => {
++    const brandIds = newManager.brand_scope_all ? ownedBrands.map(b => b.id) : newManager.brand_ids;
++    setShowAddModal(false);
++    setFormError('');
++    setAddInUse('');
++    openInvite({ identifier: identifier || undefined, locked: locked && !!identifier, permissions: newManager.permissions, brandIds });
++  };
++
+   const executeCancelInvite = async () => {
+     if (!cancelInviteTarget) return;
+     try {
+@@ -391,7 +404,7 @@ const BrandStaffPage: React.FC = () => {
+     // 기본 = 회사 브랜드 전체(Fable 판정 §2-1 · Irene «권고대로»)
+     setNewManager({ username: '', name: '', email: '', phone: '', permissions: ['dashboard'], brand_scope_all: true, brand_ids: [] });
+     setFormError('');
+-    setAddEmailInUse(false);
++    setAddInUse('');
+     setShowAddModal(true);
+   };
+ 
+@@ -437,7 +450,7 @@ const BrandStaffPage: React.FC = () => {
+         const errorData = await response.json();
+         setFormError(errorData.message || 'Failed to create manager');
+         // 이메일이 이미 다른 계정 것이면 «그 계정을 초대하기» 로 잇는다(2026-11-24)
+-        setAddEmailInUse(errorData.code === 'EMAIL_IN_USE');
++        setAddInUse(errorData.code === 'EMAIL_IN_USE' ? 'email' : errorData.code === 'USERNAME_IN_USE' ? 'username' : '');
+       }
+     } catch (error) {
+       setFormError((error as Error).message);
+@@ -883,15 +896,17 @@ const BrandStaffPage: React.FC = () => {
+         isOpen={showInvite}
+         onClose={() => setShowInvite(false)}
+         brands={ownedBrands}
+-        presetEmail={invitePreset.email}
++        presetIdentifier={invitePreset.identifier}
++        presetLocked={invitePreset.locked}
+         presetPermissions={invitePreset.permissions}
++        presetBrandIds={invitePreset.brandIds}
+         onSent={() => { fetchPendingInvites(); }}
+       />
+ 
+       <ConfirmModal
+         isOpen={!!cancelInviteTarget}
+         title={t('common:brandStaffPage.cancelInvite', 'Cancel invitation')}
+-        message={t('common:brandStaffPage.cancelInviteConfirm', { email: cancelInviteTarget?.email || '', brand: cancelInviteTarget?.label || '', defaultValue: 'Cancel the invitation for {{email}} to {{brand}}?' })}
++        message={t('common:brandStaffPage.cancelInviteConfirm', { email: cancelInviteTarget?.full_name || cancelInviteTarget?.email || '', brand: cancelInviteTarget?.label || '', defaultValue: 'Cancel the invitation for {{email}} to {{brand}}?' })}
+         onConfirm={executeCancelInvite}
+         onCancel={() => setCancelInviteTarget(null)}
+         confirmText={t('common:brandStaffPage.cancelInvite', 'Cancel invitation')}
+@@ -923,6 +938,14 @@ const BrandStaffPage: React.FC = () => {
+           </>
+         }
+       >
++        {isGeneral && (
++          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: '10px 12px', marginBottom: 16, background: '#F1F4F8', border: '1px solid #C7CED6', borderRadius: 8, fontSize: 13, color: '#1F2937' }}>
++            <span style={{ flex: '1 1 240px' }}>{t('common:brandStaffPage.addExistingHint', "Does this person already have a PurpleHere username (for example a restaurant admin)? Don't create a new one.")}</span>
++            <Button variant="secondary" onClick={() => switchToInvite(newManager.username.trim(), false)}>
++              {t('common:brandStaffPage.addExistingLink', 'Add the existing account')}
++            </Button>
++          </div>
++        )}
+         <FormRow>
+           <FormGroup>
+             <FormLabel>Username *</FormLabel>
+@@ -984,19 +1007,15 @@ const BrandStaffPage: React.FC = () => {
+         {formError && showAddModal && (
+           <ModalWarning>{formError}</ModalWarning>
+         )}
+-        {addEmailInUse && showAddModal && (
++        {addInUse && showAddModal && (
+           <div style={{ marginTop: 8 }}>
+             <Button
+               variant="secondary"
+-              onClick={() => {
+-                const preset = { email: newManager.email.trim(), permissions: newManager.permissions };
+-                setShowAddModal(false);
+-                setFormError('');
+-                setAddEmailInUse(false);
+-                openInvite(preset);
+-              }}
++              onClick={() => switchToInvite(addInUse === 'email' ? newManager.email.trim() : newManager.username.trim(), true)}
+             >
+-              {t('common:brandStaffPage.inviteInstead', 'This email already has an account — invite it instead')}
++              {addInUse === 'email'
++                ? t('common:brandStaffPage.inviteInstead', 'This email already has an account — invite it instead')
++                : t('common:brandStaffPage.inviteInsteadUsername', { username: newManager.username.trim(), defaultValue: '"{{username}}" already has an account — add that account as a manager' })}
+             </Button>
+           </div>
+         )}
+diff --git a/docs/ROLES_AND_PERMISSIONS.md b/docs/ROLES_AND_PERMISSIONS.md
+index 03b0ad0b7..6e195a75c 100755
+--- a/docs/ROLES_AND_PERMISSIONS.md
++++ b/docs/ROLES_AND_PERMISSIONS.md
+@@ -101,6 +101,7 @@ System Admin (최고 관리자)
+ > - 모자(`user_contexts` brand×Brand Manager)는 `brand_scope_fixed` 로 **그 브랜드 하나** 고정 — 다른 회사 사람에게 주는 자격.
+ > - **2026-10-26 (Fable 설계·게이트 PASS · Irene «권고대로»): 모자(멀티아이디) 매니저의 메뉴 권한 = 그 모자 행 `user_contexts.permissions`.** 같은 7키(dashboard 항상) · NULL = 기본 `dashboard·products`(예전 행). 투영·전환 응답 모두 `services/userContexts.hatPermissions` 하나. 고치는 곳: SA 매니저/직원 상세 «매장·브랜드 접근 권한» 체크칸 · **그 브랜드 소유자(BG)** «매니저» 화면(연결 계정 행 — 권한만, 비밀번호·삭제 없음) → `PUT /api/users/:id/contexts/:contextId`(`canManageContextRowOrOwnBrandHat`). 계정(users.permissions) 값은 모자에 쓰이지 않는다.
+ > - **2026-11-24 (Fable 설계·게이트 PASS): 브랜드 소유자(BG)가 기존 계정을 «연결 매니저»로 초대.** 매니저 화면 «Invite existing account» → `POST /api/context-requests/invite/brand-manager`(이메일·내 브랜드 여러 개·메뉴 권한 · 브랜드마다 초대 한 장 · 남의 브랜드가 섞이면 전체 404) → 본인이 `/pos/select-context` 에서 브랜드마다 **수락**해야 모자가 생긴다(수락 때 초대한 사람이 아직 그 브랜드 소유자/SA 인지 재확인 · 아니면 409). 소유자는 자기 브랜드의 연결 매니저를 **떼기**(`DELETE /api/users/:id/contexts/:contextId`)·초대 취소도 한다. 바로 부여(초대 없이)는 여전히 SA 만 · «Request a role» 브랜드 매니저 요청 승인도 SA 만. 상세 `.claude/fable-design-20261124-brand-manager-invite.md`.
++> - **2026-12-12 (Fable 설계): 아이디 또는 이메일로 초대.** 매니저 화면 단추 «기존 아이디 추가» · 초대 본문 `identifier`(옛 `email` 도 통함) · 없는 계정은 아이디·이메일 같은 문구 404 · 응답·기록에 상대 이메일 없음 · BG 의 `GET /sent` 는 수락 전 이메일을 가림(`wi•••@g•••.com`)·아이디 안 실음. «Add New Manager» 에서 아이디만 겹치면 400 `USERNAME_IN_USE`, 서로 다른 두 계정이면 `IN_USE_CONFLICT` — 화면이 EMAIL/USERNAME 겹침을 «이 아이디를 매니저로 추가하기» 로 잇는다(친 값·브랜드·권한 그대로). 연결 매니저엔 «나중 브랜드 포함» 이 없다(지금 브랜드 전부 체크). 상세 `.claude/fable-design-20261212-existing-id-manager.md`.
+ > - 돈 경계 그대로: 결제 설정·은행 · 브랜드 수정/삭제 · 매니저 추가/수정 · 구독은 소유자만.
+ > - 메뉴 접근 키 7개(dashboard/management/products/operations/reports/communication/plans_payments)는 **사이드바 표시 전용**(`MainLayout` brandCategories ↔ `BrandStaffPage` PERMISSION_GROUPS 같은 표). 서버 강제는 2단계(미착수).
+ > - 아래 «권한/접근 가능 페이지» 목록은 옛 기록이다 — 위 규칙이 이긴다.

@@ -965,27 +965,26 @@ router.post('/:id/staff', authenticateToken, async (req, res) => {
       return res.status(400).json({ success: false, message: 'Username, email, and full name are required' });
     }
 
-    // Check duplicate email/username
-    const existingUser = await User.findOne({
-      where: {
-        [Op.or]: [{ email }, { username }]
+    // Check duplicate email/username — 두 번 따로 찾는다(2026-12-12 · .claude/fable-design-20261212-existing-id-manager.md §3.3).
+    //   이메일 겹침 → EMAIL_IN_USE(종전) · 아이디만 겹침 → USERNAME_IN_USE · 서로 다른 두 계정 → IN_USE_CONFLICT.
+    //   화면이 EMAIL_IN_USE · USERNAME_IN_USE 를 «기존 아이디 추가»(POST /api/context-requests/invite/brand-manager)로 잇는다.
+    //   기존 계정의 역할·소속·번호는 문구에 싣지 않는다.
+    const byEmail = await User.findOne({ where: { email } });
+    const byUsername = await User.findOne({ where: { username } });
+    if (byEmail || byUsername) {
+      if (byEmail && byUsername && Number(byEmail.id) !== Number(byUsername.id)) {
+        return res.status(400).json({
+          success: false, code: 'IN_USE_CONFLICT',
+          message: `Username "${username}" and email "${email}" belong to two different accounts`
+        });
       }
-    });
-
-    if (existingUser) {
-      let errorDetail = '';
-      if (existingUser.email === email && existingUser.username === username) {
-        errorDetail = `Both email "${email}" and username "${username}" are already in use`;
-      } else if (existingUser.email === email) {
-        errorDetail = `Email "${email}" is already in use`;
-      } else {
-        errorDetail = `Username "${username}" is already in use`;
+      if (byEmail) {
+        return res.status(400).json({
+          success: false, code: 'EMAIL_IN_USE',
+          message: byUsername ? `Both email "${email}" and username "${username}" are already in use` : `Email "${email}" is already in use`
+        });
       }
-      // 이메일이 겹치면 화면이 «이 계정을 초대하기»(POST /api/context-requests/invite/brand-manager)로 잇는다(2026-11-24).
-      return res.status(400).json({
-        success: false, message: errorDetail,
-        ...(existingUser.email === email ? { code: 'EMAIL_IN_USE' } : {})
-      });
+      return res.status(400).json({ success: false, code: 'USERNAME_IN_USE', message: `Username "${username}" is already in use` });
     }
 
     // Auto-generate password (12 chars)

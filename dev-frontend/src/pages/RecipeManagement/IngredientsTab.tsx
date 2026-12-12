@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { parseMinOrderQty, sellerSpecLabel, stockSpecLabel, PACKAGE_UNIT_SUGGESTIONS, withCurrentUnit } from '../../utils/unitConversion';
+import { parseMinOrderQty, sellerSpecLabel, stockSpecLabel, PACKAGE_UNIT_SUGGESTIONS, withCurrentUnit, buyBasisOf, buyBasisSpecText, buyBasisStockText } from '../../utils/unitConversion';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import styled from 'styled-components';
 import { EmptyState } from '../../components/UI/TableComponents';
@@ -584,7 +584,11 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
   // 원가 표기 — 값의 뜻은 기준양의 가격(Fable 판정 E). «RM 34.90 / 1000 g · g 당 RM 0.0349»
   const costText = (value: number | string | null | undefined, item: Ingredient) =>
     costPerBaseText(value, selectedCurrency, t('ingredients.costNotSet', '원가 미설정') as string, item,
-      t('ingredients.perUnit', 'per {{unit}}', { unit: item.unit }) as string);
+      t('ingredients.perUnit', 'per {{unit}}', { unit: item.unit }) as string,
+      buyBasisOf(item, (item as any).sellers));
+  // 규격 — 공급업체가 1곳이면 «1 kg = 1,000 g»(구매 기준 · 2026-12-12 Fable 설계), 아니면 저장된 규격
+  const specText = (item: Ingredient) =>
+    buyBasisSpecText(buyBasisOf(item, (item as any).sellers)) || stockSpecLabel(item as any);
 
   // Helper to get auth token
   const getToken = useCallback(() => getAuthToken(), []);
@@ -1322,7 +1326,7 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
                 <InfoRow>
                   <InfoLabel>{t('recipes:ingredientsTab.baseQtyUnit')}</InfoLabel>
                   {/* 규격 한 줄 «2000 g/pack» — 판매 상품·발주와 같은 함수 (2026-09-11 Irene 「모든 아이템 정보에 다 똑같이」) */}
-                  <InfoValue>{stockSpecLabel(ingredient as any)}</InfoValue>
+                  <InfoValue>{specText(ingredient)}</InfoValue>
                 </InfoRow>
                 {(ingredient.supplier?.name || ingredient.supplier_name) && (
                   <InfoRow>
@@ -1890,12 +1894,13 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px', marginBottom: '16px' }}>
             <div style={{ padding: '10px', background: '#F9FAFB', borderRadius: '8px', textAlign: 'center' }}>
               <div style={{ fontSize: '11px', color: '#4B5563', marginBottom: '3px' }}>{t('recipes:ingredientsTab.baseQty')}</div>
-              <div style={{ fontSize: '14px', fontWeight: 600 }}>{stockSpecLabel(detailIngredient as any)}</div>
+              <div style={{ fontSize: '14px', fontWeight: 600 }}>{specText(detailIngredient)}</div>
             </div>
             <div style={{ padding: '10px', background: '#F9FAFB', borderRadius: '8px', textAlign: 'center' }}>
               <div style={{ fontSize: '11px', color: '#4B5563', marginBottom: '3px' }}>{'Current Stock'}</div>
               <div style={{ fontSize: '14px', fontWeight: 600, color: Number(detailIngredient.current_stock || 0) <= Number(detailIngredient.min_stock || 0) ? '#EF4444' : '#0A2540' }}>
                 {`${Number(detailIngredient.current_stock || 0).toFixed(1)} ${detailIngredient.unit}`}
+                {(() => { const b = buyBasisStockText(detailIngredient.current_stock, buyBasisOf(detailIngredient, (detailIngredient as any).sellers)); return b ? ` (${b})` : ''; })()}
               </div>
             </div>
             <div style={{ padding: '10px', background: '#F9FAFB', borderRadius: '8px', textAlign: 'center' }}>

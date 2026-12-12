@@ -1,29 +1,52 @@
 ## 현재 작업 상태
-**마지막 업데이트:** 2026-12-12 (/개발완료 · 작업방 67d41cef)
-**작업 상태:** 완료 — 12/12 묶음 커밋: 스탭밀 한도(4fc0e384) · 스탭밀 매출 제외(67d41cef) · 판매 주문 한 번에 배송완료(95b7ac7a) (개발서버·미배포)
+**마지막 업데이트:** 2026-12-12 (/개발완료 · 작업방 a8d7c528)
+**작업 상태:** 완료 — 12/12 묶음 2차 커밋: 공급업체 단위 표시(a8d7c528) · 기존 아이디 매니저 추가(85fcc822) (개발서버·미배포)
 
 ### 완료된 작업 (이번 묶음)
-- [Claude Code] 스탭밀 한도 1인 1끼/1일 — Fable gate 2차 PASS (작업방 4fc0e384)
-- [Claude Code] 스탭밀을 라이브오더·대시보드·그래프·매니저·배치도·브랜드 Order Value 매출에서 뺌 — Fable 설계 + gate 재판정 PASS (작업방 67d41cef)
-- [Claude Code] 판매 주문 «배송완료» 한 단계 · 할 일 탭 · 결제는 청구서 — Fable gate PASS (작업방 95b7ac7a)
-- 배포 준비 때 배포 기록에: 마이그 migrate-staff-meal-allowance.js · migrate-daily-stats-exclude-staff-meal.js
+- [Claude Code] 발주 카트 공급업체 단위(«4 kg») · 공급업체 1곳이면 재고아이템을 공급업체 기준으로 표시 — Fable 설계 · 표시만 (작업방 a8d7c528)
+- [Claude Code] 매니저 화면 기존 아이디 추가 — Fable gate PASS (작업방 85fcc822)
+- 앞 묶음(bfa525e02): 스탭밀 한도 · 스탭밀 매출 제외 · 판매 주문 한 번에 배송완료 — 배포 기록에 마이그 migrate-staff-meal-allowance.js · migrate-daily-stats-exclude-staff-meal.js
 
 ### 진행 중인 작업
-- 없음 (🕓 안드로이드 앱 알림 3단계는 Irene «Firebase 프로젝트 만들기» 카드 todomxir59o6 기다림 · 작업방 bcb7da43)
+- 🕓 안드로이드 앱 알림(FCM) — Irene «Play Console 0.5.0 내부 테스트» 카드 todomxkhdzs6 기다림 (작업방 bcb7da43) · mobile-app/android/app/google-services.json 은 커밋 안 함(앱 설정 키 파일 · 그 방 몫)
 
 ### 다음 확정 작업
 - 없음 — 지시 대기
 
 ### 후속 후보 (아이디어 메모, 확정 X)
 > 다음 사이클 결정은 Irene 지시 기준. /개발시작 에서 자동 추천 대상 아님.
-- 쿠폰 7-2: 쿠폰·쿠폰 묶음 만들기·고치기·지우기에 역할 검사 없음(직원 계정이 주소를 직접 불러 100% 쿠폰 생성 가능) — 돈·권한 경계 · Fable 설계 1 + 검증 1 (Fable 권고 순서 7-2 → 7-1 → 7-3)
-- 쿠폰 7-1: 할인 PIN 서버 강제 없음 · ActivityLog 필드 이름 달라 기록 안 남는 것으로 보임(확인 전)
-- 쿠폰 칸: 친 글자와 다른 코드로 적용되면 이름·할인 같이 보여 주기 · 폰에서 알약이 쿠폰 칸 덮음 · 세로 768 태블릿
-- 매장 29 printer_settings 에 지운 주방 #29 칸 남음(화면만 거름)
-- 상위 역할 매출 화면 4곳(브랜드 Performance Revenue·브랜드/푸드코트/오너 리포트) 스탭밀 제외 — Fable 다음 작업 지정 · 설계 1 + 검증 1 (작업방 67d41cef 기록 참조)
-- ~~개발 DB 인스펙션 R-SC-011(재고추적 꺼진 상품 행) — 배포 게이트를 막음~~ → 12-11 작업방 39ce5e08 이 고침(데모 매장 1 시험 상품 #48477 «ZZ-HC-Q6-BUY-…» track_stock 0→1 · 인스펙션 신규 0)
+- 원가≠공급업체 연결가 44행 · 환산 1 인 채 낱말만 다른 201행(운영) — 매장 «확인 필요» 흐름 몫 (Fable: 기계 추측 금지)
+- 쿠폰 7-2 / 7-1 / 쿠폰 칸 개선 (앞 기록 그대로)
+- 매장 29 printer_settings 에 지운 주방 #29 칸 남음
+- 상위 역할 매출 화면 4곳 스탭밀 제외 — Fable 설계 1 + 검증 1
+- 알림 health-check 2건이 시작 때 데모 기기 알림 스위치를 켰다 되돌리게(85fcc822)
 
 ### 작업방별 기록
+### ✅ 완료: 공급업체 단위(kg)↔재고(g) — 대파 매장 29 · 발주 카트 «4 g» · 공급업체 1곳이면 화면을 공급업체 기준으로 (미커밋 · 개발서버) [Claude Code · 작업방 a8d7c528 · 2026-12-12]
+- 원인(운영 읽기만): 재고 ING-018(#1736 브랜드 13) = 1000 g RM10 · 공급업체 TaiYangFresh 1 kg RM10 · 환산 1000 → 값은 같음. 레시피 25줄이 g 사용이라 재고 단위는 g 가 맞음. 어긋난 칸 = 기준단위·기준양(g/1000, 정의상 kg/1) + 화면.
+- 카트 «4 g · 40.00» = 표시 버그(서버 발주 줄은 kg·금액 맞음): 공급업체 상품 탭에서 담을 때 판매처 규격 4칸 누락 → NewPurchaseOrderPage.tsx + utils/poCart.ts(hydrate) 고침 · 새 jest src/utils/poCart.test.ts 2/2 · 고장주입 잡힘 · 빌드 1회 · 실브라우저 데모 38 «4 kg · 48.00» 두 경로.
+- 시험 데이터: 데모 매장 38 재료 #78706 «Leek g-stock (test)» (g · Sea Salt #30 연결 #61899 환산 1000).
+- 운영 실측: 공급업체 1곳만 연결 506 · 단위 다름 141 · 원가≠공급가 30 → «공급업체 하나면 공급업체 기준» 은 Fable 설계 의뢰(.claude/fable-design-20261212-supplier-basis-stock.md).
+- Fable 설계: 데이터는 안 고침(#1736 은 브랜드 재고아이템 #3 의 거울 · 같은 브랜드 재료에 매장 28 은 공급업체 102 RM12, 매장 29 는 TaiYangFresh RM10 — «하나의 공급업체» 가 매장마다 다름). 화면 표시 규칙으로: utils/unitConversion buyBasisOf·buyBasisSpecText·buyBasisStockText · stockSpecLabel 이 «1000 g/1000 g» 임시값을 접음 · costDisplay.costPerBaseText basis · IngredientsTab 카드·상세 · NewPurchaseOrderPage In stock 괄호 · ProductIngredientsTab 규격 · docs/TRADE_STRUCTURE.md §2-2 «구매 기준 표시».
+- 검사: jest buyBasis 8(설계 §5 표) + poCart 2 + 관련 묶음 42/42 · 고장주입 2건 잡힘 · typecheck 신규 0 · 빌드 2회(카트 고침 1 + 표시 1 — 설계가 중간에 와서) · 실브라우저 데모 38 카드 «RM 7.50 / kg · 1 kg = 1,000 g» · 발주 카트 «4 kg · 48.00».
+- 안 한 것(Fable): 다섯 칸 백필 · 원가≠연결가 44행 · 환산 1 인 채 낱말만 다른 201행(매장 관리자 «확인 필요» 흐름 몫).
+- Fable 게이트 마커: 트리 전체 지문이 바뀌어 앞 방 마커 무효 — 이 변경은 표시뿐이라 Fable 이 gate 2회차 없음으로 정함 · 마커는 안 찍음(판정 세션만 찍는 규칙). 운영 반영: 다음 배포 때.
+### ✅ 완료: 매니저 화면에서 기존 아이디를 매니저로 추가 — 아이디로도 · «Add New Manager» 겹침 → 초대로 잇기 — Fable gate PASS (마커 유지 · 미커밋) [Claude Code · 작업방 85fcc822 · 2026-12-12]
+- Irene 답 «이거 너무 오랜 기간 힘들어. fable이 정확히 확인하고 바로 하게 해» → Fable 설계 의뢰(.claude/fable-design-20261212-existing-id-manager.md) → 구현 → 검증.
+- Fable 설계 받음(Irene 질문 없음 · withmin1 운영 쓰기 없음 — 11-29 «with MIN 하나만» 그대로). 구현: context-requests.js(아이디·이메일 찾기 · /sent BG 이메일 가림) · brands-core.js(USERNAME_IN_USE · IN_USE_CONFLICT) · InviteExistingManagerModal.tsx · BrandStaffPage.tsx · 4언어 · ROLES_AND_PERMISSIONS · tests 25/25 · 고장주입 4/4 · 관련 묶음 60/60 · health-check security 새 1건 통과(실패 1 = 매장 알림 끄기, 이 일 무관) · print-guard 8/8 · design 신규 0 · i18n 통과.
+- 빌드 1회(14:00) · e2e brand-manager-invite 3회 연속 4/4 · typecheck 신규 0 · verify-all --full 23/25(✗ 알림 2건·배포 기록) · mount 크래시 0.
+- Fable gate PASS `.claude/fable-gate-20261212-existing-id-manager.md` (마커 지문 20fe34cbdeb9 — 작업기록 말고 한 줄이라도 고치면 무효). 게이트에서 Fable 이 직접 보강: 새 파일 dev-backend/utils/inviteDisplay.js(maskEmail · inviteeNameForInviter — 이름 빈 계정이 아이디 초대를 거절/수락할 때 주인 알림에 이메일 전체가 가던 빈틈) · jest ⑪ 5건 → 65/65 · 고장주입 4/4.
+- 알림 health-check 2건 실패 원인 = 개발 데모 demo-restaurant(23)의 기기 알림 큰 스위치 꺼짐(이 일 무관) → Fable 이 PUT /api/push/preferences 로 켬 → 통과. 다음 할 일(작은 일): 그 두 검사가 시작 때 스위치를 보고 켰다 원래대로 돌리게.
+- 바꾼 것(사실): Fable 설계와 달리 presetLocked 추가(겹침에서 오면 잠금 · 맨 위 안내로 오면 고칠 수 있음 — Fable 수용). SW 버전은 배포 준비 때.
+- 운영 쓰기 0 · DB 구조 0 · 보호 파일 0. withmin1 은 11-29 부터 with MIN 매니저(그대로). 운영 반영: 다음 배포 때.
+- /개발완료 안 함: 트리에 남의 미커밋(mobile-app/scripts/verify/expr/.v4.json · mobile-app/android/app/google-services.json — 안드로이드 알림 방) · 커밋하면 Fable 마커 지문 바뀜 → 다음 /개발완료 때 같이.
+#### 답 기다림 (이전): «Add New Manager» 에 이미 있는 아이디를 치면 «기존 계정 초대» 로 잇게 고칠까요?
+- Irene «withmin1을 GIT Consulting 운영매니저로 추가하려는데 왜 기존 아이디 추가 있던 거 어디갔어? 어떻게 추가를 해? 신청을 먼저 받아?»
+- 원인(코드·운영 읽기만 · 변경 0): 11-24 기능은 운영에 있음(sw 6.36). «기존 계정 초대» 는 매니저 화면 맨 위 «+ Add Manager» 옆 **따로 있는 버튼**이고 **이메일**로만 찾는다. «Add New Manager» 는 새 계정 만들기라 아이디 withmin1 을 치면 «Username already in use» 만 나오고 초대로 잇는 단추는 **이메일이 겹칠 때만** 뜸(brands-core.js:975 · BrandStaffPage.tsx:987).
+- 운영 읽기: withmin1(id 22 · Restaurant Admin · 이메일 있음) 은 이미 GIT Consulting(id 23 · Brand General) 의 with MIN(브랜드 1) 매니저. 남은 브랜드 = K-DINE with MIN(2) · K-DINE Noodles(13). 대기 초대 0.
+- 방법: gitconsulting 로그인 → 매니저 화면 «기존 계정 초대» → withmin1 이메일 · 브랜드 2·13 · 메뉴 권한 → 보내기 → withmin1 이 로그인해 매장/브랜드 고르는 화면에서 브랜드마다 «수락». 신청 먼저 받을 필요 없음.
+- 답이 오면: 예 → 아이디 겹침 때도 «이 아이디는 이미 있어요 — 기존 계정 초대로» 단추(초대 창 열기 · 이메일은 Irene 가 넣음 · 아이디로 이메일 찾아 주지 않음) · 소 규모 · Fable 안 씀.
+
 ### ✅ 완료: 스탭밀을 라이브오더·대시보드·매출 그래프·매니저 리포트·플로어플랜·브랜드 Order Value 매출에서 뺌 — Fable gate 재판정 PASS · 미커밋 · 마커 안 찍음 [Claude Code · 작업방 67d41cef · 2026-12-12]
 - Irene «스탭밀은 라이브오더랑 리포트통계에 계산안되는 거 맞지??» → 조사(리포트만 빠지고 나머지 섞임) → (이전) 답 기다림 «빼도록 고칠까요?» → Irene «권고대로 진행해 줘».
 - Fable 설계(calc) → 구현 → Fable gate 조건부 FAIL(플로어플랜·브랜드 Order Value 빠짐 · 가드 1줄) → 4건 고침 → 재판정 PASS. 규칙·목록 = docs/STAFF_MEAL_ALLOWANCE_DESIGN.md §4-4 «같은 규칙을 쓰는 집계 목록».
@@ -122,7 +145,27 @@
 - 🔒 POSTerminalPage.tsx(공유 보호파일) 비인쇄 줄만 변경(인쇄 블록 2594~2961 무접촉) → Fable gate 후 print-guard bless 예정.
 - 확인: 빌드 2회 성공 · 폰/1024/1440 콘솔 오류 0 · 알림 판정 A(실제 빈칸 2)=보임 / B(지운 주방만)=안 보임 / C(지운+실제 1)=실제 1만 · 쿠폰 POS 켠 뒤 만든 쿠폰이 다음 포커스에 보임(시험 쿠폰 615 지움).
 
-### 🕓 나중에 — 직접 할 일 «Firebase 프로젝트 만들기» 기다림: 안드로이드 앱 알림(FCM) [Claude Code · 작업방 bcb7da43 · 2026-12-11]
+### 🕓 나중에 — 직접 할 일 «Play Console 에 앱 0.5.0 내부 테스트로 올리기» 기다림: 안드로이드 앱 알림(FCM) [Claude Code · 작업방 bcb7da43 · 2026-12-12]
+- Irene Firebase 카드 끝(읽기로 확인: 프로젝트 purplehere-pos · 두 패키지 · 서비스 계정 열쇠).
+- 열쇠 → `/opt/secrets/purplehere-fcm-service-account.json`(600) · `mobile-app/android/app/google-services.json` 복사(커밋 대상, 열쇠는 절대 아님) · 개발 .env 2줄 + pm2 restart · 인증 통과(가짜 토큰 400 INVALID_ARGUMENT).
+- 에뮬레이터 실측(시험 스크립트 `$CLAUDE_JOB_DIR/tmp/run-push-e2e.js`): google_apis 11/11 — 토큰·화면 켜기→fcm 줄·앱 내린 채 시험 알림 도착(ph_general)·정식 패키지 제한 반증(안 옴)·앞에 있을 때 OS 알림 0·order_new=ph_urgent·알림 탭→새로고침 없이 이동. AOSP(Google 서비스 없음) 5/5 — 안 죽음·안내 문구·서버 줄 0.
+- health-check FCM 3/3 · jest 14/14 · 인쇄 V4 6/6 · V3 20/20 · 정식 0.5.0 AAB `dev-apps/PurplePOS-0.5.0.aab`(code 11 · 서명 동일 · 알림 권한·브릿지 일치 · 분석 부품 0).
+- ⚠ 1단계 코드는 12/11 상황판 배포로 이미 운영에 나감(deploy-manifest 확인). 운영엔 FCM 열쇠·.env 없음 → 앱 알림은 운영에서 아직 안 감(웹 알림 무영향).
+- Fable gate: **조건부 통과**(마커 지문 84801c7b6c2f · 조건 = V-6 에뮬레이터 왕복 1회). V-9 추가 실측 불필요(Fable).
+- V-6 에뮬레이터 왕복(`$CLAUDE_JOB_DIR/tmp/run-v6.js`) 연속 2회 5/5: A 들어옴→주인 A · 화면 로그아웃 단추→줄 떼짐 · B→주인 B · 로그아웃 없이 A→주인 A · PIN 세션(amr=pin)→A 그대로. (첫 2회는 시험이 화면 다 뜨기 전에 다음 단계로 넘어가 3/5 — 손으로 같은 순서 따라가 정상 확인 후, 화면 뜨기 기다림 넣어 통과.)
+- 확인 불가: 운영 DB transport 칸 생성·12/11 뒤 운영 웹 알림 정상(운영 읽기 못 함 → 다음 정기 점검·운영검증에서 운영 push_logs 12/11 뒤 webpush sent 읽기) · 실제 폰 제조사 절전 지연 · Play 정식 앱+운영 서버 조합.
+- 🕓 나중에 — 직접 할 일 «Play Console 에 앱 0.5.0 내부 테스트로 올리기» (상황판 todomxkhdzs6) 기다림.
+
+#### 다음 배포 때 필요한 준비 — 안드로이드 앱 알림 (Fable 권고 순서 · ⛔ 2 없이 5 금지)
+1. (끝) V-6 왕복.
+2. 운영 서버에 열쇠 파일(같은 Firebase 프로젝트라 같은 파일 · 서버끼리 복사 · 600 · 채팅·상황판 금지) + 운영 .env `FCM_SERVICE_ACCOUNT_FILE=…` · `FCM_ANDROID_PACKAGE=com.purplehere.pos.mobile` → pm2 env 다시 읽혀 재시작 → 운영에서 isConfigured true 읽기 확인. (운영 쓰기 — 배포 방 또는 Irene 터미널)
+3. Play 내부 테스트 0.5.0 + 데이터 보안(카드 todomxkhdzs6 · 2 와 나란히 가능, 폰 확인은 2 뒤에만 의미).
+4. 내부 테스트 앱 + 운영 서버로 폰 확인: 알림 도착 · 눌러서 이동 · 종이 인쇄.
+5. 그 뒤에만 Play 프로덕션 트랙 + 피드 게시(`--min-code 10` 유지).
+- 그 전까지 운영 0.5.0 사용자는 «켜짐인데 알림 0»(서버가 fcm_not_configured 로만 기록) — 그래서 순서로 막는다. 0.4.2 이하는 영향 없음.
+- `mobile-app/android/app/google-services.json` 은 다음 /개발완료 때 커밋(열쇠는 절대 커밋 안 함).
+
+### (이전) 🕓 나중에 — 직접 할 일 «Firebase 프로젝트 만들기» 기다림: 안드로이드 앱 알림(FCM) [Claude Code · 작업방 bcb7da43 · 2026-12-11]
 - Irene 답 «권고대로 진행해 줘»(A안). Fable 설계 `.claude/fable-design-20261211-android-fcm-push.md` (단일 기준).
 - 1단계 끝(Firebase 없이 되는 것 전부):
   - 서버: `push_subscriptions.transport` 칸(마이그 `migrate-push-subscription-transport.js` deploy 등록 · 개발 DB 적용 · 2회 멱등) · `services/fcmSender.js` · pushService 갈래 · `/api/push/subscribe` fcm 갈래(replaces 는 내 줄만) · 시험 문구 중립화 · 통계 «Android app».

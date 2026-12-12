@@ -5,6 +5,7 @@ import { getAuthToken } from '../../utils/auth';
 import { BRAND_MANAGER_PERMISSION_GROUPS } from '../../utils/brandManagerPermissions';
 
 /**
+ * 2026-12-12: 아이디 또는 이메일로 찾는다(.claude/fable-design-20261212-existing-id-manager.md §4.1).
  * 기존 계정을 내 브랜드의 «연결된 매니저» 로 초대 (2026-11-24 · .claude/fable-design-20261124-brand-manager-invite.md §3.1).
  * 브랜드마다 초대 한 장 → 받은 사람이 역할 선택 화면에서 브랜드마다 수락해야 매니저가 된다.
  * 서버가 «내 브랜드» 인지 판정한다(남의 브랜드가 섞이면 전체 404). 실패 문구는 서버 message 그대로 — fetchAPI 는 실패 본문을 버려서 직접 fetch.
@@ -13,9 +14,13 @@ interface Props {
   isOpen: boolean;
   onClose: () => void;
   brands: Array<{ id: number; name: string }>;
-  /** «Add Manager» 400(EMAIL_IN_USE) 에서 넘어오면 이메일·권한 미리 채움 */
-  presetEmail?: string;
+  /** «Add Manager» 에서 넘어오면 아이디(또는 이메일)·권한·브랜드 미리 채움 (2026-12-12 아이디로도) */
+  presetIdentifier?: string;
+  /** 겹침(EMAIL_IN_USE·USERNAME_IN_USE)에서 넘어왔으면 칸 잠금 — 길 안내 링크로 왔으면 고칠 수 있게 */
+  presetLocked?: boolean;
   presetPermissions?: string[];
+  /** 있으면 그 브랜드만 체크(없으면 종전처럼 전부) */
+  presetBrandIds?: number[];
   onSent: () => void;
 }
 
@@ -29,30 +34,32 @@ const optionStyle = (on: boolean, locked = false): React.CSSProperties => ({
 });
 const gridStyle: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 8 };
 
-const InviteExistingManagerModal: React.FC<Props> = ({ isOpen, onClose, brands, presetEmail, presetPermissions, onSent }) => {
+const InviteExistingManagerModal: React.FC<Props> = ({ isOpen, onClose, brands, presetIdentifier, presetLocked, presetPermissions, presetBrandIds, onSent }) => {
   const { t } = useTranslation('common');
-  const [email, setEmail] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [brandIds, setBrandIds] = useState<number[]>([]);
   const [permissions, setPermissions] = useState<string[]>(['dashboard']);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
   const [results, setResults] = useState<InviteResult[] | null>(null);
-  const locked = !!presetEmail;
+  const locked = !!presetLocked && !!presetIdentifier;
 
   useEffect(() => {
     if (!isOpen) return;
-    setEmail(presetEmail || '');
-    setBrandIds(brands.map(b => b.id));
+    setIdentifier(presetIdentifier || '');
+    const own = brands.map(b => b.id);
+    const picked = (presetBrandIds || []).filter(id => own.includes(id));
+    setBrandIds(picked.length ? picked : own);
     setPermissions(presetPermissions && presetPermissions.length ? Array.from(new Set(['dashboard', ...presetPermissions])) : ['dashboard']);
     setMessage('');
     setError('');
     setSending(false);
     setResults(null);
-  }, [isOpen, presetEmail, presetPermissions, brands]);
+  }, [isOpen, presetIdentifier, presetPermissions, presetBrandIds, brands]);
 
-  const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
-  const canSend = emailValid && brandIds.length > 0 && !sending && !results;
+  const identifierValid = identifier.trim().length >= 3;
+  const canSend = identifierValid && brandIds.length > 0 && !sending && !results;
   const allSelected = brands.length > 0 && brandIds.length === brands.length;
 
   const toggleBrand = (id: number, on: boolean) => {
@@ -71,7 +78,7 @@ const InviteExistingManagerModal: React.FC<Props> = ({ isOpen, onClose, brands, 
       const res = await fetch('/api/context-requests/invite/brand-manager', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getAuthToken()}` },
-        body: JSON.stringify({ email: email.trim(), brand_ids: brandIds, permissions, message: message.trim() || undefined })
+        body: JSON.stringify({ identifier: identifier.trim(), brand_ids: brandIds, permissions, message: message.trim() || undefined })
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok || body?.success === false) {
@@ -95,7 +102,7 @@ const InviteExistingManagerModal: React.FC<Props> = ({ isOpen, onClose, brands, 
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={t('common:brandStaffPage.inviteTitle', 'Invite an existing account')}
+      title={t('common:brandStaffPage.inviteTitle', 'Add an existing account as a manager')}
       size="large"
       footer={results ? (
         <ModalButton variant="primary" onClick={onClose}>{t('common:brandStaffPage.ok', 'OK')}</ModalButton>
@@ -125,17 +132,17 @@ const InviteExistingManagerModal: React.FC<Props> = ({ isOpen, onClose, brands, 
       ) : (
         <>
           <div style={{ fontSize: 13, color: '#4B5563', lineHeight: 1.5, marginBottom: 16 }}>
-            {t('common:brandStaffPage.inviteHint', 'The person keeps their own account and password. They will see the invitation when they sign in and must accept it for each brand.')}
+            {t('common:brandStaffPage.inviteHint', 'No request is needed first. The person keeps their own username and password. After you send this, they sign in, see the invitation and accept it for each brand.')}
           </div>
           <FormGroup>
-            <FormLabel>{t('common:brandStaffPage.inviteEmail', 'Email of the existing account')}</FormLabel>
+            <FormLabel>{t('common:brandStaffPage.inviteIdentifier', 'Username or email of the existing account')}</FormLabel>
             <FormInput
-              type="email"
-              value={email}
-              onChange={(e) => { setEmail(e.target.value); if (error) setError(''); }}
+              type="text"
+              value={identifier}
+              onChange={(e) => { setIdentifier(e.target.value); if (error) setError(''); }}
               disabled={locked}
               style={locked ? { backgroundColor: '#F1F4F8', color: '#4B5563' } : undefined}
-              placeholder="name@example.com"
+              placeholder="username or name@example.com"
               autoComplete="off"
             />
           </FormGroup>

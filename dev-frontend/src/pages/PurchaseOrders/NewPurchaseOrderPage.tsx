@@ -41,7 +41,7 @@ import OrderCutoffSummary from '../../components/PurchaseOrders/OrderCutoffSumma
 import { useParSuggestions, ParSuggestionsBadge, ParSuggestionsPanel } from '../../components/PurchaseOrders/ParSuggestions';
 import type { OrderWindows } from '../../utils/orderCutoff';
 import { useStore } from '../../contexts/StoreContext';
-import { qtyStepForUnit, parseMinOrderQty, formatQuantity, sellerOrderUnitOf, sellerSpecText, defaultLinkConversion, minQtyOf, minOrderViolationText, inactiveSellerProductText, type OrderMode } from '../../utils/unitConversion';
+import { qtyStepForUnit, parseMinOrderQty, formatQuantity, sellerOrderUnitOf, sellerSpecText, defaultLinkConversion, minQtyOf, minOrderViolationText, inactiveSellerProductText, buyBasisOf, buyBasisStockText, type OrderMode } from '../../utils/unitConversion';
 
 type SellerType = 'system_admin' | 'brand' | 'foodcourt' | 'supplier';
 
@@ -1930,7 +1930,13 @@ const NewPurchaseOrderPage: React.FC = () => {
         is_preferred: !!map.is_preferred,
         // CatalogRow 의 name/sku = 공급업체 판매품목명/SKU(공급업체 것). 카트 부라인 병기용.
         seller_product_name: row.name ?? null,
-        seller_product_sku: row.sku ?? null
+        seller_product_sku: row.sku ?? null,
+        // 규격·주문방식 — 내 품목 목록(서버 ?include=sellers)과 같은 칸. 빠지면 수량 옆 단위가
+        //   재고 단위로 떨어져 «4 g · 40.00»(실제는 4 kg)으로 보였다 (2026-12-12 Irene 매장 29 대파).
+        seller_unit: row.unit ?? null,
+        base_quantity: row.base_quantity ?? 1,
+        seller_package_unit: row.package_unit ?? null,
+        order_mode: row.order_mode ?? 'pack'
       };
       const optionIds = selectedOptions.map(o => o.option_id);
       // BG: ProductIngredient 패밀리 → mine-tab 과 동일하게 cart_key 를 pi-{id} 로 namespace + row 에 product_ingredient_id 부착.
@@ -2397,7 +2403,7 @@ const NewPurchaseOrderPage: React.FC = () => {
                     //   로컬 포매터를 두었더니 같은 수가 카트는 1.5, 상세는 1.50 으로 갈렸다 — 2026-08-30 통일.
                     //   toLocaleString 은 쓰지 않는다: 타임존 가드가 잡고, 로케일 구분자보다 소수점 정리가 중요하다.
                     const stockText = row.current_stock != null
-                      ? `${t('newPo.inStock', 'In stock')} ${formatQuantity(Number(row.current_stock))}${row.unit ? ` ${row.unit}` : ''}`
+                      ? `${t('newPo.inStock', 'In stock')} ${formatQuantity(Number(row.current_stock))}${row.unit ? ` ${row.unit}` : ''}${(() => { const b = buyBasisStockText(row.current_stock, buyBasisOf(row, row.sellers)); return b ? ` (${b})` : ''; })()}`
                       : '';
                     // 대표 공급처(선호 → 첫 번째)의 규격 — "몇 kg 들이 한 포대인지".
                     // 판매자가 등록한 규격 필드를 먼저 쓰고, 없으면 상품 이름에 박힌 표기로 떨어진다.
@@ -2809,7 +2815,7 @@ const NewPurchaseOrderPage: React.FC = () => {
                         {(row.current_stock != null || packSpecOf(seller.seller_product_name)) && (
                           <div style={{ fontSize: 11, color: '#6B7280', marginTop: 2 }}>
                             {row.current_stock != null && (
-                              <>{t('newPo.cart.inStock', 'In stock')}: {row.current_stock} {row.ingredient_unit || ''}</>
+                              <>{t('newPo.cart.inStock', 'In stock')}: {row.current_stock} {row.ingredient_unit || ''}{(() => { const b = buyBasisStockText(row.current_stock, buyBasisOf({ unit: row.ingredient_unit }, row.available_sellers)); return b ? ` (${b})` : ''; })()}</>
                             )}
                             {/* 포장 표기 — 발주는 팩으로 넣는데 매입은 박스로 오는 일이 많다 */}
                             {packSpecOf(seller.seller_product_name) && (

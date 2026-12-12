@@ -985,9 +985,9 @@
   "similarName.useProductInstead": "Guna produk ini",
   "similarName.productInsteadInfo": "\"{{name}}\" sudah menjadi produk yang anda jual. Jangan cipta item stok untuknya — pilih produk itu dalam resipi.",
   "brandStaffPage.linkedTag": "Akaun dipautkan",
-  "brandStaffPage.inviteExisting": "Jemput akaun sedia ada",
-  "brandStaffPage.inviteTitle": "Jemput akaun sedia ada",
-  "brandStaffPage.inviteHint": "Orang itu kekal menggunakan akaun dan kata laluan sendiri. Mereka akan melihat jemputan apabila log masuk dan perlu menerimanya bagi setiap jenama.",
+  "brandStaffPage.inviteExisting": "Tambah akaun sedia ada",
+  "brandStaffPage.inviteTitle": "Tambah akaun sedia ada sebagai pengurus",
+  "brandStaffPage.inviteHint": "Tiada permohonan diperlukan dahulu. Orang itu kekal menggunakan nama pengguna dan kata laluan sendiri. Selepas dihantar, mereka log masuk, melihat jemputan dan menerimanya bagi setiap jenama.",
   "brandStaffPage.inviteEmail": "E-mel akaun sedia ada",
   "brandStaffPage.invitePerBrandHint": "Pengurus dipautkan ditambah mengikut jenama. Jenama yang ditambah kemudian tidak termasuk.",
   "brandStaffPage.selectAllBrands": "Pilih semua",
@@ -1292,5 +1292,9 @@
     "clear": "Kosongkan",
     "done": "Selesai"
   },
-  "phoneInput.helper": "Nombor telefon {{country}} ({{min}}-{{max}} digit)"
+  "phoneInput.helper": "Nombor telefon {{country}} ({{min}}-{{max}} digit)",
+  "brandStaffPage.inviteIdentifier": "Nama pengguna atau e-mel akaun sedia ada",
+  "brandStaffPage.inviteInsteadUsername": "\"{{username}}\" sudah mempunyai akaun — tambah akaun itu sebagai pengurus",
+  "brandStaffPage.addExistingHint": "Orang ini sudah ada nama pengguna PurpleHere (contohnya pentadbir restoran)? Jangan cipta yang baharu.",
+  "brandStaffPage.addExistingLink": "Tambah akaun sedia ada"
 }
