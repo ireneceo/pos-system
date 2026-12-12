@@ -222,7 +222,9 @@
       "received": "Received",
       "cancelled": "Cancelled",
       "completed": "Completed",
-      "all": "All"
+      "all": "All",
+      "todo": "To do",
+      "delivered": "Awaiting buyer"
     },
     "table": {
       "poNumber": "PO #",
@@ -241,13 +243,13 @@
     "actions": {
       "view": "View",
       "confirm": "Confirm",
-      "ship": "Start Delivery",
+      "ship": "Mark delivered",
       "reject": "Reject",
-      "deliver": "Mark Delivered",
+      "deliver": "Mark delivered",
       "editTracking": "Edit tracking",
       "recordDispatch": "Record delivery",
       "amend": "Edit items",
-      "shipRemaining": "Ship remaining",
+      "shipRemaining": "Deliver remaining",
       "correct": "Correct quantities",
       "print": "Print",
       "returnItems": "Return items",
@@ -262,20 +264,22 @@
       "cancel": "Cancel"
     },
     "ship": {
-      "title": "Start Delivery",
+      "title": "Mark as delivered",
       "carrier": "Carrier",
       "carrierPlaceholder": "e.g. DHL, Pos Laju, Self Delivery",
       "trackingNumber": "Tracking Number",
       "trackingPlaceholder": "Optional",
       "estArrival": "Estimated Arrival",
       "notes": "Notes",
-      "submit": "Start Delivery",
+      "submit": "Mark delivered",
       "cancel": "Cancel",
-      "itemsLabel": "Items in this shipment",
-      "leftForLater": "Unchecked items stay as not yet dispatched — ship them later with «Ship remaining».",
-      "selectAtLeastOne": "Select at least one item to ship",
+      "itemsLabel": "Items delivered now",
+      "leftForLater": "Unchecked items stay as not yet delivered — finish them later with «Deliver remaining».",
+      "selectAtLeastOne": "Select at least one item",
       "stockShortNote": "{{count}} item(s) short — stock will go negative",
-      "carrierSelect": "— Select carrier or type custom name —"
+      "carrierSelect": "— Select carrier or type custom name —",
+      "save": "Save",
+      "afterNote": "The order moves to «Awaiting buyer». If the buyer does not confirm within 3 days it completes automatically."
     },
     "reject": {
       "title": "Reject Order",
@@ -581,7 +585,9 @@
       "nothingNeedsAttention": "Nothing needs attention.",
       "share": "Share",
       "deliveryHistory": "Delivery history"
-    }
+    },
+    "emptyTodo": "Nothing to do right now.",
+    "paymentLink": "Payments →"
   },
   "tradeInvoicesPage": {
     "title": "Trade Invoices",
@@ -654,7 +660,8 @@
     "delivered": "Delivered",
     "completed": "Completed",
     "partiallyCompleted": "Partially Completed",
-    "awaitingOwner": "Awaiting owner approval"
+    "awaitingOwner": "Awaiting owner approval",
+    "partlyDelivered": "Partly delivered"
   },
   "nav": {
     "direct": "External",
@@ -716,7 +723,9 @@
   "payment": {
     "unpaid": "Unpaid",
     "paid": "Paid",
-    "refunded": "Refunded"
+    "refunded": "Refunded",
+    "monthly": "Monthly statement",
+    "internal": "Internal · no payment"
   },
   "share": {
     "button": "Share to stores",

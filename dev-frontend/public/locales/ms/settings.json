@@ -1707,5 +1707,11 @@
   "ui.profile.newPasswordPh": "Min 8 aksara, huruf besar + huruf kecil + nombor",
   "ui.profile.confirmPasswordPh": "Sahkan kata laluan baharu",
   "ui.invoices.toPayTab": "Invois Perlu Dibayar",
-  "ui.invoices.allTab": "Semua Invois"
+  "ui.invoices.allTab": "Semua Invois",
+  "settingsPage.staffMealLimitType": "Had makanan staf",
+  "settingsPage.staffMealLimitNone": "Tiada had",
+  "settingsPage.staffMealLimitPerMeal": "Seorang setiap hidangan",
+  "settingsPage.staffMealLimitPerDay": "Seorang sehari",
+  "settingsPage.staffMealLimitAmount": "Jumlah had",
+  "settingsPage.staffMealLimitHint": "Staf memilih nama daripada senarai staf di POS. Jumlah melebihi had dibayar oleh staf (tunai, kad atau e-dompet) dan dikira sebagai jualan biasa."
 }

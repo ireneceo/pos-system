@@ -99,8 +99,8 @@ const KINDS = [
       const link = `/restaurant/${rid(ctx)}/live-orders`;
       let items = [];
       if (preview && count) {
-        const rows = await models.Order.findAll({ where, attributes: ['id', 'order_number', 'customer_name', 'total_amount', 'status', 'created_at'], order: [['created_at', 'DESC']], limit: PREVIEW_N });
-        items = rows.map(o => ({ id: o.id, label: `#${o.order_number || o.id}`, sub: o.customer_name || null, status: o.status, at: iso(o.created_at), amount: num(o.total_amount), link }));
+        const rows = await models.Order.findAll({ where, attributes: ['id', 'order_number', 'customer_name', 'total_amount', 'status', 'createdAt'], order: [['createdAt', 'DESC']], limit: PREVIEW_N });
+        items = rows.map(o => ({ id: o.id, label: `#${o.order_number || o.id}`, sub: o.customer_name || null, status: o.status, at: iso(o.createdAt), amount: num(o.total_amount), link }));
       }
       return { count, urgent: count, link, items };
     },
@@ -222,9 +222,12 @@ const KINDS = [
     guard: sellerGuard,
     async run(ctx, g, { preview }) {
       const sw = await C.livePoSellerWhere(ctx.user); if (!sw) return null;
-      const where = { ...sw, status: 'confirmed' };            // = 판매자 stats.confirmed · 공급업체 대시보드 orders_confirmed
+      // 보낼 주문 = 판매자 «할 일» 상태에서 새 주문(submitted — incoming_orders 가 센다)을 뺀 것: confirmed + shipped(일부 발송·옛 주문)
+      //   (2026-12-12 설계 .claude/fable-design-20261212-seller-delivery-one-step.md §5-4 · = stats.confirmed + stats.shipped)
+      const { SELLER_TODO_STATUSES } = require('../../utils/poStatuses');
+      const where = { ...sw, status: { [Op.in]: SELLER_TODO_STATUSES.filter(st => st !== 'submitted') } };
       const count = await models.PurchaseOrder.count({ where });
-      const link = `${sellerOrdersLink(ctx.user.role)}?status=confirmed`;
+      const link = sellerOrdersLink(ctx.user.role);             // 기본 탭이 «할 일»
       const items = preview && count ? await poPreview(where, PREVIEW_N, () => link) : [];
       return { count, urgent: 0, link, items };
     },

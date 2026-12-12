@@ -9,8 +9,7 @@
 //   node scripts/backfill-daily-stats.js --days=14 --restaurant-id=5
 
 require('../models'); // load associations
-const { Restaurant, Order, RestaurantDailyStats } = require('../models');
-const { Op } = require('sequelize');
+const { Restaurant } = require('../models');
 
 const args = process.argv.slice(2);
 const DAYS = parseInt((args.find(a => a.startsWith('--days=')) || '--days=30').split('=')[1], 10);
@@ -26,45 +25,8 @@ function getDateInTimezone(utcDate, tz) {
   return utcDate.toLocaleDateString('en-CA', { timeZone: tz });
 }
 
-function getUTCBoundsForDate(dateStr, tz, isEnd = false) {
-  const offsetHours = getTimezoneOffsetHours(tz);
-  const date = new Date(`${dateStr}T${isEnd ? '23:59:59.999' : '00:00:00'}`);
-  date.setHours(date.getHours() - offsetHours);
-  return date;
-}
-
-async function aggregateOneDay(restaurant, dateStr) {
-  const tz = restaurant.operation_settings?.timeZone || 'Asia/Kuala_Lumpur';
-  const currency = restaurant.operation_settings?.currency || 'MYR';
-  const start = getUTCBoundsForDate(dateStr, tz, false);
-  const end = getUTCBoundsForDate(dateStr, tz, true);
-
-  const orders = await Order.findAll({
-    where: {
-      restaurant_id: restaurant.id,
-      order_date: { [Op.gte]: start, [Op.lte]: end },
-      status: 'completed'
-    },
-    attributes: ['total_amount']
-  });
-
-  const revenue = orders.reduce((s, o) => s + parseFloat(o.total_amount || 0), 0);
-  const order_count = orders.length;
-  const aov = order_count > 0 ? revenue / order_count : 0;
-
-  await RestaurantDailyStats.upsert({
-    restaurant_id: restaurant.id,
-    date: dateStr,
-    revenue: Math.round(revenue * 100) / 100,
-    order_count,
-    average_order_value: Math.round(aov * 100) / 100,
-    currency,
-    timezone_snapshot: tz,
-    computed_at: new Date()
-  });
-
-  return { date: dateStr, revenue, order_count };
-}
+// 하루 집계 식은 한 곳 — services/dailyStatsScheduler.aggregateRestaurantDay (스탭밀 제외 규칙 포함 · 2026-12-12)
+const aggregateOneDay = (restaurant, dateStr) => require('../services/dailyStatsScheduler').aggregateRestaurantDay(restaurant, dateStr);
 
 async function backfillRestaurant(restaurant) {
   const tz = restaurant.operation_settings?.timeZone || 'Asia/Kuala_Lumpur';

@@ -37,7 +37,7 @@ import FilterSheetButton from '../../components/UI/FilterSheetButton';
 import { MobilePill, MobileSegment, MobileSegmentButton, MobileLineButton } from '../../components/UI/MobileControls';
 import { MobileTag, MobileTagTone } from '../../components/UI/MobileListCard';
 import IncomingOrdersPhoneList, { toMenuItems, actionLabel } from './IncomingOrdersPhoneList';
-import { sellerOrderButtons, sellerOrderActions, sellerOrderAlerts, SellerActionId } from './sellerOrderActions';
+import { sellerOrderButtons, sellerOrderActions, sellerOrderAlerts, sellerPaymentTag, SellerPaymentRow, SellerActionId } from './sellerOrderActions';
 
 // Layout / Form / ModalButton primitives are inlined here on purpose.
 // Importing them across chunks from `components/UI` triggered a TDZ runtime
@@ -177,7 +177,8 @@ interface SellerHold {
   total_after?: number | null;
 }
 
-type TabKey = 'all' | 'submitted' | 'confirmed' | 'shipped' | 'received' | 'cancelled';
+// 2026-12-12 설계 §5-3 — 첫 탭 «할 일»(우리가 아직 손댈 주문) · shipped 탭 자리에 «고객 확인 대기»(delivered)
+type TabKey = 'todo' | 'submitted' | 'confirmed' | 'delivered' | 'received' | 'cancelled' | 'all';
 
 interface IncomingOrderItem {
   id: number;
@@ -222,6 +223,8 @@ interface IncomingOrderRow {
   seller_hold?: SellerHold | null;
   // 결제 상태는 주문 상태와 **따로** 본다 (2026-09-07). 응답에 이미 실려 온다(`po.toJSON()`).
   payment_status?: 'unpaid' | 'paid' | 'refunded' | string | null;
+  /** 서버 판정 — per_order(건별) · monthly(월 정산서) · internal(직영 · 결제 없음) (2026-12-12 설계 §6-1) */
+  payment_mode?: 'per_order' | 'monthly' | 'internal' | string | null;
   shipped_at?: string | null;
   // 배송이 없는 주문(서비스/기타만 담김) — 서버 utils/orderFulfillment 단일 판정. 2026-09-13
   is_service_only?: boolean;
@@ -539,25 +542,22 @@ const StatusVariantMap: Record<string, 'success' | 'warning' | 'error' | 'info' 
  *   (Irene: "배송완료 뒤에 recived가 상태표시는 이상해. 브랜드제너럴에게는 완료가 되어야지")
  * 그 외 단계는 뜻이 같으므로 그대로 둔다.
  */
-function sellerStatusKey(status: string): string {
+function sellerStatusKey(status: string, row?: { unshipped_count?: number }): string {
+  // 2026-12-12 — 일부만 보낸 shipped 는 «일부 배송»(전량은 곧바로 «고객 확인 대기» 가 된다)
+  if (status === 'shipped' && row && (row.unshipped_count || 0) > 0) return 'partlyDelivered';
   if (status === 'received') return 'completed';
   if (status === 'partial_received') return 'partiallyCompleted';
   if (status === 'pending_approval') return 'awaitingOwner';
   return status;
 }
 
-/**
+/*
  * 결제 상태는 **주문 상태와 따로** 보여준다 (레스토랑 관리자 화면과 같은 방식).
  *   `purchase_orders.payment_status` = 'unpaid' | 'paid' | 'refunded'.
- *   받았는데 아직 안 낸 건이 눈에 보여야 판매자가 수금을 챙긴다.
+ *   2026-12-12: 월 정산·직영은 회색 «월 정산»·«직영 · 결제 없음» — 판정 sellerPaymentTag(sellerOrderActions.ts) 한 곳.
  */
-const PaymentVariantMap: Record<string, 'success' | 'warning' | 'error' | 'info'> = {
-  paid: 'success',
-  unpaid: 'warning',
-  refunded: 'error',
-};
 
-const TAB_KEYS: TabKey[] = ['all', 'submitted', 'confirmed', 'shipped', 'received', 'cancelled'];
+const TAB_KEYS: TabKey[] = ['todo', 'submitted', 'confirmed', 'delivered', 'received', 'cancelled', 'all'];
 
 function asNumber(v: unknown): number {
   const n = Number(v);
@@ -588,7 +588,14 @@ function playSellerChime() {
 }
 
 const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i18nNamespace }) => {
-  const { user } = useAuth();
+  const { user, canAccessRoute } = useAuth();
+  // 주문 화면은 «보낼 일», 결제는 청구서 화면 «받을 돈» 보기(2026-12-12 설계 §6-2) — 못 들어가는 역할이면 링크 없음
+  const paymentsHref = (() => {
+    const href = sellerScope === 'brand' ? '/pos/brand/trade-invoices?view=collect'
+      : sellerScope === 'foodcourt' ? '/pos/foodcourt/trade-invoices?view=collect'
+        : '/pos/supplier/trade-invoices?status=pending_payment';
+    try { return canAccessRoute(href.split('?')[0]) ? href : null; } catch { return null; }
+  })();
 
   // 발주서 인쇄본 URL — **공급업체는 전용 경로**를 쓴다. 공급업체 계정에 허용된 경로는
   // `/pos/supplier/*` 뿐이라(AuthContext ROLE_ROUTES) 구매자 경로를 열면 목록으로 튕겼다.
@@ -602,7 +609,9 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
   const { t } = useTranslation([i18nNamespace, 'supplier', 'common']);
 
   // URL ?tab=<key> 동기화 — 다른 페이지(Suppliers / Trade Invoices 등)와 동일 패턴
-  const [activeTab, setActiveTab] = useTabParam<TabKey>('all');
+  const [rawTab, setActiveTab] = useTabParam<TabKey>('todo');
+  // 옛 즐겨찾기(?tab=shipped 등) — 목록에 없는 값이면 «할 일» 로 본다
+  const activeTab: TabKey = (TAB_KEYS as string[]).includes(rawTab) ? rawTab : 'todo';
   // 주문 준비 보드(2026-11-05 Fable 판정 .claude/fable-verdict-20261105-bg-order-kds.md) — «보드 / 목록» 보기 전환.
   //   기기마다 마지막 선택을 기억(처음은 목록 — 지금 쓰는 사람 화면이 갑자기 안 바뀌게).
   const viewKey = `incomingOrders.view.${sellerScope}`;
@@ -620,7 +629,7 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
   const [search, setSearch] = useState('');
   const [stats, setStats] = useState<SellerOrderStats>({});
   const [counts, setCounts] = useState<Record<TabKey, number>>({
-    all: 0, submitted: 0, confirmed: 0, shipped: 0, received: 0, cancelled: 0
+    todo: 0, submitted: 0, confirmed: 0, delivered: 0, received: 0, cancelled: 0, all: 0
   });
 
   // Modal state
@@ -862,11 +871,12 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
         const c = {
           submitted: payload.counts.submitted ?? 0,
           confirmed: payload.counts.confirmed ?? 0,
-          shipped: payload.counts.shipped ?? 0,
+          delivered: payload.counts.delivered ?? 0,
           received: payload.counts.received ?? 0,
           cancelled: payload.counts.cancelled ?? 0
         };
-        setCounts({ ...c, all: c.submitted + c.confirmed + c.shipped + c.received });
+        const shippedN = payload.counts.shipped ?? 0;   // 탭은 없지만(«할 일»·«전체» 에 보임) 전체 합에는 든다
+        setCounts({ ...c, todo: payload.counts.todo ?? 0, all: c.submitted + c.confirmed + shippedN + c.delivered + c.received });
       }
     } catch (err) {
       console.error('Failed to fetch seller order stats:', err);
@@ -1248,10 +1258,7 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
 
   const handleShip = async () => {
     if (!shipModalRow) return;
-    if (!carrier.trim()) {
-      setErrorMessage(tNs('orders.ship.carrier') + ' *');
-      return;
-    }
+    // 운송사는 고르지 않아도 된다 — 직접 배달은 적을 게 없다(2026-12-12 설계 §4 · 서버는 빈 값을 받는다)
     setSubmitting(true);
     setErrorMessage(null);
     try {
@@ -1261,7 +1268,7 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
       const isAmend = shipMode === 'tracking';
       const allItems = shippableItems(shipModalRow);
       if (!isAmend && allItems.length > 0 && shipChecked.size === 0) {
-        setErrorMessage(tNs('orders.ship.selectAtLeastOne', 'Select at least one item to ship'));
+        setErrorMessage(tNs('orders.ship.selectAtLeastOne', 'Select at least one item'));
         setSubmitting(false);
         return;
       }
@@ -1278,7 +1285,7 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
         body: JSON.stringify({
           tracking_info: {
             carrier_code: carrierCode || undefined,
-            carrier_name: carrier.trim(),
+            carrier_name: carrier.trim() || undefined,
             tracking_number: trackingNumber.trim() || null,
             estimated_arrival: estArrival || null,
             notes: shipNotes.trim() || null
@@ -1909,6 +1916,13 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
             </RLStatusTab>
           ))}
         </RLStatusTabs>); return isPhone ? <PhoneTabsWrap>{tabs}</PhoneTabsWrap> : tabs; })()}
+        {viewMode === 'list' && paymentsHref && (
+          <div style={{ display: 'flex', justifyContent: 'flex-end', margin: isPhone ? '-4px 0 8px' : '-8px 0 12px' }}>
+            <a href={paymentsHref} style={{ color: '#635BFF', fontWeight: 600, fontSize: 13 }} data-testid="incoming-orders-payments-link">
+              {tNs('orders.paymentLink', 'Payments →')}
+            </a>
+          </div>
+        )}
 
 
         {!isPhone && sellerScope === 'brand' && (stats.stock_short || 0) > 0 && (
@@ -1966,15 +1980,15 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
           <IncomingOrdersPhoneList
             rows={shownRows}
             loading={loading}
-            emptyText={needsAttention ? tNs('orders.phone.nothingNeedsAttention', 'Nothing needs attention.') : tNs('orders.empty', 'No orders found in this status.')}
+            emptyText={needsAttention ? tNs('orders.phone.nothingNeedsAttention', 'Nothing needs attention.') : activeTab === 'todo' ? tNs('orders.emptyTodo', 'Nothing to do right now.') : tNs('orders.empty', 'No orders found in this status.')}
             newPoIds={newPoIds}
             tNs={tNs}
             formatMoney={formatMoney}
             timeAgo={(iso) => timeAgo(iso, tNs)}
-            statusLabel={(r) => tNs(`status.${sellerStatusKey(r.status)}`, sellerStatusKey(r.status))}
+            statusLabel={(r) => { const k = sellerStatusKey(r.status, r as { unshipped_count?: number }); return tNs(`status.${k}`, k); }}
             statusTone={(r) => toneOf(StatusVariantMap[r.status] || 'info')}
-            paymentLabel={(r) => tNs(`payment.${r.payment_status || 'unpaid'}`, r.payment_status || 'unpaid')}
-            paymentTone={(r) => toneOf(PaymentVariantMap[r.payment_status || 'unpaid'] || 'info')}
+            paymentLabel={(r) => { const g = sellerPaymentTag(r as SellerPaymentRow); return tNs(`payment.${g.key}`, g.fallback); }}
+            paymentTone={(r) => toneOf(sellerPaymentTag(r as SellerPaymentRow).tone)}
             buyerTypeLabel={(r) => tNs(`orders.buyerType.${r.buyer_entity_type || 'buyer'}`, r.buyer_entity_type || 'buyer')}
             itemName={(it) => it.seller_product_name || supplierFacingName(it.ingredient?.name || it.description || `#${it.ingredient_id}`)}
             itemQty={(it) => lineQtyText(it, it.quantity_ordered)}
@@ -2005,7 +2019,7 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
                 <tr>
                   <td colSpan={8}>
                     <DataTableEmpty>
-                      {tNs('orders.empty', 'No orders found in this status.')}
+                      {activeTab === 'todo' ? tNs('orders.emptyTodo', 'Nothing to do right now.') : tNs('orders.empty', 'No orders found in this status.')}
                     </DataTableEmpty>
                   </td>
                 </tr>
@@ -2081,7 +2095,7 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
                       </DataTableCell>
                       <DataTableCell data-label={tNs('orders.table.status', 'Status') as string} align="center">
                         <DataTableStatus variant={StatusVariantMap[row.status] || 'info'}>
-                          {tNs(`status.${sellerStatusKey(row.status)}`, sellerStatusKey(row.status))}
+                          {tNs(`status.${sellerStatusKey(row.status, row)}`, sellerStatusKey(row.status, row))}
                           {/* 이미 받은 주문의 오너 승인 대기 — 원인 한 줄(2026-11-17 seller hold) */}
                           {!!row.seller_hold && (
                             <div style={{ fontSize: '11px', fontWeight: 600, color: '#B45309', marginTop: 2 }}>
@@ -2136,9 +2150,10 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
                         </DataTableStatus>
                       </DataTableCell>
                       <DataTableCell data-label={tNs('orders.table.payment', 'Payment') as string} align="center">
-                        <DataTableStatus variant={PaymentVariantMap[row.payment_status || 'unpaid'] || 'info'}>
-                          {tNs(`payment.${row.payment_status || 'unpaid'}`, row.payment_status || 'unpaid')}
-                        </DataTableStatus>
+                        {(() => { const g = sellerPaymentTag(row); return (
+                        <DataTableStatus variant={g.tone === 'neutral' ? 'default' : g.tone}>
+                          {tNs(`payment.${g.key}`, g.fallback)}
+                        </DataTableStatus>); })()}
                       </DataTableCell>
                       <DataTableCell data-label={tNs('orders.table.time', 'Time') as string}>
                         <TimeAgoText>{timeAgo(row.ordered_at || row.created_at, tNs)}</TimeAgoText>
@@ -2215,7 +2230,7 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
       <Modal
         isOpen={!!shipModalRow}
         onClose={() => setShipModalRow(null)}
-        title={tNs('orders.ship.title', 'Mark As Shipped')}
+        title={shipMode === 'tracking' ? tNs('orders.actions.editTracking', 'Edit tracking') : tNs('orders.ship.title', 'Mark as delivered')}
         size="medium"
         footer={
           <>
@@ -2224,7 +2239,7 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
             </ModalButton>
             <ModalButton variant="primary" onClick={handleShip}
               disabled={submitting || (shipMode === 'ship' && shippableItems(shipModalRow).length > 0 && shipChecked.size === 0)}>
-              {tNs('orders.ship.submit', 'Mark Shipped')}
+              {shipMode === 'tracking' ? tNs('orders.ship.save', 'Save') : tNs('orders.ship.submit', 'Mark delivered')}
             </ModalButton>
           </>
         }
@@ -2238,11 +2253,16 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
             </div>
           ) : null;
         })()}
+        {shipMode === 'ship' && (
+          <div style={{ marginBottom: 12, fontSize: 13, color: '#4B5563' }} data-testid="ship-after-note">
+            {tNs('orders.ship.afterNote', 'The order moves to «Awaiting buyer». If the buyer does not confirm within 3 days it completes automatically.')}
+          </div>
+        )}
         {/* 품목별 발송 (2026-10-08 · Irene «배송했다 안했다 개별표시») — 보내는 품목에 체크. 기본은 전부 체크.
             체크를 푼 품목은 «미발송» 으로 남고, 나중에 «나머지 보내기» 로 보낸다. 재고는 체크한 품목만 빠진다. */}
         {shipMode === 'ship' && (shipModalRow?.items || []).filter(it => !it.is_service).length > 1 && (
           <FormGroup>
-            <FormLabel>{tNs('orders.ship.itemsLabel', 'Items in this shipment')}</FormLabel>
+            <FormLabel>{tNs('orders.ship.itemsLabel', 'Items delivered now')}</FormLabel>
             <div style={{ border: '1px solid #C7CED6', borderRadius: 8, overflow: 'hidden' }}>
               {(shipModalRow?.items || []).filter(it => !it.is_service).map(it => {
                 const done = !!it.shipped_at;
@@ -2278,13 +2298,13 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
             </div>
             {shippableItems(shipModalRow).length > 0 && shipChecked.size < shippableItems(shipModalRow).length && (
               <div style={{ fontSize: 12, color: '#B45309', marginTop: 6 }}>
-                {tNs('orders.ship.leftForLater', 'Unchecked items stay as not yet dispatched — ship them later with «Ship remaining».')}
+                {tNs('orders.ship.leftForLater', 'Unchecked items stay as not yet delivered — finish them later with «Deliver remaining».')}
               </div>
             )}
           </FormGroup>
         )}
         <FormGroup>
-          <FormLabel>{tNs('orders.ship.carrier', 'Carrier')} *</FormLabel>
+          <FormLabel>{tNs('orders.ship.carrier', 'Carrier')}</FormLabel>
           {carriers.length > 0 && (
             <FormSelect
               value={carrierCode}
@@ -2941,8 +2961,8 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
                   <strong style={{ fontSize: 16, color: '#0A2540', whiteSpace: 'nowrap' }}>{formatMoney(detailFull.total_amount, detailFull.currency)}</strong>
                 </div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
-                  <MobileTag $tone={toneOf(StatusVariantMap[detailFull.status] || 'info')}>{tNs(`status.${sellerStatusKey(detailFull.status)}`, sellerStatusKey(detailFull.status))}</MobileTag>
-                  {detailRow && <MobileTag $tone={toneOf(PaymentVariantMap[detailRow.payment_status || 'unpaid'] || 'info')}>{tNs(`payment.${detailRow.payment_status || 'unpaid'}`, detailRow.payment_status || 'unpaid')}</MobileTag>}
+                  <MobileTag $tone={toneOf(StatusVariantMap[detailFull.status] || 'info')}>{tNs(`status.${sellerStatusKey(detailFull.status, detailFull)}`, sellerStatusKey(detailFull.status, detailFull))}</MobileTag>
+                  {detailRow && (() => { const g = sellerPaymentTag(detailRow); return <MobileTag $tone={toneOf(g.tone)}>{tNs(`payment.${g.key}`, g.fallback)}</MobileTag>; })()}
                   {detailFull.buyer?.type && <span style={{ fontSize: 12, color: '#6B7280' }}>{tNs(`orders.buyerType.${detailFull.buyer.type}`, detailFull.buyer.type)}</span>}
                 </div>
                 {detailRow && infoLinesFor({ ...detailRow, ...detailFull }).map((l, i) => <div key={i} style={{ fontSize: 12, color: '#B45309', fontWeight: 600 }}>{l}</div>)}
@@ -2973,7 +2993,7 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
                 </div>
                 {/* 목록과 **같은 단어**를 쓴다 — 목록은 "완료", 열면 "수령" 이면 같은 주문을 두 말로 부르게 된다. */}
                 <DataTableStatus variant={StatusVariantMap[detailFull.status] || 'info'}>
-                  {tNs(`status.${sellerStatusKey(detailFull.status)}`, sellerStatusKey(detailFull.status))}
+                  {tNs(`status.${sellerStatusKey(detailFull.status, detailFull)}`, sellerStatusKey(detailFull.status, detailFull))}
                 </DataTableStatus>
                 {detailFull.status === 'confirmed' && !detailFull.shipped_at && !(detailRow?.is_service_only ?? detailFull.is_service_only) && (
                   <div style={{ fontSize: 11, fontWeight: 600, color: '#B45309', marginTop: 4 }}>

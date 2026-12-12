@@ -11,6 +11,7 @@ const { Op, fn, col } = require('sequelize');
 const { authenticateToken } = require('../middleware/auth');
 const { Order, Restaurant, Brand } = require('../models');
 const User = require('../models/User');
+const { revenuePart } = require('../utils/staffMealAllowance');
 const { getRestaurantTimezone, getTodayBounds, getStartOfMonth, getDateBounds, getCurrentLocalDate } = require('../utils/dateTimeHelper');
 
 const REVENUE_STATUSES = ['completed', 'served'];
@@ -64,7 +65,7 @@ router.get('/sales-summary', authenticateToken, async (req, res) => {
         createdAt: { [Op.gte]: earliest },
         ...NOT_DELETED
       },
-      attributes: ['id', 'restaurant_id', 'total_amount', 'createdAt', 'order_items']
+      attributes: ['id', 'restaurant_id', 'total_amount', 'staff_meal_amount', 'payment_method', 'createdAt', 'order_items']
     });
     const byR = {};
     rids.forEach(id => { byR[id] = []; });
@@ -98,8 +99,11 @@ router.get('/sales-summary', authenticateToken, async (req, res) => {
       const hourly = new Array(12).fill(0); // 12 two-hour buckets (restaurant-tz clock)
 
       (byR[r.id] || []).forEach(o => {
+        // 스탭밀 제외(Reports 와 같은 규칙) — 전부 스탭밀이면 통째로 건너뜀 · 섞인 주문은 매출 몫만
+        const rp = revenuePart(o);
+        if (!rp.counts) return;
         const t = new Date(o.createdAt).getTime();
-        const amt = parseFloat(o.total_amount) || 0;
+        const amt = rp.amount;
         if (t >= tS && t <= tE) {
           todaySales += amt; todayOrders += 1;
           const h = parseInt(new Date(o.createdAt).toLocaleString('en-US', { timeZone: tz, hour: '2-digit', hour12: false }), 10);
@@ -117,7 +121,7 @@ router.get('/sales-summary', authenticateToken, async (req, res) => {
             const price = parseFloat(it.price || (it.menuItem && it.menuItem.price) || 0) || 0;
             if (!itemAgg[name]) itemAgg[name] = { name, quantity: 0, revenue: 0 };
             itemAgg[name].quantity += qty;
-            itemAgg[name].revenue += price * qty;
+            itemAgg[name].revenue += price * qty * rp.share;
           });
         }
       });
@@ -194,7 +198,7 @@ router.get('/reports-summary', authenticateToken, async (req, res) => {
         createdAt: { [Op.gte]: new Date(startMs), [Op.lte]: new Date(endMs) },
         ...NOT_DELETED
       },
-      attributes: ['id', 'restaurant_id', 'total_amount', 'createdAt', 'order_items']
+      attributes: ['id', 'restaurant_id', 'total_amount', 'staff_meal_amount', 'payment_method', 'createdAt', 'order_items']
     });
 
     let totalRevenue = 0, totalOrders = 0;
@@ -202,7 +206,10 @@ router.get('/reports-summary', authenticateToken, async (req, res) => {
     const hourly = Array.from({ length: 24 }, () => ({ orders: 0, revenue: 0 }));
 
     orders.forEach(o => {
-      const amt = parseFloat(o.total_amount) || 0;
+      // 스탭밀 제외(Reports 와 같은 규칙) — 전부 스탭밀이면 통째로 건너뜀 · 섞인 주문은 매출 몫만
+      const rp = revenuePart(o);
+      if (!rp.counts) return;
+      const amt = rp.amount;
       totalRevenue += amt;
       totalOrders += 1;
       const tz = tzById[o.restaurant_id] || 'Asia/Kuala_Lumpur';
@@ -219,7 +226,7 @@ router.get('/reports-summary', authenticateToken, async (req, res) => {
         const price = parseFloat(it.price || (it.menuItem && it.menuItem.price) || 0) || 0;
         if (!itemAgg[name]) itemAgg[name] = { name, quantity: 0, revenue: 0 };
         itemAgg[name].quantity += qty;
-        itemAgg[name].revenue += price * qty;
+        itemAgg[name].revenue += price * qty * rp.share;
       });
     });
 

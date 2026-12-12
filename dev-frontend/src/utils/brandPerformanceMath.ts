@@ -10,7 +10,8 @@
  *   - Growth = 이전 기간 매출이 0 이면 null(정의 안 됨 — 화면은 «—»).
  *   - Order Value(주문 금액, 2026-11-18 Irene) = 매장 «주문 관리»(Live Orders) 상단 Total Sales 와 같은 계산
  *     (서버 routes/orders-views.js /restaurant/:id/counts statistics.totalSales):
- *     취소·삭제 아닌 모든 주문의 total_amount 합 · 기간은 order_date(없으면 createdAt)의 매장 시간대 날짜.
+ *     취소·삭제 아닌 모든 주문의 total_amount 합(스탭밀 회사 부담 몫은 뺌 — 2026-12-12 Irene «권고대로»)
+ *     · 기간은 order_date(없으면 createdAt)의 매장 시간대 날짜. 건수(orderValueCount)는 주문 수 그대로.
  *     완료 전(pending·preparing·ready·outstanding …) 주문까지 들어간다 — 매출(Revenue)과 다른 값.
  *   - Max Fulfillment = createdAt→served_at 분의 최댓값(Avg 와 같은 주문들 · 음수는 0).
  */
@@ -37,6 +38,8 @@ export interface PerfOrder {
   customer_id?: number | string | null;
   served_at?: string | null;
   order_date?: string | null;
+  staff_meal_amount?: string | number | null;
+  payment_method?: string | null;
 }
 
 export interface RestaurantPerformanceData extends PerfRestaurant {
@@ -75,6 +78,19 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const amount = (o: PerfOrder) => parseFloat(String(o.total_amount ?? '0')) || 0;
 
+/**
+ * 스탭밀 뺀 주문 금액 — 서버 utils/staffMealAllowance.revenueShare 와 같은 식(2026-12-12).
+ * f = (전액 − 회사 부담) ÷ 전액 · 회사 부담 = staff_meal_amount(있으면) 아니면 대표 결제수단이 staffMeal 이면 전액.
+ */
+export function staffMealExcludedAmount(o: PerfOrder): number {
+  const total = amount(o);
+  const pmStaff = String(o.payment_method || '').toLowerCase() === 'staffmeal';
+  const v = o.staff_meal_amount;
+  const sm = v !== null && v !== undefined && v !== '' ? (Number(v) || 0) : (pmStaff ? total : 0);
+  if (total > 0) return total * Math.max(0, Math.min(1, (total - sm) / total));
+  return pmStaff ? 0 : total;
+}
+
 // 이전 기간 매출이 0 이거나 거의 없어 +1000% 를 넘는 값은 의미가 없다 → null(화면 «—» · «이전 기간 매출 거의 없음»)
 // (2026-11-17 Irene 실제 테스트: +3285.2%·+2512.3% 처럼 나옴 → «—» 또는 «새 매출»로)
 export const GROWTH_CAP_PCT = 1000;
@@ -105,8 +121,8 @@ export function computeRestaurantMetrics(
       if (o.status === 'cancelled' || isDeletedOrder(o as any)) continue;
       const vk = localDateKey(o.order_date || o.createdAt, r.timeZone);
       if (!inDateRange(vk, range.start, range.end)) continue;
-      orderValue += amount(o);
-      orderValueCount += 1;
+      orderValue += staffMealExcludedAmount(o); // 스탭밀 제외 — 주문 관리 Total Sales 와 같음
+      orderValueCount += 1;                     // 건수는 주문 관리 orderCount 처럼 그대로
     }
     for (const o of mine) {
       const k = localDateKey(o.createdAt, r.timeZone);

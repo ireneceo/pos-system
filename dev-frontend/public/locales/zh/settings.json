@@ -1707,5 +1707,11 @@
   "ui.profile.newPasswordPh": "至少 8 位，含大写 + 小写 + 数字",
   "ui.profile.confirmPasswordPh": "确认新密码",
   "ui.invoices.toPayTab": "待付发票",
-  "ui.invoices.allTab": "全部发票"
+  "ui.invoices.allTab": "全部发票",
+  "settingsPage.staffMealLimitType": "员工餐限额",
+  "settingsPage.staffMealLimitNone": "无限额",
+  "settingsPage.staffMealLimitPerMeal": "每人每餐",
+  "settingsPage.staffMealLimitPerDay": "每人每天",
+  "settingsPage.staffMealLimitAmount": "限额金额",
+  "settingsPage.staffMealLimitHint": "在 POS 从员工列表中选择姓名。超出限额的部分由员工以现金、银行卡或电子钱包支付，计入正常销售。"
 }

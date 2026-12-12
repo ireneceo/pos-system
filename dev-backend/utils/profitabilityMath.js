@@ -78,7 +78,8 @@ function orderFeeRate(order, payments, settings) {
   const channelFees = (settings && settings.channel_fees) || {};
   const rateOf = (m) => num(fees[feeKey(m)]);
   let payRate;
-  const rows = (payments || []).filter(p => num(p.amount) > 0);
+  // 스탭밀 줄은 받은 돈이 아니라 수수료 비중에서 뺀다(스탭밀 한도 설계 §4-4)
+  const rows = (payments || []).filter(p => num(p.amount) > 0 && String(p.method || '').toLowerCase() !== 'staffmeal');
   if (rows.length) {
     const sum = rows.reduce((s, p) => s + num(p.amount), 0);
     payRate = rows.reduce((s, p) => s + (num(p.amount) / sum) * rateOf(p.method), 0);
@@ -179,8 +180,13 @@ function ruleAmount({ rule, fixed_amount, pct: p }, sales) {
   return r2(fixed);
 }
 
-/** 직원 식사 주문 — 매출이 아니라 비용(§3-2) */
-const isStaffMeal = (o) => o && o.payment_method === 'staffMeal';
+/** 직원 식사 주문(전부 스탭밀) — 매출이 아니라 비용(§3-2). 일부만 스탭밀인 주문은 staffMealShare 로 나눈다. */
+const isStaffMeal = (o) => !!o && revenueShareOf(o) <= 1e-9;
+
+/** 매출로 셀 비율 f — 계산 단일 소스 utils/staffMealAllowance (스탭밀 한도 설계 2026-12-11 §4-4) */
+function revenueShareOf(o) {
+  return require('./staffMealAllowance').revenueShare(o);
+}
 
 /** 세트 라인인가 — is_set_menu 또는 구성품이 있음 */
 const isSetLine = (item) => !!(item && (item.is_set_menu || (Array.isArray(item.set_components) && item.set_components.length)));
@@ -213,27 +219,29 @@ function analyzeOrders(orders, ctx) {
 
   for (const o of orders || []) {
     const items = Array.isArray(o.order_items) ? o.order_items : [];
-    if (isStaffMeal(o)) {
+    // f = 매출 몫, (1 − f) = 스탭밀(회사 부담) 몫. 옛 주문은 전부 스탭밀(f=0) 또는 전부 매출(f=1) — 지금과 같다.
+    const f = revenueShareOf(o);
+    if (f < 1 - 1e-9) {
       totals.staff_meal.orders += 1;
       for (const it of items) {
         const q = parseInt(it.quantity, 10) || 1;
         const c = ctx.costOfLine(it);
         if (c.unit_cost === null) totals.staff_meal.uncosted_lines += 1;
-        else totals.staff_meal.cost += c.unit_cost * q;
+        else totals.staff_meal.cost += c.unit_cost * q * (1 - f);
       }
-      continue;
     }
-    const net = orderNetSales(o);
+    if (f <= 1e-9) continue;
+    const net = r2(orderNetSales(o) * f);
     const feeRate = orderFeeRate(o, ctx.payments && ctx.payments.get(o.id), ctx.settings);
     const grosses = items.map(lineGross);
     const nets = allocateNet(grosses, net);
 
     totals.orders += 1;
-    totals.gross += orderGross(o);
-    totals.discount += orderDiscount(o);
+    totals.gross += orderGross(o) * f;
+    totals.discount += orderDiscount(o) * f;
     totals.net += net;
-    totals.service_charge += num(o.service_charge);
-    totals.delivery_fee += num(o.delivery_fee);
+    totals.service_charge += num(o.service_charge) * f;
+    totals.delivery_fee += num(o.delivery_fee) * f;
 
     const chKey = `${o.order_type || 'unknown'}|${o.source || 'pos'}`;
     if (!channels.has(chKey)) channels.set(chKey, { order_type: o.order_type || 'unknown', source: o.source || 'pos', orders: 0, net: 0, fees: 0, costed_contribution: 0, costed_net: 0 });
@@ -247,7 +255,7 @@ function analyzeOrders(orders, ctx) {
       const q = parseInt(it.quantity, 10) || 1;
       const ref = ctx.resolveLine(it);
       const cost = ctx.costOfLine(it);
-      const lineCost = cost.unit_cost === null ? null : cost.unit_cost * q;
+      const lineCost = cost.unit_cost === null ? null : cost.unit_cost * q * f;
       const lc = lineContribution({ net: nets[i], cost: lineCost, feeRate });
 
       totals.lines += 1;
@@ -260,7 +268,7 @@ function analyzeOrders(orders, ctx) {
 
       if (!menus.has(ref.key)) menus.set(ref.key, { key: ref.key, name: ref.name, category: ref.category, product_id: ref.product_id, quantity: 0, gross: 0, net: 0, fees: 0, cost: 0, contribution: 0, costed_quantity: 0, costed_net: 0, uncosted_lines: 0, options_unknown_lines: 0 });
       const m = menus.get(ref.key);
-      m.quantity += q; m.gross += grosses[i]; m.net += lc.net; m.fees += lc.fee;
+      m.quantity += q; m.gross += grosses[i] * f; m.net += lc.net; m.fees += lc.fee;
       if (cost.options_unknown) m.options_unknown_lines += 1;
       if (lc.contribution === null) m.uncosted_lines += 1;
       else {

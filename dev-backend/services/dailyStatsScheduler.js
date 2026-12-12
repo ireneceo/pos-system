@@ -26,7 +26,28 @@ function getUTCBoundsForDate(dateStr, tz, isEnd = false) {
   return date;
 }
 
-async function aggregateRestaurantDay(restaurant, dateStr) {
+/**
+ * 매출·건수 — 스탭밀 제외(Reports 와 같은 규칙 · utils/staffMealAllowance.revenuePart · 2026-12-12).
+ * 주문은 total_amount · staff_meal_amount · payment_method 를 읽어 와야 한다(안 읽으면 revenuePart 가 던짐).
+ */
+function summarizeRevenue(orders) {
+  const { revenuePart } = require('../utils/staffMealAllowance');
+  let revenue = 0;
+  let order_count = 0;
+  orders.forEach((o) => {
+    const p = revenuePart(o);
+    if (!p.counts) return;
+    revenue += p.amount;
+    order_count += 1;
+  });
+  return { revenue, order_count };
+}
+
+/**
+ * 하루 집계 저장. opts.onlyIfChanged = 저장된 행이 있고 값이 다를 때만 씀(재계산 마이그 용).
+ * @returns {{restaurant_id, date, revenue, order_count, changed}}
+ */
+async function aggregateRestaurantDay(restaurant, dateStr, opts = {}) {
   const tz = restaurant.operation_settings?.timeZone || 'Asia/Kuala_Lumpur';
   const currency = restaurant.operation_settings?.currency || 'MYR';
   const start = getUTCBoundsForDate(dateStr, tz, false);
@@ -38,14 +59,12 @@ async function aggregateRestaurantDay(restaurant, dateStr) {
       order_date: { [Op.gte]: start, [Op.lte]: end },
       status: 'completed'
     },
-    attributes: ['total_amount']
+    attributes: ['total_amount', 'staff_meal_amount', 'payment_method']
   });
 
-  const revenue = orders.reduce((s, o) => s + parseFloat(o.total_amount || 0), 0);
-  const order_count = orders.length;
+  const { revenue, order_count } = summarizeRevenue(orders);
   const aov = order_count > 0 ? revenue / order_count : 0;
-
-  await RestaurantDailyStats.upsert({
+  const row = {
     restaurant_id: restaurant.id,
     date: dateStr,
     revenue: Math.round(revenue * 100) / 100,
@@ -54,9 +73,22 @@ async function aggregateRestaurantDay(restaurant, dateStr) {
     currency,
     timezone_snapshot: tz,
     computed_at: new Date()
-  });
+  };
 
-  return { restaurant_id: restaurant.id, date: dateStr, revenue, order_count };
+  if (opts.onlyIfChanged) {
+    // 재계산 전용: 이미 저장된 행만 고친다(없는 날짜에 새 행을 만들지 않음)
+    const prev = await RestaurantDailyStats.findOne({ where: { restaurant_id: restaurant.id, date: dateStr } });
+    if (!prev) return { restaurant_id: restaurant.id, date: dateStr, revenue, order_count, changed: false };
+    if (Math.abs((parseFloat(prev.revenue) || 0) - row.revenue) < 0.005
+      && (parseInt(prev.order_count, 10) || 0) === order_count
+      && Math.abs((parseFloat(prev.average_order_value) || 0) - row.average_order_value) < 0.005) {
+      return { restaurant_id: restaurant.id, date: dateStr, revenue, order_count, changed: false };
+    }
+  }
+
+  await RestaurantDailyStats.upsert(row);
+
+  return { restaurant_id: restaurant.id, date: dateStr, revenue, order_count, changed: true };
 }
 
 async function runDailyAggregation() {
@@ -119,4 +151,4 @@ function start() {
   logger.info('Daily stats scheduler started — runs at 00:30 SGT (UTC+8) every day');
 }
 
-module.exports = { start, runDailyAggregation, aggregateRestaurantDay };
+module.exports = { start, runDailyAggregation, aggregateRestaurantDay, summarizeRevenue };

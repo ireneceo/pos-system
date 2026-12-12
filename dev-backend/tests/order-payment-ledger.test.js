@@ -199,3 +199,116 @@ describe('결제 원장 일원화 (2026-07-31)', () => {
     await expect(recordOrderPayment(broken, { prevPaymentStatus: 'pending' })).resolves.toBeNull();
   });
 });
+
+// ════════════════════════════════════════════════════════════════════════════
+// 스탭밀 한도 (2026-12-11 · docs/STAFF_MEAL_ALLOWANCE_DESIGN.md §4-2 표 · §8-2)
+//   같은 파일에 둔다 — 같은 매장(39)·같은 시간창에서 마감 기대금액 델타를 재므로 파일 안에서 차례로 돈다.
+//   매장 39 의 payment_settings 는 원본을 먼저 읽어 두고 끝나면 그대로 되돌린다.
+// ════════════════════════════════════════════════════════════════════════════
+describe('스탭밀 한도 — 원장 줄 나누기', () => {
+  const { Restaurant } = require('../models');
+  let originalPs = null;
+  const tag = `J${Date.now() % 100000}`;
+  const ali = `Ali ${tag}`;
+  const siti = `Siti ${tag}`;
+  let start;
+
+  const setLimit = async (limit) => {
+    const r = await Restaurant.findByPk(RID);
+    let ps = r.payment_settings;
+    if (typeof ps === 'string') { try { ps = JSON.parse(ps); } catch { ps = {}; } }
+    ps = { ...(ps || {}) };
+    ps.staffMeal = { ...(ps.staffMeal || {}), limit };
+    await sequelize.query('UPDATE restaurants SET payment_settings = :ps WHERE id = :id', { replacements: { ps: JSON.stringify(ps), id: RID } });
+  };
+  const makeStaff = async ({ method, amount, lines }) => {
+    const o = await Order.create({
+      restaurant_id: RID,
+      order_number: `JLDS-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      order_type: 'dine_in', table_number: TABLE, order_date: new Date(),
+      status: 'completed', payment_status: 'completed', payment_method: method,
+      subtotal: amount, total_amount: amount, is_deleted: false,
+      order_items: JSON.stringify(lines),
+    });
+    created.push(o.id);
+    return o;
+  };
+  const sumBy = (rs, m) => rs.filter(r => r.payment_method === m).reduce((s, r) => s + Number(r.amount), 0);
+
+  beforeAll(async () => {
+    start = new Date(Date.now() - 60 * 1000);
+    const [[row]] = await sequelize.query('SELECT payment_settings FROM restaurants WHERE id = :id', { replacements: { id: RID } });
+    originalPs = row ? row.payment_settings : null;
+  });
+  afterAll(async () => {
+    // 이 묶음은 위 묶음의 정리(afterAll) 뒤에 돈다 — 여기서 만든 주문은 여기서 지운다(다음 실행의 «데이터 안 남김» 검사)
+    for (const id of created) {
+      await OrderPayment.destroy({ where: { order_id: id } }).catch(() => {});
+      await sequelize.query('DELETE FROM orders WHERE id = :id', { replacements: { id } }).catch(() => {});
+    }
+    expect(await Order.count({ where: { table_number: TABLE } })).toBe(0);
+    await sequelize.query('UPDATE restaurants SET payment_settings = :ps WHERE id = :id', { replacements: { ps: originalPs, id: RID } });
+    const [[row]] = await sequelize.query('SELECT payment_settings FROM restaurants WHERE id = :id', { replacements: { id: RID } });
+    expect(row.payment_settings).toBe(originalPs); // 설정 원복 확인
+  });
+
+  test('S1 한도 끔 · staffMeal 주문 → staffMeal 줄 전액 · staff_meal_amount = 전액 (지금과 같음)', async () => {
+    await setLimit({ mode: 'none', amount: 0 });
+    const o = await makeStaff({ method: 'staffMeal', amount: 22, lines: [{ name: 'jest', price: 22, quantity: 1, staff_names: [ali] }] });
+    await recordOrderPayment(o, { prevPaymentStatus: 'pending' });
+    const r = await rows(o.id);
+    expect(r).toHaveLength(1); expect(r[0].payment_method).toBe('staffMeal'); expect(Number(r[0].amount)).toBe(22);
+    await o.reload(); expect(Number(o.staff_meal_amount)).toBe(22); expect(o.staff_meal_detail).toBeNull();
+  });
+
+  test('S2 1끼 15 · 현금 · Ali 22 → staffMeal 15 + cash 7 · 줄 합 = 전액 · 재호출 멱등 · 마감 현금 +7', async () => {
+    await setLimit({ mode: 'per_meal', amount: 15 });
+    const before = await computeExpected(RID, start, new Date());
+    const o = await makeStaff({ method: 'cash', amount: 22, lines: [{ name: 'jest', price: 22, quantity: 1, staff_names: [ali] }] });
+    await recordOrderPayment(o, { prevPaymentStatus: 'pending' });
+    await recordOrderPayment(o, { prevPaymentStatus: 'completed' });
+    const r = await rows(o.id);
+    expect(r).toHaveLength(2);
+    expect(sumBy(r, 'staffMeal')).toBe(15); expect(sumBy(r, 'cash')).toBe(7);
+    await o.reload();
+    expect(Number(o.staff_meal_amount)).toBe(15);
+    expect(Number(o.amount_paid)).toBe(22);
+    expect(o.staff_meal_detail.people[0].covered).toBe(15);
+    const after = await computeExpected(RID, start, new Date());
+    expect(Math.round((after.cash - before.cash) * 100) / 100).toBe(7);
+  });
+
+  test('S3 1끼 · 대표 수단 staffMeal 인데 한도 넘음 → 막지 않고 전액 스탭밀 · over_limit 7 기록', async () => {
+    const o = await makeStaff({ method: 'staffMeal', amount: 22, lines: [{ name: 'jest', price: 22, quantity: 1, staff_names: [siti] }] });
+    await recordOrderPayment(o, { prevPaymentStatus: 'pending' });
+    const r = await rows(o.id);
+    expect(r).toHaveLength(1); expect(Number(r[0].amount)).toBe(22);
+    await o.reload();
+    expect(Number(o.staff_meal_amount)).toBe(22); expect(o.staff_meal_detail.over_limit).toBe(7);
+  });
+
+  test('S4 1일 15 · Ali 점심 12 → 저녁 12 = 3 + 9 · 점심 취소 뒤 새 12 = 전액 회사', async () => {
+    await setLimit({ mode: 'per_day', amount: 15 });
+    const name = `Bala ${tag}`;
+    const lunch = await makeStaff({ method: 'cash', amount: 12, lines: [{ name: 'jest', price: 12, quantity: 1, staff_names: [name] }] });
+    await recordOrderPayment(lunch, { prevPaymentStatus: 'pending' });
+    expect(sumBy(await rows(lunch.id), 'staffMeal')).toBe(12);
+    const dinner = await makeStaff({ method: 'card', amount: 12, lines: [{ name: 'jest', price: 12, quantity: 1, staff_names: [name] }] });
+    await recordOrderPayment(dinner, { prevPaymentStatus: 'pending' });
+    const rd = await rows(dinner.id);
+    expect(sumBy(rd, 'staffMeal')).toBe(3); expect(sumBy(rd, 'card')).toBe(9);
+    // 점심·저녁 취소 → 사용액에서 빠진다
+    await sequelize.query("UPDATE orders SET status = 'cancelled' WHERE id IN (:ids)", { replacements: { ids: [lunch.id, dinner.id] } });
+    const late = await makeStaff({ method: 'cash', amount: 12, lines: [{ name: 'jest', price: 12, quantity: 1, staff_names: [name] }] });
+    await recordOrderPayment(late, { prevPaymentStatus: 'pending' });
+    expect(sumBy(await rows(late.id), 'staffMeal')).toBe(12);
+  });
+
+  test('S5 한도 켬 · 이름 없는 일반 주문 → 지금과 같음(받은 수단 한 줄 · 칸 비움)', async () => {
+    const o = await makeStaff({ method: 'cash', amount: 30, lines: [{ name: 'jest', price: 30, quantity: 1 }] });
+    await recordOrderPayment(o, { prevPaymentStatus: 'pending' });
+    const r = await rows(o.id);
+    expect(r).toHaveLength(1); expect(r[0].payment_method).toBe('cash');
+    await o.reload(); expect(o.staff_meal_amount).toBeNull(); expect(o.staff_meal_detail).toBeNull();
+  });
+});

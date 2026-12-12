@@ -207,7 +207,9 @@ const IncomingOrdersBoard: React.FC<Props> = ({
   // 폰(≤768px) — 칸 4개를 세로로 잇지 않고 칸 고르기 줄(2026-11-30 Fable 설계 §3-5). 칸 배치(boardColumnOf)는 그대로.
   const isPhone = useIsPhone();
   const [phoneCol, setPhoneCol] = useState<BoardColumn | null>(null);
-  const firstFilledCol = (BOARD_COLUMNS.filter(c => c !== 'done') as BoardColumn[]).find(c => columns[c].length > 0) || 'new';
+  // 2026-12-12 한 번에 배송완료 — «배송 중» 칸은 일부만 보낸·옛 주문이 있을 때만 보인다(설계 §4)
+  const openCols = (BOARD_COLUMNS.filter(c => c !== 'done' && (c !== 'shipped' || columns.shipped.length > 0)) as BoardColumn[]);
+  const firstFilledCol = openCols.find(c => columns[c].length > 0) || 'new';
   const shownPhoneCol: BoardColumn = phoneCol || firstFilledCol;
   /** 가장 급한 경고 1개(재고 부족·반품 등) — 목록 카드와 같은 함수 */
   const alertTag = (o: BoardOrder) => {
@@ -306,12 +308,12 @@ const IncomingOrdersBoard: React.FC<Props> = ({
             </ThemedButton>
           )}
           {col === 'ready' && !o.is_service_only && (
-            <ThemedButton variant="primary" onClick={() => onShip(o)}>{tNs('orders.actions.ship', 'Ship')}</ThemedButton>
+            <ThemedButton variant="primary" onClick={() => onShip(o)}>{tNs('orders.actions.ship', 'Mark delivered')}</ThemedButton>
           )}
           {col === 'shipped' && !o.is_service_only && (
             <>
               <ThemedButton variant="primary" disabled={busy} onClick={() => runOrderAction(o, onDeliver)}>
-                {tNs('orders.actions.deliver', 'Delivered')}
+                {tNs('orders.actions.deliver', 'Mark delivered')}
               </ThemedButton>
               <ThemedButton variant="outline" onClick={() => onEditTracking(o)} title={tNs('orders.actions.editTracking', 'Edit tracking') as string}>✎</ThemedButton>
             </>
@@ -329,7 +331,7 @@ const IncomingOrdersBoard: React.FC<Props> = ({
       {lineError && <ErrorLine role="alert">{lineError}</ErrorLine>}
       {isPhone && (
         <PhonePicker role="tablist" data-testid="board-phone-picker">
-          {BOARD_COLUMNS.filter(c => c !== 'done').map(col => (
+          {openCols.map(col => (
             <MobilePill
               key={col}
               type="button"
@@ -345,7 +347,7 @@ const IncomingOrdersBoard: React.FC<Props> = ({
         </PhonePicker>
       )}
       <Board>
-        {BOARD_COLUMNS.filter(c => c !== 'done' && (!isPhone || c === shownPhoneCol)).map(col => (
+        {openCols.filter(c => !isPhone || c === shownPhoneCol).map(col => (
           <Column key={col} data-testid={`board-col-${col}`}>
             <ColumnHead $col={col}>
               <span>{tNs(`orders.board.col.${col}`, COLUMN_FALLBACK[col])}</span>

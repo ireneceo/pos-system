@@ -1128,5 +1128,12 @@
   "brandInvoicesPage.itemDescriptionTooLong": "说明不超过 {{max}} 个字符。",
   "brandInvoicesPage.tooManyItems": "最多 {{max}} 个项目。",
   "productsTab.phoneAdd": "添加",
-  "productsTab.phoneMore": "更多操作"
+  "productsTab.phoneMore": "更多操作",
+  "tradeInvoices": {
+    "view": {
+      "all": "全部",
+      "collect": "待收款",
+      "collectHint": "不含月结买家的单笔发票和直营门店。月结通过对账单收款。"
+    }
+  }
 }

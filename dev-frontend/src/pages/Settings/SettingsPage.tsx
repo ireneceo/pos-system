@@ -3091,6 +3091,35 @@ const SettingsPage: React.FC = () => {
                         Staff meals are recorded at full price but excluded from revenue reports.
                         Use this in POS when processing staff meals to keep accurate records.
                       </div>
+                      {/* 스탭밀 한도 (2026-12-11 · docs/STAFF_MEAL_ALLOWANCE_DESIGN.md §1-1) — 넘는 금액은 직원이 결제(일반 매출) */}
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px', marginTop: '14px' }}>
+                        <FormGroup>
+                          <Label>{t('settings:settingsPage.staffMealLimitType', 'Staff meal limit')}</Label>
+                          <AutoSaveField onSave={handleSave} type="select">
+                            <Select value={method.limit?.mode || 'none'}
+                              onChange={(e) => handlePaymentSettingChange(key, 'limit', { mode: e.target.value, amount: Number(method.limit?.amount) || 0 })}>
+                              <option value="none">{t('settings:settingsPage.staffMealLimitNone', 'No limit')}</option>
+                              <option value="per_meal">{t('settings:settingsPage.staffMealLimitPerMeal', 'Per person per meal')}</option>
+                              <option value="per_day">{t('settings:settingsPage.staffMealLimitPerDay', 'Per person per day')}</option>
+                            </Select>
+                          </AutoSaveField>
+                        </FormGroup>
+                        {method.limit?.mode && method.limit.mode !== 'none' && (
+                          <FormGroup>
+                            <Label>{t('settings:settingsPage.staffMealLimitAmount', 'Limit amount')}</Label>
+                            <AutoSaveField onSave={handleSave}>
+                              <Input type="number" min="0" step="0.01" inputMode="decimal"
+                                value={method.limit?.amount ?? ''}
+                                onChange={(e) => handlePaymentSettingChange(key, 'limit', { mode: method.limit?.mode || 'none', amount: e.target.value === '' ? '' : Number(e.target.value) })} />
+                            </AutoSaveField>
+                          </FormGroup>
+                        )}
+                      </div>
+                      {method.limit?.mode && method.limit.mode !== 'none' && (
+                        <div style={{ fontSize: '12px', color: '#4B5563', lineHeight: '1.5', marginTop: '6px' }}>
+                          {t('settings:settingsPage.staffMealLimitHint', 'Staff pick their name from the staff list at POS. Anything above the limit is paid by the staff member (cash, card or e-wallet) and counted as normal sales.')}
+                        </div>
+                      )}
                     </div>
                   )}
 

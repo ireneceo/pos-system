@@ -12,6 +12,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { formatCurrency } from '../../utils/currency';
 import styled from 'styled-components';
 import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router-dom';
 import {
   Container, Header, Title, Content,
   StatsGrid, StatCard, StatValue, StatLabel,
@@ -49,7 +50,15 @@ interface TradeInvoiceRow {
   tax_amount?: number | string | null;
   invoice_category?: string;
   parent_soa_invoice_id?: number | null;
+  /** 서버 판정(utils/payViaSoa.collectModeOf) — «받을 돈» 보기 거르기용 (2026-12-12 설계 §6-2) */
+  collect_mode?: 'statement' | 'internal' | 'monthly' | 'per_order';
 }
+
+// «받을 돈» = 아직 안 받은 것 중 건별로 받는 청구서 + 월 정산서. 월 정산 고객의 건별 청구서·직영은 뺀다.
+const COLLECT_STATUSES = ['pending_payment', 'payment_submitted', 'overdue'];
+const COLLECT_MODES = ['per_order', 'statement'];
+const isToCollect = (r: { status: string; collect_mode?: string }) =>
+  COLLECT_STATUSES.includes(r.status) && COLLECT_MODES.includes(r.collect_mode || 'per_order');
 
 const DetailRow = styled.div`
   display: flex;
@@ -104,6 +113,14 @@ const BrandTradeInvoicesPage: React.FC<Props> = ({ entityType = 'brand' }) => {
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [detailRow, setDetailRow] = useState<TradeInvoiceRow | null>(null);
+  // 보기 — 주소 ?view=collect 로 바로 열린다(판매 주문 화면 «결제 관리 →»)
+  const [searchParams, setSearchParams] = useSearchParams();
+  const view: 'all' | 'collect' = searchParams.get('view') === 'collect' ? 'collect' : 'all';
+  const setView = (v: 'all' | 'collect') => {
+    const next = new URLSearchParams(searchParams);
+    if (v === 'collect') next.set('view', 'collect'); else next.delete('view');
+    setSearchParams(next, { replace: true });
+  };
 
   const fetchInvoices = useCallback(async () => {
     setLoading(true);
@@ -134,13 +151,14 @@ const BrandTradeInvoicesPage: React.FC<Props> = ({ entityType = 'brand' }) => {
   const filteredRows = useMemo(() => {
     const term = search.trim().toLowerCase();
     return rows.filter(r => {
+      if (view === 'collect' && !isToCollect(r)) return false;
       if (!term) return true;
       return (
         (r.buyer_name || '').toLowerCase().includes(term) ||
         (r.invoice_number || '').toLowerCase().includes(term)
       );
     });
-  }, [rows, search]);
+  }, [rows, search, view]);
 
   const pg = usePagination(filteredRows, 20);
 
@@ -203,6 +221,14 @@ const BrandTradeInvoicesPage: React.FC<Props> = ({ entityType = 'brand' }) => {
         </StatsGrid>
 
         <FilterBar>
+          <div style={{ display: 'flex', gap: 6 }} role="group" aria-label={t('brand:tradeInvoices.view.collect', 'To collect') as string}>
+            <ThemedButton size="small" variant={view === 'all' ? 'primary' : 'outline'} aria-pressed={view === 'all'} onClick={() => setView('all')} data-testid="trade-invoices-view-all">
+              {t('brand:tradeInvoices.view.all', 'All')}
+            </ThemedButton>
+            <ThemedButton size="small" variant={view === 'collect' ? 'primary' : 'outline'} aria-pressed={view === 'collect'} onClick={() => setView('collect')} data-testid="trade-invoices-view-collect">
+              {t('brand:tradeInvoices.view.collect', 'To collect')}
+            </ThemedButton>
+          </div>
           <SearchInput
             type="text"
             placeholder={t('brand:tradeInvoices.searchPlaceholder', 'Search restaurant or invoice #') as string}
@@ -225,6 +251,11 @@ const BrandTradeInvoicesPage: React.FC<Props> = ({ entityType = 'brand' }) => {
           </div>
         </FilterBar>
 
+        {view === 'collect' && (
+          <div style={{ margin: '0 0 12px', fontSize: 13, color: '#6B7280' }} data-testid="trade-invoices-collect-hint">
+            {t('brand:tradeInvoices.view.collectHint', 'Per-order invoices of monthly-statement buyers and internal stores are left out. Monthly buyers pay through the statement.')}
+          </div>
+        )}
         <DataTableContainer>
           <DataTable>
             <DataTableHead>

@@ -292,6 +292,10 @@ router.put('/settings', authenticateToken, async (req, res) => {
             if (!ps.staffMeal) {
               ps.staffMeal = { enabled: false, label: 'Staff Meal', availableIn: [] };
             }
+            // 스탭밀 한도(2026-12-11) — 방식 3개 중 하나·금액 > 0 이 아니면 none 으로 정리
+            if (ps.staffMeal && typeof ps.staffMeal === 'object' && Object.prototype.hasOwnProperty.call(ps.staffMeal, 'limit')) {
+              ps.staffMeal.limit = require('../utils/staffMealAllowance').sanitizeLimit(ps.staffMeal.limit);
+            }
             // Clean ewallet legacy provider/config fields
             if (ps.ewallet) {
               delete ps.ewallet.provider;

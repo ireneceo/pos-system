@@ -22,6 +22,7 @@ import { getEcrBridge } from '../../utils/nativeEcr';
 import { runTerminalSale, recordTerminalManually, saveTerminalHost, voidTerminalTxn, terminalRef, TerminalPhase, TerminalTxn } from '../../utils/terminalSale';
 import { setPendingTerminalLink } from '../../utils/terminalPaymentLink';
 import TerminalPanel from './TerminalPanel';
+import StaffMealLimitPanel, { useStaffMealInfo, limitOnFromSettings, StaffMealQuote, StaffMealTender } from './StaffMealLimitPanel';
 const OrderSummary = styled.div`
   background: linear-gradient(to bottom, #F1F4F8, #F1F5F9);
   border-radius: 12px;
@@ -430,6 +431,10 @@ const PaymentModal: React.FC<PaymentModalProps> = ({
   const [unitNames, setUnitNames] = useState<Record<number, string[]>>({});
   const [staffNameOptions, setStaffNameOptions] = useState<string[]>([]);
   const [savingStaffNames, setSavingStaffNames] = useState(false);
+  // 스탭밀 한도(2026-12-11 · docs/STAFF_MEAL_ALLOWANCE_DESIGN.md §5-1) — 한도 켠 매장에서만 쓰인다.
+  const [smQuote, setSmQuote] = useState<StaffMealQuote | null>(null);
+  const [smQuoteLoading, setSmQuoteLoading] = useState(false);
+  const [smTender, setSmTender] = useState<StaffMealTender>({ method: '', cash: '', cardType: '', ewalletType: '' });
 
   // Adjusted total after point discount
   // total = full payment 모드일 때 결제할 금액 (point discount 적용)
@@ -538,6 +543,7 @@ const PaymentModal: React.FC<PaymentModalProps> = ({
   const useTerminal = paymentMethod === 'card' && terminalOn && ecrBridgeReady && !isOffline;
   // 단말기 화면 DuitNow QR(C01A) — 매장 설정 card.terminal.duitnow 를 켠 경우만 선택지가 보인다(기본 = 오늘과 같은 카드·손님 QR)
   const terminalDuitnowOn = terminalCfg?.duitnow === true;
+
   const [terminalProduct, setTerminalProduct] = useState<'' | 'duitnow'>('');
   const [terminalBusy, setTerminalBusy] = useState<TerminalPhase | null>(null);
   const [terminalIssue, setTerminalIssue] = useState<{ kind: 'declined' | 'unknown' | 'error' | 'choose' | 'voided'; message: string; txnId?: number; hosts?: string[]; retry?: boolean } | null>(null);
@@ -554,6 +560,39 @@ const PaymentModal: React.FC<PaymentModalProps> = ({
   const splitEligible = !!(orderId && orderItems.length > 0);
   // 이미 결제 진행 중인 주문이면 Split mode 기본 ON — cashier 가 토글 안 켜도 즉시 paid items 가시.
   const [splitMode, setSplitMode] = useState(() => splitEligible && existingAmountPaid > 0);
+  // ── 스탭밀 한도 ──
+  const { info: smInfo, loading: smInfoLoading, failed: smInfoFailed, retry: smInfoRetry } = useStaffMealInfo(isOpen && paymentMethod === 'staffMeal' && !isOffline, restaurantId);
+  // 한도 켬 = 매장 결제 설정(이미 들고 있음) 또는 서버 목록 응답. 설정만 켬이고 목록을 못 읽었으면 막는다(옛 화면으로 떨어지지 않음 · Fable gate F2).
+  const smLimitOn = limitOnFromSettings(paymentMethods) || (!!smInfo && smInfo.limit.mode !== 'none' && Number(smInfo.limit.amount) > 0);
+  const smActive = paymentMethod === 'staffMeal' && smLimitOn;
+  const smTerminal = terminalOn && ecrBridgeReady && !isOffline;
+  const smBlockedReason: string | null = !smActive ? null
+    : isOffline ? tPos('staffMealLimit.blockedOffline', 'Staff meal with a limit needs internet — the daily total is kept on the server.')
+    : splitMode ? tPos('staffMealLimit.blockedSplit', 'Staff meal with a limit cannot be used in split payment. Turn off split first.')
+    : (Number(existingAmountPaid) || 0) > 0 ? tPos('staffMealLimit.blockedPartial', 'This order is already partly paid. Staff meal with a limit is not available.')
+    : !smInfo ? (smInfoLoading ? tPos('staffMealLimit.loading', 'Loading staff list...') : tPos('staffMealLimit.loadFailed', 'Could not load the staff list. Check the connection and try again.'))
+    : null;
+  const smTenderMethods = availableMethods
+    .filter((m: any) => m.key === 'cash' || m.key === 'card' || m.key === 'ewallet')
+    .map((m: any) => ({ key: m.key as 'cash' | 'card' | 'ewallet', label: m.key === 'card' && smTerminal ? tPos('cardTerminal.methodLabel') : m.label }));
+  const smCardOptions = (acceptedCards.length ? acceptedCards : CARD_TYPE_OPTIONS.map(o => o.k)).map(k => ({ k, label: CARD_LABELS[k] || k }));
+  const smEwalletOptions = acceptedEwallets.map(k => ({ k, label: EWALLET_LABELS[k] || k }));
+  /** 1인분마다 고른 이름(수량만큼) */
+  const smNames = (): string[][] => orderItems.map((it, idx) =>
+    Array.from({ length: Math.max(1, it.quantity || 1) }, (_, u) => (unitNames[idx]?.[u] || '').trim()));
+  const smCanConfirm = (): boolean => {
+    if (!smActive || smBlockedReason || smQuoteLoading || !smQuote) return false;
+    if (!(smInfo && smInfo.staff.length)) return false;
+    if (smQuote.excess <= 0.004) return true;
+    if (!smTender.method) return false;
+    if (smTender.method === 'cash') return (parseFloat(smTender.cash) || 0) >= smQuote.excess;
+    if (smTender.method === 'card') {
+      if (smTerminal) return !terminalIssue;
+      return !cardCfg.requireType || smCardOptions.length <= 1 || !!smTender.cardType;
+    }
+    if (smTender.method === 'ewallet') return !(smEwalletOptions.length > 1 && ewalletCfg.requireType) || !!smTender.ewalletType;
+    return false;
+  };
   // 체크된 아이템 인덱스 (orderItems 기준)
   const [splitSelected, setSplitSelected] = useState<Set<number>>(new Set());
   const [splitSubmitting, setSplitSubmitting] = useState(false);
@@ -706,7 +745,11 @@ const PaymentModal: React.FC<PaymentModalProps> = ({
 
   // 모달이 새로 열리면 직원이름 입력 초기화 (이전 주문 값 잔존 방지).
   useEffect(() => {
-    if (isOpen) setUnitNames({});
+    if (isOpen) {
+      setUnitNames({});
+      setSmQuote(null);
+      setSmTender({ method: '', cash: '', cardType: '', ewalletType: '' });
+    }
   }, [isOpen, orderId]);
 
   // Staff Meal 선택 시 과거 직원 이름 자동완성 목록 로드 (1회).
@@ -859,6 +902,48 @@ const PaymentModal: React.FC<PaymentModalProps> = ({
     onConfirmPayment(paymentMethod, undefined, undefined, 0, 0, undefined, hasAny ? names : undefined);
   };
 
+  /**
+   * 스탭밀 한도 켠 매장 확정 — 차액이 없으면 Staff Meal, 있으면 차액을 받은 수단으로 결제한다.
+   * 이름은 수단과 상관없이 품목에 실린다(새 주문: onConfirmPayment 7번째 인자 · 있는 주문: 이름 먼저 저장).
+   * 회사 부담·직원 부담 금액은 서버가 결제 완료 순간 다시 계산한다(화면 값은 미리보기).
+   */
+  const confirmStaffMealLimited = async () => {
+    if (!smQuote) return;
+    const names = smNames();
+    if (orderId) {
+      try {
+        setSavingStaffNames(true);
+        const r = await fetch(`/api/orders/${orderId}/staff-meal-names`, {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${getAuthToken()}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ staff_names: names })
+        });
+        if (!r.ok) return; // 이름이 저장 안 되면 회사 부담을 계산할 수 없다 — 결제하지 않는다
+      } catch { return; }
+      finally { setSavingStaffNames(false); }
+    }
+    if (smQuote.excess <= 0.004) {
+      onConfirmPayment('staffMeal', undefined, undefined, 0, 0, undefined, names);
+      return;
+    }
+    if (smTender.method === 'cash') {
+      // 받은 돈·거스름은 넘기지 않는다 — 영수증에 «총액 22 / 받은 돈 10» 처럼 찍히지 않게(설계 §5-1)
+      onConfirmPayment('cash', undefined, undefined, 0, 0, undefined, names);
+    } else if (smTender.method === 'card') {
+      if (smTerminal) {
+        const txn = await runTerminal(smQuote.excess, orderId);
+        if (!txn) return;
+        if (!orderId) setPendingTerminalLink(txn.id, total);
+        if (txn.tender_method === 'ewallet') onConfirmPayment('ewallet', undefined, undefined, 0, 0, undefined, names, txn.ewallet_type || undefined);
+        else onConfirmPayment('card', undefined, undefined, 0, 0, txn.card_type || undefined, names);
+      } else {
+        onConfirmPayment('card', undefined, undefined, 0, 0, smTender.cardType || (smCardOptions.length === 1 ? smCardOptions[0].k : undefined), names);
+      }
+    } else if (smTender.method === 'ewallet') {
+      onConfirmPayment('ewallet', undefined, undefined, 0, 0, undefined, names, smTender.ewalletType || (smEwalletOptions.length === 1 ? smEwalletOptions[0].k : undefined));
+    }
+  };
+
   /** 분할 결제 본문에 단말기(또는 수동 기록)가 정한 수단을 싣는다. */
   function applyTenderToBody(body: any, method?: string | null, card?: string | null, ewallet?: string | null) {
     body.payment_method = method === 'ewallet' ? 'ewallet' : 'card';
@@ -907,8 +992,12 @@ const PaymentModal: React.FC<PaymentModalProps> = ({
     if (!r.ok) { setTerminalIssue({ ...terminalIssue, message: r.message || 'reason:cannotStart' }); return; }
     if (splitMode) { handleSplitConfirm({ method: manualTender.method, sub: manualTender.sub }); return; }
     if (!orderId) setPendingTerminalLink(terminalIssue.txnId, total);
-    if (manualTender.method === 'ewallet') onConfirmPayment('ewallet', undefined, undefined, pointsToUse, pointDiscount, undefined, undefined, sub);
-    else onConfirmPayment('card', undefined, undefined, pointsToUse, pointDiscount, sub);
+    // 스탭밀 한도 차액을 단말기로 받다가 수동 기록한 경우 — 이름을 같이 실어야 서버가 회사 부담을 나눈다
+    const smN = smActive ? smNames() : undefined;
+    const pts = smActive ? 0 : pointsToUse;
+    const pd = smActive ? 0 : pointDiscount;
+    if (manualTender.method === 'ewallet') onConfirmPayment('ewallet', undefined, undefined, pts, pd, undefined, smN, sub);
+    else onConfirmPayment('card', undefined, undefined, pts, pd, sub, smN);
   };
 
   /**
@@ -950,6 +1039,10 @@ const PaymentModal: React.FC<PaymentModalProps> = ({
 
   const handleConfirm = async () => {
     if (terminalBusy) return;
+    if (smActive) {
+      if (smCanConfirm()) await confirmStaffMealLimited();
+      return;
+    }
     if (splitMode) {
       handleSplitConfirm();
       return;
@@ -992,6 +1085,8 @@ const PaymentModal: React.FC<PaymentModalProps> = ({
   const canConfirm = () => {
     if (!paymentMethods || availableMethods.length === 0) return false;
     if (terminalBusy) return false;
+    if (savingStaffNames) return false;
+    if (smActive) return smCanConfirm();
     if (splitMode) {
       if (splitSelected.size === 0 || splitTotal <= 0) return false;
       if (paymentMethod === 'cash') {
@@ -1608,7 +1703,66 @@ const PaymentModal: React.FC<PaymentModalProps> = ({
         </InputSection>
       )}
 
-      {paymentMethod === 'staffMeal' && (
+      {smActive && !smInfo && (
+        <div style={{ background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: 8, padding: '12px 14px', fontSize: 13, color: '#B91C1C', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <span>{smBlockedReason}</span>
+          {!isOffline && smInfoFailed && !smInfoLoading && (
+            <Button type="button" variant="secondary" onClick={smInfoRetry}>{tPos('staffMealLimit.retry', 'Try again')}</Button>
+          )}
+        </div>
+      )}
+
+      {smActive && smInfo && (
+        <StaffMealLimitPanel
+          info={smInfo}
+          restaurantId={restaurantId as any}
+          orderId={orderId || null}
+          total={total}
+          orderItems={orderItems}
+          unitNames={unitNames}
+          setUnitNames={setUnitNames}
+          currency={operationSettings.currency}
+          tenderMethods={smTenderMethods}
+          tender={smTender}
+          setTender={setSmTender}
+          cardOptions={smCardOptions}
+          ewalletOptions={smEwalletOptions}
+          cardTerminal={smTerminal}
+          quote={smQuote}
+          onQuote={(q, loading) => { setSmQuote(q); setSmQuoteLoading(loading); }}
+          blockedReason={smBlockedReason}
+        />
+      )}
+
+      {smActive && smTender.method === 'card' && smTerminal && (smQuote?.excess || 0) > 0.004 && (terminalBusy || terminalIssue) && (
+        <InputSection>
+          <TerminalPanel
+            busy={terminalBusy}
+            onStopWaiting={() => { terminalStopRef.current = true; }}
+            duitnowOn={terminalDuitnowOn}
+            product={terminalDuitnowOn ? terminalProduct : ''}
+            onProduct={setTerminalProduct}
+            ready={smTerminal}
+            reason={null}
+            issue={terminalIssue}
+            note={terminalNote}
+            onNote={setTerminalNote}
+            onManual={handleTerminalManual}
+            onRetry={() => { setTerminalIssue(null); setTerminalNote(''); }}
+            onPickTerminal={handlePickTerminal}
+            onVoid={handleTerminalVoid}
+            manualTender={manualTender}
+            onManualTender={setManualTender}
+            cardOptions={acceptedCards.length ? acceptedCards : CARD_TYPE_OPTIONS.map(o => o.k)}
+            ewalletOptions={acceptedEwallets.length ? acceptedEwallets : Object.keys(EWALLET_LABELS)}
+            cardLabels={CARD_LABELS}
+            ewalletLabels={EWALLET_LABELS}
+            subRequired={manualTender.method === 'ewallet' ? requireEwalletType : requireCardType}
+          />
+        </InputSection>
+      )}
+
+      {paymentMethod === 'staffMeal' && !smActive && (
         <div>
           <div style={{
             background: '#FFF7ED',

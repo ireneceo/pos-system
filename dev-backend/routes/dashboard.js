@@ -74,7 +74,7 @@ router.get('/restaurant/:restaurantId/stats', authenticateToken, checkRestaurant
     
     const todayRevenue = todayOrders
       .filter(order => order.status === 'completed')
-      .reduce((sum, order) => sum + parseFloat(order.total_amount), 0);
+      .reduce((sum, order) => sum + require('../utils/staffMealAllowance').revenuePart(order).amount, 0); // 스탭밀 제외(Reports 와 같은 규칙)
     
     // Helper to get month/year start in restaurant timezone
     const getMonthStartInTimezone = (tz) => {
@@ -121,7 +121,7 @@ router.get('/restaurant/:restaurantId/stats', authenticateToken, checkRestaurant
 
     const monthlyRevenue = monthlyOrders
       .filter(order => order.status === 'completed')
-      .reduce((sum, order) => sum + parseFloat(order.total_amount), 0);
+      .reduce((sum, order) => sum + require('../utils/staffMealAllowance').revenuePart(order).amount, 0); // 스탭밀 제외(Reports 와 같은 규칙)
 
     // This year's stats (timezone-aware)
     const thisYear = getYearStartInTimezone(timeZone);
@@ -133,12 +133,12 @@ router.get('/restaurant/:restaurantId/stats', authenticateToken, checkRestaurant
 
     const yearlyRevenue = yearlyOrders
       .filter(order => order.status === 'completed')
-      .reduce((sum, order) => sum + parseFloat(order.total_amount), 0);
+      .reduce((sum, order) => sum + require('../utils/staffMealAllowance').revenuePart(order).amount, 0); // 스탭밀 제외(Reports 와 같은 규칙)
 
     // All-time stats
     const totalRevenue = orders
       .filter(order => order.status === 'completed')
-      .reduce((sum, order) => sum + parseFloat(order.total_amount), 0);
+      .reduce((sum, order) => sum + require('../utils/staffMealAllowance').revenuePart(order).amount, 0); // 스탭밀 제외(Reports 와 같은 규칙)
 
     const totalOrders = orders.length;
     const totalCompletedOrders = orders.filter(order => order.status === 'completed').length;
@@ -355,10 +355,12 @@ router.get('/restaurant/:restaurantId/sales-chart', authenticateToken, checkRest
           order_date: { [Op.gte]: todayStart, [Op.lte]: todayEnd },
           status: 'completed'
         },
-        attributes: ['total_amount']
+        attributes: ['total_amount', 'staff_meal_amount', 'payment_method']
       });
-      const todayRevenue = todayOrders.reduce((s, o) => s + parseFloat(o.total_amount || 0), 0);
-      dailyMap[todayStr] = { revenue: Math.round(todayRevenue * 100) / 100, orders: todayOrders.length };
+      // 스탭밀 제외 — 저장된 일별 통계(dailyStatsScheduler)와 같은 규칙
+      const { summarizeRevenue } = require('../services/dailyStatsScheduler');
+      const todaySum = summarizeRevenue(todayOrders);
+      dailyMap[todayStr] = { revenue: Math.round(todaySum.revenue * 100) / 100, orders: todaySum.order_count };
     }
 
     // Group daily data into the requested period bucket (week → daily, month → weekly, year → monthly)
@@ -499,10 +501,10 @@ router.get('/restaurant/:restaurantId/daily-stats', authenticateToken, checkRest
           order_date: { [Op.gte]: start, [Op.lte]: end },
           status: 'completed'
         },
-        attributes: ['total_amount']
+        attributes: ['total_amount', 'staff_meal_amount', 'payment_method']
       });
-      const revenue = todayOrders.reduce((s, o) => s + parseFloat(o.total_amount || 0), 0);
-      const order_count = todayOrders.length;
+      // 스탭밀 제외 — 저장된 일별 통계(dailyStatsScheduler)와 같은 규칙
+      const { revenue, order_count } = require('../services/dailyStatsScheduler').summarizeRevenue(todayOrders);
       todayRow = {
         date: todayStr,
         revenue: Math.round(revenue * 100) / 100,
@@ -581,7 +583,7 @@ router.get('/restaurant/:restaurantId/staff-meal-names', authenticateToken, chec
   try {
     const { restaurantId } = req.params;
     const recent = await Order.findAll({
-      where: { restaurant_id: restaurantId, payment_method: 'staffMeal' },
+      where: { restaurant_id: restaurantId, [Op.or]: [{ payment_method: 'staffMeal' }, { staff_meal_detail: { [Op.ne]: null } }] },
       attributes: ['order_items'],
       order: [['order_date', 'DESC']],
       limit: 400
@@ -618,20 +620,35 @@ router.get('/restaurant/:restaurantId/staff-meal-settlement', authenticateToken,
     const tz = (restaurant.operation_settings || {}).timeZone || 'Asia/Kuala_Lumpur';
     const { start, end } = staffMealUTCBounds(date, tz);
 
+    // 스탭밀 주문 = 대표 결제수단 staffMeal(옛 주문·한도 안) 또는 한도 내역이 있는 주문(회사 일부 부담·직원 전액 부담 포함).
+    //   (스탭밀 한도 설계 §4-4 — 2026-12-11)
     const orders = await Order.findAll({
       where: {
         restaurant_id: restaurantId,
-        payment_method: 'staffMeal',
         order_date: { [Op.gte]: start, [Op.lte]: end },
         status: 'completed',
-        [Op.or]: [{ is_deleted: false }, { is_deleted: null }]
+        [Op.and]: [
+          { [Op.or]: [{ is_deleted: false }, { is_deleted: null }] },
+          { [Op.or]: [
+            { payment_method: 'staffMeal' },
+            { staff_meal_amount: { [Op.gt]: 0 } },
+            { staff_meal_detail: { [Op.ne]: null } }
+          ] }
+        ]
       },
-      attributes: ['id', 'order_number', 'order_date', 'order_type', 'total_amount', 'subtotal', 'order_items', 'table_number'],
+      attributes: ['id', 'order_number', 'order_date', 'order_type', 'total_amount', 'subtotal', 'order_items', 'table_number',
+        'payment_method', 'staff_meal_amount', 'staff_meal_detail'],
       order: [['order_date', 'ASC']]
     });
 
+    const SMA = require('../utils/staffMealAllowance');
     let grandTotal = 0;
+    let companyTotal = 0;
+    let staffPaidTotal = 0;
+    let overLimitTotal = 0;
     let itemCount = 0;
+    const byPerson = new Map(); // key → { name, eaten, company, staff_paid }
+    const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
     const result = orders.map(o => {
       let items = o.order_items;
       if (typeof items === 'string') { try { items = JSON.parse(items); } catch { items = []; } }
@@ -651,20 +668,41 @@ router.get('/restaurant/:restaurantId/staff-meal-settlement', authenticateToken,
           special_instructions: it.special_instructions || null
         };
       });
-      grandTotal += Number(o.total_amount) || 0;
+      const total = Number(o.total_amount) || 0;
+      const company = SMA.staffMealValue(o);
+      const detail = o.staff_meal_detail || null;
+      grandTotal += total;
+      companyTotal += company;
+      staffPaidTotal += Math.max(0, total - company);
+      overLimitTotal += Number(detail && detail.over_limit) || 0;
+      (detail && Array.isArray(detail.people) ? detail.people : []).forEach(p => {
+        if (!p || !p.key) return;
+        const cur = byPerson.get(p.key) || { name: p.name, eaten: 0, company: 0, staff_paid: 0 };
+        cur.eaten = r2(cur.eaten + (Number(p.share) || 0));
+        cur.company = r2(cur.company + (Number(p.covered) || 0));
+        cur.staff_paid = r2(cur.eaten - cur.company);
+        byPerson.set(p.key, cur);
+      });
       return {
         id: o.id,
         order_number: o.order_number,
         order_date: o.order_date,
         order_type: o.order_type,
         table_number: o.table_number,
-        total_amount: Number(o.total_amount) || 0,
+        total_amount: total,
         subtotal: Number(o.subtotal) || 0,
+        company_amount: r2(company),
+        staff_paid: r2(Math.max(0, total - company)),
+        over_limit: r2(Number(detail && detail.over_limit) || 0),
         items: cleanItems
       };
     });
 
-    res.json({ success: true, data: { date, timeZone: tz, orders: result, orderCount: result.length, itemCount, grandTotal } });
+    res.json({ success: true, data: {
+      date, timeZone: tz, orders: result, orderCount: result.length, itemCount, grandTotal,
+      companyTotal: r2(companyTotal), staffPaidTotal: r2(staffPaidTotal), overLimitTotal: r2(overLimitTotal),
+      people: Array.from(byPerson.values()).sort((a, b) => String(a.name).localeCompare(String(b.name)))
+    } });
   } catch (error) {
     console.error('staff-meal-settlement error:', error);
     res.status(500).json({ success: false, message: 'Failed to load staff meal settlement' });
@@ -737,7 +775,7 @@ router.get('/restaurant/:restaurantId/reports-summary', authenticateToken, check
         'payment_method', 'card_type', 'source', 'amount_paid',
         'subtotal', 'tax', 'tax_rate', 'service_charge', 'service_charge_rate',
         'discount', 'discount_policy_amount', 'coupon_discount', 'point_discount',
-        'takeaway_charge', 'delivery_fee'
+        'takeaway_charge', 'delivery_fee', 'staff_meal_amount'
       ]
     });
 
@@ -863,16 +901,20 @@ router.get('/restaurant/:restaurantId/reports-summary', authenticateToken, check
     const sourceSales = {};
 
     // Process each order
+    const SMA = require('../utils/staffMealAllowance');
     orders.forEach(order => {
-      const orderAmount = parseFloat(order.total_amount || 0);
-      const isStaffMeal = order.payment_method === 'staffMeal';
-
-      // Staff meal: track separately, exclude from revenue
-      if (isStaffMeal) {
-        staffMealRevenue += orderAmount;
+      // 스탭밀(2026-12-11 한도 설계 §4-4) — 회사 부담 몫은 스탭밀로, 나머지(직원이 낸 차액 등)만 매출로.
+      //   f = 매출로 셀 비율. 옛 주문은 대표 결제수단 규칙 그대로(전부 스탭밀 → f=0 → 지금과 같음).
+      const fullAmount = parseFloat(order.total_amount || 0);
+      const smAmount = SMA.staffMealValue(order);
+      const f = SMA.revenueShare(order);
+      if (smAmount > 0.004 || f <= 1e-9) {
+        staffMealRevenue += smAmount > 0.004 ? smAmount : fullAmount;
         staffMealOrders += 1;
-        return; // Skip rest of aggregation
       }
+      if (f <= 1e-9) return; // 전부 스탭밀 — 매출 집계에서 빠짐
+      const orderAmount = fullAmount * f;
+      const fx = (v) => parseFloat(v || 0) * f;
 
       totalRevenue += orderAmount;
       totalOrders += 1;
@@ -881,26 +923,26 @@ router.get('/restaurant/:restaurantId/reports-summary', authenticateToken, check
       // If subtotal field has a value, use it. Otherwise derive from total_amount minus known additions.
       const subtotal = order.subtotal !== null && order.subtotal !== undefined ? parseFloat(order.subtotal) : null;
       if (subtotal !== null) {
-        grossSales += subtotal;
+        grossSales += subtotal * f;
       } else {
         // Fallback: total_amount = subtotal - discounts + charges + tax + svc
         // So subtotal ≈ total - tax - svc - takeaway - delivery + discounts
         grossSales += orderAmount
-          - parseFloat(order.tax || 0)
-          - parseFloat(order.service_charge || 0)
-          - parseFloat(order.takeaway_charge || 0)
-          - parseFloat(order.delivery_fee || 0)
-          + parseFloat(order.discount || 0)
-          + parseFloat(order.coupon_discount || 0)
-          + parseFloat(order.point_discount || 0);
+          - fx(order.tax)
+          - fx(order.service_charge)
+          - fx(order.takeaway_charge)
+          - fx(order.delivery_fee)
+          + fx(order.discount)
+          + fx(order.coupon_discount)
+          + fx(order.point_discount);
       }
-      totalDiscount += parseFloat(order.discount || 0);
-      totalCouponDiscount += parseFloat(order.coupon_discount || 0);
-      totalPointDiscount += parseFloat(order.point_discount || 0);
-      totalTakeawayCharge += parseFloat(order.takeaway_charge || 0);
-      totalDeliveryFee += parseFloat(order.delivery_fee || 0);
-      totalServiceCharge += parseFloat(order.service_charge || 0);
-      totalTax += parseFloat(order.tax || 0);
+      totalDiscount += fx(order.discount);
+      totalCouponDiscount += fx(order.coupon_discount);
+      totalPointDiscount += fx(order.point_discount);
+      totalTakeawayCharge += fx(order.takeaway_charge);
+      totalDeliveryFee += fx(order.delivery_fee);
+      totalServiceCharge += fx(order.service_charge);
+      totalTax += fx(order.tax);
 
       // Source aggregation (pos / mobile)
       const source = order.source || 'pos';
@@ -937,7 +979,8 @@ router.get('/restaurant/:restaurantId/reports-summary', authenticateToken, check
       // Payment method aggregation — split bill 정확 반영.
       // order_payments 에 row 가 있으면 row 별 method × amount 로 집계 (한 주문에 여러 method 가능).
       // 없으면 order.payment_method 기반 (구 데이터 / 단일 결제 fallback).
-      const paymentRows = paymentsByOrderId.get(order.id) || [];
+      // 스탭밀 줄은 결제수단 표에서 뺀다(받은 돈이 아님 — 전부 스탭밀인 주문이 예전부터 빠지던 것과 같은 규칙).
+      const paymentRows = (paymentsByOrderId.get(order.id) || []).filter(p => String(p.method || '').toLowerCase() !== 'staffmeal');
       const aggregateMethodSale = (method, amount, cardType) => {
         let pm = method || 'unknown';
         if (pm === 'bank_transfer') pm = 'bankTransfer';
@@ -984,7 +1027,7 @@ router.get('/restaurant/:restaurantId/reports-summary', authenticateToken, check
             || productCategoryMap[`name:${itemName}`]
             || 'Uncategorized';
           const quantity = parseInt(item.quantity) || 1;
-          const itemRevenue = (parseFloat(item.price) || 0) * quantity;
+          const itemRevenue = (parseFloat(item.price) || 0) * quantity * f; // 섞인 스탭밀 주문은 매출 몫만
 
           // Category sales
           if (!categorySales[category]) {
@@ -1018,7 +1061,7 @@ router.get('/restaurant/:restaurantId/reports-summary', authenticateToken, check
               const cName = c.name || 'Component';
               const cCat = productCategoryMap[`name:${cName}`] || category;
               const cQty = (parseInt(c.qty) || 1) * quantity;
-              const cRev = (parseFloat(c.upcharge) || 0) * quantity;
+              const cRev = (parseFloat(c.upcharge) || 0) * quantity * f;
               const ck = `${cCat}|${cName}`;
               if (!menuSales[ck]) menuSales[ck] = { name: cName, category: cCat, revenue: 0, quantity: 0, orders: 0 };
               menuSales[ck].quantity += cQty;

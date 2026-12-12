@@ -222,7 +222,9 @@
       "received": "수령",
       "cancelled": "취소",
       "completed": "완료",
-      "all": "전체"
+      "all": "전체",
+      "todo": "할 일",
+      "delivered": "고객 확인 대기"
     },
     "table": {
       "poNumber": "PO 번호",
@@ -241,13 +243,13 @@
     "actions": {
       "view": "보기",
       "confirm": "확정",
-      "ship": "배송 시작",
+      "ship": "배송완료",
       "reject": "거부",
-      "deliver": "배송 완료 표시",
+      "deliver": "배송완료",
       "editTracking": "배송정보 수정",
       "recordDispatch": "배송 기록",
       "amend": "품목 수정",
-      "shipRemaining": "나머지 보내기",
+      "shipRemaining": "나머지 배송완료",
       "correct": "보낸 수량 정정",
       "print": "인쇄",
       "returnItems": "반품 처리",
@@ -262,20 +264,22 @@
       "cancel": "취소"
     },
     "ship": {
-      "title": "배송 시작",
+      "title": "배송완료 처리",
       "carrier": "배송업체",
       "carrierPlaceholder": "예: DHL, Pos Laju, 자체 배송",
       "trackingNumber": "운송장 번호",
       "trackingPlaceholder": "선택 입력",
       "estArrival": "예상 도착일",
       "notes": "비고",
-      "submit": "배송 시작",
+      "submit": "배송완료",
       "cancel": "취소",
-      "itemsLabel": "이번에 보낼 품목",
-      "leftForLater": "체크를 푼 품목은 «미발송» 으로 남습니다 — 나중에 «나머지 보내기» 로 보내세요.",
-      "selectAtLeastOne": "보낼 품목을 하나 이상 고르세요",
+      "itemsLabel": "이번에 배송한 품목",
+      "leftForLater": "체크를 푼 품목은 «미배송» 으로 남습니다 — 나중에 «나머지 배송완료» 로 처리하세요.",
+      "selectAtLeastOne": "품목을 하나 이상 고르세요",
       "stockShortNote": "{{count}}품목 재고 부족 — 보내면 재고가 마이너스가 됩니다",
-      "carrierSelect": "— 배송업체 선택 또는 이름 직접 입력 —"
+      "carrierSelect": "— 배송업체 선택 또는 이름 직접 입력 —",
+      "save": "저장",
+      "afterNote": "누르면 고객 확인 대기로 넘어갑니다. 고객이 3일 안에 확인하지 않으면 자동 완료됩니다."
     },
     "reject": {
       "title": "주문 거부",
@@ -581,7 +585,9 @@
       "nothingNeedsAttention": "손볼 주문이 없습니다.",
       "share": "공유",
       "deliveryHistory": "배송 기록"
-    }
+    },
+    "emptyTodo": "지금 할 일이 없습니다.",
+    "paymentLink": "결제 관리 →"
   },
   "tradeInvoicesPage": {
     "title": "거래 인보이스",
@@ -654,7 +660,8 @@
     "delivered": "배송 완료",
     "completed": "완료",
     "partiallyCompleted": "부분 완료",
-    "awaitingOwner": "오너 승인 대기"
+    "awaitingOwner": "오너 승인 대기",
+    "partlyDelivered": "일부 배송"
   },
   "nav": {
     "direct": "외부업체",
@@ -716,7 +723,9 @@
   "payment": {
     "unpaid": "미결제",
     "paid": "결제완료",
-    "refunded": "환불"
+    "refunded": "환불",
+    "monthly": "월 정산",
+    "internal": "직영 · 결제 없음"
   },
   "share": {
     "button": "매장에 공유",

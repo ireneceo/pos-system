@@ -182,6 +182,25 @@ Order.init({
     defaultValue: 0,
     allowNull: false
   },
+  // 스탭밀 한도 (2026-12-11 · docs/STAFF_MEAL_ALLOWANCE_DESIGN.md §3)
+  // 회사가 부담한 금액. NULL = 옛 주문(대표 결제수단이 staffMeal 이면 전액으로 읽는다 — utils/staffMealAllowance.staffMealValue).
+  staff_meal_amount: {
+    type: DataTypes.DECIMAL(10, 2),
+    allowNull: true
+  },
+  // 그때의 한도 규칙 + 사람별 내역 { mode, limit, covered, excess, over_limit, people:[…], computed_at }
+  staff_meal_detail: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+    get() {
+      const value = this.getDataValue('staff_meal_detail');
+      if (!value) return null;
+      try { return JSON.parse(value); } catch { return null; }
+    },
+    set(value) {
+      this.setDataValue('staff_meal_detail', value ? JSON.stringify(value) : null);
+    }
+  },
   payment_intent_id: {
     type: DataTypes.STRING(255),
     allowNull: true,
@@ -357,6 +376,20 @@ Order.init({
   modelName: 'Order',
   tableName: 'orders',
   timestamps: true
+});
+
+// 스탭밀 한도 칸은 결제 원장(utils/orderPaymentLedger)과 분할 결제 라우트의 update 로만 쓴다.
+// 주문 생성 본문(손님·POS·오프라인 재생 모두)에 실려 와도 버린다 — 손님이 회사 부담을 써넣어 매출에서 빼거나
+// 남의 1일 한도를 깎는 구멍을 막는다(Fable gate F1 · 2026-12-12).
+Order.addHook('beforeCreate', 'staffMealFieldsServerOnly', (order) => {
+  order.setDataValue('staff_meal_amount', null);
+  order.setDataValue('staff_meal_detail', null);
+});
+Order.addHook('beforeBulkCreate', 'staffMealFieldsServerOnlyBulk', (orders) => {
+  (orders || []).forEach((order) => {
+    order.setDataValue('staff_meal_amount', null);
+    order.setDataValue('staff_meal_detail', null);
+  });
 });
 
 module.exports = Order;

@@ -21,4 +21,9 @@ const OPEN_OUTBOUND_STATUSES = ['submitted', 'confirmed', 'shipped'];
 //   «할 일» 메뉴(services/todos)가 센다(2026-12-09 .claude/fable-design-20261209-all-todos.md §4-1 #5).
 const ARRIVING_STATUSES = ['shipped', 'in_transit', 'delivered', 'partial_received'];
 
-module.exports = { RECEIVABLE_STATUSES, OPEN_OUTBOUND_STATUSES, ARRIVING_STATUSES };
+// 판매자 «할 일» — 판매자가 아직 눌러야 할 것이 있는 주문 상태(2026-12-12 설계 .claude/fable-design-20261212-seller-delivery-one-step.md §5-1).
+//   shipped = 일부만 보냄 · 옛 «배송 시작» 주문(전량 «배송완료» 는 곧바로 delivered 가 된다).
+//   OPEN_OUTBOUND_STATUSES 와 **같은 값, 다른 질문**(그건 «약속한 재고» · 이건 «할 일») — 한쪽이 바뀌어도 다른 쪽을 따라 고치지 않는다.
+const SELLER_TODO_STATUSES = ['submitted', 'confirmed', 'shipped'];
+
+module.exports = { RECEIVABLE_STATUSES, OPEN_OUTBOUND_STATUSES, ARRIVING_STATUSES, SELLER_TODO_STATUSES };

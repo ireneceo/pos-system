@@ -104,7 +104,7 @@ async function loadOrders(restaurantId, from, to) {
   const OrderPayment = require('../models/OrderPayment');
   const orders = await Order.findAll({
     where: { restaurant_id: restaurantId, order_date: { [Op.gte]: from, [Op.lte]: to }, ...revenueOrderWhere() },
-    attributes: ['id', 'order_date', 'order_items', 'order_type', 'source', 'payment_method', 'subtotal', 'takeaway_charge',
+    attributes: ['id', 'order_date', 'order_items', 'order_type', 'source', 'payment_method', 'total_amount', 'staff_meal_amount', 'subtotal', 'takeaway_charge',
       'discount', 'discount_policy_amount', 'coupon_discount', 'point_discount', 'service_charge', 'delivery_fee'],
     raw: true,
   });

@@ -31,6 +31,10 @@ interface StaffMealOrder {
   table_number: string | null;
   total_amount: number;
   subtotal: number;
+  // 스탭밀 한도(2026-12-11) — 회사 부담 / 직원이 낸 차액 / 한도 넘었는데 전액 스탭밀로 받은 금액(기록)
+  company_amount?: number;
+  staff_paid?: number;
+  over_limit?: number;
   items: StaffMealItem[];
 }
 interface StaffMealSettlementData {
@@ -40,6 +44,10 @@ interface StaffMealSettlementData {
   orderCount: number;
   itemCount: number;
   grandTotal: number;
+  companyTotal?: number;
+  staffPaidTotal?: number;
+  overLimitTotal?: number;
+  people?: { name: string; eaten: number; company: number; staff_paid: number }[];
 }
 
 interface Props {
@@ -170,11 +178,33 @@ const StaffMealSettlementPrint: React.FC<Props> = ({ isOpen, onClose }) => {
           });
           if (it.special_instructions) html += `<div style="font-size:11px;padding-left:14px;color:#333">- ${it.special_instructions}</div>`;
         });
+        // 한도로 직원이 차액을 낸 주문 — 회사 부담 / 직원 부담 줄
+        if ((o.staff_paid || 0) > 0.004) {
+          html += `<div style="font-size:12px;padding-left:14px">Company: ${fc(o.company_amount || 0)} · Staff paid: ${fc(o.staff_paid || 0)}</div>`;
+        }
+        if ((o.over_limit || 0) > 0.004) {
+          html += `<div style="font-size:12px;padding-left:14px">Over limit (recorded): ${fc(o.over_limit || 0)}</div>`;
+        }
       });
       html += `<div style="border-bottom:1px dashed #666;margin:8px 0"></div>`;
       html += itemRow('Total Items', String(data.itemCount));
       html += itemRow('Staff Meal Orders', String(data.orderCount));
       html += `<div style="display:flex;justify-content:space-between;align-items:baseline;padding:8px 0 4px;border-top:2px solid #000;margin-top:8px;font-weight:700;font-size:16px"><span>Staff Meal Total</span><span style="font-variant-numeric:tabular-nums">${fc(data.grandTotal)}</span></div>`;
+      // 스탭밀 한도를 쓴 날만 — 회사 부담 합 · 직원 부담 합 · 사람별 하루 합계(설계 §5-3). 한도 안 쓴 날은 지금 인쇄물 그대로.
+      const hasLimitData = (data.people && data.people.length > 0) || (data.staffPaidTotal || 0) > 0.004 || (data.overLimitTotal || 0) > 0.004;
+      if (hasLimitData) {
+        html += itemRow('Company Covered', fc(data.companyTotal || 0));
+        html += itemRow('Staff Paid', fc(data.staffPaidTotal || 0));
+        if ((data.overLimitTotal || 0) > 0.004) html += itemRow('Over Limit (recorded)', fc(data.overLimitTotal || 0));
+        if (data.people && data.people.length > 0) {
+          html += `<div style="border-bottom:1px dashed #666;margin:8px 0"></div>`;
+          html += `<div style="font-weight:700;font-size:12px;margin:4px 0">BY STAFF</div>`;
+          data.people.forEach(p => {
+            html += itemRow(p.name, `${fc(p.eaten)}`);
+            html += `<div style="font-size:11px;padding-left:14px;color:#333">Company ${fc(p.company)} · Staff paid ${fc(p.staff_paid)}</div>`;
+          });
+        }
+      }
     }
 
     html += `<div style="text-align:center;margin-top:16px;padding-top:12px;border-top:1px dashed #666;font-size:11px;line-height:1.6"><div>--- End of Staff Meal Settlement ---</div><div>${storeSettings.name || ''}</div><div>${ts}</div></div>`;

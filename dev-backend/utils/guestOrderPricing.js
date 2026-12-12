@@ -166,6 +166,8 @@ async function resolveGuestLines(restaurantId, items) {
 
     let unit;
     const out = { ...item };
+    // 스탭밀 직원 이름은 직원(POS)만 싣는다 — 손님 주문이 실어 보내면 버린다(스탭밀 한도 설계 §6).
+    delete out.staff_names; delete out.staff_name;
     const comps = Array.isArray(item.set_components) ? item.set_components : [];
     if (product.is_set_menu && comps.length > 0) {
       const setGroups = resolveSetGroups(product);
@@ -269,7 +271,10 @@ async function computeGuestTotals({ restaurant, orderType, metas, couponCode, cu
       tax_rate: taxRate,
       service_charge: t.serviceCharge,
       service_charge_rate: scRate,
-      total_amount: total
+      total_amount: total,
+      // 스탭밀 한도 칸은 서버(결제 원장)만 쓴다 — 손님 본문에 실려 와도 덮어 비운다(Fable gate F1 · 모델 훅과 이중)
+      staff_meal_amount: null,
+      staff_meal_detail: null
     }
   };
 }

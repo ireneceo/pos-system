@@ -264,6 +264,7 @@ router.get('/', async (req, res) => {
       return obj;
     }));
     await attachSellerProductInfo(data);
+    await attachPaymentMode(data);
     // 출고 뒤 수량 정정 가능 여부 — 판정 = utils/poAmend.sellerCorrectionBlock(POST 와 같은 함수 · 2026-11-07)
     try { await attachCorrectionState(data); } catch (e) { console.error('[correct-state] attach failed:', e.message); }
     try { await require('../services/poReturnDeduction').attachReturnState(data); } catch (e) { console.error('[return-state] attach failed:', e.message); }
@@ -304,6 +305,11 @@ router.get('/stats', async (req, res) => {
     // 이미 받은 주문의 승인 대기(hold) — «새 주문» 탭 숫자에 포함, 할 일 수(pending)·배지에는 안 넣는다 (2026-11-17)
     const { holdIds } = await sellerVisibleWhere(baseWhere, undefined);
     const awaitingOwner = holdIds.length;
+    // «할 일»·«고객 확인 대기» 탭 숫자 — 목록과 **같은 함수**로 센다(2026-12-12 설계 §5-2 · 따로 계산 금지)
+    const [todo, delivered] = await Promise.all([
+      sellerVisibleWhere(baseWhere, 'todo').then(v => PurchaseOrder.count({ where: v.where })),
+      PurchaseOrder.count({ where: { ...baseWhere, status: 'delivered' } })
+    ]);
 
     // received_this_month: count POs received this month (KPI separate from counts)
     const now = new Date();
@@ -340,6 +346,8 @@ router.get('/stats', async (req, res) => {
           submitted: pending + awaitingOwner,
           confirmed,
           shipped,
+          todo,
+          delivered,
           received,
           cancelled
         }
@@ -586,6 +594,7 @@ router.get('/:id', async (req, res) => {
     attachAutoReceiveAt(obj);
     await attachSellerProductInfo(obj);
     await attachSellerProductCategory(obj); // 상세 품목을 판매자 카테고리별로 묶어 보이게(2026-09-29 Irene)
+    await attachPaymentMode(obj);
     try { await attachCorrectionState(obj); } catch (e) { console.error('[correct-state] attach failed:', e.message); }
     try { await require('../services/poReturnDeduction').attachReturnState(obj); } catch (e) { console.error('[return-state] attach failed:', e.message); }
     try { await require('../utils/sellerStockPool').attachStockShortage(obj); } catch (e) { console.error('[stock-short] attach failed:', e.message); }
@@ -715,6 +724,55 @@ router.post('/:id/confirm', async (req, res) => {
   }
 });
 
+// 주문 줄의 결제 표시 방식 (2026-12-12 설계 §6-1) — 표시용. 판정 = 청구서 발행이 쓰는 resolvePaymentTerms 그대로.
+//   'internal'(직영 · 결제 없음) · 'monthly'(월 정산서로 받음) · 'per_order'(건별 결제 — 지금 표시 그대로)
+//   구매자별로 한 번만 읽는다. 실패해도 목록은 준다(기본 per_order).
+async function attachPaymentMode(objs) {
+  const list = (Array.isArray(objs) ? objs : [objs]).filter(Boolean);
+  if (!list.length) return objs;
+  const { resolvePaymentTerms } = require('../services/purchaseOrderService');
+  const { isInternalSettlement } = require('../utils/paymentTerms');
+  const memo = new Map();
+  for (const o of list) {
+    try {
+      const key = [o.seller_type, o.seller_entity_id, o.entity_type, o.entity_id, o.contract_id || ''].join(':');
+      if (!memo.has(key)) memo.set(key, resolvePaymentTerms(o));
+      const terms = await memo.get(key);
+      o.payment_mode = (isInternalSettlement(terms) || o.payment_method === 'internal') ? 'internal'
+        : (terms && terms.invoice_cycle === 'monthly_soa') ? 'monthly'
+          : 'per_order';
+    } catch (e) {
+      o.payment_mode = o.payment_method === 'internal' ? 'internal' : 'per_order';
+    }
+  }
+  return objs;
+}
+
+// «배송 완료 · 확인해 주세요» 구매자 메일 — /ship(전량)·/deliver 가 같은 글을 쓴다(2026-12-12 설계 §3-1 · 복붙 금지)
+//   extraHtml = 운송사·송장·도착 예정·나눠 보낸 품목 블록(/ship 에서만)
+async function sendDeliveredMail(po, { extraHtml = '', byShip = false } = {}) {
+  const { autoReceiveDeadlineOf, autoReceiveLabel } = require('../services/poAutoReceiveService');
+  const autoAt = await autoReceiveLabel(po, autoReceiveDeadlineOf(po));
+  const first = byShip
+    ? `Your purchase order <strong>${po.po_number}</strong> has been delivered by the seller. Please confirm receipt once you have it.`
+    : `Your purchase order <strong>${po.po_number}</strong> has been delivered.`;
+  const html = buyerMail(
+    'Order Delivered',
+    (link) => `<p style="color:#374151;font-size:16px;margin:0 0 16px;">${first}</p>
+     ${extraHtml}
+     <p style="color:#6B7280;font-size:14px;margin:0 0 16px;">Please confirm receipt in your system.${autoAt ? ` If not confirmed by <strong>${autoAt}</strong>, the order will be completed automatically and the stock added.` : ''}</p>
+     <div style="text-align:center;margin:24px 0;"><a href="${link}" style="display:inline-block;background:#635BFF;color:#ffffff;padding:12px 32px;border-radius:6px;text-decoration:none;font-weight:600;font-size:15px;">Confirm Receipt</a></div>`
+  );
+  await fireBuyerNotification(po, 'seller_order_received', {
+    subject: `Delivered: ${po.po_number} · confirm receipt`,
+    action: { state: 'action', key: 'confirm_receipt_now' },
+    html,
+    text: byShip
+      ? `Your purchase order ${po.po_number} has been delivered by the seller. Please confirm receipt once you have it.`
+      : `Your purchase order ${po.po_number} has been delivered. Please confirm receipt.`
+  });
+}
+
 // ============================================
 // 4. POST /api/seller-orders/:id/ship
 // ============================================
@@ -825,12 +883,19 @@ router.post('/:id/ship', async (req, res) => {
         partial: !fullyShipped
       });
 
+      // 한 번에 배송완료 (2026-12-12 Fable 설계 .claude/fable-design-20261212-seller-delivery-one-step.md §3-1 ·
+      //   Irene «우린 배송완료. 고객이 확인완료야») — 이번 발송으로 미발송 줄이 0 이 되면 곧바로 «고객 확인 대기»(delivered).
+      //   shipped = 판매자 할 일이 남은 주문(일부 발송 · 옛 «배송 시작» 주문)만. 수령 이후 상태는 뒤로 돌리지 않는다.
+      const becomesDelivered = unshippedAfter === 0 && ['confirmed', 'shipped'].includes(locked.status);
+      const finalTracking = becomesDelivered
+        ? appendTrackingEvent({ tracking_info: tracking }, 'delivered', 'Order delivered to buyer')
+        : tracking;
       await locked.update({
         // 이미 받은 발주를 뒤로 돌리지 않는다 — 수령 이후 상태면 그대로 두고 출고 시각만 남긴다
-        ...(locked.status === 'confirmed' ? { status: 'shipped' } : {}),
+        ...(becomesDelivered ? { status: 'delivered' } : (locked.status === 'confirmed' ? { status: 'shipped' } : {})),
         // 헤더 shipped_at = **첫 발송** 시각(출고 유무·시작으로 읽는 곳들: foodCostReport · poNotifications · 화면 배지)
         ...(locked.shipped_at ? {} : { shipped_at: now }),
-        tracking_info: tracking
+        tracking_info: finalTracking
       }, { transaction: t });
       await PurchaseOrderItem.update({ shipped_at: now },
         { where: { id: [...shipSet], purchase_order_id: locked.id }, transaction: t });
@@ -986,12 +1051,17 @@ router.post('/:id/ship', async (req, res) => {
         }
       }
 
-      return { po: locked, newTracking: tracking, shipIds: [...shipSet], fullyShipped, unshippedAfter };
+      return { po: locked, newTracking: finalTracking, shipIds: [...shipSet], fullyShipped, unshippedAfter, becomesDelivered };
     });
     po = result.po;
     newTracking = result.newTracking;
-    const { shipIds, fullyShipped, unshippedAfter } = result;
+    const { shipIds, fullyShipped, unshippedAfter, becomesDelivered } = result;
     emitPoEvent(req, po, 'seller-order-updated');
+    // 배송완료 = 청구서 발행 시점(/deliver 와 같은 한 줄 · 멱등 — 확정 때 낸 청구서와 겹치지 않는다)
+    if (becomesDelivered) {
+      const { issueTradeInvoiceAfterCommit } = require('../services/purchaseOrderService');
+      issueTradeInvoiceAfterCommit(po, { when: 'delivered' });
+    }
 
     setImmediate(async () => {
       try {
@@ -1015,6 +1085,11 @@ router.post('/:id/ship', async (req, res) => {
           splitHtml = `<p style="color:#374151;font-size:14px;margin:12px 0 4px;"><strong>In this shipment:</strong></p><ul style="color:#374151;font-size:14px;margin:0 0 8px;">${li(sentNow)}</ul>`
             + (notYet.length ? `<p style="color:#B45309;font-size:14px;margin:12px 0 4px;"><strong>Not yet dispatched (${notYet.length}):</strong></p><ul style="color:#374151;font-size:14px;margin:0 0 8px;">${li(notYet)}</ul>` : '');
         }
+        // 전부 보냈으면 «배송 완료 · 확인해 주세요» 한 통만(운송 정보·나눠 보낸 품목 블록을 본문에 끼움)
+        if (becomesDelivered) {
+          await sendDeliveredMail(po, { extraHtml: `${carrier}${trackingNo}${eta}${splitHtml}`, byShip: true });
+          return;
+        }
         const html = buyerMail(
           'Order Out for Delivery',
           (link) => `<p style="color:#374151;font-size:16px;margin:0 0 16px;">Your purchase order <strong>${po.po_number}</strong> is out for delivery.</p>
@@ -1036,7 +1111,7 @@ router.post('/:id/ship', async (req, res) => {
     res.json({
       success: true,
       data: { ...po.toJSON(), fully_shipped: fullyShipped, unshipped_count: unshippedAfter },
-      message: fullyShipped ? 'Order out for delivery' : 'Selected items out for delivery'
+      message: becomesDelivered ? 'Order marked delivered' : (fullyShipped ? 'Order out for delivery' : 'Selected items out for delivery')
     });
   } catch (err) {
     if (sendSellerBlock(res, err)) return;   // 숨김 404 · hold 409 AWAITING_OWNER_APPROVAL
@@ -1231,22 +1306,7 @@ router.post('/:id/deliver', async (req, res) => {
     issueTradeInvoiceAfterCommit(po, { when: 'delivered' });
 
     setImmediate(async () => {
-      try {
-        const { autoReceiveDeadlineOf, autoReceiveLabel } = require('../services/poAutoReceiveService');
-        const autoAt = await autoReceiveLabel(po, autoReceiveDeadlineOf(po));
-        const html = buyerMail(
-          'Order Delivered',
-          (link) => `<p style="color:#374151;font-size:16px;margin:0 0 16px;">Your purchase order <strong>${po.po_number}</strong> has been delivered.</p>
-           <p style="color:#6B7280;font-size:14px;margin:0 0 16px;">Please confirm receipt in your system.${autoAt ? ` If not confirmed by <strong>${autoAt}</strong>, the order will be completed automatically and the stock added.` : ''}</p>
-           <div style="text-align:center;margin:24px 0;"><a href="${link}" style="display:inline-block;background:#635BFF;color:#ffffff;padding:12px 32px;border-radius:6px;text-decoration:none;font-weight:600;font-size:15px;">Confirm Receipt</a></div>`
-        );
-        await fireBuyerNotification(po, 'seller_order_received', {
-          subject: `Delivered: ${po.po_number} · confirm receipt`,
-          action: { state: 'action', key: 'confirm_receipt_now' },
-          html,
-          text: `Your purchase order ${po.po_number} has been delivered. Please confirm receipt.`
-        });
-      } catch (e) { console.error('[seller-orders] deliver notification error:', e.message); }
+      try { await sendDeliveredMail(po); } catch (e) { console.error('[seller-orders] deliver notification error:', e.message); }
     });
 
     res.json({ success: true, data: po, message: 'Order marked delivered' });

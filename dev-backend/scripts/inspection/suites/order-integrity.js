@@ -87,6 +87,26 @@ module.exports = {
     add(`O-INT-006 완료주문에 품목 존재 (매출=품목 무결, >=${RECENT_CUTOFF})`,
       emptyItems === 0, emptyItems ? `${emptyItems}건 품목없이 total>0 (유령매출)` : '');
 
+    // O-INT-007 / 008: 스탭밀 한도 (2026-12-11 · docs/STAFF_MEAL_ALLOWANCE_DESIGN.md §8-5)
+    // 007 — staff_meal_amount 는 그 주문 staffMeal 결제 줄 합의 사본이다(집계가 조인 없이 읽으려고 둔 값). 어긋나면 매출/스탭밀이 갈린다.
+    const smMismatch = await cnt(`SELECT COUNT(*) c FROM (
+      SELECT o.id FROM orders o JOIN order_payments op ON op.order_id = o.id
+      WHERE ${LIVE} AND o.staff_meal_amount IS NOT NULL
+      GROUP BY o.id, o.staff_meal_amount
+      HAVING ABS(SUM(CASE WHEN LOWER(op.payment_method) = 'staffmeal' THEN op.amount ELSE 0 END) - o.staff_meal_amount) > 0.02) x`);
+    add('O-INT-007 스탭밀 회사 부담 칸 = staffMeal 결제 줄 합',
+      smMismatch === 0, smMismatch ? `${smMismatch}건 칸≠줄 합 (스탭밀/매출 갈림)` : '');
+    // 008 — 한도 켠 매장에서 직원 이름이 실린 «스탭밀 아닌 수단» 결제완료 주문은 한도 내역이 있어야 한다(서버 재계산 누락 감지).
+    const smNoDetail = await cnt(`SELECT COUNT(*) c FROM orders o JOIN restaurants r ON r.id = o.restaurant_id
+      WHERE ${LIVE} AND o.payment_status = 'completed' AND o.status <> 'cancelled'
+        AND o.createdAt >= '2026-12-12'
+        AND JSON_UNQUOTE(JSON_EXTRACT(r.payment_settings, '$.staffMeal.limit.mode')) IN ('per_meal','per_day')
+        AND (o.payment_method IS NULL OR LOWER(o.payment_method) <> 'staffmeal')
+        AND o.order_items LIKE '%"staff_names":[%'
+        AND o.staff_meal_detail IS NULL`);
+    add('O-INT-008 한도 켠 매장의 스탭밀 섞인 주문에 한도 내역 있음 (>=2026-12-12)',
+      smNoDetail === 0, smNoDetail ? `${smNoDetail}건 내역 없음 (회사 부담 재계산 누락)` : '');
+
     return checks;
   },
 };

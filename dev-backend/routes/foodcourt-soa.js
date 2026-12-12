@@ -287,15 +287,18 @@ router.get(
         .filter(i => i.payer_type === 'restaurant' && i.payer_id)
         .map(i => i.payer_id))];
       const restaurants = restaurantIds.length > 0
-        ? await Restaurant.findAll({ where: { id: restaurantIds }, attributes: ['id', 'name'] })
+        ? await Restaurant.findAll({ where: { id: restaurantIds }, attributes: ['id', 'name', 'foodcourt_id', 'foodcourt_billing_terms'] })
         : [];
       const restaurantById = new Map(restaurants.map(r => [r.id, r]));
+      const { collectModeOf } = require('../utils/payViaSoa');
 
       const data = invoices.map(inv => {
         const obj = inv.toJSON();
         const r = inv.payer_type === 'restaurant' ? restaurantById.get(inv.payer_id) : null;
         obj.buyer_name = r?.name || null;
         obj.buyer_entity_type = inv.payer_type === 'restaurant' ? 'restaurant' : null;
+        // «받을 돈» 보기 구분 — 월 정산 고객의 건별 청구서·직영은 빠진다(2026-12-12 설계 §6-2)
+        obj.collect_mode = collectModeOf(obj, r);
         return obj;
       });
 

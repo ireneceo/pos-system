@@ -2069,7 +2069,7 @@ const LiveOrdersPage: React.FC = () => {
                             : <OrderTypeBadge style={{ background: '#F1F4F8', color: '#4B5563' }}>{t('orders:liveOrdersPage.guest')}</OrderTypeBadge>
                         )}
                         {order.source === 'kiosk' && (<OrderTypeBadge style={{ background: '#FEF3C7', color: '#D97706' }}>{t('orders:liveOrdersPage.kiosk')}</OrderTypeBadge>)}
-                        {order.payment_method === 'staffMeal' && (<OrderTypeBadge style={{ background: '#FEE2E2', color: '#DC2626' }}>{t('orders:liveOrdersPage.staffMeal')}</OrderTypeBadge>)}
+                        {(order.payment_method === 'staffMeal' || Number((order as any).staff_meal_amount) > 0) && (<OrderTypeBadge style={{ background: '#FEE2E2', color: '#DC2626' }}>{t('orders:liveOrdersPage.staffMeal')}</OrderTypeBadge>)}
                       </OrderNumber>
                       <CustomerInfo>
                         {(!order.customer_name || order.customer_name === 'Guest') ? t('orders:ui.liveOrders.guest') : order.customer_name}

@@ -1707,5 +1707,11 @@
   "ui.profile.newPasswordPh": "Min 8 chars, uppercase + lowercase + number",
   "ui.profile.confirmPasswordPh": "Confirm new password",
   "ui.invoices.toPayTab": "Invoices to Pay",
-  "ui.invoices.allTab": "All Invoices"
+  "ui.invoices.allTab": "All Invoices",
+  "settingsPage.staffMealLimitType": "Staff meal limit",
+  "settingsPage.staffMealLimitNone": "No limit",
+  "settingsPage.staffMealLimitPerMeal": "Per person per meal",
+  "settingsPage.staffMealLimitPerDay": "Per person per day",
+  "settingsPage.staffMealLimitAmount": "Limit amount",
+  "settingsPage.staffMealLimitHint": "Staff pick their name from the staff list at POS. Anything above the limit is paid by the staff member (cash, card or e-wallet) and counted as normal sales."
 }

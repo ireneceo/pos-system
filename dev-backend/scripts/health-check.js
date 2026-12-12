@@ -1669,6 +1669,63 @@ function defineSecurityTests({ customerToken, member, restId, adminToken }) {
   // 2026-11-29 Irene «별도로 넣은 인보이스도 SOA로 묶여야 하는데 왜 안되는 거야?» — 월 정산 매장에 브랜드가 손으로 넣은
   //   청구서(서비스 등)도 정산서로만 낸다(낱개 결제 400 pay_via_soa) · 살아 있는 정산서에 묶이면 낱개 변경 400 in_soa.
   //   Fable 설계 `.claude/fable-design-20261129-soa-include-service.md` §4-4. 데모 브랜드 17 → 데모 매장 38 · 만든 것 전부 지우고 조건 원복.
+  // 2026-12-12 Irene «결제요청이 월별인 경우에는 나올 필요도 없고 … 내부 우리 매장이면 뭘 하라고» —
+  //   주문 줄 payment_mode(per_order/monthly/internal) · 청구서 목록 collect_mode(statement/internal/monthly/per_order).
+  //   설계 .claude/fable-design-20261212-seller-delivery-one-step.md §6 · H7. 데모 브랜드 17 → 데모 매장 38 · 만든 것 지우고 조건 원복.
+  test('payment', '판매 주문 결제 표시 — 월 정산 매장 monthly · 직영 internal · 그 밖 per_order / 청구서 collect_mode 4값 (H7)', async () => {
+    const { sequelize } = require('../config/database');
+    const { PurchaseOrder } = require('../models');
+    const Invoice = require('../models/Invoice');
+    const [[r]] = await sequelize.query('SELECT id, brand_id, is_demo, brand_billing_terms t FROM restaurants WHERE id = 38');
+    const [[bg]] = await sequelize.query("SELECT id FROM users WHERE email = 'demo-brand@purplehere.com' LIMIT 1");
+    if (!r || !r.is_demo || Number(r.brand_id) !== 17 || !bg) { console.log(c.gray('      (건너뜀: 데모 매장 38·브랜드 17 픽스처 없음)')); return true; }
+    const auth = { Authorization: `Bearer ${require('jsonwebtoken').sign({ userId: bg.id }, process.env.JWT_SECRET, { expiresIn: '5m' })}` };
+    const fail = (m) => { console.log(c.gray(`      (${m})`)); return false; };
+    const original = r.t === undefined ? null : r.t;
+    const orig = (original && typeof original === 'object') ? original : (typeof original === 'string' ? JSON.parse(original) : {});
+    const setTerms = (v) => sequelize.query('UPDATE restaurants SET brand_billing_terms = :v WHERE id = 38', { replacements: { v: v === null ? null : JSON.stringify(v) } });
+    const madeInv = []; let po = null;
+    const stamp = `HC-PMODE-${Date.now()}`;
+    try {
+      po = await PurchaseOrder.create({ po_number: stamp, entity_type: 'restaurant', entity_id: 38, seller_type: 'brand', seller_entity_id: 17,
+        status: 'submitted', subtotal: 1, tax_amount: 0, total_amount: 1, currency: 'MYR', created_by_user_id: bg.id });
+      const mode = async () => (await request('GET', `/seller-orders/${po.id}`, null, auth)).body?.data?.payment_mode;
+      await setTerms({ ...orig, terms: 'NET_30', invoice_cycle: 'monthly_soa' });
+      const m1 = await mode(); if (m1 !== 'monthly') return fail(`월 정산 → ${m1}`);
+      const lst = await request('GET', `/seller-orders?status=todo&limit=100`, null, auth);
+      const row = (lst.body?.data || []).find(p => p.id === po.id);
+      if (!row || row.payment_mode !== 'monthly') return fail(`목록 줄 payment_mode ${row && row.payment_mode}`);
+      await setTerms({ ...orig, terms: 'INTERNAL', invoice_cycle: 'immediate' });
+      const m2 = await mode(); if (m2 !== 'internal') return fail(`직영 → ${m2}`);
+      await setTerms({ ...orig, terms: 'NET_30', invoice_cycle: 'immediate' });
+      const m3 = await mode(); if (m3 !== 'per_order') return fail(`건별 → ${m3}`);
+      // 청구서 목록 collect_mode
+      await setTerms({ ...orig, terms: 'NET_30', invoice_cycle: 'monthly_soa' });
+      const base = { issued_by: bg.id, issuer_type: 'brand', issuer_id: 17, payer_type: 'restaurant', payer_id: 38, restaurant_id: 38,
+        currency: 'MYR', paid_amount: 0, tax_amount: 0, issued_at: new Date(), subtotal: 1, total_amount: 1, type: 'manual', notes: 'health-check collect_mode' };
+      const mk = async (sfx, extra) => { const i = await Invoice.create({ ...base, invoice_number: `${stamp}-${sfx}`, invoice_category: 'trade', status: 'pending_payment', ...extra }); madeInv.push(i.id); return i; };
+      const iMonthly = await mk('M', {});
+      const iSoa = await mk('S', { invoice_category: 'soa' });
+      const iInt = await mk('I', { status: 'paid', payment_method: 'internal' });
+      const lt = await request('GET', '/brand/trade-invoices', null, auth);
+      const cm = (id) => ((lt.body?.data || []).find(x => x.id === id) || {}).collect_mode;
+      if (cm(iMonthly.id) !== 'monthly' || cm(iSoa.id) !== 'statement' || cm(iInt.id) !== 'internal') return fail(`collect_mode M=${cm(iMonthly.id)} S=${cm(iSoa.id)} I=${cm(iInt.id)}`);
+      await setTerms({ ...orig, terms: 'NET_30', invoice_cycle: 'immediate' });
+      const lt2 = await request('GET', '/brand/trade-invoices', null, auth);
+      const pm = ((lt2.body?.data || []).find(x => x.id === iMonthly.id) || {}).collect_mode;
+      if (pm !== 'per_order') return fail(`건별 매장 청구서 collect_mode ${pm}`);
+      return true;
+    } catch (e) { return fail(`예외: ${e.message}`); }
+    finally {
+      if (madeInv.length) {
+        await sequelize.query('DELETE FROM invoice_items WHERE invoice_id IN (:ids)', { replacements: { ids: madeInv } }).catch(() => {});
+        await sequelize.query('DELETE FROM invoices WHERE id IN (:ids)', { replacements: { ids: madeInv } }).catch(() => {});
+      }
+      if (po) { try { await hcCleanupPurchaseOrders(po.id); } catch {} }
+      await setTerms(original === null ? null : (typeof original === 'string' ? JSON.parse(original) : original)).catch((e) => console.log(c.gray(`      (매장 조건 원복 실패: ${e.message})`)));
+    }
+  });
+
   test('payment', '월 정산 매장의 손 청구서 — 낱개 결제 400 pay_via_soa · 정산서에 묶이면 상태 변경·삭제 400 in_soa', async () => {
     const { sequelize } = require('../config/database');
     const Invoice = require('../models/Invoice');
@@ -8331,6 +8388,9 @@ function defineInventoryTests({ demoRestId, demoRaToken, demoBgUserId, demoBgTok
       const ev2 = (po2.tracking_info?.events || []).filter(e => e.status === 'shipped');
       if (ev2.length !== 2 || ev2[1].partial !== false || ev2[1].shipment_no !== 2) return fail('S2 이벤트 모양');
       if (r2.body?.data?.unshipped_count !== 0) return fail('S2 unshipped_count');
+      // 2026-12-12 한 번에 배송완료(설계 §3-1) — 마지막 줄까지 보내면 곧바로 delivered · 이력 끝이 shipped,delivered
+      const evAll2 = (po2.tracking_info?.events || []).map(e => e.status);
+      if (po2.status !== 'delivered' || evAll2.slice(-2).join(',') !== 'shipped,delivered') return fail(`S2 전량 뒤 status=${po2.status} 이력 끝=${evAll2.slice(-2)}`);
 
       // S3 — 다시 → 409 · 재고 무변동
       const r3 = await request('POST', `/seller-orders/${fx.po.id}/ship`, {}, auth);
@@ -8342,9 +8402,9 @@ function defineInventoryTests({ demoRestId, demoRaToken, demoBgUserId, demoBgTok
       const g = await request('GET', `/seller-orders/${fx.po.id}`, null, auth);
       if (g.status !== 200 || g.body?.data?.unshipped_count !== 0 || !(g.body?.data?.items || []).every(i => i.shipped_at)) return fail('상세 GET 계약');
 
-      // S5b — 전량 뒤 배송 완료 → 200
+      // S5b — 전량 «배송완료» 뒤엔 이미 delivered → 옛 /deliver 는 400(옛 shipped 주문 전용 · 2026-12-12)
       const d2 = await request('POST', `/seller-orders/${fx.po.id}/deliver`, {}, auth);
-      if (d2.status !== 200) return fail(`S5b deliver ${d2.status}`);
+      if (d2.status !== 400) return fail(`S5b deliver ${d2.status} — 전량 발송 뒤엔 400 이어야`);
       return true;
     } catch (e) { return fail(`예외: ${e.message}`); }
     finally {
@@ -8467,10 +8527,12 @@ function defineInventoryTests({ demoRestId, demoRaToken, demoBgUserId, demoBgTok
     const jwtLib = require('jsonwebtoken');
     const auth = { Authorization: `Bearer ${jwtLib.sign({ userId: fx.bgUser.id }, process.env.JWT_SECRET, { expiresIn: '5m' })}` };
     await PurchaseOrder.update({ status: 'confirmed' }, { where: { id: fx.po.id } });
+    // 2026-12-12 한 번에 배송완료(설계 §3-1) — 전량 /ship 하나로 delivered. 옛 /deliver 는 400.
     const s = await request('POST', `/seller-orders/${fx.po.id}/ship`, { tracking_info: { carrier: 'ZZ' } }, auth);
     if (s.status !== 200) return { err: `ship ${s.status}` };
+    if (s.body?.data?.status !== 'delivered') return { err: `ship 응답 status=${s.body?.data?.status} (delivered 이어야)` };
     const d = await request('POST', `/seller-orders/${fx.po.id}/deliver`, {}, auth);
-    if (d.status !== 200) return { err: `deliver ${d.status} ${JSON.stringify(d.body).slice(0, 120)}` };
+    if (d.status !== 400) return { err: `deliver ${d.status} — 이미 delivered 라 400 이어야` };
     const po = await PurchaseOrder.findByPk(fx.po.id);
     const { deliveredAtOf } = require('../services/poAutoReceiveService');
     return { auth, po, deliveredAt: deliveredAtOf(po) };
@@ -8508,6 +8570,171 @@ function defineInventoryTests({ demoRestId, demoRaToken, demoBgUserId, demoBgTok
       const after = await PurchaseOrder.findByPk(fx.po.id);
       if (after.trade_invoice_id !== invId) return fail(`청구서 id 바뀜 ${invId}→${after.trade_invoice_id}`);
       if (n > 1) return fail(`청구서 ${n}장`);
+      return true;
+    } catch (e) { return fail(`예외: ${e.message}`); }
+    finally { await cleanQ6(fx); }
+  });
+
+  // ══════════════════════════════════════════════════════════════════
+  // 한 번에 배송완료 (2026-12-12 Fable 설계 .claude/fable-design-20261212-seller-delivery-one-step.md §9-2)
+  //   Irene «우린 배송완료. 고객이 확인완료야» — 전량 /ship = delivered(+청구서) · 일부 = shipped(청구서 없음)
+  //   H2 일부 → 나머지 · H3 옛 shipped 주문 /deliver · H4 일부 수령 뒤 나머지 = partial_received 그대로
+  //   H5 도착 예정일 보호 · H6 «할 일» 탭 = 통계 숫자 · H7 결제 표시(payment_mode·collect_mode)
+  // ══════════════════════════════════════════════════════════════════
+  async function osdSecondLine(fx) {
+    const { BrandProduct, PurchaseOrderItem, IngredientSellerProduct } = require('../models');
+    const bp2 = await BrandProduct.create({
+      owner_user_id: fx.bgUser.id, name: 'ZZ-HC-OSD-B-' + Date.now(), unit: 'pack', stock_unit: 'pack',
+      base_quantity: 1, unit_price: 2, min_order_quantity: 1, is_active: true, current_stock: 20,
+      sku: 'ZZ-OSD-' + Math.random().toString(36).slice(2, 8),
+    });
+    const isp2 = await IngredientSellerProduct.create({
+      product_id: fx.buyerProd.id, seller_type: 'brand', seller_entity_id: fx.brand.id,
+      seller_product_id: bp2.id, unit_price: 2, unit_conversion: 1, is_preferred: false, is_active: true,
+    });
+    const itemB = await PurchaseOrderItem.create({
+      purchase_order_id: fx.po.id, product_id: fx.buyerProd.id, ingredient_seller_product_id: isp2.id,
+      quantity_ordered: 2, unit: 'pack', unit_price: 2, line_total: 4, unit_conversion: 1,
+    });
+    return { bp2, isp2, itemB };
+  }
+  async function osdCleanSecond(x) {
+    if (!x) return;
+    const { BrandProduct, IngredientSellerProduct, InventoryTransaction } = require('../models');
+    try { await InventoryTransaction.destroy({ where: { brand_product_id: x.bp2.id } }); } catch {}
+    try { await IngredientSellerProduct.destroy({ where: { id: x.isp2.id }, force: true }); } catch {}
+    try { await BrandProduct.destroy({ where: { id: x.bp2.id }, force: true }); } catch {}
+  }
+  const osdAuth = (fx) => ({ Authorization: `Bearer ${require('jsonwebtoken').sign({ userId: fx.bgUser.id }, process.env.JWT_SECRET, { expiresIn: '5m' })}` });
+
+  test('inventory', '한 번에 배송완료 — 일부 발송 = shipped·청구서 없음·자동 완료 없음 → 나머지 = delivered·청구서 1장 (H2)', async () => {
+    const { PurchaseOrder, Invoice } = require('../models');
+    const fx = await makeQ6Fixture();
+    if (!fx) { console.log(c.gray('      (건너뜀: 픽스처 불가)')); return true; }
+    const fail = (m) => { console.log(c.gray(`      (${m})`)); return false; };
+    let x = null;
+    try {
+      x = await osdSecondLine(fx);
+      const auth = osdAuth(fx);
+      await PurchaseOrder.update({ status: 'confirmed' }, { where: { id: fx.po.id } });
+      const r1 = await request('POST', `/seller-orders/${fx.po.id}/ship`, { item_ids: [fx.item.id] }, auth);
+      if (r1.status !== 200 || r1.body?.data?.status !== 'shipped') return fail(`일부 ${r1.status} status=${r1.body?.data?.status}`);
+      await new Promise(res => setTimeout(res, 1200));
+      const p1 = await PurchaseOrder.findByPk(fx.po.id);
+      if (p1.trade_invoice_id) return fail('일부 발송인데 청구서가 생김');
+      const g1 = await request('GET', `/seller-orders/${fx.po.id}`, null, auth);
+      if (g1.body?.data?.auto_receive_at !== null) return fail('일부 발송인데 auto_receive_at 있음');
+      const r2 = await request('POST', `/seller-orders/${fx.po.id}/ship`, {}, auth);
+      if (r2.status !== 200 || r2.body?.data?.status !== 'delivered') return fail(`나머지 ${r2.status} status=${r2.body?.data?.status}`);
+      const invId = await acWaitInvoice(fx.po.id);
+      if (!invId) return fail('나머지 배송완료 뒤 청구서 없음');
+      const n = await Invoice.count({ where: { notes: { [require('sequelize').Op.like]: `%${fx.po.po_number}%` } } });
+      if (n > 1) return fail(`청구서 ${n}장`);
+      const p2 = await PurchaseOrder.findByPk(fx.po.id);
+      const evs = (p2.tracking_info?.events || []).map(e => e.status);
+      if (evs.filter(e => e === 'delivered').length !== 1 || evs[evs.length - 1] !== 'delivered') return fail(`이력 ${evs}`);
+      return true;
+    } catch (e) { return fail(`예외: ${e.message}`); }
+    finally { await cleanQ6(fx); await osdCleanSecond(x); }
+  });
+
+  test('inventory', '한 번에 배송완료 — 옛 «배송 시작» 주문(shipped·전부 보냄)은 /deliver 로 끝남 · 일부 수령 뒤 나머지 발송은 partial_received 그대로 (H3·H4)', async () => {
+    const { PurchaseOrder, PurchaseOrderItem } = require('../models');
+    const fail = (m) => { console.log(c.gray(`      (${m})`)); return false; };
+    // H3
+    const fx = await makeQ6Fixture();
+    if (!fx) { console.log(c.gray('      (건너뜀: 픽스처 불가)')); return true; }
+    try {
+      const auth = osdAuth(fx);
+      const now = new Date();
+      await PurchaseOrderItem.update({ shipped_at: now, prepared_at: now }, { where: { purchase_order_id: fx.po.id } });
+      await PurchaseOrder.update({ status: 'shipped', shipped_at: now, tracking_info: { events: [{ at: now.toISOString(), status: 'shipped', note: 'old flow' }] } }, { where: { id: fx.po.id } });
+      const lst = await request('GET', `/seller-orders?status=todo&limit=100`, null, auth);
+      if (!(lst.body?.data || []).some(p => p.id === fx.po.id)) return fail('옛 shipped 주문이 «할 일» 에 없음');
+      const d = await request('POST', `/seller-orders/${fx.po.id}/deliver`, {}, auth);
+      if (d.status !== 200) return fail(`옛 주문 /deliver ${d.status}`);
+      if ((await PurchaseOrder.findByPk(fx.po.id)).status !== 'delivered') return fail('옛 주문이 delivered 가 아님');
+    } catch (e) { return fail(`H3 예외: ${e.message}`); }
+    finally { await cleanQ6(fx); }
+    // H4
+    const fx2 = await makeQ6Fixture();
+    if (!fx2) return true;
+    let x = null;
+    try {
+      x = await osdSecondLine(fx2);
+      const auth = osdAuth(fx2);
+      await PurchaseOrder.update({ status: 'confirmed' }, { where: { id: fx2.po.id } });
+      const r1 = await request('POST', `/seller-orders/${fx2.po.id}/ship`, { item_ids: [fx2.item.id] }, auth);
+      if (r1.status !== 200) return fail(`H4 일부 ${r1.status}`);
+      await PurchaseOrder.update({ status: 'partial_received' }, { where: { id: fx2.po.id } });
+      const r2 = await request('POST', `/seller-orders/${fx2.po.id}/ship`, {}, auth);
+      if (r2.status !== 200) return fail(`H4 나머지 ${r2.status}`);
+      const st = (await PurchaseOrder.findByPk(fx2.po.id)).status;
+      if (st !== 'partial_received') return fail(`H4 상태 ${st} — 뒤로 가면 안 됨`);
+      return true;
+    } catch (e) { return fail(`H4 예외: ${e.message}`); }
+    finally { await cleanQ6(fx2); await osdCleanSecond(x); }
+  });
+
+  test('inventory', '한 번에 배송완료 — 도착 예정일 5일 뒤면 배송완료+73h 자동 완료 0건 · 예정일+73h 1건 (H5)', async () => {
+    const { PurchaseOrder } = require('../models');
+    const fx = await makeQ6Fixture();
+    if (!fx) { console.log(c.gray('      (건너뜀: 픽스처 불가)')); return true; }
+    const fail = (m) => { console.log(c.gray(`      (${m})`)); return false; };
+    try {
+      const auth = osdAuth(fx);
+      const { runAutoReceive } = require('../services/poAutoReceiveService');
+      await PurchaseOrder.update({ status: 'confirmed' }, { where: { id: fx.po.id } });
+      const eta = new Date(Date.now() + 5 * 24 * H).toISOString().slice(0, 10);
+      const r = await request('POST', `/seller-orders/${fx.po.id}/ship`, { tracking_info: { estimated_arrival: eta } }, auth);
+      if (r.status !== 200 || r.body?.data?.status !== 'delivered') return fail(`ship ${r.status} ${r.body?.data?.status}`);
+      const at = Date.now();
+      const r73 = await runAutoReceive({ now: new Date(at + 73 * H), onlyIds: [fx.po.id] });
+      if (r73.completed !== 0) return fail(`배송완료+73h 에 자동 완료됨(${r73.completed}) — 도착 예정일 보호 없음`);
+      const etaEnd = Date.parse(`${eta}T23:59:59Z`);
+      const g = await request('GET', `/seller-orders/${fx.po.id}`, null, auth);
+      if (g.body?.data?.auto_receive_at !== new Date(etaEnd + 72 * H).toISOString()) return fail(`auto_receive_at ${g.body?.data?.auto_receive_at}`);
+      const rEta = await runAutoReceive({ now: new Date(etaEnd + 73 * H), onlyIds: [fx.po.id] });
+      if (rEta.completed !== 1) return fail(`예정일+73h completed=${rEta.completed}`);
+      return true;
+    } catch (e) { return fail(`예외: ${e.message}`); }
+    finally { await cleanQ6(fx); }
+  });
+
+  test('inventory', '판매 주문 «할 일» 탭 — 할 일 상태만 · delivered 는 «고객 확인 대기» 탭 · 통계 숫자 = 목록 건수 (H6)', async () => {
+    const { PurchaseOrder } = require('../models');
+    const fx = await makeQ6Fixture();
+    if (!fx) { console.log(c.gray('      (건너뜀: 픽스처 불가)')); return true; }
+    const fail = (m) => { console.log(c.gray(`      (${m})`)); return false; };
+    try {
+      const auth = osdAuth(fx);
+      const inTab = async (tab) => {
+        const l = await request('GET', `/seller-orders?status=${tab}&limit=1`, null, auth);
+        const all = await request('GET', `/seller-orders?status=${tab}&limit=100&page=1`, null, auth);
+        return { total: l.body?.pagination?.total, has: (all.body?.data || []).some(p => p.id === fx.po.id), statuses: [...new Set((all.body?.data || []).map(p => p.status))] };
+      };
+      // submitted → 할 일
+      let t = await inTab('todo');
+      if (!t.has) return fail('새 주문이 «할 일» 에 없음');
+      const bad = t.statuses.filter(s => ['delivered', 'cancelled', 'rejected', 'closed'].includes(s));
+      if (bad.length) return fail(`«할 일» 에 끝난 상태 ${bad}`);
+      const st = (await request('GET', '/seller-orders/stats', null, auth)).body?.data;
+      if (st?.counts?.todo !== t.total) return fail(`counts.todo ${st?.counts?.todo} ≠ 목록 ${t.total}`);
+      // 배송완료 → 할 일에서 빠지고 고객 확인 대기
+      await PurchaseOrder.update({ status: 'confirmed' }, { where: { id: fx.po.id } });
+      const r = await request('POST', `/seller-orders/${fx.po.id}/ship`, {}, auth);
+      if (r.status !== 200) return fail(`ship ${r.status}`);
+      t = await inTab('todo');
+      if (t.has) return fail('배송완료한 주문이 «할 일» 에 남음');
+      const dv = await inTab('delivered');
+      if (!dv.has || dv.statuses.some(s => s !== 'delivered')) return fail(`«고객 확인 대기» 탭 ${dv.has} ${dv.statuses}`);
+      const st2 = (await request('GET', '/seller-orders/stats', null, auth)).body?.data;
+      if (st2?.counts?.todo !== t.total || st2?.counts?.delivered !== dv.total) return fail(`counts todo ${st2?.counts?.todo}/${t.total} delivered ${st2?.counts?.delivered}/${dv.total}`);
+      // 고객이 먼저 받아 출고 기록이 필요한 주문(최근) — 할 일
+      await PurchaseOrder.update({ status: 'received', shipped_at: null, received_at: new Date() }, { where: { id: fx.po.id } });
+      if (!(await inTab('todo')).has) return fail('출고 기록 필요한 주문이 «할 일» 에 없음');
+      await PurchaseOrder.update({ received_at: new Date(Date.now() - 40 * 24 * H) }, { where: { id: fx.po.id } });
+      if ((await inTab('todo')).has) return fail('40일 전 받은 주문이 «할 일» 에 다시 올라옴');
       return true;
     } catch (e) { return fail(`예외: ${e.message}`); }
     finally { await cleanQ6(fx); }
@@ -13629,6 +13856,27 @@ function definePreflightSecurityTests() {
     } finally { await sweep().catch(() => {}); }
   });
 
+  // 스탭밀 한도 칸(staff_meal_amount/detail)은 결제 원장만 쓴다 — 주문 생성 본문(손님·POS)에 실어도 NULL (Fable gate F1 · 2026-12-12)
+  test('security', '스탭밀 한도 칸 — 익명·POS 주문 생성 본문의 staff_meal_amount/detail 은 버려져 NULL', async () => {
+    const ra = await demoRa();
+    await sweep();
+    try {
+      const m = await hcMenuItem(38);
+      if (!m) return say('데모 38 에 단순 상품을 못 찾음 — 검사 도구 고장(건너뛰면 헛통과)');
+      const forged = { staff_meal_amount: 999, staff_meal_detail: { mode: 'per_meal', limit: 999, covered: 999, people: [{ key: 'name:hc', name: 'HC', covered: 999 }] } };
+      const a = await request('POST', '/orders', orderBody({ ...forged, payment_method: 'counter', order_items: [{ name: m.name, quantity: 1, price: m.price }] }));
+      const aid = a.body?.data?.id;
+      if (a.status >= 300 || !aid) return say(`익명 생성 ${a.status} ${JSON.stringify(a.body).slice(0, 120)}`);
+      if (!ra) return say('데모 38 RA 없음 — 검사 도구 고장');
+      const p = await request('POST', '/orders', orderBody({ ...forged, payment_status: 'pending' }), tok(ra.id));
+      const pid = p.body?.data?.id;
+      if (p.status >= 300 || !pid) return say(`POS 생성 ${p.status}`);
+      const rows = await Q('SELECT id, staff_meal_amount, staff_meal_detail FROM orders WHERE id IN (?, ?)', [aid, pid]);
+      const bad = rows.filter(o => o.staff_meal_amount !== null || o.staff_meal_detail !== null);
+      return (rows.length === 2 && bad.length === 0) || say(`칸이 남음 ${JSON.stringify(bad)}`);
+    } finally { await sweep().catch(() => {}); }
+  });
+
   test('security', '사전점검 S4 — 매장 없는 계정(공급업체/브랜드)이 남의 매장 주문 열람·수정 → 403 · DB 그대로', async () => {
     const ra = await demoRa();
     // 데모 38 을 관할하지 않는 restaurant_id 없는 계정(공급업체 우선)
@@ -17100,6 +17348,54 @@ test('pos', '오너 승인 예외 — 규칙 0 회귀·공급업체·카테고�
   }
 });
 
+// 스탭밀은 매출 집계에서 빠진다 — 라이브오더 숫자줄 · 대시보드 · 일별 · 매니저가 Reports 와 같은 규칙 (2026-12-12 Fable 설계)
+//   데모 매장 38 에 [확인용] 주문 4건(일반 100 · 전부 스탭밀 30 · 섞인 50(회사 20) · 옛 스탭밀 40) 넣기 전/후 차이로 잰다. 끝나면 지움.
+test('pos', '스탭밀 매출 제외 — 라이브오더·대시보드·일별·매니저·리포트 같은 숫자', async () => {
+  const { Order } = require('../models');
+  const { sequelize } = require('../config/database');
+  const jwtLib = require('jsonwebtoken');
+  const auth = async (email) => {
+    const [[u]] = await sequelize.query('SELECT id FROM users WHERE email = ? LIMIT 1', { replacements: [email] });
+    return u ? { Authorization: `Bearer ${jwtLib.sign({ userId: u.id }, process.env.JWT_SECRET, { expiresIn: '5m' })}` } : null;
+  };
+  const ra = await auth('demo-restaurant@purplehere.com');
+  const mg = await auth('test-foodcourt-manager@example.com');
+  if (!ra || !mg) { console.log(c.red('      ↳ 시험 계정 없음')); return false; }
+  const RID = 38;
+  const day = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' });
+  const snap = async () => {
+    const g = async (p, h) => { const r = await request('GET', p, null, h); if (r.status !== 200) throw new Error(`${p} ${r.status}`); return r.body.data; };
+    const live = await g(`/orders/restaurant/${RID}/counts?startDate=${day}&endDate=${day}`, ra);
+    const stats = await g(`/dashboard/restaurant/${RID}/stats`, ra);
+    const daily = await g(`/dashboard/restaurant/${RID}/daily-stats?from=${day}&to=${day}`, ra);
+    const rep = await g(`/dashboard/restaurant/${RID}/reports-summary?startDate=${day}&endDate=${day}`, ra);
+    const mrep = await g(`/manager/reports-summary?restaurantId=${RID}&start=${day}&end=${day}`, mg);
+    const dRows = Array.isArray(daily) ? daily : (daily.rows || daily.days || daily.data || []);
+    const dt = dRows.find((d) => String(d.date).slice(0, 10) === day) || {};
+    return { live: live.statistics.totalSales, all: live.counts.all, stats: stats.today.revenue, dRev: dt.revenue, dOrd: dt.order_count,
+      rRev: rep.summary.totalRevenue, rOrd: rep.summary.totalOrders, mRev: mrep.totalRevenue, mOrd: mrep.totalOrders };
+  };
+  const ids = [];
+  try {
+    const b = await snap();
+    for (const [t, sm, pm] of [[100, null, 'cash'], [30, 30, 'staffMeal'], [50, 20, 'cash'], [40, null, 'staffMeal']]) {
+      const o = await Order.create({ restaurant_id: RID, order_number: `HC-SM-${Date.now()}-${ids.length}`, customer_name: '[확인용] hc-staffmeal', notes: '[확인용] hc-staffmeal',
+        order_type: 'dine_in', status: 'completed', total_amount: t, subtotal: t, amount_paid: t, payment_method: pm, payment_status: 'completed', order_date: new Date(), order_items: [] });
+      if (sm !== null) await Order.update({ staff_meal_amount: sm }, { where: { id: o.id } });
+      ids.push(o.id);
+    }
+    const a = await snap();
+    const d = (k) => Math.round(((Number(a[k]) || 0) - (Number(b[k]) || 0)) * 100) / 100;
+    const got = { live: d('live'), all: d('all'), stats: d('stats'), dRev: d('dRev'), dOrd: d('dOrd'), rRev: d('rRev'), rOrd: d('rOrd'), mRev: d('mRev'), mOrd: d('mOrd') };
+    const want = { live: 130, all: 4, stats: 130, dRev: 130, dOrd: 2, rRev: 130, rOrd: 2, mRev: 130, mOrd: 2 };
+    const okAll = Object.keys(want).every((k) => got[k] === want[k]);
+    if (!okAll) console.log(c.red(`      ↳ 차이 ${JSON.stringify(got)} · 기대 ${JSON.stringify(want)}`));
+    return okAll;
+  } finally {
+    if (ids.length) await Order.destroy({ where: { id: ids }, force: true });
+  }
+});
+
 async function runTests(allTests, category) {
   const filtered = (category ? allTests.filter((t) => t.category === category) : allTests)
     .filter((t) => !opts.grep || t.name.includes(opts.grep));
@@ -17882,7 +18178,7 @@ function defineTodosTests() {
       T = await todo(who.brand);
       let st = (await get('/seller-orders/stats', who.brand)).data;
       eq('BG 새 주문', T('incoming_orders').count, st.pending);
-      eq('BG 출고할 주문', T('orders_to_ship').count, st.confirmed);
+      eq('BG 출고할 주문', T('orders_to_ship').count, st.confirmed + st.shipped);   // 2026-12-12 설계 §5-4 — 보낼 주문 = confirmed + shipped
       eq('BG 재고 모자람', T('stock_short').count, st.stock_short);
       eq('BG 안 보낸 발주', T('po_drafts').count, await poTotal(who.brand, 'draft'));
       // 공급업체
@@ -17890,7 +18186,7 @@ function defineTodosTests() {
       st = (await get('/seller-orders/stats', who.supplier)).data;
       const dash = (await get('/supplier/dashboard', who.supplier)).data;
       eq('SUP 새 주문', T('incoming_orders').count, st.pending);
-      eq('SUP 출고할 주문', T('orders_to_ship').count, st.confirmed);
+      eq('SUP 출고할 주문', T('orders_to_ship').count, st.confirmed + st.shipped);
       eq('SUP 재고 부족', T('supplier_low_stock').count, dash.low_stock_count);
       // 오너 — 일회 발주 승인(정기 발주는 extra.standing 으로 따로)
       T = await todo(who.owner);

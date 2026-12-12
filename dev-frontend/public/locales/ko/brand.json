@@ -1128,5 +1128,12 @@
   "brandInvoicesPage.itemDescriptionTooLong": "설명은 {{max}}자 이하로 적어 주세요.",
   "brandInvoicesPage.tooManyItems": "항목은 최대 {{max}}개입니다.",
   "productsTab.phoneAdd": "추가",
-  "productsTab.phoneMore": "더 보기"
+  "productsTab.phoneMore": "더 보기",
+  "tradeInvoices": {
+    "view": {
+      "all": "전체",
+      "collect": "받을 돈",
+      "collectHint": "월 정산 고객의 건별 청구서와 직영 매장은 빠집니다. 월 정산은 정산서로 받습니다."
+    }
+  }
 }

@@ -1128,5 +1128,12 @@
   "brandInvoicesPage.itemDescriptionTooLong": "Keterangan mesti {{max}} aksara atau kurang.",
   "brandInvoicesPage.tooManyItems": "Sehingga {{max}} item.",
   "productsTab.phoneAdd": "Tambah",
-  "productsTab.phoneMore": "Lagi tindakan"
+  "productsTab.phoneMore": "Lagi tindakan",
+  "tradeInvoices": {
+    "view": {
+      "all": "Semua",
+      "collect": "Perlu dikutip",
+      "collectHint": "Invois setiap pesanan bagi pembeli penyata bulanan dan kedai dalaman tidak disertakan. Pembeli bulanan membayar melalui penyata."
+    }
+  }
 }

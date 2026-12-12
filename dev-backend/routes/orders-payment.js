@@ -390,6 +390,50 @@ router.post('/:id/staff-meal-names', authenticateToken, requirePaymentAccess, as
   }
 });
 
+// ── 스탭밀 한도 (2026-12-11 · docs/STAFF_MEAL_ALLOWANCE_DESIGN.md §4-3) ──
+// 직원 고르기 목록 — 활성 직원·관리자만, 같은 이름은 아이디를 붙여 구분. (GET /api/staff 는 PIN 까지 내보내서 쓰지 않는다)
+router.get('/staff-meal/staff', authenticateToken, requirePaymentAccess, async (req, res) => {
+  try {
+    const rid = parseInt(req.query.restaurant_id, 10);
+    if (!rid) return res.status(400).json({ success: false, message: 'restaurant_id required' });
+    if (!(await userCanAccessRestaurant(req.user, rid))) return res.status(403).json({ success: false, message: 'Forbidden' });
+    const SMA = require('../utils/staffMealAllowance');
+    const [{ limit }, staff] = await Promise.all([SMA.getStoreLimit(rid), SMA.listStaffLabels(rid)]);
+    res.json({ success: true, data: { limit, staff } });
+  } catch (error) {
+    console.error('staff-meal staff list error:', error);
+    res.status(500).json({ success: false, message: 'Failed to load staff list' });
+  }
+});
+
+// 미리보기 — 읽기만. 화면 표시용이고, 장부 금액은 결제 완료 순간 서버가 다시 계산한다(utils/orderPaymentLedger).
+// Body: { restaurant_id, order_id?, total, items:[{ price, quantity, staff_names:[] }] }
+router.post('/staff-meal/quote', authenticateToken, requirePaymentAccess, async (req, res) => {
+  try {
+    const { restaurant_id, order_id, total, items } = req.body || {};
+    const rid = parseInt(restaurant_id, 10);
+    if (!rid) return res.status(400).json({ success: false, message: 'restaurant_id required' });
+    if (!(await userCanAccessRestaurant(req.user, rid))) return res.status(403).json({ success: false, message: 'Forbidden' });
+    if (!Array.isArray(items)) return res.status(400).json({ success: false, message: 'items array required' });
+    const T = parseFloat(total);
+    if (!(T >= 0)) return res.status(400).json({ success: false, message: 'total required' });
+    let excludeOrderId = null;
+    if (order_id) {
+      const o = await Order.findByPk(order_id, { attributes: ['id', 'restaurant_id'] });
+      if (!o || Number(o.restaurant_id) !== rid) return res.status(404).json({ success: false, message: 'Order not found' });
+      excludeOrderId = o.id;
+    }
+    const SMA = require('../utils/staffMealAllowance');
+    const { limit, tz } = await SMA.getStoreLimit(rid);
+    const used = limit.mode === 'per_day' ? await SMA.usedTodayByKey(rid, tz, { excludeOrderId }) : {};
+    const alloc = SMA.computeAllocation({ total: T, items, limit, usedByKey: used });
+    res.json({ success: true, data: alloc });
+  } catch (error) {
+    console.error('staff-meal quote error:', error);
+    res.status(500).json({ success: false, message: 'Failed to compute staff meal quote' });
+  }
+});
+
 // Body: { amount, payment_method, items_paid?, amount_received?, change_amount?, card_type?, transaction_id?, cashier_name? }
 // 카운터 결제 기록(현금/카드 수납) — 결제권한(access_payment) 직원만. 서버(홀)·서빙 전용
 // 직원은 차단(2026-06-24 access_payment 분리). 모바일 게스트는 이 경로가 아닌
@@ -454,6 +498,14 @@ router.post('/:id/payments', staffOrKioskPayment, async (req, res) => {
     if (!payment_method) {
       return res.status(400).json({ success: false, message: 'payment_method required' });
     }
+    // 스탭밀 한도 켠 매장 — 나눠 내기 중 일부만 스탭밀은 받지 않는다(설계 §1-4). 한도 끈 매장은 지금과 같다.
+    const _isSmPart = String(payment_method).toLowerCase() === 'staffmeal';
+    if (_isSmPart) {
+      const { limit: _smLimit } = await require('../utils/staffMealAllowance').getStoreLimit(order.restaurant_id);
+      if (_smLimit.mode !== 'none') {
+        return res.status(400).json({ success: false, code: 'STAFF_MEAL_LIMIT_NO_SPLIT', message: 'Staff meal with a limit cannot be used in split payment' });
+      }
+    }
 
     const total = parseFloat(order.total_amount || 0);
     const prevPaid = parseFloat(order.amount_paid || 0);
@@ -496,6 +548,10 @@ router.post('/:id/payments', staffOrKioskPayment, async (req, res) => {
     // First payment defines headline payment_method for backward compat queries (POS report 등)
     if (existingPayments === 0) {
       updateData.payment_method = payment_method;
+    }
+    // 스탭밀 몫은 주문 칸에도 적는다 — 섞인 주문(일부 스탭밀)이 새 주문부터 바르게 집계되게(설계 §4-3).
+    if (_isSmPart) {
+      updateData.staff_meal_amount = Math.round(((parseFloat(order.staff_meal_amount) || 0) + parsedAmount) * 100) / 100;
     }
     // awaiting_payment → pending (kitchen 진입) — fully paid 일 때만
     if (fullyPaid && order.status === 'awaiting_payment') {

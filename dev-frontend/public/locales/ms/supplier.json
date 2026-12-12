@@ -222,7 +222,9 @@
       "received": "Diterima",
       "cancelled": "Dibatalkan",
       "completed": "Selesai",
-      "all": "Semua"
+      "all": "Semua",
+      "todo": "Perlu tindakan",
+      "delivered": "Menunggu pembeli"
     },
     "table": {
       "poNumber": "No PO",
@@ -241,9 +243,9 @@
     "actions": {
       "view": "Lihat",
       "confirm": "Sahkan",
-      "ship": "Mula Penghantaran",
+      "ship": "Tandakan dihantar",
       "reject": "Tolak",
-      "deliver": "Tanda Telah Sampai",
+      "deliver": "Tandakan dihantar",
       "editTracking": "Edit jejak",
       "recordDispatch": "Rekod penghantaran",
       "amend": "Ubah item",
@@ -262,20 +264,22 @@
       "cancel": "Batal"
     },
     "ship": {
-      "title": "Mula Penghantaran",
+      "title": "Tandakan sebagai dihantar",
       "carrier": "Pembawa",
       "carrierPlaceholder": "cth. DHL, Pos Laju, Penghantaran Sendiri",
       "trackingNumber": "Nombor Penjejakan",
       "trackingPlaceholder": "Pilihan",
       "estArrival": "Anggaran Ketibaan",
       "notes": "Nota",
-      "submit": "Mula Penghantaran",
+      "submit": "Tandakan dihantar",
       "cancel": "Batal",
-      "itemsLabel": "Item dalam penghantaran ini",
-      "leftForLater": "Item yang tidak ditanda kekal belum dihantar — hantar kemudian dengan «Hantar baki».",
-      "selectAtLeastOne": "Pilih sekurang-kurangnya satu item untuk dihantar",
+      "itemsLabel": "Item dihantar kali ini",
+      "leftForLater": "Item yang tidak ditanda kekal belum dihantar — selesaikan kemudian dengan «Hantar baki».",
+      "selectAtLeastOne": "Pilih sekurang-kurangnya satu item",
       "stockShortNote": "{{count}} item tidak cukup — stok akan menjadi negatif",
-      "carrierSelect": "— Pilih syarikat penghantaran atau taip nama sendiri —"
+      "carrierSelect": "— Pilih syarikat penghantaran atau taip nama sendiri —",
+      "save": "Simpan",
+      "afterNote": "Pesanan beralih ke «Menunggu pembeli». Jika pembeli tidak mengesahkan dalam 3 hari, ia selesai secara automatik."
     },
     "reject": {
       "title": "Tolak Pesanan",
@@ -581,7 +585,9 @@
       "nothingNeedsAttention": "Tiada yang perlu perhatian.",
       "share": "Kongsi",
       "deliveryHistory": "Sejarah penghantaran"
-    }
+    },
+    "emptyTodo": "Tiada tindakan buat masa ini.",
+    "paymentLink": "Urus bayaran →"
   },
   "tradeInvoicesPage": {
     "title": "Invois Dagangan",
@@ -654,7 +660,8 @@
     "delivered": "Telah Sampai",
     "completed": "Selesai",
     "partiallyCompleted": "Selesai Sebahagian",
-    "awaitingOwner": "Menunggu kelulusan pemilik"
+    "awaitingOwner": "Menunggu kelulusan pemilik",
+    "partlyDelivered": "Dihantar sebahagian"
   },
   "nav": {
     "direct": "Luaran",
@@ -716,7 +723,9 @@
   "payment": {
     "unpaid": "Belum Dibayar",
     "paid": "Dibayar",
-    "refunded": "Dikembalikan"
+    "refunded": "Dikembalikan",
+    "monthly": "Penyata bulanan",
+    "internal": "Dalaman · tiada bayaran"
   },
   "share": {
     "button": "Kongsi ke kedai",

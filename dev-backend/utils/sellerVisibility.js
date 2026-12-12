@@ -108,6 +108,8 @@ async function sellerVisibleWhere(baseWhere, statusParam) {
     statusCond = holdIds.length
       ? { [Op.or]: [{ status: { [Op.notIn]: SELLER_HIDDEN } }, { id: { [Op.in]: holdIds } }] }
       : { status: { [Op.notIn]: SELLER_HIDDEN } };
+  } else if (status === 'todo') {
+    statusCond = await sellerTodoCond(base, holdIds);
   } else if (status === 'submitted') {
     // hold 는 «새 주문» 자리 — 승인되면 어디서 왔든 submitted 로 돌아와 판매자가 다시 확인한다
     statusCond = holdIds.length
@@ -117,6 +119,39 @@ async function sellerVisibleWhere(baseWhere, statusParam) {
     statusCond = { status };
   }
   return { where: { [Op.and]: [base, statusCond] }, holdIds };
+}
+
+/**
+ * 판매자 «할 일» 조건 (2026-12-12 설계 §5-1) — 목록 탭·통계 counts.todo 가 같이 쓴다.
+ *   ① 상태 submitted·confirmed·shipped ② 오너 승인 대기 hold ③ 반품 신청 걸림 ④ 환불할 돈 남음
+ *   ⑤ 고객이 먼저 받아 출고 기록이 필요한 것(최근 30일 · 서비스 전용 제외)
+ *   ⛔ delivered(고객 확인 대기)·깨끗한 received 는 넣지 않는다 — 우리 일이 끝났다(Irene 2026-12-12).
+ */
+async function sellerTodoCond(base, holdIds) {
+  const { Op } = require('sequelize');
+  const { PurchaseOrder, PurchaseOrderReturn, PurchaseOrderRefund } = require('../models');
+  const { sequelize } = require('../config/database');
+  const { SELLER_TODO_STATUSES } = require('./poStatuses');
+  const qt = (M) => sequelize.getQueryInterface().quoteIdentifier(String(M.getTableName()));
+  const or = [
+    { status: { [Op.in]: SELLER_TODO_STATUSES } },
+    { id: { [Op.in]: sequelize.literal(`(SELECT purchase_order_id FROM ${qt(PurchaseOrderReturn)} WHERE status = 'requested')`) } },
+    { id: { [Op.in]: sequelize.literal(`(SELECT purchase_order_id FROM ${qt(PurchaseOrderRefund)} WHERE status = 'pending')`) } },
+  ];
+  const since = new Date(Date.now() - 30 * 24 * 3600 * 1000);
+  const cands = await PurchaseOrder.findAll({
+    where: { ...base, status: { [Op.in]: ['received', 'partial_received'] }, shipped_at: null, received_at: { [Op.gte]: since } },
+    attributes: ['id']
+  });
+  if (cands.length) {
+    const { isServiceOnlyOrder } = require('./orderFulfillment');
+    const need = [];
+    for (const c of cands) { if (!(await isServiceOnlyOrder(sequelize, c.id))) need.push(c.id); }
+    if (need.length) or.push({ id: { [Op.in]: need } });
+  }
+  // 반품·환불 서브쿼리는 판매자 범위(base) 안에서만 의미가 있다 — 바깥 [Op.and] 의 base 가 거른다
+  const visible = { [Op.and]: [{ status: { [Op.notIn]: SELLER_HIDDEN } }, { [Op.or]: or }] };
+  return holdIds.length ? { [Op.or]: [visible, { id: { [Op.in]: holdIds } }] } : visible;
 }
 
 module.exports = {

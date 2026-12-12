@@ -1508,3 +1508,21 @@ hold 중 판매자는 **읽기만.** 판매자 동작 라우트 전부가 주문
 
 **범위 밖:** 결제된 주문의 취소(반품→환불로) · 결제됐는데 아직 «받음» 전인 주문은 반품 수량 0(자동 수령 뒤 가능) · 카드 자동 환불·환불 문서 · 구매자의 확정 주문 취소 «요청» · 통계의 환불·취소 반영 · 구매자 발주 목록의 환불 표시(상세·메일만).
 **검사:** health-check `inventory` F1~F11 · 고장주입 4건(취소의 판매자 재고 복귀 제거 / 청구서 취소 제거 / 취소 판정 paid 줄 제거 / 승인 mode 를 항상 차감 → 각각 실패 확인).
+
+## 한 번에 배송완료 · 할 일 탭 · 결제는 청구서 화면 — 2026-12-12
+
+설계(단일 진실): `.claude/fable-design-20261212-seller-delivery-one-step.md` (Fable). Irene 지시 «우린 배송완료. 고객이 확인완료야» · «결제 관련은 주문/배송관리와 결제관리를 나눠».
+
+| 상태 | 뜻 | 판매자 단추 |
+|---|---|---|
+| `submitted` | 새 주문 | 확정 / 거부 |
+| `confirmed` | 확정, 아직 안 보냄 | **배송완료** (`ship`) — 전부 보내면 곧바로 `delivered` |
+| `shipped` | **판매자 할 일이 남은 주문** — 일부만 보냄 / 옛 «배송 시작» 주문 | 나머지 배송완료 (`shipRemaining`) / 배송완료 (`deliver`, 옛 주문 전용) |
+| `delivered` | 우리 일 끝 · 고객 확인 대기 · 자동 완료 | 없음 |
+| `received` / `partial_received` | 고객 확인 완료 | 그대로 |
+
+- 불변식: **`shipped` = 판매자가 아직 눌러야 할 것이 있는 주문.** 전량 `/ship` → `delivered` + 청구서 발행(`when:'delivered'`) + 구매자 메일 «Delivered · confirm receipt» **한 통**. 일부 발송은 `shipped`·청구서 없음·자동 완료 없음.
+- 자동 완료 기한 = max(배송완료 시각, 도착 예정일) + 72h. 도착 예정일이 날짜가 아니거나 14일 넘게 뒤면 무시(`poAutoReceiveService.etaOf`).
+- 옛 `shipped` 주문은 일괄 전환하지 않는다 — «할 일» 에 «배송완료» 단추로 남는다(2026-12-12 운영 2건: 브랜드 13·2 각 1건).
+- 판매 주문 탭: `할 일(todo · 첫 화면)` · 새 주문 · 확정 · `고객 확인 대기(delivered)` · 완료 · 취소 · 전체. «할 일» 조건 = `utils/sellerVisibility.sellerTodoCond`(submitted/confirmed/shipped · 승인 대기 · 반품 신청 · 환불 대기 · 30일 안 받은 주문 중 출고 기록 없음). 판매자 할 일 `orders_to_ship` = confirmed + shipped.
+- 결제 표시: 서버 `payment_mode`(per_order/monthly/internal) → 화면 `sellerPaymentTag` — 월 정산·직영은 회색. 결제 일은 «Trade Invoices» 의 «받을 돈» 보기(`?view=collect` · 미결제 중 `collect_mode` ∈ per_order·statement). 주문 화면 «결제 관리 →» 링크.

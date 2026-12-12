@@ -1,6 +1,12 @@
 ## 현재 작업 상태
-**마지막 업데이트:** 2026-12-11 (/개발완료 · 작업방 02d6b65c)
-**작업 상태:** 완료 — 12/06~12/11 여러 작업방 결과 묶음 커밋 (개발서버·미배포)
+**마지막 업데이트:** 2026-12-12 (/개발완료 · 작업방 67d41cef)
+**작업 상태:** 완료 — 12/12 묶음 커밋: 스탭밀 한도(4fc0e384) · 스탭밀 매출 제외(67d41cef) · 판매 주문 한 번에 배송완료(95b7ac7a) (개발서버·미배포)
+
+### 완료된 작업 (이번 묶음)
+- [Claude Code] 스탭밀 한도 1인 1끼/1일 — Fable gate 2차 PASS (작업방 4fc0e384)
+- [Claude Code] 스탭밀을 라이브오더·대시보드·그래프·매니저·배치도·브랜드 Order Value 매출에서 뺌 — Fable 설계 + gate 재판정 PASS (작업방 67d41cef)
+- [Claude Code] 판매 주문 «배송완료» 한 단계 · 할 일 탭 · 결제는 청구서 — Fable gate PASS (작업방 95b7ac7a)
+- 배포 준비 때 배포 기록에: 마이그 migrate-staff-meal-allowance.js · migrate-daily-stats-exclude-staff-meal.js
 
 ### 진행 중인 작업
 - 없음 (🕓 안드로이드 앱 알림 3단계는 Irene «Firebase 프로젝트 만들기» 카드 todomxir59o6 기다림 · 작업방 bcb7da43)
@@ -14,10 +20,41 @@
 - 쿠폰 7-1: 할인 PIN 서버 강제 없음 · ActivityLog 필드 이름 달라 기록 안 남는 것으로 보임(확인 전)
 - 쿠폰 칸: 친 글자와 다른 코드로 적용되면 이름·할인 같이 보여 주기 · 폰에서 알약이 쿠폰 칸 덮음 · 세로 768 태블릿
 - 매장 29 printer_settings 에 지운 주방 #29 칸 남음(화면만 거름)
+- 상위 역할 매출 화면 4곳(브랜드 Performance Revenue·브랜드/푸드코트/오너 리포트) 스탭밀 제외 — Fable 다음 작업 지정 · 설계 1 + 검증 1 (작업방 67d41cef 기록 참조)
 - ~~개발 DB 인스펙션 R-SC-011(재고추적 꺼진 상품 행) — 배포 게이트를 막음~~ → 12-11 작업방 39ce5e08 이 고침(데모 매장 1 시험 상품 #48477 «ZZ-HC-Q6-BUY-…» track_stock 0→1 · 인스펙션 신규 0)
 
 ### 작업방별 기록
+### ✅ 완료: 스탭밀을 라이브오더·대시보드·매출 그래프·매니저 리포트·플로어플랜·브랜드 Order Value 매출에서 뺌 — Fable gate 재판정 PASS · 미커밋 · 마커 안 찍음 [Claude Code · 작업방 67d41cef · 2026-12-12]
+- Irene «스탭밀은 라이브오더랑 리포트통계에 계산안되는 거 맞지??» → 조사(리포트만 빠지고 나머지 섞임) → (이전) 답 기다림 «빼도록 고칠까요?» → Irene «권고대로 진행해 줘».
+- Fable 설계(calc) → 구현 → Fable gate 조건부 FAIL(플로어플랜·브랜드 Order Value 빠짐 · 가드 1줄) → 4건 고침 → 재판정 PASS. 규칙·목록 = docs/STAFF_MEAL_ALLOWANCE_DESIGN.md §4-4 «같은 규칙을 쓰는 집계 목록».
+- 서버: utils/staffMealAllowance.js(revenuePart · REVENUE_SQL · FULL_STAFF_MEAL_SQL — 칸 하나라도 안 읽으면 던짐) · routes/orders-views.js counts · routes/dashboard.js /stats·/sales-chart·/daily-stats 오늘분 · services/dailyStatsScheduler.js(summarizeRevenue · onlyIfChanged) · scripts/backfill-daily-stats.js(스케줄러 함수 부름) · routes/manager-sales.js. 새 마이그 scripts/migrate-daily-stats-exclude-staff-meal.js(registry deploy · 저장된 일별 통계 중 스탭밀 있던 날의 이미 있는 행만 다시 계산 · 멱등). 화면: FloorPlanStatsBar.tsx(서버 값) · utils/brandPerformanceMath.ts(staffMealExcludedAmount).
+- 검사: 실호출 8건 사례(라이브오더 +270 · 대시보드/그래프/일별 +130·3건 · 리포트/매니저 +210·4건 · 탭 배지 그대로) · 플로어플랜 실브라우저 +270 = 라이브오더 · 재계산 반증(부풀린 290.57/4 → 250.57/3 = 손 SQL · 2회차 0행) · 고장주입 4건 전부 잡힘 · jest 서버 2/2(+36) · 화면 11/11 · health-check 새 pos 검사 · verify-all --full 24/25(mount 크래시 0 · ✗ = 배포 기록 파일, 배포 준비 몫) · print-guard 8/8 · 시험 주문 남은 것 0.
+- 마커: fable-gate pass 를 이 방은 안 찍음(판정 세션만 찍는 규칙) — 이 변경으로 95b7ac7a 의 마커 지문도 바뀜(트리 전체 지문).
+- 배포 준비 때: 배포 기록에 이 건 + 마이그 migrate-daily-stats-exclude-staff-meal.js(운영 과거 그래프 중 스탭밀 있던 날 매출이 내려감 — 의도됨).
+- 다음 할 일(Fable): 상위 역할 매출 화면 4곳 스탭밀 제외 — 브랜드 Performance Revenue·Avg·Max·Growth · BrandReportsPage · FoodcourtReportsPage · OwnerReportsPage. orderRevenue.ts 에 금액 함수 하나 · 전부 스탭밀 주문은 평균·최대·건수에서 빠짐 · 금액 계산이라 Fable 설계 1 + 검증 1. (Irene 에게 다시 안 물음 — 같은 규칙 «권고대로» 승인 방향.)
+- 안 바꾼 것(사실): 대시보드·일별은 completed 만 · 리포트·매니저는 completed+served · 스케줄러·그래프는 삭제 주문 안 거름 · 라이브오더/플로어플랜 «≥RM n %» 는 주문 금액 그대로.
+### ✅ 완료: 판매 주문 «한 번에 배송완료» · 할 일 탭 · 결제는 청구서 «받을 돈» — Fable gate PASS · 미커밋(마커 유지) [Claude Code · 작업방 95b7ac7a · 2026-12-12]
+- Irene 원문 «우린 배송완료. 고객이 확인완료야 … 주문/배송관리와 결제관리를 나눠» → 12-12 «권고대로 진행» = A. 설계 `.claude/fable-design-20261212-seller-delivery-one-step.md` · 판정 `.claude/fable-verdict-20261212-seller-delivery-one-step.md`(PASS · 지문 0c366f7cb429 · 직원 식대 4fc0e384 변경 포함 전체 트리).
+- 서버: `/ship` 전량 → delivered + 청구서 + 메일 1통 · 자동 완료 = max(배송완료, 예정일≤14일)+72h · 판매 주문 `status=todo`/`delivered` · `orders_to_ship` = confirmed+shipped · `payment_mode`/`collect_mode`. 화면: «할 일» 기본 탭 · «고객 확인 대기» 탭 · «배송완료» 창(운송사 선택 입력·안내 줄) · 월 정산/직영 회색 꼬리표 · «결제 관리 →» · Trade Invoices «받을 돈» 보기 · 보드 빈 «보냄» 칸 숨김.
+- 검증: health-check 561/561 · verify-all --full 24/25(실패 = 배포 준비 칸: 배포 기록 파일) · 고장주입 서버 9/9 + 화면 1 + 메일 2통 1 · jest 서버 7/7(새)·화면 50/50 · e2e seller-one-step-delivery 1440·390 재시도 없이 3회 연속 · print-guard 8/8 · 운영 읽기: 옛 shipped 2건(브랜드 13·2) 전부 다 보낸 상태.
+- ⚠ DEVELOPMENT_PLAN.md 항목은 아직 안 넣음 — 넣으면 Fable 마커가 죽는다(작업기록만 지문 제외). /개발완료 때 같이 넣는다.
+- 남김(Fable): ①health-check H6 에 반품·환불 대기 «할 일» 단정 추가 ②«결제 관리 →» 를 앱 안 이동으로 ③낡은 e2e 픽스처: seller-cancel-refund(확인용 CANCEL 주문이 11-26 자동 완료·결제됨) · seller-hold 390(폰은 카드인데 tr 로 찾음) ④jest store-cost-base-quantity ③(기대 29.9 실제 31.9 — 이번 변경과 무관).
+- 운영 반영: 다음 배포 때(마이그 없음 · SW 버전은 배포 준비 때).
 
+### ✅ 답 기다림 (이전·해결): AI 테스트 묶음(PIN·쿠폰 4건) — 항목 4 확인 주소가 없는 화면 [Claude Code · 작업방 e662c418 · 2026-12-11]
+- 무엇: 상황판 «AI 테스트 묶음» 4건을 서버 크롬(데스크탑·휴대폰)으로 확인. 코드 변경 0.
+- 결과: PIN 새로 정하기(매장 관리자) 통과 · 쿠폰 이름 일부로 적용 통과(데스크탑·휴대폰) · 시스템 관리자 줄은 시험 역할 없어 못 봄 · 항목 4 확인 주소 `/pos/terminal` 은 «This page does not exist»(기능은 `/restaurant/38/pos-terminal` 에서 됨).
+- 시험 데이터: 데모 매장 38 쿠폰 #683 AICHKLUNCH5 «AI Check Lunch (test)»(12-31 만료) · chk-linked-admin 매장 38 PIN 설정됨.
+- 12-12 Irene «권고대로» → 안 고침(틀린 것은 보고 링크 하나뿐 · 앱 안에 /pos/terminal 링크 0).
+
+### ✅ 완료: 스탭밀 한도(1인 1끼 / 1인 1일) — Fable gate 2차 PASS · 미커밋(마커 유지) [Claude Code · 작업방 4fc0e384 · 2026-12-12]
+- 무엇: docs/STAFF_MEAL_ALLOWANCE_DESIGN.md (Fable 설계 · Irene «권고대로 진행») 구현. 개발만.
+- 서버: 개발 DB orders 칸 2개(migrate-staff-meal-allowance.js · registry deploy · nullable 멱등) · utils/staffMealAllowance.js · 원장 planStaffMeal · orders-payment 직원 목록/미리보기/분할 400 · dashboard 집계 비례·정산서 · profitabilityMath · store.js/restaurants-crud.js 설정 정리 · 손님·생성 본문 staff_meal 칸 버림(모델 훅) · 인스펙션 O-INT-007/008 · health-check security 새 검사.
+- 화면: SettingsPage 한도 칸 · PaymentModal + StaffMealLimitPanel · 정산서 인쇄 회사/직원 부담·사람별 · LiveOrders 배지 · 4언어 · 새 e2e dev-frontend/e2e/staff-meal-limit.spec.js(미추적 — 커밋 때 포함).
+- 검사: 빌드 1회(20:46) · e2e A·B 연속 3회 2/2 · typecheck 신규 0 · jest 81/81 · verify-all --full 24/25(mount sweep 크래시 0 · ✗=배포 기록 파일 없음, 배포 준비 몫) · print-guard 8/8 · design-guard 신규 0 · 고장 주입 전부 반증.
+- 기능 밖 수정: services/todos/kinds.js new_orders created_at → createdAt(Fable 수용).
+- Fable 확인 불가: 카드 단말기로 차액만 승인하는 실기기 경로 — 단말기 매장에서 한도 켜기 전 1회 확인.
+- 배포 준비 때: 배포 기록 파일에 이 건 + 마이그 migrate-staff-meal-allowance.js. DEVELOPMENT_PLAN 갱신은 /개발완료 때(지금 고치면 Fable 마커 무효).
 ### ✅ 완료 (2026-12-12 00:00 점검 · 실행 2026-12-11 16:00 UTC) — 정기 점검 12/12 /개발시작 (개발완료 건너뜀) [Claude Code · 백그라운드 작업방 1806a39f]
 - 개발완료 안 함: 같은 폴더 일하는 방 없음(pid 있는 /var/www 방은 이 방뿐) · 마지막 /개발완료(c9c0c0a8e) 뒤 코드 변경 0 — 배포 기록 커밋 2개(e6bd48629·8fc35ea1e)와 작업기록뿐 → 개발완료할 것 없음. 작업기록·앞선 커밋 2개만 «정기 점검 작업기록» 커밋으로 올림
 - 운영 배포 상태: 운영 sw 6.36-payroll-20261205 (12-11 배포 버튼으로 나감 · 확인)
@@ -28,11 +65,12 @@
   - unprinted_orders 없음 → 손님 주문 누락 근거 없음
 - 개발시작 분기 C: 진행 중 없음(🕓 앱 알림 = Irene Firebase 카드 기다림 · ⏸ 스탭밀 = Irene 답 기다림) · 다음 확정 작업 없음 — 지시 대기
 
-### ⏸ 답 기다림: 스탭밀 금액 기준 + 초과분 결제 — 설계 시작할지 [Claude Code · 작업방 4fc0e384 · 2026-12-11]
+### (이전) 답 기다림: 스탭밀 한도 설계 — 이대로 구현 시작할지 → Irene «권고대로 진행해 줘» (이전 질문 «설계 시작할지» → Irene «1인 1끼 또는 1인 1일 둘다 한도 선택 가능해야 해») [Claude Code · 작업방 4fc0e384 · 2026-12-11]
 - 무엇: Irene «스탭밀 가격 기준 만들고 그 금액 이상은 결제시키는 거 가능해? 어떻게 생각해?» → 조사 + Fable 의견만(코드 변경 0).
 - 실측: 스탭밀 = POS 결제수단 staffMeal, 주문 통째 · 1인분마다 직원 이름 · 대시보드/스탭밀 정산/수익성은 주문 단위(order.payment_method)로 가름 · 주문 대표 결제수단 = 첫 결제(orders-payment.js ~496) → 섞인 주문은 지금 코드로는 잘못 집계 · 마감은 결제 줄 단위라 거의 그대로.
 - Fable 권고: 1인 1끼 한도(결제 설정 Staff Meal 칸, 비우면 지금과 같음) · 한도 = 이름 적힌 직원 수 × 1인 한도 · 차액만 현금/카드로(일반 매출) · 세금 포함 최종 금액 기준 · 1차엔 매니저 예외 없음 · 인쇄 보호 파일 무접촉. 크기 중~대, Fable 설계1+검증1.
-- 답이 오면: «권고대로» → Fable 설계 문서(docs/) → 구현 → 검증. 다른 답이면 그대로 Fable 에 전달해 설계.
+- Fable 설계 문서: docs/STAFF_MEAL_ALLOWANCE_DESIGN.md (끔/1인 1끼/1인 1일 · 차액만 결제 · 직원 목록 선택 · 영수증 1차 무변경 · 한도 켠 매장은 오프라인·Split 일부·부분결제 스탭밀 막음 · orders 칸 2개).
+- 답이 오면: «예» → 문서 순서대로 구현(DB 칸·계산 → 결제 장부 → 집계 4곳 → 설정·결제 창·정산서) → 검증 → Fable 검증 1회. 다른 답이면 원문 그대로 Fable 에 전달.
 
 
 ### ✅ 운영 배포 끝 (2026-12-11 13:10 UTC · 버튼 run depmxizda8w · result ok · 표식 12-06 15:09 → 12-11 12:53 · 운영 sw 6.36-payroll-20261205 · 기록 보관 커밋 8fc35ea1e) — «운영 배포 밀림 4일째» 답(Irene «권고대로» = 배포 버튼) [Claude Code · 작업방 39ce5e08]

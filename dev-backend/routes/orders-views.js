@@ -234,13 +234,18 @@ router.get('/restaurant/:restaurantId/counts', authenticateToken, checkRestauran
     }
 
     // Use raw SQL for efficient counting and statistics
+    // rev_* = 스탭밀 뺀 매출(Reports 와 같은 규칙 · utils/staffMealAllowance) — 위 숫자줄 Total/Avg/Max 용. 탭 배지 count 는 그대로.
+    const SMA = require('../utils/staffMealAllowance');
     const [results] = await sequelize.query(`
       SELECT
         status,
         COUNT(*) as count,
         SUM(total_amount) as total_sales,
         AVG(total_amount) as avg_amount,
-        MAX(total_amount) as max_amount
+        MAX(total_amount) as max_amount,
+        SUM(${SMA.REVENUE_SQL}) as rev_sales,
+        SUM(CASE WHEN ${SMA.FULL_STAFF_MEAL_SQL} THEN 0 ELSE 1 END) as rev_count,
+        MAX(CASE WHEN ${SMA.FULL_STAFF_MEAL_SQL} THEN 0 ELSE ${SMA.REVENUE_SQL} END) as rev_max
       FROM orders
       WHERE restaurant_id = :restaurantId
         AND (is_deleted = false OR is_deleted IS NULL)
@@ -270,12 +275,14 @@ router.get('/restaurant/:restaurantId/counts', authenticateToken, checkRestauran
     let completedSales = 0;
     let totalOrderCount = 0;
     let maxAmount = 0;
+    let revSales = 0;
+    let revCount = 0;
 
     // Calculate counts and statistics
     results.forEach(row => {
       const count = parseInt(row.count) || 0;
       const sales = parseFloat(row.total_sales) || 0;
-      const rowMax = parseFloat(row.max_amount) || 0;
+      const rowMax = parseFloat(row.rev_max) || 0;
 
       counts.all += count;
       counts[row.status] = count;
@@ -284,6 +291,8 @@ router.get('/restaurant/:restaurantId/counts', authenticateToken, checkRestauran
       // Exclude cancelled from statistics (LiveOrders shows all non-cancelled)
       if (row.status !== 'cancelled') {
         totalOrderCount += count;
+        revSales += parseFloat(row.rev_sales) || 0;
+        revCount += parseInt(row.rev_count) || 0;
         if (rowMax > maxAmount) {
           maxAmount = rowMax;
         }
@@ -299,11 +308,9 @@ router.get('/restaurant/:restaurantId/counts', authenticateToken, checkRestauran
       }
     });
 
-    // Calculate average (excluding cancelled orders)
-    const salesExcludingCancelled = results
-      .filter(row => row.status !== 'cancelled')
-      .reduce((sum, row) => sum + (parseFloat(row.total_sales) || 0), 0);
-    const avgAmount = totalOrderCount > 0 ? salesExcludingCancelled / totalOrderCount : 0;
+    // 평균 = 스탭밀 뺀 매출 ÷ 매출로 세는 주문 수(취소·전부 스탭밀 주문 제외)
+    const salesExcludingCancelled = Math.round(revSales * 100) / 100;
+    const avgAmount = revCount > 0 ? salesExcludingCancelled / revCount : 0;
 
     res.json({
       success: true,

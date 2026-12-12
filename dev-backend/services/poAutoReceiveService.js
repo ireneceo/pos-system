@@ -32,11 +32,32 @@ function deliveredAtOf(po) {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
-/** delivered 발주가 자동 완료되는 시각 — delivered 가 아니면 null */
+const ETA_MAX_AHEAD_MS = 14 * 24 * 3600 * 1000;
+
+/**
+ * 판매자가 적은 도착 예정일(택배) — 2026-12-12 설계 §3-3 «도착 예정일 보호».
+ *   «배송완료» 한 번으로 바로 고객 확인 대기가 되므로, 택배가 오기도 전에 자동 완료되어 구매자 재고가 늘면 안 된다.
+ *   `YYYY-MM-DD` 만 있으면 그날 23:59:59Z. 날짜가 아니거나 delivered 시각보다 14일 넘게 뒤면 무시(오타 보호).
+ */
+function etaOf(po, deliveredAt) {
+  const ti = po?.tracking_info && typeof po.tracking_info === 'object' ? po.tracking_info : null;
+  const raw = ti ? (ti.estimated_arrival || ti.est_arrival) : null;
+  if (!raw || typeof raw !== 'string') return null;
+  const s = raw.trim();
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(`${s}T23:59:59Z`) : new Date(s);
+  if (Number.isNaN(d.getTime())) return null;
+  if (deliveredAt && d.getTime() - deliveredAt.getTime() > ETA_MAX_AHEAD_MS) return null;
+  return d;
+}
+
+/** delivered 발주가 자동 완료되는 시각 — delivered 가 아니면 null. 기점 = max(배송완료 시각, 도착 예정일) */
 function autoReceiveDeadlineOf(po) {
   if (!po || po.status !== 'delivered') return null;
   const at = deliveredAtOf(po);
-  return at ? new Date(at.getTime() + AUTO_RECEIVE_HOURS * 3600 * 1000) : null;
+  if (!at) return null;
+  const eta = etaOf(po, at);
+  const base = eta && eta.getTime() > at.getTime() ? eta : at;
+  return new Date(base.getTime() + AUTO_RECEIVE_HOURS * 3600 * 1000);
 }
 
 /** 응답 객체(plain)에 auto_receive_at 을 붙인다 — 목록·상세 공용 */
@@ -160,6 +181,7 @@ module.exports = {
   AUTO_RECEIVE_HOURS,
   deliveredAtOf,
   autoReceiveDeadlineOf,
+  etaOf,
   attachAutoReceiveAt,
   autoReceiveLabel,
   autoReceiveOne,

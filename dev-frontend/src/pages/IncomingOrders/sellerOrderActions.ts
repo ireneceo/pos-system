@@ -80,19 +80,21 @@ export function sellerOrderButtons(row: SellerActionRow, reasons: SellerActionRe
   if (row.status === 'confirmed' && row.is_service_only) {
     out.push(A('complete', 'brand:products.fulfillment.completeAction', 'Mark complete', 'primary'));
   }
+  // 한 번에 배송완료 (2026-12-12 Fable 설계 .claude/fable-design-20261212-seller-delivery-one-step.md §4) —
+  //   전부 보내면 서버가 곧바로 «고객 확인 대기»(delivered) 로 둔다. 판매자 단추는 «배송완료» 하나.
   if (row.status === 'confirmed' && !row.is_service_only) {
-    out.push(A('ship', 'orders.actions.ship', 'Ship', 'primary'));
+    out.push(A('ship', 'orders.actions.ship', 'Mark delivered', 'primary'));
   }
   // 구매자가 먼저 받은 발주 — 출고 기록
   if (!row.shipped_at && !row.is_service_only && (row.status === 'received' || row.status === 'partial_received')) {
     out.push(A('recordDispatch', 'orders.actions.recordDispatch', 'Record dispatch', 'primary'));
   }
   if (!!row.shipped_at && (row.unshipped_count || 0) > 0) {
-    out.push(A('shipRemaining', 'orders.actions.shipRemaining', 'Ship remaining', 'primary'));
+    out.push(A('shipRemaining', 'orders.actions.shipRemaining', 'Deliver remaining', 'primary'));
   }
-  // «배송 완료» 는 전부 보낸 뒤에만
+  // «배송완료» — 옛 «배송 시작» 만 누른 주문(shipped · 전부 보냄) 전용. 새 주문은 위 ship 한 번으로 끝난다.
   if (row.status === 'shipped' && !(row.unshipped_count || 0)) {
-    out.push(A('deliver', 'orders.actions.deliver', 'Delivered', 'primary'));
+    out.push(A('deliver', 'orders.actions.deliver', 'Mark delivered', 'primary'));
   }
   if (row.status === 'shipped' || row.status === 'delivered') {
     out.push(A('tracking', 'orders.actions.editTracking', 'Edit tracking'));
@@ -179,4 +181,28 @@ export function sellerOrderAccent(alerts: SellerAlert[]): 'danger' | 'warn' | 'n
   if (alerts.some(a => a.tone === 'danger')) return 'danger';
   if (alerts.length > 0) return 'warn';
   return 'none';
+}
+
+/**
+ * 주문 줄 결제 꼬리표 (2026-12-12 설계 §6-1) — 폰 카드·PC 칸·상세 창이 같이 쓴다.
+ *   payment_mode(서버 판정): monthly = 월 정산서로 받음 · internal = 직영(결제 없음) → 회색(미결제 경고색을 쓰지 않는다)
+ *   환불(refunded)은 어떤 방식이든 지금 표시 그대로.
+ */
+export interface SellerPaymentRow {
+  payment_status?: string | null;
+  payment_mode?: 'per_order' | 'monthly' | 'internal' | string | null;
+}
+export interface SellerPaymentTag {
+  key: string;        // supplier 네임스페이스 `payment.<key>`
+  fallback: string;
+  tone: 'success' | 'warning' | 'error' | 'info' | 'neutral';
+}
+export function sellerPaymentTag(row: SellerPaymentRow): SellerPaymentTag {
+  const st = row.payment_status || 'unpaid';
+  if (st !== 'refunded') {
+    if (row.payment_mode === 'internal') return { key: 'internal', fallback: 'Internal · no payment', tone: 'neutral' };
+    if (row.payment_mode === 'monthly') return { key: 'monthly', fallback: 'Monthly statement', tone: 'neutral' };
+  }
+  const tone = st === 'paid' ? 'success' : st === 'unpaid' ? 'warning' : st === 'refunded' ? 'error' : 'info';
+  return { key: st, fallback: st, tone };
 }

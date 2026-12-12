@@ -77,6 +77,18 @@ describe('brandPerformanceMath', () => {
     expect(s.totalOrderValue).toBe(40);
     expect(s.totalOrderValueCount).toBe(5);
   });
+  test('주문 금액은 스탭밀 회사 부담 몫을 뺀다(주문 관리 Total Sales 와 같은 규칙) · 건수는 그대로', () => {
+    const [m] = computeRestaurantMetrics([rest(1)], [
+      o(1, '2026-11-01T02:00:00Z', 100, { status: 'completed', payment_method: 'cash' }),
+      o(1, '2026-11-01T02:10:00Z', 30, { status: 'completed', payment_method: 'staffMeal', staff_meal_amount: 30 }),
+      o(1, '2026-11-01T02:20:00Z', 50, { status: 'completed', payment_method: 'cash', staff_meal_amount: 20 }),
+      o(1, '2026-11-01T02:30:00Z', 40, { status: 'completed', payment_method: 'staffMeal' }),
+      o(1, '2026-11-01T02:40:00Z', 60, { status: 'pending' }),
+      o(1, '2026-11-01T02:50:00Z', 80, { status: 'served' })
+    ], range);
+    expect(m.orderValue).toBe(270);
+    expect(m.orderValueCount).toBe(6);
+  });
   test('Max Fulfillment = 매출 주문 중 가장 오래 걸린 분 · 없으면 0', () => {
     const rows = computeRestaurantMetrics([rest(1), rest(2), rest(3)], [
       o(1, '2026-11-01T02:00:00Z', 10, { served_at: '2026-11-01T02:10:00Z' }),

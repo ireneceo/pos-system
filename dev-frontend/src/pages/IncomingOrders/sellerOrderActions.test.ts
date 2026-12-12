@@ -1,4 +1,4 @@
-import { sellerOrderActions, sellerOrderButtons, sellerOrderAlerts, sellerOrderAccent, SellerActionRow } from './sellerOrderActions';
+import { sellerOrderActions, sellerOrderButtons, sellerOrderAlerts, sellerOrderAccent, sellerPaymentTag, SellerActionRow } from './sellerOrderActions';
 
 const ids = (xs: { id: string }[]) => xs.map(x => x.id);
 const prim = (row: SellerActionRow) => sellerOrderActions(row).primary?.id ?? null;
@@ -76,4 +76,26 @@ describe('sellerOrderAlerts — 급한 순서·색', () => {
     expect(sellerOrderAccent(a)).toBe('warn');
   });
   test('경고 없음 → 띠 없음', () => expect(sellerOrderAccent(sellerOrderAlerts({ status: 'received', shipped_at: 'x' }))).toBe('none'));
+});
+
+describe('한 번에 배송완료 (2026-12-12 설계 §9-1)', () => {
+  test('고객 확인 대기(delivered) → 판매자 primary 없음 · ⋯ 에 배송정보 수정', () => {
+    const r = sellerOrderActions({ status: 'delivered', shipped_at: 'x', unshipped_count: 0 });
+    expect(r.primary).toBeNull();
+    expect(ids(r.more)).toContain('tracking');
+  });
+  test('일부 배송(shipped + 미발송 2) → 나머지 배송완료', () =>
+    expect(prim({ status: 'shipped', shipped_at: 'x', unshipped_count: 2 })).toBe('shipRemaining'));
+  test('옛 «배송 시작» 주문(shipped + 미발송 0) → 배송완료(deliver)', () =>
+    expect(prim({ status: 'shipped', shipped_at: 'x', unshipped_count: 0 })).toBe('deliver'));
+  test('확정 단추 글자 = «Mark delivered»', () =>
+    expect(sellerOrderActions({ status: 'confirmed' }).primary?.fallback).toBe('Mark delivered'));
+});
+
+describe('sellerPaymentTag — 월 정산·직영은 회색, 환불은 그대로 (설계 §6-1)', () => {
+  test('monthly → 월 정산 회색', () => expect(sellerPaymentTag({ payment_status: 'unpaid', payment_mode: 'monthly' })).toMatchObject({ key: 'monthly', tone: 'neutral' }));
+  test('internal → 직영 회색', () => expect(sellerPaymentTag({ payment_status: 'paid', payment_mode: 'internal' })).toMatchObject({ key: 'internal', tone: 'neutral' }));
+  test('per_order 미결제 → 경고', () => expect(sellerPaymentTag({ payment_status: 'unpaid', payment_mode: 'per_order' })).toMatchObject({ key: 'unpaid', tone: 'warning' }));
+  test('refunded 는 방식과 상관없이 그대로', () => expect(sellerPaymentTag({ payment_status: 'refunded', payment_mode: 'monthly' })).toMatchObject({ key: 'refunded', tone: 'error' }));
+  test('값 없음 → 미결제(옛 응답)', () => expect(sellerPaymentTag({})).toMatchObject({ key: 'unpaid', tone: 'warning' }));
 });

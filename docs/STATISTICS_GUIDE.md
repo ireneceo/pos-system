@@ -362,21 +362,14 @@ const allMenuData = useMemo(() => {
 
 | 통계 | 계산 | 설명 |
 |------|------|------|
-| Total Sales | `sum(orders.total_amount)` (취소 제외) | 선택 기간 매출 합계 |
-| Avg | `Total Sales / orderCount` | 주문당 평균 금액 |
-| Max | `max(orders.total_amount)` | 최대 주문 금액 |
-| ≥RM20 | 클라이언트 계산 | RM20 이상 주문 비율 |
+| Total Sales | 취소 제외 주문의 `total_amount × f` 합 (f = 스탭밀 뺀 비율) | 선택 기간 매출 합계 — 스탭밀 회사 부담 몫 제외 |
+| Avg | `Total Sales / 매출 건수` (취소·전부 스탭밀 주문 제외) | 주문당 평균 금액 |
+| Max | 전부 스탭밀 아닌 주문 중 최대 매출 몫 | 최대 주문 금액 |
+| ≥RM20 | 클라이언트 계산 (주문 금액 그대로) | RM20 이상 주문 비율 |
 | Avg/Max/Min Serve | 클라이언트 계산 | 서빙 시간 통계 |
 
-**Backend API (`/api/orders/restaurant/:id/counts`):**
-```javascript
-// 취소 제외 통계
-const salesExcludingCancelled = results
-  .filter(row => row.status !== 'cancelled')
-  .reduce((sum, row) => sum + parseFloat(row.total_sales || 0), 0);
-
-const avgAmount = totalOrderCount > 0 ? salesExcludingCancelled / totalOrderCount : 0;
-```
+**Backend API (`/api/orders/restaurant/:id/counts`) — 2026-12-12 스탭밀 제외:**
+SQL 칸 `rev_sales`·`rev_count`·`rev_max` 가 `utils/staffMealAllowance.js` 의 `REVENUE_SQL`·`FULL_STAFF_MEAL_SQL` 을 쓴다(JS `revenuePart` 와 같은 규칙 — jest `tests/staff-meal-revenue-sql.test.js` 가 대조). 탭 배지 `counts.*` 와 `statistics.orderCount` 는 스탭밀 주문 포함 그대로. 배치도(Floor Plan) 숫자줄도 이 `statistics` 를 그대로 쓴다. 같은 규칙 목록 = `docs/STAFF_MEAL_ALLOWANCE_DESIGN.md` §4-4.
 
 ---
 
@@ -475,6 +468,6 @@ import DateRangeFilter, { PeriodType, calculateDateRange } from '../../component
 - 시험: `src/utils/brandPerformanceMath.test.ts`.
 
 ## 브랜드 실적 «주문 금액» · «최대 처리 시간» (2026-11-18)
-- **주문 금액(Order Value)** = 매장 «주문 관리»(Live Orders) 위 Total Sales 와 **같은 계산** — 서버 `routes/orders-views.js` `/restaurant/:id/counts` `statistics.totalSales`: 취소·삭제 아닌 모든 주문의 `total_amount` 합(완료 전 포함), 기간은 `order_date`(없으면 `createdAt`)의 매장 시간대 날짜. **매출(Revenue = completed·served)과 다른 값**이다.
+- **주문 금액(Order Value)** = 매장 «주문 관리»(Live Orders) 위 Total Sales 와 **같은 계산** — 서버 `routes/orders-views.js` `/restaurant/:id/counts` `statistics.totalSales`: 취소·삭제 아닌 모든 주문의 `total_amount` 합(완료 전 포함 · 2026-12-12부터 스탭밀 회사 부담 몫 제외), 기간은 `order_date`(없으면 `createdAt`)의 매장 시간대 날짜. **매출(Revenue = completed·served)과 다른 값**이다.
 - **최대 처리 시간(Max Fulfillment)** = 매출 주문의 createdAt→served_at 분 최댓값(평균과 같은 주문들 · 음수 0).
 - 계산 한 곳: `brandPerformanceMath.ts` `orderValue`·`maxServiceTime` / `summarize` `totalOrderValue`·`overallMaxServiceTime`. 시험: `src/utils/__tests__/brandPerformanceMath.test.ts`.

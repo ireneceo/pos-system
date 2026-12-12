@@ -30,7 +30,8 @@ const login = async (page, userId, role, lang) => {
   }, { t: token, r: role, lang });
 };
 const toList = async (page) => {
-  await page.goto('/pos/brand/general/incoming-orders', { waitUntil: 'networkidle' });
+  // 2026-12-12 첫 화면이 «할 일» 로 바뀜 — 끝난 확인용 주문(CANCEL)도 보이게 «전체» 탭에서 본다
+  await page.goto('/pos/brand/general/incoming-orders?tab=all', { waitUntil: 'networkidle' });
   const notNow = page.getByRole('button', { name: 'Not now' });
   if (await notNow.isVisible().catch(() => false)) await notNow.click();
   const listBtn = page.getByRole('button', { name: /^(List|목록)$/ });

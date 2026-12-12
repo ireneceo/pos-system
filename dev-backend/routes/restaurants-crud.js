@@ -1829,7 +1829,14 @@ router.put('/:id', authenticateToken, checkRestaurantAccess, async (req, res) =>
     // 가드 분기/임계값 drift 차단. 5/31 The Fire 설정 소실 사고 영구 차단.
     if (req.body.payment_settings !== undefined) {
       const r = guardPaymentSettings(req.body.payment_settings, restaurant.getDataValue('payment_settings'), req.params.id);
-      if (r.action !== 'reject') updateData.payment_settings = r.value;
+      if (r.action !== 'reject') {
+        // 스탭밀 한도 값 정리(모드 3개 · 금액 0 이상) — store.js 와 같은 함수(스탭밀 한도 설계 §5-2 · 2026-12-11)
+        const sm = r.value && typeof r.value === 'object' ? r.value.staffMeal : null;
+        if (sm && typeof sm === 'object' && Object.prototype.hasOwnProperty.call(sm, 'limit')) {
+          sm.limit = require('../utils/staffMealAllowance').sanitizeLimit(sm.limit);
+        }
+        updateData.payment_settings = r.value;
+      }
     }
     if (req.body.operation_settings !== undefined) {
       const r = guardOperationSettings(req.body.operation_settings, restaurant.getDataValue('operation_settings'), req.params.id);

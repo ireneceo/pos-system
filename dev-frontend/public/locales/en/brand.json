@@ -1128,5 +1128,12 @@
   "brandInvoicesPage.itemDescriptionTooLong": "Description must be {{max}} characters or fewer.",
   "brandInvoicesPage.tooManyItems": "Up to {{max}} items.",
   "productsTab.phoneAdd": "Add",
-  "productsTab.phoneMore": "More actions"
+  "productsTab.phoneMore": "More actions",
+  "tradeInvoices": {
+    "view": {
+      "all": "All",
+      "collect": "To collect",
+      "collectHint": "Per-order invoices of monthly-statement buyers and internal stores are left out. Monthly buyers pay through the statement."
+    }
+  }
 }

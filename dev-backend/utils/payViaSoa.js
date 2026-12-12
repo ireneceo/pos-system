@@ -99,18 +99,33 @@ async function monthlySoaTermsFor(inv) {
 
   if (inv.issuer_type === 'brand' || inv.issuer_type === 'foodcourt') {
     if (inv.payer_type !== 'restaurant') return null;
-    const isBrand = inv.issuer_type === 'brand';
-    const ownerField = isBrand ? 'brand_id' : 'foodcourt_id';
-    const termsField = isBrand ? 'brand_billing_terms' : 'foodcourt_billing_terms';
+    const { ownerField, termsField } = restaurantTermsFields(inv);
     const restaurant = await Restaurant.findByPk(inv.payer_id, { attributes: ['id', ownerField, termsField] });
-    if (!restaurant) return null;
-    if (restaurant[ownerField] !== inv.issuer_id) return null; // 그 매장의 판매자가 아니면 조건이 없다
-    const terms = restaurant[termsField];
-    if (terms?.invoice_cycle !== 'monthly_soa') return null;
-    return { seller_type: inv.issuer_type, payment_terms: terms };
+    return monthlyTermsOfRestaurant(inv, restaurant);
   }
 
   return null;
+}
+
+/** 브랜드·푸드코트 청구서가 읽는 매장 칸 이름 */
+function restaurantTermsFields(inv) {
+  const isBrand = inv.issuer_type === 'brand';
+  return { ownerField: isBrand ? 'brand_id' : 'foodcourt_id', termsField: isBrand ? 'brand_billing_terms' : 'foodcourt_billing_terms' };
+}
+
+/**
+ * 브랜드·푸드코트 → 매장 청구서의 월결제 판정(동기) — 매장 행을 이미 읽은 쪽(청구서 목록 collect_mode)이 같이 쓴다.
+ *   (2026-12-12 설계 §6-2 — monthlySoaTermsFor 에서 기계적으로 뽑음, 동작 변경 0)
+ */
+function monthlyTermsOfRestaurant(inv, restaurant) {
+  if (!inv || !restaurant) return null;
+  if (inv.issuer_type !== 'brand' && inv.issuer_type !== 'foodcourt') return null;
+  if (inv.payer_type !== 'restaurant') return null;
+  const { ownerField, termsField } = restaurantTermsFields(inv);
+  if (restaurant[ownerField] !== inv.issuer_id) return null; // 그 매장의 판매자가 아니면 조건이 없다
+  const terms = restaurant[termsField];
+  if (terms?.invoice_cycle !== 'monthly_soa') return null;
+  return { seller_type: inv.issuer_type, payment_terms: terms };
 }
 
 /** 개별 결제 대신 정산서(SOA)로만 내야 하는 청구서인가. */
@@ -134,4 +149,18 @@ async function blockPayViaSoa(invoice, res) {
   return true;
 }
 
-module.exports = { monthlySoaTermsFor, payViaSoa, blockPayViaSoa, soaBundleKind, manualBundleWhere, lockedInLiveSoa, MANUAL_EXCLUDED_CATEGORIES, MANUAL_BUNDLE_STATUSES };
+/**
+ * 판매자 청구서 목록 «받을 돈» 구분 (2026-12-12 설계 §6-2) — 표시·거르기용.
+ *   'statement' 월 정산서 · 'internal' 직영(결제 없음) · 'monthly' 월 정산 고객의 건별 청구서(정산서로 받음) · 'per_order' 건별로 받을 돈
+ *   restaurant = 이미 읽은 매장 행(ownerField·termsField 칸 포함) — 줄마다 쿼리하지 않는다.
+ */
+function collectModeOf(inv, restaurant) {
+  if (!inv) return 'per_order';
+  if (inv.invoice_category === 'soa') return 'statement';
+  if (inv.payment_method === 'internal') return 'internal';
+  if (inv.parent_soa_invoice_id) return 'monthly';
+  if (monthlyTermsOfRestaurant(inv, restaurant)) return 'monthly';
+  return 'per_order';
+}
+
+module.exports = { collectModeOf, restaurantTermsFields, monthlySoaTermsFor, monthlyTermsOfRestaurant, payViaSoa, blockPayViaSoa, soaBundleKind, manualBundleWhere, lockedInLiveSoa, MANUAL_EXCLUDED_CATEGORIES, MANUAL_BUNDLE_STATUSES };

@@ -222,7 +222,9 @@
       "received": "已收货",
       "cancelled": "已取消",
       "completed": "已完成",
-      "all": "全部"
+      "all": "全部",
+      "todo": "待办",
+      "delivered": "待买家确认"
     },
     "table": {
       "poNumber": "PO 编号",
@@ -241,13 +243,13 @@
     "actions": {
       "view": "查看",
       "confirm": "确认",
-      "ship": "开始配送",
+      "ship": "标记已送达",
       "reject": "拒绝",
       "deliver": "标记已送达",
       "editTracking": "编辑追踪",
       "recordDispatch": "记录配送",
       "amend": "修改项目",
-      "shipRemaining": "发送剩余商品",
+      "shipRemaining": "其余已送达",
       "correct": "更正发货数量",
       "print": "打印",
       "returnItems": "处理退货",
@@ -262,20 +264,22 @@
       "cancel": "取消"
     },
     "ship": {
-      "title": "开始配送",
+      "title": "标记为已送达",
       "carrier": "承运商",
       "carrierPlaceholder": "如 DHL、Pos Laju、自送",
       "trackingNumber": "运单号",
       "trackingPlaceholder": "可选",
       "estArrival": "预计送达日期",
       "notes": "备注",
-      "submit": "开始配送",
+      "submit": "标记已送达",
       "cancel": "取消",
-      "itemsLabel": "本次发货的商品",
-      "leftForLater": "未勾选的商品将保持“未发货”——之后用“发送剩余商品”发出。",
-      "selectAtLeastOne": "请至少选择一个要发货的商品",
+      "itemsLabel": "本次送达的商品",
+      "leftForLater": "未勾选的商品保持未送达——稍后用«其余已送达»完成。",
+      "selectAtLeastOne": "请至少选择一项商品",
       "stockShortNote": "{{count}} 项库存不足——发货后库存将为负",
-      "carrierSelect": "— 选择承运商或输入自定义名称 —"
+      "carrierSelect": "— 选择承运商或输入自定义名称 —",
+      "save": "保存",
+      "afterNote": "订单将进入«待买家确认»。买家 3 天内未确认则自动完成。"
     },
     "reject": {
       "title": "拒绝订单",
@@ -581,7 +585,9 @@
       "nothingNeedsAttention": "没有需要处理的订单。",
       "share": "分享",
       "deliveryHistory": "配送记录"
-    }
+    },
+    "emptyTodo": "目前没有待办事项。",
+    "paymentLink": "收款管理 →"
   },
   "tradeInvoicesPage": {
     "title": "交易发票",
@@ -654,7 +660,8 @@
     "delivered": "已送达",
     "completed": "已完成",
     "partiallyCompleted": "部分完成",
-    "awaitingOwner": "等待业主批准"
+    "awaitingOwner": "等待业主批准",
+    "partlyDelivered": "部分送达"
   },
   "nav": {
     "direct": "外部供应商",
@@ -716,7 +723,9 @@
   "payment": {
     "unpaid": "未付款",
     "paid": "已付款",
-    "refunded": "已退款"
+    "refunded": "已退款",
+    "monthly": "月结",
+    "internal": "直营 · 无需付款"
   },
   "share": {
     "button": "分享给门店",

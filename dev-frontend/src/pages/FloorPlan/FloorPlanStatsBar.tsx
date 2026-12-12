@@ -135,7 +135,8 @@ const FloorPlanStatsBar: React.FC<FloorPlanStatsBarProps> = ({ tables, tableStat
         });
         if (res.ok) {
           const data = await res.json();
-          const stats = data.statistics || data;
+          // 매출 Sales/Avg/Max = 라이브오더 숫자줄과 같은 서버 값(스탭밀 제외 · 2026-12-12). 응답 위치는 data.data.statistics.
+          const stats = (data && data.data && data.data.statistics) || null;
 
           // 2026-06-03 FIX: 통계 전부 0 버그 — 기존 `status=all` 은 백엔드가 status='all'
           // 로 필터해 0건, `startDate/endDate`(camel)도 백엔드는 안 읽음(snake_case 만).
@@ -154,12 +155,8 @@ const FloorPlanStatsBar: React.FC<FloorPlanStatsBarProps> = ({ tables, tableStat
             orderCount = Array.isArray(orders) ? orders.length : 0;
 
             if (Array.isArray(orders) && orders.length > 0) {
-              // 받은 주문(취소 제외) 매출 집계 — 라이브오더와 동일 기준(완료 여부 무관, 받으면 포함).
+              // 받은 주문(취소 제외) — 건수·≥기준% 는 주문 금액 그대로. 매출 Sales/Avg/Max 는 아래에서 서버 값(스탭밀 제외)으로.
               const received = orders.filter((o: any) => o.status !== 'cancelled');
-              const amounts = received.map((o: any) => parseFloat(o.total_amount) || 0);
-              totalSales = amounts.reduce((a: number, b: number) => a + b, 0);
-              avgAmount = received.length > 0 ? totalSales / received.length : 0;
-              maxAmount = amounts.length > 0 ? Math.max(...amounts) : 0;
               orderCount = received.length;
 
               // Calculate serve times — MATCH Live Orders exactly: served_at − createdAt.
@@ -186,6 +183,12 @@ const FloorPlanStatsBar: React.FC<FloorPlanStatsBarProps> = ({ tables, tableStat
               const above = validOrders.filter((o: any) => parseFloat(o.total_amount) >= threshold).length;
               abovePercent = validOrders.length > 0 ? parseFloat(((above / validOrders.length) * 100).toFixed(1)) : 0;
             }
+          }
+
+          if (stats) {
+            totalSales = Number(stats.totalSales) || 0;
+            avgAmount = Number(stats.avgAmount) || 0;
+            maxAmount = Number(stats.maxAmount) || 0;
           }
 
           setOrderStats({
