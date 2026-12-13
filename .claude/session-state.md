@@ -1,14 +1,13 @@
 ## 현재 작업 상태
-**마지막 업데이트:** 2026-12-13 (/개발완료 · 작업방 eb65eabd)
-**작업 상태:** 완료 — 12/13 묶음 커밋: 매니저 추가 길이 검사·휴대폰 오류 표시(eb65eabd · Fable PASS) · 매출 «오늘» 매장 시간대(67d41cef) · 12-13 운영 배포 기록 보관 (개발서버·미배포)
+**마지막 업데이트:** 2026-12-14 (12/14 정기 점검 /개발완료 · 작업방 4e2cf5d3)
+**작업 상태:** 완료 — 안드로이드 앱 알림 개인정보처리방침 한 줄(4언어) · Play 신고 답안 · google-services.json 커밋 (bcb7da43 일 · 개발서버·미배포)
 
 ### 완료된 작업 (이번 묶음)
-- [Claude Code] 매니저 추가 창: 휴대폰 오류·겹침 단추 보이게 · 아이디 50/이메일 100/이름 255/전화 20 넘으면 400 안내 · health-check 1건 — Fable gate PASS (작업방 eb65eabd)
-- [Claude Code] 매출 화면 «오늘»·«이번 달» 을 매장 시간대로 — 플로어플랜·브랜드/푸드코트 대시보드 (작업방 67d41cef)
-- 운영 배포 2026-12-13 05:54(b999a0eb4) 기록 보관 — 이 묶음 코드는 그 배포에 안 들어감(다음 배포 때)
+- [Claude Code] 개인정보처리방침 «알림 토큰(Google FCM)» 4언어 · mobile-app/store app-content·data-safety·app-access · google-services.json (작업방 bcb7da43)
+- 검사(4e2cf5d3): health-check 564/564 · print-guard 8/8 · design-guard 신규 0 · i18n 통과 · check-sensitive-diff 비대상(안전망 1건 health-check.js = 앞 커밋 몫)
 
 ### 진행 중인 작업
-- 🕓 안드로이드 앱 알림(FCM) — Irene «Play Console 0.5.0 내부 테스트» 카드 todomxkhdzs6 기다림 (작업방 bcb7da43) · mobile-app/android/app/google-services.json 은 커밋 안 함(앱 설정 키 파일 · 그 방 몫)
+- ✅ 안드로이드 앱 알림(FCM) — Play 내부 테스트 0.5.0 출시(12-13) · 운영 FCM 열쇠·.env 2줄 들어감(12-13 Irene 명령 · isConfigured true · 운영 /api/health 200) · 남은 것: 폰 확인(Irene 판단) → 다음 배포(방침 알림 토큰 문장) 뒤 Data safety 제출 → 프로덕션 트랙 · google-services.json 은 /개발완료 때 커밋 (작업방 bcb7da43)
 
 ### 다음 확정 작업
 - 매니저 «수정»(PUT /api/brands/:id/staff/:userId) 길이 초과 시 4칸 모두 500 «Data too long» — POST 와 같은 검사를 공용 함수로 묶어 PUT 에도(Fable 권고 · 작은 수정이라 Fable 재호출 불필요) [eb65eabd 실측]
@@ -164,7 +163,17 @@
 - 🔒 POSTerminalPage.tsx(공유 보호파일) 비인쇄 줄만 변경(인쇄 블록 2594~2961 무접촉) → Fable gate 후 print-guard bless 예정.
 - 확인: 빌드 2회 성공 · 폰/1024/1440 콘솔 오류 0 · 알림 판정 A(실제 빈칸 2)=보임 / B(지운 주방만)=안 보임 / C(지운+실제 1)=실제 1만 · 쿠폰 POS 켠 뒤 만든 쿠폰이 다음 포커스에 보임(시험 쿠폰 615 지움).
 
-### 🕓 나중에 — 직접 할 일 «Play Console 에 앱 0.5.0 내부 테스트로 올리기» 기다림: 안드로이드 앱 알림(FCM) [Claude Code · 작업방 bcb7da43 · 2026-12-12]
+### ✅ 안드로이드 앱 알림(FCM) — 운영 열쇠 들어감 · 내부 테스트 폰 확인만 남음 [Claude Code · 작업방 bcb7da43 · 2026-12-13]
+- 12-13 Irene 가 이 방에서 명령 실행 → 운영 «FCM 설정: true» · 운영 /api/health 200 · /pos 200. 열쇠 위치 운영 `/home/irene/secrets/purplehere-fcm-service-account.json`(600).
+- 다음 할 일: ① Irene 폰 확인(내부 테스트 앱 · 알림 도착·눌러 이동·종이 인쇄) ② 다음 배포에 방침 알림 토큰 문장 실림 → `https://purplehere.com/privacy` 에서 «Firebase Cloud Messaging» 확인 뒤 Data safety 제출(`mobile-app/store/app-content.md` §7) ③ 그 뒤 프로덕션 트랙 + 피드 게시(`build-release.sh --publish-feed --min-code 10`).
+- (아래는 그전 기록 — 답 기다림 끝남)
+- 무엇을: 운영 서버에 FCM 열쇠(~/secrets/purplehere-fcm-service-account.json, 600) + 운영 .env 2줄 + production-backend 재시작 + isConfigured 확인 — 명령 하나(상황판 act 질문 askmxloljad, `claude attach bcb7da43` 에 `!` 로 붙임). 운영 쓰기라 이 방은 못 함. .env 는 배포 rsync 제외라 배포에 안 지워짐.
+- 왜: 이게 없으면 Play 내부 테스트 0.5.0 폰에서 «켜짐인데 알림 0».
+- 답이 오면: 출력 «FCM 설정: true» 확인 → 폰 확인(알림 도착·눌러 이동·종이 인쇄)을 «확인할 곳» 으로 보고. false·오류면 빠진 것을 다시 안내.
+- 12-13 Irene: Play 내부 테스트에 0.5.0(code 11) 출시(경고 2 · 오류 0) — 이 방은 Play 화면을 못 읽어 확인 못 함(메모 기준). 앱 콘텐츠 신고 10개가 처음부터 안 돼 있어 → 답안 `mobile-app/store/app-content.md`(10개 + 광고 ID) 작성 · `data-safety.md` 기기 ID 줄에 알림 토큰 · `app-access.md` 알림 안내 한 줄.
+- 개인정보처리방침에 «알림 토큰(Google FCM)» 한 줄 4언어 추가(PrivacyPolicyPage.tsx · locales landing.json `privacyPolicyPage.pushNotificationToken`) · 빌드 성공 · 개발서버 반영. **Data safety 제출은 이 문장이 운영에 실린 뒤(다음 배포)**. i18n 통과 · print-guard 8/8 · design-guard 신규 0.
+
+### (이전) 🕓 나중에 — 직접 할 일 «Play Console 에 앱 0.5.0 내부 테스트로 올리기» 기다림: 안드로이드 앱 알림(FCM) [Claude Code · 작업방 bcb7da43 · 2026-12-12]
 - Irene Firebase 카드 끝(읽기로 확인: 프로젝트 purplehere-pos · 두 패키지 · 서비스 계정 열쇠).
 - 열쇠 → `/opt/secrets/purplehere-fcm-service-account.json`(600) · `mobile-app/android/app/google-services.json` 복사(커밋 대상, 열쇠는 절대 아님) · 개발 .env 2줄 + pm2 restart · 인증 통과(가짜 토큰 400 INVALID_ARGUMENT).
 - 에뮬레이터 실측(시험 스크립트 `$CLAUDE_JOB_DIR/tmp/run-push-e2e.js`): google_apis 11/11 — 토큰·화면 켜기→fcm 줄·앱 내린 채 시험 알림 도착(ph_general)·정식 패키지 제한 반증(안 옴)·앞에 있을 때 OS 알림 0·order_new=ph_urgent·알림 탭→새로고침 없이 이동. AOSP(Google 서비스 없음) 5/5 — 안 죽음·안내 문구·서버 줄 0.
@@ -177,8 +186,8 @@
 
 #### 다음 배포 때 필요한 준비 — 안드로이드 앱 알림 (Fable 권고 순서 · ⛔ 2 없이 5 금지)
 1. (끝) V-6 왕복.
-2. 운영 서버에 열쇠 파일(같은 Firebase 프로젝트라 같은 파일 · 서버끼리 복사 · 600 · 채팅·상황판 금지) + 운영 .env `FCM_SERVICE_ACCOUNT_FILE=…` · `FCM_ANDROID_PACKAGE=com.purplehere.pos.mobile` → pm2 env 다시 읽혀 재시작 → 운영에서 isConfigured true 읽기 확인. (운영 쓰기 — 배포 방 또는 Irene 터미널)
-3. Play 내부 테스트 0.5.0 + 데이터 보안(카드 todomxkhdzs6 · 2 와 나란히 가능, 폰 확인은 2 뒤에만 의미).
+2. (끝 12-13 · isConfigured true) 운영 서버에 열쇠 파일(같은 Firebase 프로젝트라 같은 파일 · 서버끼리 복사 · 600 · 채팅·상황판 금지) + 운영 .env `FCM_SERVICE_ACCOUNT_FILE=…` · `FCM_ANDROID_PACKAGE=com.purplehere.pos.mobile` → pm2 env 다시 읽혀 재시작 → 운영에서 isConfigured true 읽기 확인. (운영 쓰기 — 배포 방 또는 Irene 터미널)
+3. (끝 12-13) Play 내부 테스트 0.5.0. 앱 콘텐츠 10개 신고는 `mobile-app/store/app-content.md` — Data safety 는 방침 알림 토큰 문장이 운영에 실린 뒤.
 4. 내부 테스트 앱 + 운영 서버로 폰 확인: 알림 도착 · 눌러서 이동 · 종이 인쇄.
 5. 그 뒤에만 Play 프로덕션 트랙 + 피드 게시(`--min-code 10` 유지).
 - 그 전까지 운영 0.5.0 사용자는 «켜짐인데 알림 0»(서버가 fcm_not_configured 로만 기록) — 그래서 순서로 막는다. 0.4.2 이하는 영향 없음.

@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "173096524867",
+    "project_id": "purplehere-pos",
+    "storage_bucket": "purplehere-pos.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:173096524867:android:e0aebe068f3b82c589c8f6",
+        "android_client_info": {
+          "package_name": "com.purplehere.pos.mobile"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDI4oD5WPSQsfbgaBelAHoKmrYAVkrrV_U"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:173096524867:android:b1b4908e2f7097fb89c8f6",
+        "android_client_info": {
+          "package_name": "com.purplehere.pos.mobile.dev"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDI4oD5WPSQsfbgaBelAHoKmrYAVkrrV_U"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

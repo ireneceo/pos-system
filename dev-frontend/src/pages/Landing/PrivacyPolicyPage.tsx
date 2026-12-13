@@ -225,6 +225,7 @@ const PrivacyPolicyPage: React.FC = () => {
               <ListItem>{t('landing:privacyPolicyPage.usagePatternsAndFeatureInteractions')}</ListItem>
               <ListItem>{t('landing:privacyPolicyPage.errorLogsAndDiagnosticData')}</ListItem>
               <ListItem>{t('landing:privacyPolicyPage.printDiagnosticDeviceId', 'A random identifier created by the app for each device, used only to diagnose printing (for example, which tablet failed to print)')}</ListItem>
+              <ListItem>{t('landing:privacyPolicyPage.pushNotificationToken', 'A notification token issued by Google Firebase Cloud Messaging when you turn on notifications in the Android app, used only to deliver order and account notifications to that device; it is no longer used once you sign out or turn notifications off')}</ListItem>
             </List>
           </Section>
 

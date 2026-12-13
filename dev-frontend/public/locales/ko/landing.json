@@ -1838,6 +1838,7 @@
   "privacyPolicyPage.menuPhotosYouUpload": "올리신 사진(메뉴·상품 이미지 등)",
   "privacyPolicyPage.inAppMessages": "앱 안에서 보내신 메시지와 문의",
   "privacyPolicyPage.printDiagnosticDeviceId": "앱이 기기마다 만드는 무작위 식별값 — 인쇄 문제 진단(예: 어느 태블릿이 인쇄에 실패했는지)에만 사용",
+  "privacyPolicyPage.pushNotificationToken": "안드로이드 앱에서 알림을 켜면 Google Firebase 클라우드 메시징이 발급하는 알림 토큰 — 그 기기로 주문·계정 알림을 보내는 데만 사용하며, 로그아웃하거나 알림을 끄면 더 이상 쓰지 않습니다",
   "privacyPolicyPage.deletionRequestRetention": "삭제를 요청하시면 30일 안에 개인 프로필을 삭제하거나 알아볼 수 없게 처리하고, 법이 요구하는 기록만 위 기간 동안 보관합니다",
   "forgotPasswordPage.emailOrUsername": "이메일 또는 아이디",
   "forgotPasswordPage.noEmailHint": "링크는 계정에 등록된 이메일로 갑니다. 이메일이 없는 직원은 매니저에게 비밀번호 재설정을 요청하세요.",

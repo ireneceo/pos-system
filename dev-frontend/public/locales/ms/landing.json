@@ -1838,6 +1838,7 @@
   "privacyPolicyPage.menuPhotosYouUpload": "Foto yang anda muat naik, seperti imej menu dan produk",
   "privacyPolicyPage.inAppMessages": "Mesej dan permintaan sokongan yang anda hantar dalam aplikasi",
   "privacyPolicyPage.printDiagnosticDeviceId": "Pengecam rawak yang dicipta oleh aplikasi bagi setiap peranti, digunakan hanya untuk mendiagnosis masalah cetakan (contohnya, tablet mana yang gagal mencetak)",
+  "privacyPolicyPage.pushNotificationToken": "Token pemberitahuan yang dikeluarkan oleh Google Firebase Cloud Messaging apabila anda menghidupkan pemberitahuan dalam aplikasi Android, digunakan hanya untuk menghantar pemberitahuan pesanan dan akaun ke peranti itu; ia tidak lagi digunakan selepas anda log keluar atau mematikan pemberitahuan",
   "privacyPolicyPage.deletionRequestRetention": "Jika anda meminta pemadaman, kami memadam atau menjadikan tanpa nama profil peribadi anda dalam masa 30 hari dan hanya menyimpan rekod yang dikehendaki oleh undang-undang, untuk tempoh di atas",
   "forgotPasswordPage.emailOrUsername": "E-mel atau nama pengguna",
   "forgotPasswordPage.noEmailHint": "Pautan dihantar ke e-mel akaun anda. Kakitangan tanpa e-mel: minta pengurus anda menetapkan semula kata laluan.",

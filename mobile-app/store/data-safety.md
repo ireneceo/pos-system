@@ -19,7 +19,7 @@
 | Photos | 메뉴 사진 업로드 | 선택 | App functionality | 메뉴 이미지 업로드 |
 | Messages › Other in-app messages | 앱 안 Inbox·문의 | 선택 | App functionality | pages/Inbox/InboxPage.tsx |
 | App activity › App interactions | 화면 사용 통계 | 선택(쿠키 동의) | Analytics | utils/tracking.ts — 마케팅 경로에서만 GTM(Google Analytics G-LTTLKH1J85) + Consent Mode · 앱 화면(/pos 등)은 미로드 |
-| Device or other IDs | 인쇄 진단용 기기 ID(앱이 만든 무작위 값) | 필수 | App functionality(인쇄 상태 진단) | utils/printDiagnostics.ts `print_device_id` |
+| Device or other IDs | ① 인쇄 진단용 기기 ID(앱이 만든 무작위 값) ② 알림 토큰(FCM 등록 토큰 — 0.5.0 부터, 알림을 켤 때만) | 필수(①) · 선택(②) → Play 에는 한 줄이라 **필수** 로 | App functionality(인쇄 상태 진단 · 그 기기로 알림 보내기) | ① utils/printDiagnostics.ts `print_device_id` ② dev-frontend/src/services/push.ts → POST /api/push/subscribe `transport:'fcm'` · push_subscriptions |
 
 ## 수집 안 함
 위치 · 연락처 · 건강 · 파일·문서 · 캘린더 · 음성 · 웹 기록 · 크래시 로그(별도 SDK 없음). 카메라 권한 없음(매니페스트에 CAMERA 없음).

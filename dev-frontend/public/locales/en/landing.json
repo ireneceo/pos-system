@@ -1827,6 +1827,7 @@
   "privacyPolicyPage.menuPhotosYouUpload": "Photos you upload, such as menu and product images",
   "privacyPolicyPage.inAppMessages": "Messages and support requests you send inside the app",
   "privacyPolicyPage.printDiagnosticDeviceId": "A random identifier created by the app for each device, used only to diagnose printing (for example, which tablet failed to print)",
+  "privacyPolicyPage.pushNotificationToken": "A notification token issued by Google Firebase Cloud Messaging when you turn on notifications in the Android app, used only to deliver order and account notifications to that device; it is no longer used once you sign out or turn notifications off",
   "privacyPolicyPage.deletionRequestRetention": "If you request deletion, we delete or anonymise your personal profile within 30 days and keep only the records the law requires, for the periods above",
   "forgotPasswordPage.emailOrUsername": "Email or username",
   "forgotPasswordPage.noEmailHint": "The link is sent to the email on your account. Staff without an email: ask your manager to reset your password.",

@@ -1838,6 +1838,7 @@
   "privacyPolicyPage.menuPhotosYouUpload": "您上传的照片，例如菜单和商品图片",
   "privacyPolicyPage.inAppMessages": "您在应用内发送的消息和支持请求",
   "privacyPolicyPage.printDiagnosticDeviceId": "应用为每台设备生成的随机标识符，仅用于诊断打印问题（例如哪台平板打印失败）",
+  "privacyPolicyPage.pushNotificationToken": "在 Android 应用中开启通知时由 Google Firebase 云消息传递（FCM）签发的通知令牌，仅用于向该设备发送订单和账户通知；退出登录或关闭通知后即不再使用",
   "privacyPolicyPage.deletionRequestRetention": "如您申请删除，我们会在 30 天内删除或匿名化您的个人资料，仅按上述期限保留法律要求的记录",
   "forgotPasswordPage.emailOrUsername": "邮箱或用户名",
   "forgotPasswordPage.noEmailHint": "链接会发送到您账户登记的邮箱。没有邮箱的员工请联系经理重置密码。",

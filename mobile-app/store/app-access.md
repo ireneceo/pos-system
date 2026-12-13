@@ -11,5 +11,6 @@ Tap the "Restaurant" demo card to enter a demo restaurant without a password —
 From there: POS (take an order), Floor plan, Live orders, Kitchen display and Settings › Printers.
 Demo data is reset every night (GMT+8).
 Printing needs a physical Bluetooth or network thermal printer; without one, print buttons show "no printer configured".
+Notifications: open "Notifications" in the menu, turn on "Enable push notifications on this device", then tap "Send test push".
 
 > 확인할 것(Opus, 빌드 뒤): 운영 purplehere.com/pos 로그인 화면에 데모 카드가 실제로 보이는지 — 화면 문구와 위 안내가 같아야 한다.
