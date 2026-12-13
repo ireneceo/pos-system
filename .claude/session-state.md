@@ -22,6 +22,14 @@
 - 알림 health-check 2건이 시작 때 데모 기기 알림 스위치를 켰다 되돌리게(85fcc822)
 
 ### 작업방별 기록
+### ✅ 완료 (2026-12-14 00:00 점검 · 실행 2026-12-13 16:00 UTC) — 정기 점검 12/14 /개발완료 + /개발시작 [Claude Code · 백그라운드 작업방 4e2cf5d3]
+- 개발완료: 같은 폴더 일하는 방 없음 · 미커밋 = 앱 알림 방(bcb7da43) 끝난 일(방침 한 줄·Play 답안·google-services.json — 서버 열쇠 아님 확인) → 커밋 62cec18fd · 푸시 · 백업 backups/dev-daily/20261213 · 검사 health-check 564/564 · print-guard 8/8 · design 신규 0 · i18n 통과 · 민감 비대상
+- 운영 문의(확인 2026-12-13 16:05 UTC · 읽기만): 열린 시스템 문의 0(closed 13 · resolved 12) · 14일 새 문의·후속 글 0 · 랜딩 미처리 0 · 매장↔브랜드 운영 문의 in-progress 1·closed 4(같음) · 상황판 «들어온 문의» 빈 목록(200)
+- 인쇄 지킴이(마지막 15:07 UTC success): 새 0 · 계속 5 · 풀림 2
+  - 풀림: 29 print_failures(12-13 05:07) · 28 multi_auto_print(12-13 10:07)
+  - 계속: 28 print_failures critical(PRINTER_NOT_FOUND «기본 프린터» 5건 · 주문 8 · 앱 인쇄 성공 32 · 마지막 성공 12-13 11:39 UTC) · 28·29 old_app 0.3.4 · 29 multi_auto_print(기기 5) · 8 multi_auto_print(오탐 후보)
+  - unprinted_orders 없음 → 손님 주문 누락 근거 없음
+- 개발시작 분기 A/B: 진행 중 = 앱 알림(FCM · 남은 것 폰 확인 Irene 판단 → 다음 배포 뒤 Data safety) · 다음 확정 작업 = 매니저 «수정» 길이 초과 500 → 400(PUT 에 POST 검사 공용화)
 ### ✅ 완료 (2026-12-13 00:00 점검 · 실행 2026-12-12 16:00 UTC) — 정기 점검 12/13 /개발시작 (개발완료 건너뜀) [Claude Code · 백그라운드 작업방 feb82769]
 - 개발완료 안 함 — 미완 변경 있음: 같은 폴더 일하는 방 없음(pid 있는 /var/www 방은 이 방뿐) · 미커밋 3파일(brands-core.js · BrandStaffPage.tsx · 작업기록)은 작업방 eb65eabd «나중에 — 일시정지로 멈춤» 일의 것 — verify-all --full 미완 + Fable 게이트 마커 무효(fable-gate 지문 001ac7c40ca1 · check-sensitive-diff «FABLE 게이트 대상» ②③). mobile-app/android/app/google-services.json 은 앱 알림 방(bcb7da43) 몫 · 커밋 안 함
 - 운영 문의(확인 2026-12-12 16:01 UTC · 읽기만): 열린 시스템 문의 0(closed 13 · resolved 12 · 마지막 09-17) · 14일 새 문의·후속 글 0 · 랜딩 미처리 0 · 매장↔브랜드 운영 문의 in-progress 1·closed 4(같음) · 상황판 «들어온 문의» 빈 목록(200)
