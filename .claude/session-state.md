@@ -1,17 +1,18 @@
 ## 현재 작업 상태
-**마지막 업데이트:** 2026-12-12 (/개발완료 · 작업방 a8d7c528)
-**작업 상태:** 완료 — 12/12 묶음 2차 커밋: 공급업체 단위 표시(a8d7c528) · 기존 아이디 매니저 추가(85fcc822) (개발서버·미배포)
+**마지막 업데이트:** 2026-12-13 (/개발완료 · 작업방 eb65eabd)
+**작업 상태:** 완료 — 12/13 묶음 커밋: 매니저 추가 길이 검사·휴대폰 오류 표시(eb65eabd · Fable PASS) · 매출 «오늘» 매장 시간대(67d41cef) · 12-13 운영 배포 기록 보관 (개발서버·미배포)
 
 ### 완료된 작업 (이번 묶음)
-- [Claude Code] 발주 카트 공급업체 단위(«4 kg») · 공급업체 1곳이면 재고아이템을 공급업체 기준으로 표시 — Fable 설계 · 표시만 (작업방 a8d7c528)
-- [Claude Code] 매니저 화면 기존 아이디 추가 — Fable gate PASS (작업방 85fcc822)
-- 앞 묶음(bfa525e02): 스탭밀 한도 · 스탭밀 매출 제외 · 판매 주문 한 번에 배송완료 — 배포 기록에 마이그 migrate-staff-meal-allowance.js · migrate-daily-stats-exclude-staff-meal.js
+- [Claude Code] 매니저 추가 창: 휴대폰 오류·겹침 단추 보이게 · 아이디 50/이메일 100/이름 255/전화 20 넘으면 400 안내 · health-check 1건 — Fable gate PASS (작업방 eb65eabd)
+- [Claude Code] 매출 화면 «오늘»·«이번 달» 을 매장 시간대로 — 플로어플랜·브랜드/푸드코트 대시보드 (작업방 67d41cef)
+- 운영 배포 2026-12-13 05:54(b999a0eb4) 기록 보관 — 이 묶음 코드는 그 배포에 안 들어감(다음 배포 때)
 
 ### 진행 중인 작업
 - 🕓 안드로이드 앱 알림(FCM) — Irene «Play Console 0.5.0 내부 테스트» 카드 todomxkhdzs6 기다림 (작업방 bcb7da43) · mobile-app/android/app/google-services.json 은 커밋 안 함(앱 설정 키 파일 · 그 방 몫)
 
 ### 다음 확정 작업
-- 없음 — 지시 대기
+- 매니저 «수정»(PUT /api/brands/:id/staff/:userId) 길이 초과 시 4칸 모두 500 «Data too long» — POST 와 같은 검사를 공용 함수로 묶어 PUT 에도(Fable 권고 · 작은 수정이라 Fable 재호출 불필요) [eb65eabd 실측]
+- 기록만: 공용 PhoneInput 이 onChange 로 자르지 않은 값을 넘김(33곳) · 아이디 배열로 보내면 500 · health-check [po] 9건 한 번 실패 원인 미확정
 
 ### 후속 후보 (아이디어 메모, 확정 X)
 > 다음 사이클 결정은 Irene 지시 기준. /개발시작 에서 자동 추천 대상 아님.
@@ -22,6 +23,20 @@
 - 알림 health-check 2건이 시작 때 데모 기기 알림 스위치를 켰다 되돌리게(85fcc822)
 
 ### 작업방별 기록
+### ✅ 완료 (2026-12-13 00:00 점검 · 실행 2026-12-12 16:00 UTC) — 정기 점검 12/13 /개발시작 (개발완료 건너뜀) [Claude Code · 백그라운드 작업방 feb82769]
+- 개발완료 안 함 — 미완 변경 있음: 같은 폴더 일하는 방 없음(pid 있는 /var/www 방은 이 방뿐) · 미커밋 3파일(brands-core.js · BrandStaffPage.tsx · 작업기록)은 작업방 eb65eabd «나중에 — 일시정지로 멈춤» 일의 것 — verify-all --full 미완 + Fable 게이트 마커 무효(fable-gate 지문 001ac7c40ca1 · check-sensitive-diff «FABLE 게이트 대상» ②③). mobile-app/android/app/google-services.json 은 앱 알림 방(bcb7da43) 몫 · 커밋 안 함
+- 운영 문의(확인 2026-12-12 16:01 UTC · 읽기만): 열린 시스템 문의 0(closed 13 · resolved 12 · 마지막 09-17) · 14일 새 문의·후속 글 0 · 랜딩 미처리 0 · 매장↔브랜드 운영 문의 in-progress 1·closed 4(같음) · 상황판 «들어온 문의» 빈 목록(200)
+- 인쇄 지킴이(마지막 15:07 UTC success): 새 2 · 계속 5 · 풀림 0
+  - 새: 29 print_failures critical(12-12 02:07~ · 192.168.0.160 «failed» 10건 · 앱 인쇄 성공 72 · 마지막 성공 13:44 UTC · 12-11 풀렸다 다시) · 28 multi_auto_print(12-12 10:07~ · 기기 2: 브라우저+RawBT · 안드로이드 0.3.4)
+  - 계속: 28 print_failures critical(PRINTER_NOT_FOUND «기본 프린터» 7건 · 주문 14 · 앱 인쇄 성공 61 — 어제 «성공 0» 에서 나아짐) · 28·29 old_app 0.3.4 · 29 multi_auto_print(기기 4→5) · 8 multi_auto_print(오탐 후보)
+  - unprinted_orders 없음 → 손님 주문 누락 근거 없음
+- 개발시작 분기 A/C: 진행 중 = 🕓 앱 알림(FCM · Play Console 카드 기다림) · 일시정지 = 매니저 추가 길이 검사(eb65eabd · 다시 시작하면 verify-all --full → Fable 완료 검증 → 마커) · 다음 확정 작업 없음 — 지시 대기
+### ✅ 완료: 매니저 추가 AI 테스트 문제 2개 고침 — 휴대폰에서 오류·«이 아이디를 매니저로 추가하기» 가 안 보임 · 긴 아이디에 DB 속 문구 — Fable gate PASS (미커밋 · 개발서버) [Claude Code · 작업방 eb65eabd · 2026-12-12]
+- AI 테스트(85fcc822 일): 흐름은 설명대로(아이디·브랜드·권한 넘어감 · 아이디 잠김). 문제 ① 휴대폰에서 오류가 긴 창 맨 아래라 안 보임 ② 300자 아이디 → 500 «Data too long for column 'username'». Irene «권고대로» = 이 방에서 고침.
+- BrandStaffPage.tsx: 오류·겹침 단추 묶음에 ref → 뜰 때 scrollIntoView · 아이디 maxLength 50 · 이름·이메일 255. brands-core.js POST staff: 아이디 >50 → 400 USERNAME_TOO_LONG · 이메일·이름 >255 → 400 FIELD_TOO_LONG.
+- 확인: 휴대폰·데스크탑 실브라우저 — 겹침 단추 화면 안에 보임 · 60자 쳐도 50자에서 멈춤 · 칸 제한 걷고 60자 보내면 400 안내 문구 · 화면 오류 0 · health-check 563/563 · print-guard 8/8.
+- Fable gate 1차 FAIL(이메일 칸은 실제 100자 · 전화 20자인데 그 사이 길이가 아직 500) → 지시대로 고침: 서버 email>100 · phone>20 → 400 · 화면 이메일 maxLength 100 · 전화는 이 창 onChange 에서 20자로 자름(공용 PhoneInput 무접촉) · health-check security 에 «길이 초과 → 400 (아이디 51 · 이메일 101 · 전화 21)» 추가(고치기 전 ✗ 반증 → 고친 뒤 ✓).
+- Fable 재검: 서버 쪽 통과(실호출 6칸 · security 132/132 · print-guard 8/8 · 지시 밖 변경 0). 마커 보류(자리표 대기) → 12-13 자리표 풀려 타입 기준선·mount sweep 2/2 통과 · 실브라우저 이메일 100자 멈춤·400 안내 화면 안·겹침 단추 보임 → **Fable gate PASS · 마커 찍음(지문 18a93e5dcef3)** · 다른 방 미커밋 5파일은 범위 밖(미검토). 운영 반영: 다음 배포 때(12-13 05:54 배포에는 안 들어감).
 ### ✅ 완료: 공급업체 단위(kg)↔재고(g) — 대파 매장 29 · 발주 카트 «4 g» · 공급업체 1곳이면 화면을 공급업체 기준으로 (미커밋 · 개발서버) [Claude Code · 작업방 a8d7c528 · 2026-12-12]
 - 원인(운영 읽기만): 재고 ING-018(#1736 브랜드 13) = 1000 g RM10 · 공급업체 TaiYangFresh 1 kg RM10 · 환산 1000 → 값은 같음. 레시피 25줄이 g 사용이라 재고 단위는 g 가 맞음. 어긋난 칸 = 기준단위·기준양(g/1000, 정의상 kg/1) + 화면.
 - 카트 «4 g · 40.00» = 표시 버그(서버 발주 줄은 kg·금액 맞음): 공급업체 상품 탭에서 담을 때 판매처 규격 4칸 누락 → NewPurchaseOrderPage.tsx + utils/poCart.ts(hydrate) 고침 · 새 jest src/utils/poCart.test.ts 2/2 · 고장주입 잡힘 · 빌드 1회 · 실브라우저 데모 38 «4 kg · 48.00» 두 경로.
@@ -47,7 +62,11 @@
 - 방법: gitconsulting 로그인 → 매니저 화면 «기존 계정 초대» → withmin1 이메일 · 브랜드 2·13 · 메뉴 권한 → 보내기 → withmin1 이 로그인해 매장/브랜드 고르는 화면에서 브랜드마다 «수락». 신청 먼저 받을 필요 없음.
 - 답이 오면: 예 → 아이디 겹침 때도 «이 아이디는 이미 있어요 — 기존 계정 초대로» 단추(초대 창 열기 · 이메일은 Irene 가 넣음 · 아이디로 이메일 찾아 주지 않음) · 소 규모 · Fable 안 씀.
 
-### ✅ 완료: 스탭밀을 라이브오더·대시보드·매출 그래프·매니저 리포트·플로어플랜·브랜드 Order Value 매출에서 뺌 — Fable gate 재판정 PASS · 미커밋 · 마커 안 찍음 [Claude Code · 작업방 67d41cef · 2026-12-12]
+### ✅ 완료: 매출 화면 «오늘» 을 매장 시간대로 + 스탭밀 빠짐 화면 실측 [Claude Code · 작업방 67d41cef · 2026-12-13]
+- Irene AI 테스트 반영(13bb22aa): ① 매장 38 에 [확인용] 주문 2건 남김(61448 스탭밀 15.00 · 61449 현금 25.00 · 지우지 않음) → 라이브오더·대시보드·평면도 «매출 RM25.00», 그래프 12/13 RM25.00·1건, 리포트 25 + 스탭밀 15 따로. ② «오늘» UTC 버그 고침: FloorPlanStatsBar(매장 시간대 + 주문 목록 앞뒤 하루 받아 매장 날짜로 거름) · 브랜드/푸드코트 매니저 대시보드(오늘·이달) · 브랜드/푸드코트 본사 대시보드(이달 범위). 시계를 매장 03:00 으로 돌린 브라우저에서 2026-12-13 로 물음 확인.
+- 남긴 것: pages/Dashboard/DashboardContent.tsx 는 어느 주소에도 안 붙은 화면이라 손대지 않음. 청구서·구독 «기본 날짜» 칸의 UTC 날짜는 매출 화면이 아니라 이번 범위 밖. Fable 안 씀 — 날짜 계산 버그 단순 수정(정답과 대조됨).
+
+### ✅ (이전) 완료: 스탭밀을 라이브오더·대시보드·매출 그래프·매니저 리포트·플로어플랜·브랜드 Order Value 매출에서 뺌 — Fable gate 재판정 PASS · 커밋 bfa525e02 [Claude Code · 작업방 67d41cef · 2026-12-12]
 - Irene «스탭밀은 라이브오더랑 리포트통계에 계산안되는 거 맞지??» → 조사(리포트만 빠지고 나머지 섞임) → (이전) 답 기다림 «빼도록 고칠까요?» → Irene «권고대로 진행해 줘».
 - Fable 설계(calc) → 구현 → Fable gate 조건부 FAIL(플로어플랜·브랜드 Order Value 빠짐 · 가드 1줄) → 4건 고침 → 재판정 PASS. 규칙·목록 = docs/STAFF_MEAL_ALLOWANCE_DESIGN.md §4-4 «같은 규칙을 쓰는 집계 목록».
 - 서버: utils/staffMealAllowance.js(revenuePart · REVENUE_SQL · FULL_STAFF_MEAL_SQL — 칸 하나라도 안 읽으면 던짐) · routes/orders-views.js counts · routes/dashboard.js /stats·/sales-chart·/daily-stats 오늘분 · services/dailyStatsScheduler.js(summarizeRevenue · onlyIfChanged) · scripts/backfill-daily-stats.js(스케줄러 함수 부름) · routes/manager-sales.js. 새 마이그 scripts/migrate-daily-stats-exclude-staff-meal.js(registry deploy · 저장된 일별 통계 중 스탭밀 있던 날의 이미 있는 행만 다시 계산 · 멱등). 화면: FloorPlanStatsBar.tsx(서버 값) · utils/brandPerformanceMath.ts(staffMealExcludedAmount).

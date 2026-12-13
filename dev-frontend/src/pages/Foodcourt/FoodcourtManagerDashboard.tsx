@@ -10,6 +10,8 @@ import { formatCurrency } from '../../utils/currency';
 import { useTranslation } from 'react-i18next';
 
 import { getAuthToken } from '../../utils/auth';
+import { getTodayInTimezone } from '../../utils/timezone';
+import { localDateKey, restaurantTimeZone } from '../../utils/orderLocalTime';
 // ============================================================================
 // Styled Components — RestaurantDashboard 기준 통일
 // ============================================================================
@@ -327,7 +329,6 @@ const FoodcourtManagerDashboard: React.FC = () => {
           const restData = await restRes.json();
 
           // Fetch orders for today's stats
-          const todayStr = new Date().toISOString().split('T')[0];
           const [ordersRes, invoicesRes, badgeRes] = await Promise.all([
             fetch('/api/orders', { headers }),
             fetch('/api/invoices', { headers }),
@@ -351,18 +352,20 @@ const FoodcourtManagerDashboard: React.FC = () => {
             const restaurantOrders = orders.filter((o: any) =>
               o.restaurant_id?.toString() === r.id?.toString()
             );
+            // «오늘»·«이달» = 매장 시간대 날짜(UTC 날짜로 잡으면 매장 자정 뒤 몇 시간 동안 전날이 보임 · 2026-12-13)
+            const tz = restaurantTimeZone(r);
+            const todayKey = getTodayInTimezone(tz);
+            const monthKey = `${todayKey.slice(0, 8)}01`;
             const todayOrders = restaurantOrders.filter((o: any) =>
-              o.order_date?.startsWith(todayStr)
+              localDateKey(o.order_date, tz) === todayKey
             );
             const todayRevenue = todayOrders.reduce((sum: number, o: any) =>
               sum + parseFloat(o.total_amount || 0), 0
             );
-            const monthStart = new Date();
-            monthStart.setDate(1);
-            const monthStr = monthStart.toISOString().split('T')[0];
-            const monthlyOrders = restaurantOrders.filter((o: any) =>
-              o.order_date && o.order_date >= monthStr
-            );
+            const monthlyOrders = restaurantOrders.filter((o: any) => {
+              const k = localDateKey(o.order_date, tz);
+              return !!k && k >= monthKey && k <= todayKey;
+            });
             const monthlyRevenue = monthlyOrders.reduce((sum: number, o: any) =>
               sum + parseFloat(o.total_amount || 0), 0
             );

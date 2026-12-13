@@ -19,6 +19,7 @@ import { useRoleDisplayName } from '../../utils/roleDisplay';
 import { getAuthToken } from '../../utils/auth';
 import { statusLabel } from '../../utils/statusLabel';
 import { usePlayApp } from '../../utils/playApp';
+import { getTodayInTimezone } from '../../utils/timezone';
 // ============================================================================
 // Styled Components — RestaurantDashboard 기준 통일
 // ============================================================================
@@ -581,9 +582,9 @@ const BrandGeneralDashboard: React.FC = () => {
         setCurrency(brand.restaurants[0].currency);
       }
 
-      const now = new Date();
-      const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0];
-      const today = now.toISOString().split('T')[0];
+      // 이달 범위 = 브랜드 시간대 날짜(브라우저 자정→UTC 변환으로 1일이 전달 말일로, 오늘이 UTC 날짜로 밀리던 것 · 2026-12-13)
+      const today = getTodayInTimezone(brandOps?.timeZone || 'Asia/Kuala_Lumpur');
+      const monthStart = `${today.slice(0, 8)}01`;
 
       const [revenueRes, plansRes, invoicesRes, subsRes, subStatusRes, contractsRes, brandRevRes] = await Promise.all([
         fetch(`/api/brands/${brand.id}/revenue?start_date=${monthStart}&end_date=${today}`, { headers }),

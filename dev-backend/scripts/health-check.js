@@ -748,6 +748,25 @@ function defineContextRequestTests({ adminToken }) {
       && (inv.status === 403 || inv.status === 404);
   });
 
+  // 2026-12-12 AI 테스트 — 칸 크기(users.username 50 · email 100 · phone 20)를 넘으면 500 «Data too long» 이 아니라 400. 쓰기 없음(모두 막혀야 함).
+  test('security', '브랜드 매니저 만들기 길이 초과 → 400 (아이디 51 · 이메일 101 · 전화 21, 500 아님)', async () => {
+    const bg = await tokenFor('demo-brand@purplehere.com');
+    if (!bg) return false;
+    const base = { username: 'hc_len_chk_zz', email: 'hc-len-chk-zz@example.com', full_name: 'HC len' };
+    const cases = [
+      { ...base, username: 'u'.repeat(51) },
+      { ...base, email: 'e'.repeat(89) + '@example.com' },
+      { ...base, phone: '1'.repeat(21) },
+    ];
+    let ok = true;
+    const names = ['아이디 51', '이메일 101', '전화 21'];
+    for (let i = 0; i < cases.length; i++) {
+      const r = await request('POST', '/brands/10/staff', cases[i], bg);
+      if (r.status !== 400) { ok = false; console.log(`    길이 검사 ${names[i]} → ${r.status} ${r.body?.message || ''}`); }
+    }
+    return ok;
+  });
+
   test('security', '직원 생성 중복 400 — 기존 계정 역할·매장 번호를 문구에 싣지 않음(EMAIL_IN_USE)', async () => {
     const ra = await tokenFor('demo-restaurant@purplehere.com');
     if (!ra) return false;

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import styled from 'styled-components';
 import { Header, Title, ActionSection } from '../../components/UI/PageComponents';
 import { EmptyState, IconButton } from '../../components/UI/TableComponents';
@@ -237,6 +237,13 @@ const BrandStaffPage: React.FC = () => {
   const [formError, setFormError] = useState('');
   // «Add New Manager» 에서 이미 있는 계정을 만났을 때 — 'email' | 'username' (2026-12-12 아이디 겹침도 초대로 잇기)
   const [addInUse, setAddInUse] = useState<'' | 'email' | 'username'>('');
+  // 오류·«이 아이디를 매니저로 추가하기» 가 긴 창 맨 아래에 뜨면 휴대폰에선 안 보임 → 뜰 때 그 자리로 굴려 보여 준다(2026-12-12 AI 테스트)
+  const addNoticeRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!showAddModal || (!formError && !addInUse)) return;
+    const id = window.setTimeout(() => addNoticeRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 50);
+    return () => window.clearTimeout(id);
+  }, [formError, addInUse, showAddModal]);
 
   // 기존 계정 초대(2026-11-24) — 초대 모달 · 대기 초대 · 취소 · 연결 매니저 떼기
   const [showInvite, setShowInvite] = useState(false);
@@ -953,7 +960,7 @@ const BrandStaffPage: React.FC = () => {
               type="text"
               value={newManager.username}
               onChange={(e) => setNewManager(prev => ({ ...prev, username: e.target.value }))}
-              placeholder="Enter unique username"
+              placeholder="Enter unique username" maxLength={50}
               autoComplete="off"
             />
             <div style={{ fontSize: '12px', color: '#4B5563', marginTop: '4px' }}>
@@ -966,7 +973,7 @@ const BrandStaffPage: React.FC = () => {
               type="text"
               value={newManager.name}
               onChange={(e) => setNewManager(prev => ({ ...prev, name: e.target.value }))}
-              placeholder="Enter full name"
+              placeholder="Enter full name" maxLength={255}
               autoComplete="off"
             />
           </FormGroup>
@@ -979,7 +986,7 @@ const BrandStaffPage: React.FC = () => {
               type="email"
               value={newManager.email}
               onChange={(e) => setNewManager(prev => ({ ...prev, email: e.target.value }))}
-              placeholder="Enter email address"
+              placeholder="Enter email address" maxLength={100}
               autoComplete="off"
             />
           </FormGroup>
@@ -987,7 +994,7 @@ const BrandStaffPage: React.FC = () => {
             <FormLabel>{t('common:brandStaffPage.phone')}</FormLabel>
             <PhoneInput
               value={newManager.phone}
-              onChange={(value) => setNewManager(prev => ({ ...prev, phone: value }))}
+              onChange={(value) => setNewManager(prev => ({ ...prev, phone: value.slice(0, 20) }))}
             />
           </FormGroup>
         </FormRow>
@@ -1004,6 +1011,7 @@ const BrandStaffPage: React.FC = () => {
           (updated) => setNewManager(prev => ({ ...prev, permissions: updated }))
         )}
 
+        <div ref={addNoticeRef}>
         {formError && showAddModal && (
           <ModalWarning>{formError}</ModalWarning>
         )}
@@ -1019,6 +1027,7 @@ const BrandStaffPage: React.FC = () => {
             </Button>
           </div>
         )}
+        </div>
       </Modal>
 
       {/* ===== Edit Manager Modal ===== */}

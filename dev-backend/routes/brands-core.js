@@ -964,6 +964,19 @@ router.post('/:id/staff', authenticateToken, async (req, res) => {
     if (!username || !email || !full_name) {
       return res.status(400).json({ success: false, message: 'Username, email, and full name are required' });
     }
+    // 길이 — 칸 크기(users.username 50 · email 100 · full_name 255 · phone 20)를 넘으면 DB 속 문구 대신 알아볼 안내로 막는다(2026-12-12 AI 테스트 · Fable gate)
+    if (String(username).length > 50) {
+      return res.status(400).json({ success: false, code: 'USERNAME_TOO_LONG', message: 'Username must be 50 characters or fewer' });
+    }
+    if (String(email).length > 100) {
+      return res.status(400).json({ success: false, code: 'FIELD_TOO_LONG', message: 'Email must be 100 characters or fewer' });
+    }
+    if (String(full_name).length > 255) {
+      return res.status(400).json({ success: false, code: 'FIELD_TOO_LONG', message: 'Full name must be 255 characters or fewer' });
+    }
+    if (phone != null && String(phone).length > 20) {
+      return res.status(400).json({ success: false, code: 'FIELD_TOO_LONG', message: 'Phone must be 20 characters or fewer' });
+    }
 
     // Check duplicate email/username — 두 번 따로 찾는다(2026-12-12 · .claude/fable-design-20261212-existing-id-manager.md §3.3).
     //   이메일 겹침 → EMAIL_IN_USE(종전) · 아이디만 겹침 → USERNAME_IN_USE · 서로 다른 두 계정 → IN_USE_CONFLICT.

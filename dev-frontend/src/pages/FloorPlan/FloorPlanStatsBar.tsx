@@ -4,6 +4,9 @@ import { FloorTable, TableStatus, TableStatusInfo, STATUS_COLORS, STATUS_LABELS 
 import { useTranslation } from 'react-i18next';
 
 import { getAuthToken } from '../../utils/auth';
+import { useStore } from '../../contexts/StoreContext';
+import { getTodayInTimezone } from '../../utils/timezone';
+import { fetchWindow, localDateKey, DEFAULT_TZ } from '../../utils/orderLocalTime';
 interface FloorPlanStatsBarProps {
   tables: FloorTable[];
   tableStatuses: Record<string, TableStatusInfo>;
@@ -102,6 +105,8 @@ interface OrderStats {
 
 const FloorPlanStatsBar: React.FC<FloorPlanStatsBarProps> = ({ tables, tableStatuses, currency, restaurantId }) => {
   const { t } = useTranslation('floorplan');
+  const { operationSettings } = useStore();
+  const storeTz = operationSettings?.timeZone || DEFAULT_TZ;
   const [orderStats, setOrderStats] = useState<OrderStats | null>(null);
   const [threshold, setThreshold] = useState(20);
   const [, setEditingThreshold] = useState(false);
@@ -127,7 +132,9 @@ const FloorPlanStatsBar: React.FC<FloorPlanStatsBarProps> = ({ tables, tableStat
     const fetchStats = async () => {
       try {
         const token = getAuthToken();
-        const today = new Date().toISOString().split('T')[0];
+        // «오늘» = 매장 시간대 날짜(라이브오더와 같음). UTC 날짜로 잡으면 매장 자정 뒤 몇 시간 동안 전날 매출이 보였다(2026-12-13).
+        const today = getTodayInTimezone(storeTz);
+        const win = fetchWindow(today, today); // 주문 목록 API 는 날짜를 UTC 로 자름 → 앞뒤 하루 넓혀 받고 아래에서 매장 날짜로 거름
 
         // Fetch order counts
         const res = await fetch(`/api/orders/restaurant/${restaurantId}/counts?startDate=${today}&endDate=${today}`, {
@@ -141,7 +148,7 @@ const FloorPlanStatsBar: React.FC<FloorPlanStatsBarProps> = ({ tables, tableStat
           // 2026-06-03 FIX: 통계 전부 0 버그 — 기존 `status=all` 은 백엔드가 status='all'
           // 로 필터해 0건, `startDate/endDate`(camel)도 백엔드는 안 읽음(snake_case 만).
           // 라이브오더처럼 "주문 받으면 포함"하도록 오늘 받은 주문(취소 제외)에서 직접 집계.
-          const ordersRes = await fetch(`/api/orders?restaurantId=${restaurantId}&start_date=${today}&end_date=${today}&limit=500`, {
+          const ordersRes = await fetch(`/api/orders?restaurantId=${restaurantId}&start_date=${win.start_date}&end_date=${win.end_date}&limit=500`, {
             headers: { 'Authorization': `Bearer ${token}` }
           });
           let serveTimes = { avg: 0, max: 0, min: 0 };
@@ -151,7 +158,10 @@ const FloorPlanStatsBar: React.FC<FloorPlanStatsBarProps> = ({ tables, tableStat
 
           if (ordersRes.ok) {
             const ordersData = await ordersRes.json();
-            const orders = ordersData.data || ordersData.orders || ordersData || [];
+            const fetched = ordersData.data || ordersData.orders || ordersData || [];
+            const orders = Array.isArray(fetched)
+              ? fetched.filter((o: any) => localDateKey(o.order_date || o.createdAt, storeTz) === today)
+              : [];
             orderCount = Array.isArray(orders) ? orders.length : 0;
 
             if (Array.isArray(orders) && orders.length > 0) {
@@ -235,7 +245,7 @@ const FloorPlanStatsBar: React.FC<FloorPlanStatsBarProps> = ({ tables, tableStat
   // useTranslation moved to component level
 
   return () => clearInterval(interval);
-  }, [restaurantId, threshold]);
+  }, [restaurantId, threshold, storeTz]);
 
   const handleThresholdChange = (value: string) => {
     const num = parseInt(value) || 0;
