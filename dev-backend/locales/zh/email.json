@@ -316,6 +316,26 @@
         "family": "家庭原因",
         "other": "其他"
       }
+    },
+    "correctionRequested": {
+      "subject": "{{name}} 请求修改打卡记录",
+      "heading": "打卡记录修改请求",
+      "body": "{{name}} 请求您修改一条上下班打卡记录。",
+      "date": "日期",
+      "now": "当前记录",
+      "requested": "请求时间",
+      "reason": "原因",
+      "cta": "查看请求"
+    },
+    "correctionDecided": {
+      "headingApproved": "您的修改请求已批准",
+      "headingRejected": "您的修改请求未获批准",
+      "bodyApproved": "您 {{date}} 的记录已更新。",
+      "bodyRejected": "您 {{date}} 的记录未更改。",
+      "date": "日期",
+      "recorded": "记录",
+      "note": "经理备注",
+      "cta": "查看我的考勤"
     }
   },
   "contextInvite": {

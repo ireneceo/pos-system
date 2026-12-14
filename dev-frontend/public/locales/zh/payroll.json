@@ -36,7 +36,8 @@
     "setUpPay": "设置工资",
     "slip": "工资单",
     "view": "查看",
-    "reopenMonth": "重新打开本月…"
+    "reopenMonth": "重新打开本月…",
+    "openRecords": "打开记录"
   },
   "codes": {
     "absence": "缺勤",
@@ -90,7 +91,9 @@
     "sales": "还没输入销售额 — 有销售提成的员工需要它",
     "staffWrong": "{{name}} 说工时不对：“{{note}}”",
     "suggestions": "{{name}}：{{count}} 条建议待添加或忽略",
-    "title": "发薪前要检查"
+    "title": "发薪前要检查",
+    "pendingFixes": "{{name}}：{{count}} 条打卡修改请求待决定",
+    "longRecords": "{{name}}：{{dates}} 的记录时长异常 — 请检查下班时间"
   },
   "line": {
     "absent": "没有上班打卡",

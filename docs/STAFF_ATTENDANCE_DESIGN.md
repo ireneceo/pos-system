@@ -302,3 +302,12 @@ PIN 4자리 → 직원 이름·현재 상태 확인 → «출근»/«퇴근» �
 - 설계와 다름 — Fable 인정: 매장 급여 규칙을 Settings 탭이 아니라 Pay setup 안에(급여를 볼 수 있는 사람만 여는 곳) · Today 탭 한 줄 생략(탭 배지로 대신) · 급여 탭에선 위 «사용 순서» 안내를 접음.
 - 알아 둘 것: 마감 안 한 지난 달의 실지급액은 다음 달 잔액에 0 으로 들어간다(설계 공식) — 마감 전에 지급을 먼저 적으면 다음 달에 «갚을 돈» 처럼 보인다. 지급은 마감 뒤에 적는 것이 순서(화면 순서 줄 ⑤).
 - 1단계 범위 밖(다음): 법정공제 자동 계산표(EPF/SOCSO/EIS/PCB — 지금은 손 입력 · 외국인 EPF 2025-10 변경은 회계사 확인) · 오너·브랜드 여러 매장 급여 보기 · 은행 일괄이체 파일.
+
+## 16. 기록 고치기 요청 · 퇴근 안 찍은 기록 · «How» 배지 (2026-12-14 · [Claude Code] 작업방 5d0a836c · Fable 설계+게이트 PASS)
+- 설계 단일 진실: `.claude/fable-design-20261214-attendance-correction-request.md`
+- **고치기 한 곳**: `utils/attendanceCorrection.js`(applyCorrection · createManualRecord · isStaleOpen · judgeClockIn) — 관리자 PATCH/POST 와 요청 승인이 같은 함수
+- **요청**: 표 `attendance_correction_requests`(pending/approved/rejected/cancelled) · 라우트 `routes/attendance-corrections.js` — 직원은 본인 기록·빠진 날(60일·24h·겹침 막음) · 관리자 승인(행 잠금)/반려(메모 필수) · 직원 철회 · 알림 카테고리 `staff_correction`(메일 4언어). 대기 요청이 있는 기록은 직접 Correct 409 → Review 로
+- **요청 승인은 닫힌 기록을 다시 열지 않는다** — «출근 시각만» 요청 뒤 퇴근이 찍혔으면 그 퇴근을 지킴(게이트 1차 보류 → 고침). 목록 응답 대기 줄에 `current_clock_in/out_at`
+- **퇴근 안 찍은 기록**: `open_session_flag_hours`(기본 16) 넘게 열린 기록은 다음 «퇴근» 으로 닫지 않음 → 409 STALE_OPEN(«Still on that shift» = confirm_long) · 출근하면 옛 기록에 `left_open_at` 찍고 놓아 줌(No clock-out 빨강 · 관리자 Correct 가 근무표 끝으로 미리 채움)
+- **급여**: «확인할 것» PENDING_CORRECTIONS(빨강)·LONG_RECORDS(노랑) — 계산·지문 무변경
+- **How 배지**(`HowBadges.tsx`): Tablet PIN·Phone 파랑 · 관리자 회색 · Wi-Fi 검사 꺼진 매장(`clock_in_network='off'`)은 아무것도 안 보임(옛 «No check» 회색 = 직원이 뭘 안 한 것처럼 보였음) · 통과 «Store Wi-Fi» 초록 · 관리자 예외 주황

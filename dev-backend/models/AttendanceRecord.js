@@ -34,6 +34,9 @@ const AttendanceRecord = sequelize.define('AttendanceRecord', {
   late_minutes: { type: DataTypes.INTEGER, allowNull: true },
   // 근무지원(2026-11-29 · .claude/fable-design-20261129-attendance-support.md §2) — NULL = 집 매장 · 값 = 그 날 일하는 매장
   work_restaurant_id: { type: DataTypes.INTEGER, allowNull: true },
+  // 퇴근 안 찍고 놓아 준 기록(2026-12-14 · .claude/fable-design-20261214-attendance-correction-request.md §1-2)
+  // 값 = 오래 열린 채 다음 출근이 들어와 자리(open_user_id)를 비운 시각. clock_out_at 은 NULL 그대로 — 시각은 관리자만 넣는다.
+  left_open_at: { type: DataTypes.DATE, allowNull: true },
 }, {
   tableName: 'attendance_records',
   timestamps: true,

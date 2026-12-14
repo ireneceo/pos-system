@@ -65,6 +65,38 @@ export interface AttendanceRecord {
   work_restaurant_name?: string | null;
   foreign?: boolean;
   home_store?: StoreRef | null;
+  // 퇴근 안 찍은 기록·고치기 요청(2026-12-14 · .claude/fable-design-20261214-attendance-correction-request.md)
+  left_open_at?: string | null;
+  needs_clock_out?: boolean;
+  stale?: boolean;
+  long?: boolean;
+  pending_request?: PendingFix | null;
+}
+
+/** 기록 줄에 붙는 대기 중 고치기 요청 */
+export interface PendingFix { id: number; requested_clock_in_at: string; requested_clock_out_at: string | null; reason: string; created_at: string; }
+
+/** 직원 «고치기 요청» 한 줄 */
+export interface CorrectionRequestRow {
+  id: number;
+  user_id: number;
+  user_name: string | null;
+  record_id: number | null;
+  work_date: string;
+  record_clock_in_at: string | null;
+  record_clock_out_at: string | null;
+  requested_clock_in_at: string;
+  requested_clock_out_at: string | null;
+  reason: string;
+  status: 'pending' | 'approved' | 'rejected' | 'cancelled';
+  decided_at: string | null;
+  decision_note: string | null;
+  applied_clock_in_at: string | null;
+  applied_clock_out_at: string | null;
+  created_at: string;
+  /** 대기 요청 — 그 기록의 지금 값(요청 뒤 퇴근했을 수 있음) */
+  current_clock_in_at?: string | null;
+  current_clock_out_at?: string | null;
 }
 
 /** 매장 이름표 {id,name} */

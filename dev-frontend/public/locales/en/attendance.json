@@ -40,7 +40,11 @@
     "late": "{{minutes}} min late — tap a reason",
     "shift": "Shift {{hours}}",
     "monthHours": "this month {{hours}}",
-    "openIssue": "no clock-out on {{date}} — tell your manager"
+    "openIssue": "no clock-out on {{date}} — tell your manager",
+    "staleLine": "No clock-out on {{date}} (in at {{time}})",
+    "staleHelp": "Your manager will set that clock-out time. You can clock in for today now.",
+    "clockInToday": "Clock in for today",
+    "stillOn": "Still on that shift — clock out now"
   },
   "common": {
     "loading": "Loading…"
@@ -55,7 +59,8 @@
     "staffRequired": "Choose a staff member.",
     "timeZoneNote": "Times are in the store time zone ({{tz}}).",
     "title": "Correct record",
-    "payrollFinalized": "Saved. Payroll for this month is already finalized, so pay did not change. To change pay, reopen the month in Payroll."
+    "payrollFinalized": "Saved. Payroll for this month is already finalized, so pay did not change. To change pay, reopen the month in Payroll.",
+    "prefilledEnd": "Filled with the scheduled end — change it if they left at a different time."
   },
   "errors": {
     "load": "Could not load",
@@ -140,11 +145,16 @@
     "scheduleHelp": "Your manager sets your hours. Ask them if something is wrong.",
     "scheduleTitle": "My schedule",
     "storeHoliday": "Store holiday",
-    "todayShift": "Today's shift {{hours}}"
+    "todayShift": "Today's shift {{hours}}",
+    "leftOpen": "No clock-out on {{date}}. Send a fix request below or tell your manager.",
+    "staleLine": "No clock-out on {{date}} (in at {{time}})",
+    "staleHelp": "Your manager will set that clock-out time. You can clock in for today now.",
+    "clockInToday": "Clock in for today",
+    "stillOn": "Still on that shift — clock out now"
   },
   "network": {
     "off": "No check",
-    "ok": "Store network",
+    "ok": "Store Wi-Fi",
     "override": "Manager PIN",
     "onStore": "On the store Wi-Fi",
     "offStore": "Not on the store Wi-Fi — a manager PIN will be needed"
@@ -172,7 +182,11 @@
     "working": "Working",
     "lateCol": "Late",
     "lateOnly": "Late only",
-    "lateSummary": "{{count}}× · {{minutes}}"
+    "lateSummary": "{{count}}× · {{minutes}}",
+    "noClockOut": "No clock-out",
+    "checkHours": "Check hours",
+    "checkHoursTip": "Unusually long — check the clock-out time",
+    "needsAttention": "Needs attention"
   },
   "settings": {
     "addType": "Add type",
@@ -268,7 +282,8 @@
     "noSchedule": "Set work hours in Schedule to see who is late or not in yet.",
     "setSchedule": "Set work schedule",
     "shiftLine": "Shift {{hours}}",
-    "toldLate": "Said they will be late"
+    "toldLate": "Said they will be late",
+    "pendingFixes": "{{count}} clock fix request(s) waiting"
   },
   "weekday": {
     "fri": "Fri",
@@ -322,7 +337,8 @@
     "wifiTell4": "If it still says «Not on the store Wi-Fi», ask a manager to confirm with their PIN. Keep the store tablet (Time Clock) on the store Wi-Fi too.",
     "wifiCopy": "Copy message for staff",
     "wifiCopied": "Copied — paste it into your staff group chat",
-    "wifiMsg": "[How to clock in]\n1) When you arrive, connect your phone to the store Wi-Fi.\n2) Open the link below, log in with your own account and tap «Clock in». When you leave, tap «Clock out» on the store Wi-Fi too.\n{{link}}\n3) If a VPN or iPhone «Private Relay» is on, turn it off first.\n4) If you see «Not on the store Wi-Fi», check the Wi-Fi connection again. If it still fails, ask a manager to confirm with their PIN."
+    "wifiMsg": "[How to clock in]\n1) When you arrive, connect your phone to the store Wi-Fi.\n2) Open the link below, log in with your own account and tap «Clock in». When you leave, tap «Clock out» on the store Wi-Fi too.\n{{link}}\n3) If a VPN or iPhone «Private Relay» is on, turn it off first.\n4) If you see «Not on the store Wi-Fi», check the Wi-Fi connection again. If it still fails, ask a manager to confirm with their PIN.",
+    "step4Fix": "Staff can ask to fix a record from My Attendance — you approve it in Records."
   },
   "late": {
     "badgeShort": "Late {{min}}m",
@@ -494,5 +510,37 @@
     "unsetDays_one": "Hours not set: {{count}} day",
     "unsetDays_other": "Hours not set: {{count}} days",
     "unsetWeek": "Hours not set this week: {{names}}"
+  },
+  "fix": {
+    "pendingTitle": "Fix requests ({{n}})",
+    "newRecordLine": "New record: {{in}} – {{out}}",
+    "review": "Review",
+    "requested": "Fix requested",
+    "reviewTitle": "Review fix request",
+    "reject": "Reject",
+    "approve": "Approve & save",
+    "noteRequired": "Write a short note so they know why.",
+    "noteLabel": "Note to staff (optional)",
+    "asked": "{{name}} asked: {{in}} – {{out}}",
+    "recordedNow": "Recorded now: {{in}} – {{out}}",
+    "missingDay": "No record for this day — approving adds one.",
+    "title": "Ask to fix this record",
+    "addTitle": "Ask to add a missing day",
+    "send": "Send request",
+    "recordedLine": "{{date}} · recorded {{in}} – {{out}}",
+    "noOut": "no clock-out",
+    "reasonPlaceholder": "e.g. forgot to clock out, left at 6 pm",
+    "reviewNote": "Your manager will review this. Your record changes only after they approve.",
+    "missingDayBtn": "Missing a day?",
+    "requestBtn": "Request a fix",
+    "wasLine": "Was {{in}} – {{out}}",
+    "myTitle": "My fix requests",
+    "sent": "Fix request sent to your manager.",
+    "status": {
+      "pending": "Waiting",
+      "approved": "Approved",
+      "rejected": "Not approved",
+      "cancelled": "Withdrawn"
+    }
   }
 }

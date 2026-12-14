@@ -22,6 +22,8 @@ const StoreHoliday = require('./StoreHoliday');
 // 근무표·지각 (2026-11-28 — .claude/fable-design-20261128-attendance-roster.md)
 const StaffShiftOverride = require('./StaffShiftOverride');
 const AttendanceLateNotice = require('./AttendanceLateNotice');
+// 출퇴근 고치기 요청 (2026-12-14 — .claude/fable-design-20261214-attendance-correction-request.md)
+const AttendanceCorrectionRequest = require('./AttendanceCorrectionRequest');
 const StaffPaySetting = require('./StaffPaySetting');
 const PayrollMonth = require('./PayrollMonth');
 const PayrollLine = require('./PayrollLine');
@@ -1072,6 +1074,8 @@ LeaveEntitlement.belongsTo(LeaveType, { foreignKey: 'leave_type_id', as: 'leaveT
 StaffShiftOverride.belongsTo(User, { foreignKey: 'user_id', as: 'user', constraints: false });
 AttendanceLateNotice.belongsTo(User, { foreignKey: 'user_id', as: 'user', constraints: false });
 AttendanceLateNotice.belongsTo(AttendanceRecord, { foreignKey: 'record_id', as: 'record', constraints: false });
+AttendanceCorrectionRequest.belongsTo(User, { foreignKey: 'user_id', as: 'user', constraints: false });
+AttendanceCorrectionRequest.belongsTo(AttendanceRecord, { foreignKey: 'record_id', as: 'record', constraints: false });
 // 급여(2026-12-05 · .claude/fable-design-20261205-payroll.md) — 이름 붙이기용만
 StaffPaySetting.belongsTo(User, { foreignKey: 'user_id', as: 'user', constraints: false });
 PayrollLine.belongsTo(PayrollMonth, { foreignKey: 'payroll_month_id', as: 'payrollMonth', constraints: false });
@@ -1100,6 +1104,7 @@ module.exports = {
   StoreHoliday,
   StaffShiftOverride,
   AttendanceLateNotice,
+  AttendanceCorrectionRequest,
   StaffPaySetting,
   PayrollMonth,
   PayrollLine,

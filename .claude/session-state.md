@@ -1,8 +1,9 @@
 ## 현재 작업 상태
-**마지막 업데이트:** 2026-12-14 (12/14 정기 점검 /개발완료 · 작업방 4e2cf5d3)
-**작업 상태:** 완료 — 안드로이드 앱 알림 개인정보처리방침 한 줄(4언어) · Play 신고 답안 · google-services.json 커밋 (bcb7da43 일 · 개발서버·미배포)
+**마지막 업데이트:** 2026-12-14 (/개발완료 · 작업방 5d0a836c)
+**작업 상태:** 완료 — 출퇴근 «고치기 요청» · 퇴근 안 찍은 기록 · «No check» 배지 (Fable PASS · 개발서버·미배포)
 
 ### 완료된 작업 (이번 묶음)
+- [Claude Code] 출퇴근 고치기 요청(직원 → 관리자 승인/반려) · 16시간 넘게 열린 기록 놓아 주기 · How 배지 · 급여 «확인할 것» 2줄 (작업방 5d0a836c · Fable 설계+게이트 PASS · 마이그 1)
 - [Claude Code] 개인정보처리방침 «알림 토큰(Google FCM)» 4언어 · mobile-app/store app-content·data-safety·app-access · google-services.json (작업방 bcb7da43)
 - 검사(4e2cf5d3): health-check 564/564 · print-guard 8/8 · design-guard 신규 0 · i18n 통과 · check-sensitive-diff 비대상(안전망 1건 health-check.js = 앞 커밋 몫)
 
@@ -22,6 +23,16 @@
 - 알림 health-check 2건이 시작 때 데모 기기 알림 스위치를 켰다 되돌리게(85fcc822)
 
 ### 작업방별 기록
+### ✅ 완료 (2026-12-14) — 출퇴근 «고치기 요청» · 퇴근 안 찍은 기록 · «No check» 배지 [Claude Code · 백그라운드 작업방 5d0a836c]
+- Irene 질문: 기록 수정은 어떻게? 직원 요청 + 관리자 수정 · 보완할 기능 · «No check» 회색은 뭐?
+- 설계 Fable(.claude/fable-design-20261214-attendance-correction-request.md) → 구현 → Fable gate(1차 보류 1건 «출근 시각만 요청 승인 시 퇴근 지워짐» → 고침 → 재검증)
+- 직원: 내 출퇴근 «Request a fix»·«Missing a day?»·철회·«Was …» 줄 · 관리자: Records(n)·대기 카드·Review(승인/반려 메모)·«Needs attention»·No clock-out/Check hours 배지 · 급여 «확인할 것» 빨강(대기 요청)/노랑(긴 기록)
+- 태블릿·직원 화면: 16시간 넘게 열린 기록은 다음 날 아침 «퇴근» 으로 닫지 않음 — «Clock in for today»(그 기록 놓아 둠·No clock-out 빨강) / «Still on that shift — clock out now»
+- 배지: 출퇴근 방법 Tablet PIN·Phone = 파랑 · Wi-Fi 검사 꺼진 매장은 «No check» 안 보임 · 켜진 매장 통과 = «Store Wi-Fi» 초록
+- DB: attendance_records.left_open_at + 새 표 attendance_correction_requests(마이그 deploy 등록) · 알림 카테고리 staff_correction(메일 4언어)
+- 검사: health-check 전체 통과(새 5건) · 고장주입 4/4 · e2e attendance-fix-request 3회 연속 · verify-all --full 24/25(✗ = 배포 준비 기록·SW 버전 — 배포 준비 방 몫) · mount sweep 크래시 0
+- 확인용 데이터: 데모 38 Han Lua(#428) — 12-12 기록 대기 요청 #48 · 12-13 퇴근 안 찍은 기록
+- 운영 반영: 다음 배포 때 · Yuki 12-13 24h 기록은 실매장 데이터라 손대지 않음(배포 뒤 «Check hours» 로 보이고 매장 관리자가 Correct 로 고침)
 ### ✅ 완료 (2026-12-14 00:00 점검 · 실행 2026-12-13 16:00 UTC) — 정기 점검 12/14 /개발완료 + /개발시작 [Claude Code · 백그라운드 작업방 4e2cf5d3]
 - 개발완료: 같은 폴더 일하는 방 없음 · 미커밋 = 앱 알림 방(bcb7da43) 끝난 일(방침 한 줄·Play 답안·google-services.json — 서버 열쇠 아님 확인) → 커밋 62cec18fd · 푸시 · 백업 backups/dev-daily/20261213 · 검사 health-check 564/564 · print-guard 8/8 · design 신규 0 · i18n 통과 · 민감 비대상
 - 운영 문의(확인 2026-12-13 16:05 UTC · 읽기만): 열린 시스템 문의 0(closed 13 · resolved 12) · 14일 새 문의·후속 글 0 · 랜딩 미처리 0 · 매장↔브랜드 운영 문의 in-progress 1·closed 4(같음) · 상황판 «들어온 문의» 빈 목록(200)

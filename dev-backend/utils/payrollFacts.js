@@ -8,7 +8,7 @@
 const crypto = require('crypto');
 const { Op } = require('sequelize');
 const {
-  User, AttendanceRecord, LeaveRequest, LeaveType, Order,
+  User, AttendanceRecord, LeaveRequest, LeaveType, Order, AttendanceCorrectionRequest,
   StaffPaySetting, PayrollMonth, PayrollLine, PayrollItem,
 } = require('../models');
 const { loadStore, loadDayContext, localDate, STAFF_ROLES, isActiveUser } = require('../routes/attendance-shared');
@@ -263,6 +263,13 @@ async function buildMonth(restaurantId, month, opts = {}) {
     attributes: ['id', 'user_id', 'start_date', 'end_date'],
   }) : [];
 
+  // 출퇴근 고치기 요청 대기(2026-12-14 · .claude/fable-design-20261214-attendance-correction-request.md §2-4) — 확인할 것만, 계산·지문 무변경
+  const pendingFix = ids.length && !finalized ? await AttendanceCorrectionRequest.findAll({
+    where: { restaurant_id: restaurantId, user_id: ids, status: 'pending', work_date: { [Op.between]: [from, to] } },
+    attributes: ['id', 'user_id'],
+  }) : [];
+  const longMin = require('./attendanceCorrection').flagHoursOf(store) * 60;
+
   const issues = [];
   const out = [];
   for (const u of people) {
@@ -299,6 +306,11 @@ async function buildMonth(restaurantId, month, opts = {}) {
       if (f.open_count) issues.push({ level: 'red', code: 'OPEN_RECORDS', user_id: u.id, name, count: f.open_count, dates: f.open_dates });
       const pl = pending.filter(p => p.user_id === u.id);
       if (pl.length) issues.push({ level: 'red', code: 'PENDING_LEAVE', user_id: u.id, name, count: pl.length });
+      const pf = pendingFix.filter(p => p.user_id === u.id);
+      if (pf.length) issues.push({ level: 'red', code: 'PENDING_CORRECTIONS', user_id: u.id, name, count: pf.length });
+      // 닫혔는데 기준 시간보다 긴 기록(고친 것 제외) — 퇴근을 늦게 찍었거나 다음 날 찍은 것일 수 있음. 막지는 않는다.
+      const longDates = (f.days || []).filter(d => d.records.some(r => r.clock_out_at && !r.corrected && P.minutesBetween(r.clock_in_at, r.clock_out_at) > longMin)).map(d => d.date);
+      if (longDates.length) issues.push({ level: 'yellow', code: 'LONG_RECORDS', user_id: u.id, name, count: longDates.length, dates: longDates });
       if (calc.blockers.includes('NEGATIVE_NET')) issues.push({ level: 'red', code: 'NEGATIVE_NET', user_id: u.id, name });
       if (f.absent_days) issues.push({ level: 'yellow', code: 'ABSENT_DAYS', user_id: u.id, name, count: f.absent_days, dates: f.absent_dates });
       if (line?.staff_confirm === 'issue') issues.push({ level: 'yellow', code: 'STAFF_SAYS_WRONG', user_id: u.id, name, note: line.staff_confirm_note });

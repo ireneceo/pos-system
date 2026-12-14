@@ -182,6 +182,7 @@ const AttendanceGuide: React.FC<Props> = ({ restaurantId, onOpenTab }) => {
             <StepBody>
               <StepTitle>{t('guide.step4Title', 'Check hours and approve leave')}</StepTitle>
               <Muted>{t('guide.step4Help', 'Today shows who is working now. Records has hours per day and month. Staff request leave in My Attendance and you approve it in the Leave tab.')}</Muted>
+              <Muted style={{ marginTop: 4 }}>{t('guide.step4Fix', 'Staff can ask to fix a record from My Attendance — you approve it in Records.')}</Muted>
             </StepBody>
             <StepActions>
               <Button size="small" variant="secondary" onClick={() => onOpenTab('leave')}>{t('guide.openLeave', 'Open Leave')}</Button>

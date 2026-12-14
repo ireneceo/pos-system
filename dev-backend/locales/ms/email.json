@@ -316,6 +316,26 @@
         "family": "Keluarga",
         "other": "Lain-lain"
       }
+    },
+    "correctionRequested": {
+      "subject": "{{name}} meminta pembetulan rekod masa",
+      "heading": "Permintaan pembetulan rekod masa",
+      "body": "{{name}} meminta anda membetulkan rekod masuk/keluar.",
+      "date": "Tarikh",
+      "now": "Sekarang",
+      "requested": "Diminta",
+      "reason": "Sebab",
+      "cta": "Semak permintaan"
+    },
+    "correctionDecided": {
+      "headingApproved": "Permintaan pembetulan anda diluluskan",
+      "headingRejected": "Permintaan pembetulan anda tidak diluluskan",
+      "bodyApproved": "Rekod anda untuk {{date}} telah dikemas kini.",
+      "bodyRejected": "Rekod anda untuk {{date}} tidak diubah.",
+      "date": "Tarikh",
+      "recorded": "Direkodkan",
+      "note": "Nota pengurus",
+      "cta": "Lihat kehadiran saya"
     }
   },
   "contextInvite": {

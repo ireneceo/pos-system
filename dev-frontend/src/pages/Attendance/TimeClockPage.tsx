@@ -186,16 +186,23 @@ const TimeClockPage: React.FC = () => {
     else if (step === 'admin') setAdminPin(p => p.slice(0, -1));
   };
 
-  const doClock = async (withAdmin?: string) => {
+  // 퇴근 안 찍은 기록(2026-12-14 · fable-design-20261214-attendance-correction-request §3-2):
+  // 'in' = 오늘 출근(옛 기록은 관리자가 닫음) · 'long' = 정말 그 근무 중 → 지금 퇴근. 관리자 PIN 단계로 가도 같은 선택을 이어 쓴다.
+  const forceRef = useRef<'in' | 'long' | undefined>(undefined);
+  const doClock = async (withAdmin?: string, force?: 'in' | 'long') => {
     if (!person) return;
-    const action = person.open ? 'out' : 'in';
+    if (!withAdmin) forceRef.current = force;
+    const f = withAdmin ? forceRef.current : force;
+    const action = f === 'in' ? 'in' : f === 'long' ? 'out' : (person.open ? 'out' : 'in');
     const body: Record<string, unknown> = { action, method: 'pos_pin', pin_code: pin, user_id: person.id };
+    if (f === 'long') body.confirm_long = true;
     if (withAdmin) body.admin_pin = withAdmin;
     if (action === 'in' && lateReason) body.late_reason_code = lateReason;
     const r = await attendanceApi<{ record: AttendanceRecord }>(restaurantId, '/clock', { method: 'POST', body });
     if (!r.ok) {
       if (r.code === 'NETWORK_MISMATCH') { setStep('admin'); setAdminPin(''); setMessage({ tone: 'err', text: t('clock.networkMismatch', 'This tablet is not on the store network. A manager can confirm with their PIN.') }); return; }
       if (r.code === 'INVALID_ADMIN_PIN') { setAdminPin(''); setMessage({ tone: 'err', text: t('my.invalidAdminPin', 'Manager PIN is not correct.') }); return; }
+      if (r.code === 'STALE_OPEN' && person.open) { setPerson({ ...person, open: { ...person.open, stale: true } }); setStep('confirm'); setMessage(null); return; }
       setMessage({ tone: 'err', text: r.message || t('errors.save', 'Could not save') });
       return;
     }
@@ -205,7 +212,9 @@ const TimeClockPage: React.FC = () => {
     // 급여 연동(2026-12-05 §4-3): 이번 달 누적 시간 한 줄 — 공용 태블릿이라 돈은 절대 안 보인다
     const hrs = (r.data as { hours?: { month_minutes: number; open_issue_date: string | null } | null }).hours;
     const monthLine = hrs ? ` · ${t('clock.monthHours', 'this month {{hours}}', { hours: formatMinutes(hrs.month_minutes) })}` : '';
-    const openLine = hrs?.open_issue_date ? ` · ${t('clock.openIssue', 'no clock-out on {{date}} — tell your manager', { date: hrs.open_issue_date })}` : '';
+    const left = (r.data as { left_open?: { work_date: string } | null }).left_open;
+    const openDate = left?.work_date || hrs?.open_issue_date;
+    const openLine = openDate ? ` · ${t('clock.openIssue', 'no clock-out on {{date}} — tell your manager', { date: openDate })}` : '';
     setMessage({
       tone: 'ok',
       text: (action === 'in'
@@ -217,7 +226,10 @@ const TimeClockPage: React.FC = () => {
 
   const showPad = step === 'pin' || step === 'admin';
   const shift = person?.shift || null;
-  const lateNow = person ? lateNowMinutes(shift, !!person.open) : 0;
+  const staleOpen = !!person?.open?.stale;
+  // 퇴근 안 찍은 기록은 «안 찍은 상태» 로 본다 — 오늘 출근이 늦었으면 사유를 받는다
+  const hasOpen = !!person?.open && !staleOpen;
+  const lateNow = person ? lateNowMinutes(shift, hasOpen) : 0;
   const showShift = !!shift && (shift.kind !== 'work' || shift.segments.length > 0);
   const value = step === 'admin' ? adminPin : pin;
 
@@ -250,7 +262,9 @@ const TimeClockPage: React.FC = () => {
                 )}
                 {step === 'confirm' && (
                   <Sub style={{ marginBottom: 0 }}>
-                    {person.open
+                    {staleOpen
+                      ? <span style={{ color: '#B45309', fontWeight: 700 }} data-testid="clock-stale">{t('clock.staleLine', 'No clock-out on {{date}} (in at {{time}})', { date: person.open!.work_date, time: formatTime(person.open!.clock_in_at, tz) })}</span>
+                      : person.open
                       ? t('clock.workingSince', 'Working since {{time}} ({{hours}})', { time: formatTime(person.open.clock_in_at, tz), hours: formatMinutes(person.open.minutes) })
                       : t('clock.notIn', 'Not clocked in')}
                   </Sub>
@@ -300,7 +314,19 @@ const TimeClockPage: React.FC = () => {
               </>
             )}
 
-            {step === 'confirm' && person && (
+            {step === 'confirm' && person && staleOpen && (
+              <>
+                <Help style={{ marginTop: 12 }}>{t('clock.staleHelp', 'Your manager will set that clock-out time. You can clock in for today now.')}</Help>
+                <BigAction variant="primary" onClick={() => doClock(undefined, 'in')} disabled={clockInBlockedByReason(shift, false, lateReason)} data-testid="clock-in-today">
+                  {t('clock.clockInToday', 'Clock in for today')}
+                </BigAction>
+                <Button variant="secondary" fullWidth style={{ marginTop: 10 }} onClick={() => doClock(undefined, 'long')} data-testid="clock-still-on">
+                  {t('clock.stillOn', 'Still on that shift — clock out now')}
+                </Button>
+                <Button variant="cancel" fullWidth style={{ marginTop: 10 }} onClick={reset}>{t('clock.notMe', 'Not me')}</Button>
+              </>
+            )}
+            {step === 'confirm' && person && !staleOpen && (
               <>
                 <BigAction variant={person.open ? 'warning' : 'primary'} onClick={() => doClock()} disabled={!!person && clockInBlockedByReason(shift, !!person.open, lateReason)} data-testid="clock-action">
                   {person.open ? t('my.clockOut', 'Clock out') : t('my.clockIn', 'Clock in')}

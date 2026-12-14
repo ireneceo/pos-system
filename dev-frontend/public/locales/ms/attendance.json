@@ -40,7 +40,11 @@
     "late": "Lewat {{minutes}} minit — ketik sebab",
     "shift": "Syif {{hours}}",
     "monthHours": "bulan ini {{hours}}",
-    "openIssue": "tiada punch keluar pada {{date}} — beritahu pengurus"
+    "openIssue": "tiada punch keluar pada {{date}} — beritahu pengurus",
+    "staleLine": "Tiada daftar keluar pada {{date}} (masuk {{time}})",
+    "staleHelp": "Pengurus akan tetapkan masa keluar itu. Anda boleh daftar masuk untuk hari ini sekarang.",
+    "clockInToday": "Daftar masuk hari ini",
+    "stillOn": "Masih dalam syif itu — daftar keluar sekarang"
   },
   "common": {
     "loading": "Memuatkan…"
@@ -55,7 +59,8 @@
     "staffRequired": "Pilih pekerja.",
     "timeZoneNote": "Masa mengikut zon waktu kedai ({{tz}}).",
     "title": "Betulkan rekod",
-    "payrollFinalized": "Disimpan. Gaji bulan ini sudah dimuktamadkan, jadi gaji tidak berubah. Untuk ubah gaji, buka semula bulan itu di Gaji."
+    "payrollFinalized": "Disimpan. Gaji bulan ini sudah dimuktamadkan, jadi gaji tidak berubah. Untuk ubah gaji, buka semula bulan itu di Gaji.",
+    "prefilledEnd": "Diisi dengan masa tamat jadual — ubah jika mereka keluar pada masa lain."
   },
   "errors": {
     "load": "Tidak dapat dimuatkan",
@@ -140,11 +145,16 @@
     "scheduleHelp": "Pengurus anda menetapkan waktu kerja. Beritahu mereka jika ada yang salah.",
     "scheduleTitle": "Jadual saya",
     "storeHoliday": "Cuti kedai",
-    "todayShift": "Syif hari ini {{hours}}"
+    "todayShift": "Syif hari ini {{hours}}",
+    "leftOpen": "Tiada daftar keluar pada {{date}}. Hantar permintaan pembetulan di bawah atau beritahu pengurus.",
+    "staleLine": "Tiada daftar keluar pada {{date}} (masuk {{time}})",
+    "staleHelp": "Pengurus akan tetapkan masa keluar itu. Anda boleh daftar masuk untuk hari ini sekarang.",
+    "clockInToday": "Daftar masuk hari ini",
+    "stillOn": "Masih dalam syif itu — daftar keluar sekarang"
   },
   "network": {
     "off": "Tiada semakan",
-    "ok": "Rangkaian kedai",
+    "ok": "Wi-Fi kedai",
     "override": "PIN pengurus",
     "onStore": "Disambung ke Wi-Fi kedai",
     "offStore": "Bukan Wi-Fi kedai — PIN pengurus diperlukan"
@@ -172,7 +182,11 @@
     "working": "Bekerja",
     "lateCol": "Lewat",
     "lateOnly": "Lewat sahaja",
-    "lateSummary": "{{count}}× · {{minutes}}"
+    "lateSummary": "{{count}}× · {{minutes}}",
+    "noClockOut": "Tiada daftar keluar",
+    "checkHours": "Semak jam",
+    "checkHoursTip": "Luar biasa panjang — semak masa keluar",
+    "needsAttention": "Perlu perhatian"
   },
   "settings": {
     "addType": "Tambah jenis",
@@ -268,7 +282,8 @@
     "noSchedule": "Tetapkan waktu kerja dalam Jadual untuk melihat siapa lewat atau belum masuk.",
     "setSchedule": "Tetapkan jadual kerja",
     "shiftLine": "Syif {{hours}}",
-    "toldLate": "Memaklumkan akan lewat"
+    "toldLate": "Memaklumkan akan lewat",
+    "pendingFixes": "{{count}} permintaan pembetulan rekod menunggu"
   },
   "weekday": {
     "fri": "Jum",
@@ -322,7 +337,8 @@
     "wifiTell4": "Jika masih «Bukan Wi-Fi kedai», minta pengurus sahkan dengan PIN. Pastikan tablet kedai (Jam Waktu) juga pada Wi-Fi kedai.",
     "wifiCopy": "Salin mesej untuk staf",
     "wifiCopied": "Disalin — tampal dalam kumpulan sembang staf",
-    "wifiMsg": "[Cara daftar masuk]\n1) Bila sampai, sambungkan telefon ke Wi-Fi kedai.\n2) Buka pautan di bawah, log masuk dengan akaun sendiri dan tekan «Masuk». Bila balik, tekan «Keluar» pada Wi-Fi kedai juga.\n{{link}}\n3) Jika VPN atau «Private Relay» iPhone hidup, matikan dahulu.\n4) Jika nampak «Bukan Wi-Fi kedai», semak sambungan Wi-Fi sekali lagi. Jika masih gagal, minta pengurus sahkan dengan PIN."
+    "wifiMsg": "[Cara daftar masuk]\n1) Bila sampai, sambungkan telefon ke Wi-Fi kedai.\n2) Buka pautan di bawah, log masuk dengan akaun sendiri dan tekan «Masuk». Bila balik, tekan «Keluar» pada Wi-Fi kedai juga.\n{{link}}\n3) Jika VPN atau «Private Relay» iPhone hidup, matikan dahulu.\n4) Jika nampak «Bukan Wi-Fi kedai», semak sambungan Wi-Fi sekali lagi. Jika masih gagal, minta pengurus sahkan dengan PIN.",
+    "step4Fix": "Staf boleh minta pembetulan rekod dari Kehadiran Saya — anda luluskan dalam Rekod."
   },
   "late": {
     "badgeShort": "Lewat {{min}}m",
@@ -494,5 +510,37 @@
     "unsetDays_one": "Waktu belum ditetapkan: {{count}} hari",
     "unsetDays_other": "Waktu belum ditetapkan: {{count}} hari",
     "unsetWeek": "Waktu belum ditetapkan minggu ini: {{names}}"
+  },
+  "fix": {
+    "pendingTitle": "Permintaan pembetulan ({{n}})",
+    "newRecordLine": "Rekod baharu: {{in}} – {{out}}",
+    "review": "Semak",
+    "requested": "Pembetulan diminta",
+    "reviewTitle": "Semak permintaan pembetulan",
+    "reject": "Tolak",
+    "approve": "Lulus & simpan",
+    "noteRequired": "Tulis nota ringkas supaya mereka tahu sebabnya.",
+    "noteLabel": "Nota kepada staf (pilihan)",
+    "asked": "{{name}} minta: {{in}} – {{out}}",
+    "recordedNow": "Direkodkan sekarang: {{in}} – {{out}}",
+    "missingDay": "Tiada rekod untuk hari ini — meluluskan akan menambah satu.",
+    "title": "Minta betulkan rekod ini",
+    "addTitle": "Minta tambah hari yang tertinggal",
+    "send": "Hantar permintaan",
+    "recordedLine": "{{date}} · direkod {{in}} – {{out}}",
+    "noOut": "tiada daftar keluar",
+    "reasonPlaceholder": "cth. terlupa daftar keluar, keluar pukul 6 petang",
+    "reviewNote": "Pengurus anda akan menyemak. Rekod berubah hanya selepas diluluskan.",
+    "missingDayBtn": "Hari tertinggal?",
+    "requestBtn": "Minta pembetulan",
+    "wasLine": "Asal {{in}} – {{out}}",
+    "myTitle": "Permintaan pembetulan saya",
+    "sent": "Permintaan pembetulan dihantar kepada pengurus.",
+    "status": {
+      "pending": "Menunggu",
+      "approved": "Diluluskan",
+      "rejected": "Tidak diluluskan",
+      "cancelled": "Ditarik balik"
+    }
   }
 }

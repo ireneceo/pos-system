@@ -29,6 +29,7 @@ const AttendancePage: React.FC = () => {
   const tab: TabKey = (TABS as readonly string[]).includes(params.get('tab') || '') ? (params.get('tab') as TabKey) : 'today';
   const [timeZone, setTimeZone] = useState<string>('Asia/Kuala_Lumpur');
   const [pendingLeave, setPendingLeave] = useState(0);
+  const [pendingFixes, setPendingFixes] = useState(0);
   // 급여(2026-12-05 · fable-design-20261205-payroll §4-1) — 급여를 열 수 없는 관리자(admin_user_ids 밖)는 탭이 안 보인다
   const [payroll, setPayroll] = useState<{ allowed: boolean; red: number }>({ allowed: false, red: 0 });
 
@@ -38,7 +39,7 @@ const AttendancePage: React.FC = () => {
       attendanceApi(restaurantId, '/live'),
     ]);
     if (s.ok && s.data?.time_zone) setTimeZone(s.data.time_zone);
-    if (live.ok) setPendingLeave(live.data?.pending_leave || 0);
+    if (live.ok) { setPendingLeave(live.data?.pending_leave || 0); setPendingFixes(live.data?.pending_corrections || 0); }
     const pc = await payrollApi<{ red: number }>(restaurantId, '/issues/count');
     setPayroll({ allowed: pc.ok, red: pc.ok ? (pc.data?.red || 0) : 0 });
   }, [restaurantId]);
@@ -77,7 +78,7 @@ const AttendancePage: React.FC = () => {
         <TabContainer>
           <Tab active={tab === 'today'} onClick={() => go('today')}>{t('attendance:tabs.today', 'Today')}</Tab>
           <Tab active={tab === 'schedule'} onClick={() => go('schedule')}>{t('attendance:tabs.schedule', 'Schedule')}</Tab>
-          <Tab active={tab === 'records'} onClick={() => go('records')}>{t('attendance:tabs.records', 'Records')}</Tab>
+          <Tab active={tab === 'records'} onClick={() => go('records')}>{t('attendance:tabs.records', 'Records')}{pendingFixes > 0 ? ` (${pendingFixes})` : ''}</Tab>
           <Tab active={tab === 'leave'} onClick={() => go('leave')}>
             {t('attendance:tabs.leave', 'Leave')}{pendingLeave > 0 ? ` (${pendingLeave})` : ''}
           </Tab>
@@ -90,11 +91,11 @@ const AttendancePage: React.FC = () => {
           <Tab active={tab === 'settings'} onClick={() => go('settings')}>{t('attendance:tabs.settings', 'Settings')}</Tab>
         </TabContainer>
         <div style={{ marginTop: 20 }}>
-          {tab === 'today' && <TodayTab restaurantId={restaurantId} timeZone={timeZone} onOpenLeave={() => go('leave')} onOpenSchedule={() => go('schedule')} />}
+          {tab === 'today' && <TodayTab restaurantId={restaurantId} timeZone={timeZone} onOpenLeave={() => go('leave')} onOpenSchedule={() => go('schedule')} onOpenRecords={() => go('records')} />}
           {tab === 'schedule' && <ScheduleTab restaurantId={restaurantId} timeZone={timeZone} />}
-          {tab === 'records' && <RecordsTab restaurantId={restaurantId} timeZone={timeZone} />}
+          {tab === 'records' && <RecordsTab restaurantId={restaurantId} timeZone={timeZone} onChanged={loadMeta} />}
           {tab === 'leave' && <LeaveTab restaurantId={restaurantId} timeZone={timeZone} onChanged={loadMeta} />}
-          {tab === 'payroll' && <PayrollTab restaurantId={restaurantId} timeZone={timeZone} onOpenLeave={() => go('leave')} onCountChanged={loadMeta} />}
+          {tab === 'payroll' && <PayrollTab restaurantId={restaurantId} timeZone={timeZone} onOpenLeave={() => go('leave')} onOpenRecords={() => go('records')} onCountChanged={loadMeta} />}
           {tab === 'calendar' && <CalendarTab restaurantId={restaurantId} timeZone={timeZone} />}
           {tab === 'settings' && <SettingsTab restaurantId={restaurantId} timeZone={timeZone} />}
         </div>

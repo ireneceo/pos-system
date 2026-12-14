@@ -36,7 +36,8 @@
     "setUpPay": "Tetapkan gaji",
     "slip": "Slip gaji",
     "view": "Lihat",
-    "reopenMonth": "Buka semula bulan…"
+    "reopenMonth": "Buka semula bulan…",
+    "openRecords": "Buka Rekod"
   },
   "codes": {
     "absence": "Tidak hadir",
@@ -90,7 +91,9 @@
     "sales": "Jualan belum dimasukkan — staf dengan insentif jualan memerlukannya",
     "staffWrong": "{{name}} kata jam tidak betul: “{{note}}”",
     "suggestions": "{{name}}: {{count}} cadangan untuk ditambah atau diabaikan",
-    "title": "Semak sebelum hari gaji"
+    "title": "Semak sebelum hari gaji",
+    "pendingFixes": "{{name}}: {{count}} permintaan pembetulan rekod menunggu keputusan",
+    "longRecords": "{{name}}: rekod luar biasa panjang pada {{dates}} — semak masa keluar"
   },
   "line": {
     "absent": "Tiada punch masuk",

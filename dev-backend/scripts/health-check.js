@@ -17155,6 +17155,203 @@ function defineAttendanceTests() {
       return codes.every(s => s === 400) && staff.status === 403;
     } finally { await rosterRestore(snap); }
   });
+  // ───── 직원 «고치기 요청» · 퇴근 안 찍은 기록(2026-12-14 · .claude/fable-design-20261214-attendance-correction-request.md §5) ─────
+  const fixReset = async () => {
+    const { sequelize } = require('../config/database');
+    const u = Object.values(await ensure());
+    await sequelize.query('DELETE FROM attendance_correction_requests WHERE user_id IN (:u)', { replacements: { u } });
+    await reset();
+  };
+  // 닫힌 기록 1줄(시험 직원) — hoursAgo 에 출근, len 시간 근무
+  const closedRec = async (uid, hoursAgo, len) => {
+    const { AttendanceRecord } = require('../models');
+    const inAt = new Date(Date.now() - hoursAgo * 3600e3);
+    return AttendanceRecord.create({
+      restaurant_id: R, user_id: uid, open_user_id: null, work_date: inAt.toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' }),
+      clock_in_at: inAt, clock_out_at: new Date(inAt.getTime() + len * 3600e3), clock_in_method: 'self', clock_out_method: 'self', status: 'closed',
+    }).then(r => r.reload()); // DATETIME 은 초 단위로 반올림 — 저장된 값으로 비교
+  };
+  const iso = (ms) => new Date(ms).toISOString();
+
+  test('security', '출퇴근 고치기 요청 — 익명 401 · 남의 기록 404 · 직원이 승인/반려 403 · 남의 요청 목록 403 · 남의 요청 철회 404 · 다른 매장 경로 403', async () => {
+    const { a, b, m } = await ensure();
+    await fixReset();
+    try {
+      const rec = await closedRec(a, 30, 8);
+      const body = { record_id: rec.id, clock_in_at: iso(rec.clock_in_at.getTime()), clock_out_at: iso(rec.clock_out_at.getTime() - 3600e3), reason: 'hc' };
+      const anon = await request('POST', `${P}/correction-requests`, body);
+      const other = await request('POST', `${P}/correction-requests`, body, auth(b));
+      const mine = await request('POST', `${P}/correction-requests`, body, auth(a));
+      const id = mine.body?.data?.id;
+      const staffApprove = await request('POST', `${P}/correction-requests/${id}/approve`, {}, auth(b));
+      const staffReject = await request('POST', `${P}/correction-requests/${id}/reject`, { note: 'x' }, auth(a));
+      const peek = await request('GET', `${P}/correction-requests?user_id=${a}`, null, auth(b));
+      const steal = await request('POST', `${P}/correction-requests/${id}/cancel`, {}, auth(b));
+      const cross = await request('POST', `/restaurants/1/attendance/correction-requests/${id}/approve`, {}, auth(m));
+      const still = await request('GET', `${P}/correction-requests?status=pending`, null, auth(m));
+      return anon.status === 401 && other.status === 404 && mine.status === 201
+        && staffApprove.status === 403 && staffReject.status === 403 && peek.status === 403 && steal.status === 404
+        && cross.status === 403 && (still.body?.data || []).some(q => q.id === id);
+    } finally { await fixReset(); }
+  });
+
+  test('pos', '출퇴근 고치기 요청 — 보냄 201 · 다시 409 · 직접 고치기 409 · 급여 확인할 것 빨강 · 관리자 시각으로 승인 · 원래 값 보존 · 두 번 승인 409', async () => {
+    const { a, m } = await ensure();
+    let madePay = null;
+    await fixReset();
+    const fail = (why) => { console.log(`      (${why})`); return false; };
+    try {
+      const rec = await closedRec(a, 30, 8);
+      const reqIn = rec.clock_in_at.getTime() - 1800e3;
+      const reqOut = rec.clock_out_at.getTime() + 1800e3;
+      const sent = await request('POST', `${P}/correction-requests`, { record_id: rec.id, clock_in_at: iso(reqIn), clock_out_at: iso(reqOut), reason: 'forgot' }, auth(a));
+      if (sent.status !== 201) return fail(`보냄 ${sent.status} ${sent.body?.message}`);
+      const dup = await request('POST', `${P}/correction-requests`, { record_id: rec.id, clock_in_at: iso(reqIn), clock_out_at: iso(reqOut), reason: 'again' }, auth(a));
+      if (dup.body?.code !== 'ALREADY_REQUESTED') return fail(`다시 ${dup.status}`);
+      const me = await request('GET', `${P}/me?from=${rec.work_date}&to=${rec.work_date}`, null, auth(a));
+      if (!(me.body?.data?.records || []).find(r => r.id === rec.id)?.pending_request) return fail('/me 에 pending_request 없음');
+      const direct = await request('PATCH', `${P}/records/${rec.id}`, { reason: 'x', clock_out_at: iso(reqOut) }, auth(m));
+      if (direct.body?.code !== 'PENDING_REQUEST') return fail(`직접 고치기 ${direct.status}`);
+      const month = rec.work_date.slice(0, 7);
+      // 급여 «확인할 것» 은 급여 설정이 켜진 직원만 — 시험 직원에게 잠깐 만들고 finally 에서 지움
+      const { StaffPaySetting } = require('../models');
+      const [ps, made] = await StaffPaySetting.findOrCreate({ where: { user_id: a }, defaults: { user_id: a, restaurant_id: R, pay_type: 'hourly', hourly_rate: 10 } });
+      madePay = made ? ps : { destroy: ((was) => () => ps.update(was))({ is_active: ps.is_active, restaurant_id: ps.restaurant_id }) };
+      if (!made) await ps.update({ is_active: true, restaurant_id: R });
+      const pay1 = await request('GET', `/restaurants/${R}/payroll/months/${month}`, null, auth(m));
+      const red = (pay1.body?.data?.issues || []).some(i => i.code === 'PENDING_CORRECTIONS' && i.user_id === a);
+      const live = await request('GET', `${P}/live`, null, auth(m));
+      if (!(live.body?.data?.pending_corrections >= 1)) return fail('live pending_corrections');
+      const adminOut = rec.clock_out_at.getTime() + 900e3;
+      const ok = await request('POST', `${P}/correction-requests/${sent.body.data.id}/approve`, { clock_in_at: iso(reqIn), clock_out_at: iso(adminOut), note: 'checked' }, auth(m));
+      if (ok.status !== 200) return fail(`승인 ${ok.status} ${ok.body?.message}`);
+      const twice = await request('POST', `${P}/correction-requests/${sent.body.data.id}/approve`, {}, auth(m));
+      const { AttendanceRecord, AttendanceCorrectionRequest } = require('../models');
+      const r2 = await AttendanceRecord.findByPk(rec.id);
+      const q2 = await AttendanceCorrectionRequest.findByPk(sent.body.data.id);
+      const pay2 = await request('GET', `/restaurants/${R}/payroll/months/${month}`, null, auth(m));
+      const gone = !(pay2.body?.data?.issues || []).some(i => i.code === 'PENDING_CORRECTIONS' && i.user_id === a);
+      return red && gone && twice.body?.code === 'NOT_PENDING'
+        && r2.status === 'corrected' && r2.clock_out_at.getTime() === adminOut
+        && r2.clock_in_at.getTime() === reqIn
+        && r2.original_clock_out_at.getTime() === rec.clock_out_at.getTime()
+        && r2.corrected_by === m && /^Staff request: forgot — checked/.test(r2.correction_reason)
+        && q2.status === 'approved' && q2.requested_clock_out_at.getTime() === reqOut
+        && q2.applied_clock_out_at.getTime() === r2.clock_out_at.getTime()
+        || fail(`값 ${r2.status} ${r2.clock_out_at?.toISOString()} red=${red} gone=${gone}`);
+    } finally { if (madePay) await madePay.destroy(); await fixReset(); }
+  });
+
+  test('pos', '출퇴근 고치기 요청 — 반려는 메모 필수 · 기록 그대로 · 철회 · 결정된 것 철회 409 · 빠진 날: 겹침/60일/24시간/미래 400 → 승인하면 새 기록', async () => {
+    const { a, m } = await ensure();
+    await fixReset();
+    const fail = (why) => { console.log(`      (${why})`); return false; };
+    try {
+      const rec = await closedRec(a, 30, 8);
+      const before = rec.clock_out_at.getTime();
+      const s1 = await request('POST', `${P}/correction-requests`, { record_id: rec.id, clock_in_at: iso(rec.clock_in_at.getTime()), clock_out_at: iso(before - 3600e3), reason: 'r' }, auth(a));
+      const noNote = await request('POST', `${P}/correction-requests/${s1.body?.data?.id}/reject`, {}, auth(m));
+      const rej = await request('POST', `${P}/correction-requests/${s1.body?.data?.id}/reject`, { note: 'no' }, auth(m));
+      const { AttendanceRecord } = require('../models');
+      const same = (await AttendanceRecord.findByPk(rec.id)).clock_out_at.getTime() === before;
+      const late = await request('POST', `${P}/correction-requests/${s1.body?.data?.id}/cancel`, {}, auth(a));
+      const s2 = await request('POST', `${P}/correction-requests`, { record_id: rec.id, clock_in_at: iso(rec.clock_in_at.getTime()), clock_out_at: iso(before - 1800e3), reason: 'r2' }, auth(a));
+      const can = await request('POST', `${P}/correction-requests/${s2.body?.data?.id}/cancel`, {}, auth(a));
+      if (!(noNote.body?.code === 'NOTE_REQUIRED' && rej.body?.data?.status === 'rejected' && same && late.status === 409 && can.body?.data?.status === 'cancelled')) {
+        return fail(`반려/철회 noNote=${noNote.status} rej=${rej.status} same=${same} late=${late.status} can=${can.status}`);
+      }
+      // 빠진 날
+      const day = (h) => Date.now() - h * 3600e3;
+      const overlap = await request('POST', `${P}/correction-requests`, { clock_in_at: iso(day(29)), clock_out_at: iso(day(25)), reason: 'm' }, auth(a));
+      const old = await request('POST', `${P}/correction-requests`, { clock_in_at: iso(day(24 * 70)), clock_out_at: iso(day(24 * 70 - 8)), reason: 'm' }, auth(a));
+      const long = await request('POST', `${P}/correction-requests`, { clock_in_at: iso(day(100)), clock_out_at: iso(day(75)), reason: 'm' }, auth(a));
+      const future = await request('POST', `${P}/correction-requests`, { clock_in_at: iso(day(1)), clock_out_at: iso(day(-2)), reason: 'm' }, auth(a));
+      const noOut = await request('POST', `${P}/correction-requests`, { clock_in_at: iso(day(80)), reason: 'm' }, auth(a));
+      if (!(overlap.body?.code === 'OVERLAP' && old.body?.code === 'TOO_OLD' && long.status === 400 && future.status === 400 && noOut.status === 400)) {
+        return fail(`빠진 날 검사 ${overlap.status}/${old.status}/${long.status}/${future.status}/${noOut.status}`);
+      }
+      const add = await request('POST', `${P}/correction-requests`, { clock_in_at: iso(day(80)), clock_out_at: iso(day(72)), reason: 'missing' }, auth(a));
+      const ok = await request('POST', `${P}/correction-requests/${add.body?.data?.id}/approve`, {}, auth(m));
+      const made = ok.body?.data?.record_id ? await AttendanceRecord.findByPk(ok.body.data.record_id) : null;
+      return add.status === 201 && ok.status === 200 && made && made.clock_in_method === 'admin' && made.status === 'corrected' && made.user_id === a
+        || fail(`추가 승인 ${add.status} ${ok.status} ${ok.body?.message}`);
+    } finally { await fixReset(); }
+  });
+
+  test('pos', '출퇴근 고치기 요청 — «출근 시각만» 요청 뒤 퇴근했으면 승인해도 퇴근 그대로(다시 열지 않음) · 본문 clock_out_at:null · 빈 본문 둘 다', async () => {
+    const { a, m } = await ensure();
+    const fail = (why) => { console.log(`      (${why})`); return false; };
+    const { sequelize } = require('../config/database');
+    const { AttendanceRecord } = require('../models');
+    try {
+      const out = [];
+      for (const body of [{ clock_out_at: null }, {}]) {
+        await fixReset();
+        const inn = await request('POST', `${P}/clock`, { action: 'in' }, auth(a));
+        const id = inn.body?.data?.record?.id;
+        await sequelize.query('UPDATE attendance_records SET clock_in_at = DATE_SUB(UTC_TIMESTAMP(), INTERVAL 3 HOUR) WHERE id = :id', { replacements: { id } });
+        const rec = await AttendanceRecord.findByPk(id);
+        const wantIn = rec.clock_in_at.getTime() - 1800e3;
+        const q = await request('POST', `${P}/correction-requests`, { record_id: id, clock_in_at: iso(wantIn), reason: 'came earlier' }, auth(a));
+        const off = await request('POST', `${P}/clock`, { action: 'out' }, auth(a));
+        const outAt = (await AttendanceRecord.findByPk(id)).clock_out_at.getTime();
+        const list = await request('GET', `${P}/correction-requests?status=pending`, null, auth(m));
+        const cur = (list.body?.data || []).find(x => x.id === q.body?.data?.id);
+        const ok = await request('POST', `${P}/correction-requests/${q.body?.data?.id}/approve`, body, auth(m));
+        const r2 = await AttendanceRecord.findByPk(id);
+        out.push(q.status === 201 && off.status === 200 && cur && new Date(cur.current_clock_out_at).getTime() === outAt && ok.status === 200
+          && r2.clock_out_at && r2.clock_out_at.getTime() === outAt && r2.open_user_id === null && r2.clock_in_at.getTime() === Math.round(wantIn / 1000) * 1000
+          || fail(`${JSON.stringify(body)} q=${q.status} off=${off.status} ok=${ok.status} out=${r2.clock_out_at} open=${r2.open_user_id} cur=${cur?.current_clock_out_at}`));
+      }
+      return out.every(Boolean);
+    } finally { await fixReset(); }
+  });
+
+  test('pos', '출퇴근 — 퇴근 안 찍은 기록: 오래 열린 기록 퇴근 409 STALE_OPEN · 출근하면 놓아 주고 오늘 출근 · 관리자가 퇴근 넣어도 오늘 기록 그대로 · 정말 긴 근무는 확인 뒤 닫힘(long) · 15시간은 그대로 닫힘', async () => {
+    const { a, m } = await ensure();
+    await fixReset();
+    const fail = (why) => { console.log(`      (${why})`); return false; };
+    const { sequelize } = require('../config/database');
+    const { AttendanceRecord } = require('../models');
+    const shift = (h) => sequelize.query(`UPDATE attendance_records SET clock_in_at = DATE_SUB(UTC_TIMESTAMP(), INTERVAL ${h} HOUR) WHERE user_id = :u AND open_user_id IS NOT NULL`, { replacements: { u: a } });
+    try {
+      const first = await request('POST', `${P}/clock`, { action: 'in' }, auth(a));
+      if (first.status !== 201) return fail(`출근 ${first.status} ${first.body?.message}`);
+      const oldId = first.body.data.record.id;
+      await shift(17);
+      const out = await request('POST', `${P}/clock`, { action: 'out' }, auth(a));
+      const stillOpen = !(await AttendanceRecord.findByPk(oldId)).clock_out_at;
+      if (!(out.status === 409 && out.body?.code === 'STALE_OPEN' && stillOpen)) return fail(`stale 퇴근 ${out.status} ${out.body?.code} open=${stillOpen}`);
+      const look = await request('GET', `${P}/me/status`, null, auth(a));
+      if (look.body?.data?.open?.stale !== true) return fail('me/status stale 아님');
+      const inn = await request('POST', `${P}/clock`, { action: 'in' }, auth(a));
+      const old = await AttendanceRecord.findByPk(oldId);
+      const [[cnt]] = await sequelize.query('SELECT COUNT(*) n FROM attendance_records WHERE open_user_id = :u', { replacements: { u: a } });
+      if (!(inn.status === 201 && inn.body?.data?.left_open?.record_id === oldId && old.left_open_at && old.open_user_id === null && old.clock_out_at === null && Number(cnt.n) === 1)) {
+        return fail(`놓아 주기 ${inn.status} left=${JSON.stringify(inn.body?.data?.left_open)} open=${cnt.n}`);
+      }
+      const live = await request('GET', `${P}/live`, null, auth(m));
+      const inOverdue = (live.body?.data?.overdue || []).some(r => r.id === oldId && r.needs_clock_out === true);
+      const inWorking = (live.body?.data?.working || []).some(r => r.id === inn.body.data.record.id);
+      // 놓아 준 기록 출근 시각만 고쳐도 자리를 다시 잡지 않음 → 그 뒤 퇴근 넣기
+      const onlyIn = await request('PATCH', `${P}/records/${oldId}`, { reason: 'hc', clock_in_at: iso(old.clock_in_at.getTime() - 600e3) }, auth(m));
+      const closeOld = await request('PATCH', `${P}/records/${oldId}`, { reason: 'hc', clock_out_at: iso(old.clock_in_at.getTime() + 8 * 3600e3) }, auth(m));
+      const todayOpen = await AttendanceRecord.findByPk(inn.body.data.record.id);
+      if (!(inOverdue && inWorking && onlyIn.status === 200 && closeOld.status === 200 && closeOld.body?.data?.needs_clock_out === false && todayOpen.open_user_id === a)) {
+        return fail(`관리자 닫기 overdue=${inOverdue} working=${inWorking} onlyIn=${onlyIn.status} ${onlyIn.body?.message} close=${closeOld.status}`);
+      }
+      // 정말 긴 근무: 확인하고 닫음 → long
+      await shift(17);
+      const confirmed = await request('POST', `${P}/clock`, { action: 'out', confirm_long: true }, auth(a));
+      if (!(confirmed.status === 200 && confirmed.body?.data?.record?.long === true)) return fail(`긴 근무 확인 ${confirmed.status} long=${confirmed.body?.data?.record?.long}`);
+      // 15시간(기준 16 미만)은 지금처럼 닫힘
+      const again = await request('POST', `${P}/clock`, { action: 'in' }, auth(a));
+      await shift(15);
+      const normal = await request('POST', `${P}/clock`, { action: 'out' }, auth(a));
+      return again.status === 201 && normal.status === 200 && normal.body?.data?.record?.long === false
+        || fail(`15시간 ${again.status} ${normal.status}`);
+    } finally { await fixReset(); }
+  });
 }
 
 // ============================================

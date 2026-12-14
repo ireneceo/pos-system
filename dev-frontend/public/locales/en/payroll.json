@@ -36,7 +36,8 @@
     "setUpPay": "Set up pay",
     "slip": "Payslip",
     "view": "View",
-    "reopenMonth": "Reopen month…"
+    "reopenMonth": "Reopen month…",
+    "openRecords": "Open Records"
   },
   "codes": {
     "absence": "Absence",
@@ -90,7 +91,9 @@
     "sales": "Sales are not entered yet — staff with a sales incentive need them",
     "staffWrong": "{{name}} says the hours look wrong: “{{note}}”",
     "suggestions": "{{name}}: {{count}} suggestion(s) to add or dismiss",
-    "title": "To check before payday"
+    "title": "To check before payday",
+    "pendingFixes": "{{name}}: {{count}} clock fix request(s) waiting for a decision",
+    "longRecords": "{{name}}: unusually long record on {{dates}} — check the clock-out"
   },
   "line": {
     "absent": "No clock-in",

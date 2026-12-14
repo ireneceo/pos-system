@@ -44,6 +44,7 @@ const NOTIFICATION_CATEGORIES = [
 
   // 직원 휴가 신청·결과 (2026-10-16 · 출퇴근 설계 §4-4)
   { key: 'staff_leave', label: 'Staff Leave Requests', description: 'When staff request leave (managers) or when your leave request is approved or rejected', section: 'Staff', roles: ['Restaurant Admin', 'Staff'] },
+  { key: 'staff_correction', label: 'Attendance Fix Requests', description: 'When staff ask to fix a clock-in/out record (managers) or when your request is approved or rejected', section: 'Staff', roles: ['Restaurant Admin', 'Staff'] },
   { key: 'staff_late', label: 'Staff Late Notices', description: 'When staff tell you they will be late for their shift', section: 'Staff', roles: ['Restaurant Admin'] },
 
   // POS operations push categories (v3.28+) — push/in-app only, no email

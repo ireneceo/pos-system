@@ -25,7 +25,7 @@ export const money = (v: number | string | null | undefined, currency = 'MYR') =
 const NUM2 = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const num = (v: number | string | null | undefined) => (v == null || v === '' ? '—' : NUM2.format(Number(v)));
 
-export type IssueCode = 'OPEN_RECORDS' | 'PENDING_LEAVE' | 'SALES_REQUIRED' | 'NEGATIVE_NET' | 'ABSENT_DAYS' | 'STAFF_SAYS_WRONG' | 'SUGGESTIONS' | 'NOT_ON_PAYROLL';
+export type IssueCode = 'OPEN_RECORDS' | 'PENDING_LEAVE' | 'SALES_REQUIRED' | 'NEGATIVE_NET' | 'ABSENT_DAYS' | 'STAFF_SAYS_WRONG' | 'SUGGESTIONS' | 'NOT_ON_PAYROLL' | 'PENDING_CORRECTIONS' | 'LONG_RECORDS';
 export interface PayrollIssue { level: 'red' | 'yellow'; code: IssueCode; user_id?: number; name?: string; count?: number; dates?: string[]; note?: string; people?: { id: number; name: string }[]; }
 
 export interface Facts {

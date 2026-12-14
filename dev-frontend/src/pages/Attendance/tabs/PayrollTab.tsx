@@ -20,7 +20,7 @@ import SalesCard from '../payroll/SalesCard';
 import PayrollLineModal from '../payroll/PayrollLineModal';
 import PaySetupView from '../payroll/PaySetupView';
 
-interface Props { restaurantId: string; timeZone: string; onOpenLeave: () => void; onCountChanged?: () => void; }
+interface Props { restaurantId: string; timeZone: string; onOpenLeave: () => void; onOpenRecords?: () => void; onCountChanged?: () => void; }
 
 const StepsLine = styled.ol`
   list-style: none; margin: 0 0 16px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 14px;
@@ -42,7 +42,7 @@ const Wide = styled.div` @media (max-width: 1024px) { display: none; } `;
 const Narrow = styled.div` display: none; @media (max-width: 1024px) { display: block; } `;
 const Small = styled.div` font-size: 12px; color: #6B7280; margin-top: 2px; `;
 
-const PayrollTab: React.FC<Props> = ({ restaurantId, timeZone, onOpenLeave, onCountChanged }) => {
+const PayrollTab: React.FC<Props> = ({ restaurantId, timeZone, onOpenLeave, onOpenRecords, onCountChanged }) => {
   const { t, i18n } = useTranslation(['payroll', 'attendance']);
   const { operationSettings } = useStore();
   const cur = (operationSettings as any)?.currency || 'MYR';
@@ -91,7 +91,7 @@ const PayrollTab: React.FC<Props> = ({ restaurantId, timeZone, onOpenLeave, onCo
   const step = (() => {
     if (!data) return 1;
     if (finalized) return data.totals.paid >= data.totals.net && data.totals.net > 0 ? 6 : 5;
-    if (red.some(i => i.code === 'OPEN_RECORDS' || i.code === 'PENDING_LEAVE')) return 1;
+    if (red.some(i => i.code === 'OPEN_RECORDS' || i.code === 'PENDING_LEAVE' || i.code === 'PENDING_CORRECTIONS')) return 1;
     if (red.some(i => i.code === 'SALES_REQUIRED')) return 2;
     if (!data.month_ended) return 3;
     return 4;
@@ -105,6 +105,8 @@ const PayrollTab: React.FC<Props> = ({ restaurantId, timeZone, onOpenLeave, onCo
     switch (i.code) {
       case 'OPEN_RECORDS': return t('payroll:issues.open', '{{name}}: no clock-out on {{dates}}', { name: i.name, dates: (i.dates || []).join(', ') });
       case 'PENDING_LEAVE': return t('payroll:issues.pendingLeave', '{{name}}: {{count}} leave request(s) waiting for a decision', { name: i.name, count: i.count });
+      case 'PENDING_CORRECTIONS': return t('payroll:issues.pendingFixes', '{{name}}: {{count}} clock fix request(s) waiting for a decision', { name: i.name, count: i.count });
+      case 'LONG_RECORDS': return t('payroll:issues.longRecords', '{{name}}: unusually long record on {{dates}} — check the clock-out', { name: i.name, dates: (i.dates || []).join(', ') });
       case 'SALES_REQUIRED': return t('payroll:issues.sales', 'Sales are not entered yet — staff with a sales incentive need them');
       case 'NEGATIVE_NET': return t('payroll:issues.negative', '{{name}}: deductions are larger than pay', { name: i.name });
       case 'ABSENT_DAYS': return t('payroll:issues.absent', '{{name}}: no clock-in on {{count}} work day(s) ({{dates}})', { name: i.name, count: i.count, dates: (i.dates || []).join(', ') });
@@ -115,10 +117,11 @@ const PayrollTab: React.FC<Props> = ({ restaurantId, timeZone, onOpenLeave, onCo
     }
   };
   const issueAction = (i: PayrollIssue) => {
+    if (i.code === 'PENDING_CORRECTIONS' && onOpenRecords) return <Button size="small" variant="secondary" onClick={onOpenRecords}>{t('payroll:actions.openRecords', 'Open Records')}</Button>;
     if (i.code === 'PENDING_LEAVE') return <Button size="small" variant="secondary" onClick={onOpenLeave}>{t('payroll:actions.openLeave', 'Open Leave')}</Button>;
     if (i.code === 'SALES_REQUIRED') return <Button size="small" variant="secondary" onClick={() => document.getElementById('payroll-sales')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>{t('payroll:actions.enterSales', 'Enter sales')}</Button>;
     if (i.code === 'NOT_ON_PAYROLL') return <Button size="small" variant="secondary" onClick={() => setViewParam('setup')}>{t('payroll:actions.setUpPay', 'Set up pay')}</Button>;
-    if (i.user_id) return <Button size="small" variant="secondary" onClick={() => setOpenUser({ id: i.user_id!, focus: i.code === 'OPEN_RECORDS' || i.code === 'ABSENT_DAYS' ? 'days' : undefined })}>{i.code === 'OPEN_RECORDS' ? t('payroll:actions.fix', 'Fix') : t('payroll:actions.open', 'Open')}</Button>;
+    if (i.user_id) return <Button size="small" variant="secondary" onClick={() => setOpenUser({ id: i.user_id!, focus: i.code === 'OPEN_RECORDS' || i.code === 'ABSENT_DAYS' || i.code === 'LONG_RECORDS' ? 'days' : undefined })}>{i.code === 'OPEN_RECORDS' ? t('payroll:actions.fix', 'Fix') : t('payroll:actions.open', 'Open')}</Button>;
     return null;
   };
 

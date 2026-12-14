@@ -40,7 +40,11 @@
     "late": "迟到 {{minutes}} 分钟 — 请点选原因",
     "shift": "班次 {{hours}}",
     "monthHours": "本月 {{hours}}",
-    "openIssue": "{{date}} 没有下班打卡 — 请告诉经理"
+    "openIssue": "{{date}} 没有下班打卡 — 请告诉经理",
+    "staleLine": "{{date}} 未打下班卡（{{time}} 上班）",
+    "staleHelp": "那天的下班时间由经理补填。您现在可以打今天的上班卡。",
+    "clockInToday": "打今天的上班卡",
+    "stillOn": "仍在那个班次 — 现在下班"
   },
   "common": {
     "loading": "加载中…"
@@ -55,7 +59,8 @@
     "staffRequired": "请选择员工。",
     "timeZoneNote": "时间按门店时区（{{tz}}）。",
     "title": "更正记录",
-    "payrollFinalized": "已保存。本月工资已结算，工资未改变。如需调整工资，请在「工资」中重新打开该月。"
+    "payrollFinalized": "已保存。本月工资已结算，工资未改变。如需调整工资，请在「工资」中重新打开该月。",
+    "prefilledEnd": "已按排班结束时间填写 — 如实际离开时间不同请修改。"
   },
   "errors": {
     "load": "无法加载",
@@ -140,11 +145,16 @@
     "scheduleHelp": "工作时间由经理设置。如有错误请告诉经理。",
     "scheduleTitle": "我的排班",
     "storeHoliday": "门店假日",
-    "todayShift": "今日班次 {{hours}}"
+    "todayShift": "今日班次 {{hours}}",
+    "leftOpen": "{{date}} 没有下班记录。请在下方发送修改请求或告诉经理。",
+    "staleLine": "{{date}} 未打下班卡（{{time}} 上班）",
+    "staleHelp": "那天的下班时间由经理补填。您现在可以打今天的上班卡。",
+    "clockInToday": "打今天的上班卡",
+    "stillOn": "仍在那个班次 — 现在下班"
   },
   "network": {
     "off": "不检查",
-    "ok": "门店网络",
+    "ok": "门店 Wi-Fi",
     "override": "经理 PIN",
     "onStore": "已连接店内 Wi-Fi",
     "offStore": "未连接店内 Wi-Fi — 需要经理 PIN"
@@ -172,7 +182,11 @@
     "working": "上班中",
     "lateCol": "迟到",
     "lateOnly": "仅迟到",
-    "lateSummary": "{{count}} 次 · {{minutes}}"
+    "lateSummary": "{{count}} 次 · {{minutes}}",
+    "noClockOut": "未打下班卡",
+    "checkHours": "检查时长",
+    "checkHoursTip": "时长异常 — 请检查下班时间",
+    "needsAttention": "需要处理"
   },
   "settings": {
     "addType": "添加类型",
@@ -268,7 +282,8 @@
     "noSchedule": "在排班中设置工作时间，即可看到谁迟到或尚未到。",
     "setSchedule": "设置排班",
     "shiftLine": "班次 {{hours}}",
-    "toldLate": "已告知会迟到"
+    "toldLate": "已告知会迟到",
+    "pendingFixes": "{{count}} 条打卡修改请求待处理"
   },
   "weekday": {
     "fri": "五",
@@ -322,7 +337,8 @@
     "wifiTell4": "仍显示«未连接店内 Wi-Fi»时，请经理用 PIN 确认。门店平板（打卡机）也要连门店 Wi-Fi。",
     "wifiCopy": "复制发给员工的说明",
     "wifiCopied": "已复制 — 请粘贴到员工群",
-    "wifiMsg": "[打卡方法]\n1) 到店后把手机连上门店 Wi-Fi。\n2) 打开下面的链接，用自己的账号登录后点«上班»。下班时也在门店 Wi-Fi 上点«下班»。\n{{link}}\n3) 如果开着 VPN 或 iPhone«专用代理»，请先关闭。\n4) 显示«未连接店内 Wi-Fi»时，请再检查 Wi-Fi 连接；仍不行请经理用 PIN 确认。"
+    "wifiMsg": "[打卡方法]\n1) 到店后把手机连上门店 Wi-Fi。\n2) 打开下面的链接，用自己的账号登录后点«上班»。下班时也在门店 Wi-Fi 上点«下班»。\n{{link}}\n3) 如果开着 VPN 或 iPhone«专用代理»，请先关闭。\n4) 显示«未连接店内 Wi-Fi»时，请再检查 Wi-Fi 连接；仍不行请经理用 PIN 确认。",
+    "step4Fix": "员工可在“我的考勤”中请求修改记录 — 您在“记录”中批准。"
   },
   "late": {
     "badgeShort": "迟到 {{min}} 分",
@@ -494,5 +510,37 @@
     "unsetDays_one": "未定时间:{{count}} 天",
     "unsetDays_other": "未定时间:{{count}} 天",
     "unsetWeek": "本周未定时间:{{names}}"
+  },
+  "fix": {
+    "pendingTitle": "修改请求（{{n}}）",
+    "newRecordLine": "新记录：{{in}} – {{out}}",
+    "review": "查看",
+    "requested": "已请求修改",
+    "reviewTitle": "查看修改请求",
+    "reject": "拒绝",
+    "approve": "批准并保存",
+    "noteRequired": "请简短说明原因，让员工知道。",
+    "noteLabel": "给员工的备注（可选）",
+    "asked": "{{name}} 请求：{{in}} – {{out}}",
+    "recordedNow": "当前记录：{{in}} – {{out}}",
+    "missingDay": "当天没有记录 — 批准后会新增一条。",
+    "title": "请求修改此记录",
+    "addTitle": "请求补登漏打的一天",
+    "send": "发送请求",
+    "recordedLine": "{{date}} · 记录 {{in}} – {{out}}",
+    "noOut": "未打下班卡",
+    "reasonPlaceholder": "例如：忘记打下班卡，下午6点离开",
+    "reviewNote": "经理会审核。批准后记录才会更改。",
+    "missingDayBtn": "漏打了一天？",
+    "requestBtn": "请求修改",
+    "wasLine": "原为 {{in}} – {{out}}",
+    "myTitle": "我的修改请求",
+    "sent": "已向经理发送修改请求。",
+    "status": {
+      "pending": "待处理",
+      "approved": "已批准",
+      "rejected": "未批准",
+      "cancelled": "已撤回"
+    }
   }
 }

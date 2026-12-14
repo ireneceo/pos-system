@@ -316,6 +316,26 @@
         "family": "Family",
         "other": "Other"
       }
+    },
+    "correctionRequested": {
+      "subject": "{{name}} asked to fix a clock record",
+      "heading": "Clock record fix request",
+      "body": "{{name}} asked you to fix a clock-in/out record.",
+      "date": "Date",
+      "now": "Now",
+      "requested": "Requested",
+      "reason": "Reason",
+      "cta": "Review request"
+    },
+    "correctionDecided": {
+      "headingApproved": "Your fix request was approved",
+      "headingRejected": "Your fix request was not approved",
+      "bodyApproved": "Your record for {{date}} was updated.",
+      "bodyRejected": "Your record for {{date}} was not changed.",
+      "date": "Date",
+      "recorded": "Recorded",
+      "note": "Manager note",
+      "cta": "View my attendance"
     }
   },
   "contextInvite": {

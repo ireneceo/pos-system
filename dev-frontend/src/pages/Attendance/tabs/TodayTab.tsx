@@ -6,8 +6,9 @@ import { attendanceApi, AttendanceRecord, formatMinutes, formatSegments, Segment
 import { LateBadge } from '../LateReasonPicker';
 import { Card, CardTitle, Muted, PersonGrid, PersonCard, PersonName, Row, Spacer, Badge, Dot, ErrorBox } from '../attendanceStyles';
 import CorrectRecordModal from '../CorrectRecordModal';
+import HowBadges from '../HowBadges';
 
-interface Props { restaurantId: string; timeZone: string; onOpenLeave: () => void; onOpenSchedule?: () => void; }
+interface Props { restaurantId: string; timeZone: string; onOpenLeave: () => void; onOpenSchedule?: () => void; onOpenRecords?: () => void; }
 
 interface Expected {
   user_id: number;
@@ -27,15 +28,14 @@ interface LiveData {
   overdue: AttendanceRecord[];
   on_leave: { id: number; user_id: number; user_name: string; type: string; color: string | null; half_day: string | null }[];
   pending_leave: number;
+  pending_corrections?: number;
   expected?: Expected[];
   schedule_in_use?: boolean;
   grace?: number;
   support_in?: SupportLiveRow[];
 }
 
-export const networkTone = (n: string | null) => (n === 'ok' ? 'green' : n === 'override' ? 'amber' : 'gray');
-
-const TodayTab: React.FC<Props> = ({ restaurantId, timeZone, onOpenLeave, onOpenSchedule }) => {
+const TodayTab: React.FC<Props> = ({ restaurantId, timeZone, onOpenLeave, onOpenSchedule, onOpenRecords }) => {
   const { t } = useTranslation('attendance');
   const [data, setData] = useState<LiveData | null>(null);
   const [error, setError] = useState('');
@@ -70,8 +70,8 @@ const TodayTab: React.FC<Props> = ({ restaurantId, timeZone, onOpenLeave, onOpen
       )}
       <Row gap={6} style={{ marginTop: 8 }}>
         <LateBadge r={r} />
-        <Badge tone={networkTone(r.clock_in_network)}>{t(`network.${r.clock_in_network || 'off'}`, r.clock_in_network || 'off')}</Badge>
-        <Badge>{t(`method.${r.clock_in_method}`, r.clock_in_method)}</Badge>
+        {r.needs_clock_out && <Badge tone="red">{t('records.noClockOut', 'No clock-out')}</Badge>}
+        <HowBadges r={r} />
         {warn && <Spacer />}
         {warn && <Button size="small" variant="secondary" onClick={() => setClosing(r)}>{t('today.closeRecord', 'Close')}</Button>}
       </Row>
@@ -105,6 +105,15 @@ const TodayTab: React.FC<Props> = ({ restaurantId, timeZone, onOpenLeave, onOpen
 
   return (
     <>
+      {(data.pending_corrections || 0) > 0 && (
+        <Card style={{ background: '#F5F3FF', borderColor: '#DDD6FE' }} data-testid="today-pending-fixes">
+          <Row>
+            <div>{t('today.pendingFixes', '{{count}} clock fix request(s) waiting', { count: data.pending_corrections })}</div>
+            <Spacer />
+            {onOpenRecords && <Button size="small" variant="primary" onClick={onOpenRecords}>{t('today.review', 'Review')}</Button>}
+          </Row>
+        </Card>
+      )}
       {data.pending_leave > 0 && (
         <Card style={{ background: '#F5F3FF', borderColor: '#DDD6FE' }}>
           <Row>

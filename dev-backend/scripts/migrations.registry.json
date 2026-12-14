@@ -136,6 +136,7 @@
     "migrate-create-staff-attendance.js",
     "migrate-attendance-roster.js",
     "migrate-attendance-support.js",
+    "migrate-attendance-correction-requests.js",
     "migrate-create-payroll.js",
     "migrate-create-profitability.js",
     "migrate-po-schedules-20261022.js",

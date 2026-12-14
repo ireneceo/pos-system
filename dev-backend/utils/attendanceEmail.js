@@ -86,4 +86,37 @@ function latePushText({ staffName, shiftStart, expected, reasonCode, placeName =
   };
 }
 
-module.exports = { leaveRequestedEmail, leaveDecidedEmail, lateNoticeEmail, latePushText };
+/**
+ * 출퇴근 «고치기 요청» → 매장 관리자 · 결과 → 요청 직원 (카테고리 'staff_correction'
+ * · .claude/fable-design-20261214-attendance-correction-request.md §2-3). 시각 글자는 호출부가 매장 시간대로 만들어 넘긴다.
+ */
+function correctionRequestedEmail({ staffName, date, nowText, requestedText, reason, restaurantId, link }, lang = 'en') {
+  const t = (k, p) => getEmailText(lang, 'attendance.correctionRequested.' + k, p);
+  const title = t('heading');
+  const body = `
+    <p style="color:#374151;font-size:16px;margin:0 0 16px;">${esc(t('body', { name: staffName }))}</p>
+    ${rows([[t('date'), date], [t('now'), nowText], [t('requested'), requestedText], [t('reason'), reason || '—']])}
+    ${button(t('cta'), link || `${BASE_URL}/restaurant/${restaurantId}/attendance?tab=records`)}`;
+  return withRenderMeta({
+    subject: t('subject', { name: staffName }),
+    html: wrapTemplate(title, body, lang),
+    text: t('body', { name: staffName }),
+  }, title, body, lang, { action: { state: 'action', key: 'approve_or_reject_request' } });
+}
+
+function correctionDecidedEmail({ approved, date, recordedText, note, restaurantId, link }, lang = 'en') {
+  const t = (k, p) => getEmailText(lang, 'attendance.correctionDecided.' + k, p);
+  const title = approved ? t('headingApproved') : t('headingRejected');
+  const text = approved ? t('bodyApproved', { date }) : t('bodyRejected', { date });
+  const body = `
+    <p style="color:#374151;font-size:16px;margin:0 0 16px;">${esc(text)}</p>
+    ${rows([[t('date'), date], [t('recorded'), recordedText], [t('note'), note || '—']])}
+    ${button(t('cta'), link || `${BASE_URL}/restaurant/${restaurantId}/my-attendance`)}`;
+  return withRenderMeta({
+    subject: title,
+    html: wrapTemplate(title, body, lang),
+    text,
+  }, title, body, lang, { action: { state: 'result', tone: approved ? 'good' : 'bad', key: 'no_action' } });
+}
+
+module.exports = { leaveRequestedEmail, leaveDecidedEmail, lateNoticeEmail, latePushText, correctionRequestedEmail, correctionDecidedEmail };

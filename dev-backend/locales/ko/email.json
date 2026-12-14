@@ -316,6 +316,26 @@
         "family": "가족 일",
         "other": "기타"
       }
+    },
+    "correctionRequested": {
+      "subject": "{{name}} 님이 출퇴근 기록 수정을 요청했습니다",
+      "heading": "출퇴근 기록 수정 요청",
+      "body": "{{name}} 님이 출퇴근 기록을 고쳐 달라고 요청했습니다.",
+      "date": "날짜",
+      "now": "지금 기록",
+      "requested": "요청한 시각",
+      "reason": "사유",
+      "cta": "요청 검토"
+    },
+    "correctionDecided": {
+      "headingApproved": "수정 요청이 승인되었습니다",
+      "headingRejected": "수정 요청이 승인되지 않았습니다",
+      "bodyApproved": "{{date}} 기록이 고쳐졌습니다.",
+      "bodyRejected": "{{date}} 기록은 바뀌지 않았습니다.",
+      "date": "날짜",
+      "recorded": "기록",
+      "note": "관리자 메모",
+      "cta": "내 출퇴근 보기"
     }
   },
   "contextInvite": {
