@@ -1,0 +1,49 @@
+{
+  "tag": "schedule-channel",
+  "sw_version": "6.38-schedule-channel-20261214",
+  "date": "2026-12-14",
+  "in_progress": [
+    "누들 IOI(매장 29) 인쇄 실패 안내 위치 — 조사만, 코드 변경 없음(답 기다림 · 이번 배포와 무관)"
+  ],
+  "completed": [
+    "메뉴 시간 스케줄(카테고리·메뉴)마다 «적용할 곳» 선택 — 모바일 메뉴·키오스크 / POS / 둘 다 · POS 에 걸면 판매 시간 밖 메뉴는 회색·담을 수 없음 · 기존 스케줄은 그대로 모바일만 (12-14)",
+    "직원 «내 출퇴근» 에서 기록 고치기·빠진 날 요청 → 관리자 Records 에서 승인·반려(알림 포함) · 급여 «확인할 것» 에 대기 요청·긴 기록 (12-14)",
+    "퇴근 안 찍은 기록은 다음 날 아침 PIN 으로 닫히지 않음 — «No clock-out» 으로 남아 관리자가 고침 · «No check» 회색 배지 없앰 · 태블릿 PIN·휴대폰 출퇴근 파란 배지 (12-14)",
+    "개인정보처리방침에 안드로이드 앱 알림 토큰(Google FCM) 안내 4개 언어 (12-14)",
+    "브랜드 매니저 추가 — 휴대폰에서 오류·«이 아이디를 매니저로 추가하기» 단추가 보임 · 아이디·이메일·이름·전화 길이 초과는 안내로 막음 (12-13)",
+    "플로어플랜·브랜드/푸드코트 대시보드 «오늘»·«이번 달» 매출이 매장 시간대 날짜 기준 (12-13)"
+  ],
+  "issues": [
+    "긴 아이디·이메일로 매니저를 만들면 알 수 없는 서버 오류가 나던 문제",
+    "휴대폰에서 매니저 추가 오류가 창 맨 아래라 안 보이던 문제",
+    "매출 «오늘» 이 서버 시간 기준이라 매장 날짜와 어긋날 수 있던 문제",
+    "퇴근을 안 찍은 전날 기록이 다음 날 출근 PIN 으로 잘못 닫히던 문제"
+  ],
+  "upcoming": [
+    "브랜드 매니저 «수정» 에도 같은 길이 검사",
+    "상위 역할 매출 화면 4곳 스탭밀 제외"
+  ],
+  "behavior_changes": [
+    "새 표 attendance_correction_requests · attendance_records.left_open_at 칸 — migrate-attendance-correction-requests.js (registry deploy · 멱등)",
+    "알림 카테고리 staff_correction(메일 4언어) 추가",
+    "메뉴 스케줄 apply_to 없음 = 모바일만 → 배포해도 POS 변화 0 · POS 에 걸려면 매장 관리자가 스케줄에서 «POS»/«모두» 선택",
+    "🔒 POSTerminalPage 9줄(인쇄 블록 밖 · 스케줄 훅·가드·회색 타일) — Fable gate PASS 뒤 print-guard bless · 인쇄 동작 변화 없음",
+    "새 화면 버전 6.38 — 운영 첫 접속 때 새로고침 두 번 될 수 있음"
+  ],
+  "check_areas": [
+    "설정 › Mobile Order 카테고리 스케줄·메뉴 스케줄 — «적용할 곳» 고르기 · POS 에서 시간 밖 메뉴 회색",
+    "직원 «내 출퇴근» 고치기 요청 → 관리자 Records 승인·반려",
+    "태블릿 출퇴근 — 전날 퇴근 안 찍은 직원 아침 PIN",
+    "브랜드 매니저 추가 창(휴대폰) — 오류·겹침 단추",
+    "플로어플랜·브랜드/푸드코트 대시보드 «오늘» 매출"
+  ],
+  "verification": {
+    "sw_version": "6.38-schedule-channel-20261214",
+    "api": "배포 준비(12-14): 인스펙션 87/105 신규 0(baseline 11) · health-check 570/570 · print-guard 8/8 · 각 방: 스케줄 jest 27/27·30/30·실호출 15/15 · 출퇴근 health 새 5건·고장주입 4/4 · 매니저 security 132/132",
+    "browser": "각 방 verify-all --full · mount sweep 크래시 0 · e2e pos-menu-schedule·attendance-fix-request 3회 연속",
+    "fable_note": "메뉴 스케줄 적용할 곳 설계+gate PASS(.claude/fable-gate-20261214-schedule-channel.md) · 출퇴근 고치기 요청 설계+gate PASS(재검증) · 매니저 길이 검사 gate PASS(지문 18a93e5dcef3)"
+  },
+  "notes": "지난 배포 b999a0eb4 뒤 커밋 18cb380ee · 62cec18fd · a5c7ebcf7 · e2aa9af0f · 1aeffed01",
+  "irene_actions_after_deploy": [],
+  "resolves": []
+}
