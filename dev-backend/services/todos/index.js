@@ -33,12 +33,7 @@ function kindsFor(user) {
 }
 
 async function collectTodos(user, { preview = true } = {}) {
-  let badgesP = null;
-  const ctx = {
-    user,
-    // 소식 종류가 같이 쓰는 빨간 점 계산(한 요청에 한 번)
-    badges: () => (badgesP || (badgesP = require('../../routes/badgeCounts').computeBadgeCounts(user))),
-  };
+  const ctx = { user };
   const list = kindsFor(user).filter(k => { try { return k.applies(ctx); } catch (e) { return false; } });
 
   const results = await runLimited(list.map(k => async () => {

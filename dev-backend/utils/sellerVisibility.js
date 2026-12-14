@@ -122,8 +122,42 @@ async function sellerVisibleWhere(baseWhere, statusParam) {
 }
 
 /**
+ * 판매자가 «보내야 할» 주문 조건 (2026-12-14 Irene «우리가 배송을 했으면 완료 · 고객이 받고 안받고는 상관없어»).
+ *   submitted·confirmed = 아직 보내지 않음 → 할 일.
+ *   shipped = **아직 안 보낸 물건 줄이 남은 일부 발송**만 할 일. 다 보낸 옛 «배송 시작» 주문(줄 표시 없음 · 백필 전 전량 출고)과
+ *   물건 줄을 다 보낸 주문은 우리 일이 끝났다 — 고객 수령 대기일 뿐.
+ *   «일부 발송» = 보낸 줄이 하나 이상 있고(새 방식 줄 단위 발송) 안 보낸 물건 줄(서비스 줄 제외)이 하나 이상 남음.
+ *   서비스 줄 판정은 utils/orderFulfillment.serviceLineIdsOf 와 같은 JOIN.
+ * @param {string[]} [statuses] 이 중에서만 고른다(기본 SELLER_TODO_STATUSES)
+ * @returns {object[]} [Op.or] 에 펼칠 조건들
+ */
+function sellerShipTodoConds(statuses) {
+  const { Op } = require('sequelize');
+  const { sequelize } = require('../config/database');
+  const { SELLER_TODO_STATUSES } = require('./poStatuses');
+  const want = statuses || SELLER_TODO_STATUSES;
+  const out = [];
+  const plain = want.filter(s => s !== 'shipped');
+  if (plain.length) out.push({ status: { [Op.in]: plain } });
+  if (want.includes('shipped')) {
+    out.push({ [Op.and]: [
+      { status: 'shipped' },
+      { id: { [Op.in]: sequelize.literal(
+        `(SELECT poi.purchase_order_id FROM purchase_order_items poi
+            LEFT JOIN ingredient_seller_products m ON m.id = poi.ingredient_seller_product_id
+            LEFT JOIN brand_products bp ON bp.id = m.seller_product_id AND m.seller_type = 'brand'
+            LEFT JOIN supplier_products sp ON sp.id = m.seller_product_id AND m.seller_type = 'supplier'
+           WHERE poi.shipped_at IS NULL
+             AND COALESCE(bp.product_kind, '') <> 'service' AND COALESCE(sp.product_kind, '') <> 'service')`) } },
+      { id: { [Op.in]: sequelize.literal('(SELECT purchase_order_id FROM purchase_order_items WHERE shipped_at IS NOT NULL)') } },
+    ] });
+  }
+  return out;
+}
+
+/**
  * 판매자 «할 일» 조건 (2026-12-12 설계 §5-1) — 목록 탭·통계 counts.todo 가 같이 쓴다.
- *   ① 상태 submitted·confirmed·shipped ② 오너 승인 대기 hold ③ 반품 신청 걸림 ④ 환불할 돈 남음
+ *   ① 보낼 주문(sellerShipTodoConds — submitted·confirmed·아직 남은 줄이 있는 shipped) ② 오너 승인 대기 hold ③ 반품 신청 걸림 ④ 환불할 돈 남음
  *   ⑤ 고객이 먼저 받아 출고 기록이 필요한 것(최근 30일 · 서비스 전용 제외)
  *   ⛔ delivered(고객 확인 대기)·깨끗한 received 는 넣지 않는다 — 우리 일이 끝났다(Irene 2026-12-12).
  */
@@ -131,10 +165,9 @@ async function sellerTodoCond(base, holdIds) {
   const { Op } = require('sequelize');
   const { PurchaseOrder, PurchaseOrderReturn, PurchaseOrderRefund } = require('../models');
   const { sequelize } = require('../config/database');
-  const { SELLER_TODO_STATUSES } = require('./poStatuses');
   const qt = (M) => sequelize.getQueryInterface().quoteIdentifier(String(M.getTableName()));
   const or = [
-    { status: { [Op.in]: SELLER_TODO_STATUSES } },
+    ...sellerShipTodoConds(),
     { id: { [Op.in]: sequelize.literal(`(SELECT purchase_order_id FROM ${qt(PurchaseOrderReturn)} WHERE status = 'requested')`) } },
     { id: { [Op.in]: sequelize.literal(`(SELECT purchase_order_id FROM ${qt(PurchaseOrderRefund)} WHERE status = 'pending')`) } },
   ];
@@ -155,6 +188,6 @@ async function sellerTodoCond(base, holdIds) {
 }
 
 module.exports = {
-  SELLER_HIDDEN, sellerHoldOf, isVisibleToSeller, sellerActionBlock,
+  SELLER_HIDDEN, sellerHoldOf, isVisibleToSeller, sellerActionBlock, sellerShipTodoConds,
   sellerBlockError, sendSellerBlock, sellerVisibleWhere
 };

@@ -7,7 +7,7 @@
     "stock": "Purchasing & stock",
     "money": "Money",
     "people": "People",
-    "news": "Notices & inquiries"
+    "system": "System"
   },
   "loading": "Loading…",
   "loadError": "Could not load your to-dos.",
@@ -30,12 +30,6 @@
     "stock": {
       "out": "Out of stock",
       "order_now": "Order now"
-    },
-    "po": {
-      "shipped": "Shipped",
-      "in_transit": "On the way",
-      "delivered": "Arrived",
-      "partial_received": "Partly received"
     }
   },
   "kinds": {
@@ -57,11 +51,6 @@
     "po_drafts": {
       "title": "Purchase orders not sent",
       "open": "Open unsent orders"
-    },
-    "po_arriving": {
-      "title": "Deliveries to receive",
-      "open": "Open deliveries",
-      "urgent": "{{count}} arrived"
     },
     "brand_menu_updates": {
       "title": "Brand menu updates",
@@ -123,22 +112,10 @@
       "title": "Staff join requests",
       "open": "Open staff"
     },
-    "support_open": {
-      "title": "Support requests to answer",
-      "open": "Open support"
-    },
     "system_alerts": {
       "title": "Critical system alerts",
       "open": "Open system logs",
       "urgent": "{{count}} critical"
-    },
-    "notices_unread": {
-      "title": "Unread notices",
-      "open": "Open notices"
-    },
-    "inquiries": {
-      "title": "Inquiries and replies",
-      "open": "Open inquiries"
     },
     "unknown": {
       "title": "Other",

@@ -8472,6 +8472,9 @@ function defineInventoryTests({ demoRestId, demoRaToken, demoBgUserId, demoBgTok
       if (ev1.length !== 1 || ev1[0].partial !== true || (ev1[0].items || []).length !== 1) return fail('S1 이벤트 모양');
       const ledgerA = await InventoryTransaction.count({ where: { brand_product_id: fx.bp.id, purchase_order_id: fx.po.id } });
       if (ledgerA !== 1) return fail(`S1 장부 ${ledgerA}줄`);
+      // 2026-12-14 — 일부 발송(남은 물건 줄 있음)은 판매자 «할 일» 에 남는다 (utils/sellerVisibility.sellerShipTodoConds · Fable gate 지시)
+      const inTodo = async () => ((await request('GET', '/seller-orders?status=todo&limit=100', null, auth)).body?.data || []).some(p => p.id === fx.po.id);
+      if (!(await inTodo())) return fail('S1 일부 발송 주문이 «할 일» 에 없음');
 
       // S5a — 일부만 보낸 상태에서 배송 완료 → 400
       const d1 = await request('POST', `/seller-orders/${fx.po.id}/deliver`, {}, auth);
@@ -8497,6 +8500,7 @@ function defineInventoryTests({ demoRestId, demoRaToken, demoBgUserId, demoBgTok
       const ev2 = (po2.tracking_info?.events || []).filter(e => e.status === 'shipped');
       if (ev2.length !== 2 || ev2[1].partial !== false || ev2[1].shipment_no !== 2) return fail('S2 이벤트 모양');
       if (r2.body?.data?.unshipped_count !== 0) return fail('S2 unshipped_count');
+      if (await inTodo()) return fail('S2 다 보낸(배송완료) 주문이 «할 일» 에 남음');
       // 2026-12-12 한 번에 배송완료(설계 §3-1) — 마지막 줄까지 보내면 곧바로 delivered · 이력 끝이 shipped,delivered
       const evAll2 = (po2.tracking_info?.events || []).map(e => e.status);
       if (po2.status !== 'delivered' || evAll2.slice(-2).join(',') !== 'shipped,delivered') return fail(`S2 전량 뒤 status=${po2.status} 이력 끝=${evAll2.slice(-2)}`);
@@ -8759,7 +8763,8 @@ function defineInventoryTests({ demoRestId, demoRaToken, demoBgUserId, demoBgTok
       await PurchaseOrderItem.update({ shipped_at: now, prepared_at: now }, { where: { purchase_order_id: fx.po.id } });
       await PurchaseOrder.update({ status: 'shipped', shipped_at: now, tracking_info: { events: [{ at: now.toISOString(), status: 'shipped', note: 'old flow' }] } }, { where: { id: fx.po.id } });
       const lst = await request('GET', `/seller-orders?status=todo&limit=100`, null, auth);
-      if (!(lst.body?.data || []).some(p => p.id === fx.po.id)) return fail('옛 shipped 주문이 «할 일» 에 없음');
+      // 2026-12-14 Irene «우리가 배송을 했으면 완료» — 다 보낸 옛 «배송 시작» 주문은 판매자 할 일이 아니다(목록에 남아 있되 할 일 탭엔 없음)
+      if ((lst.body?.data || []).some(p => p.id === fx.po.id)) return fail('다 보낸 옛 shipped 주문이 «할 일» 에 남음');
       const d = await request('POST', `/seller-orders/${fx.po.id}/deliver`, {}, auth);
       if (d.status !== 200) return fail(`옛 주문 /deliver ${d.status}`);
       if ((await PurchaseOrder.findByPk(fx.po.id)).status !== 'delivered') return fail('옛 주문이 delivered 가 아님');
@@ -18395,15 +18400,16 @@ function defineTodosTests() {
     return u ? { Authorization: `Bearer ${jwtLib.sign({ userId: u.id }, process.env.JWT_SECRET, { expiresIn: '5m' })}` } : null;
   };
   // 역할마다 나올 수 있는 종류(이 밖의 종류가 available 에 있으면 범위 새는 것)
+  // 2026-12-14 Irene — 공지·문의·받을 배송(po_arriving)은 할 일이 아니다(처리할 업무만 · 배송했으면 끝). 나오면 실패.
   const ALLOWED = {
-    restaurant: ['new_orders', 'reservations_pending', 'reorder_needed', 'po_drafts', 'po_arriving', 'brand_menu_updates', 'invoices_to_pay', 'leave_requests', 'payroll_issues', 'staff_requests', 'notices_unread', 'inquiries'],
-    brand: ['reorder_needed', 'po_drafts', 'po_arriving', 'incoming_orders', 'orders_to_ship', 'stock_short', 'invoices_to_pay', 'notices_unread', 'inquiries'],
-    foodcourt: ['incoming_orders', 'orders_to_ship', 'invoices_to_pay', 'notices_unread', 'inquiries'],
-    owner: ['po_approvals', 'invoices_to_pay', 'notices_unread', 'inquiries'],
-    supplier: ['incoming_orders', 'orders_to_ship', 'supplier_low_stock', 'contract_requests', 'receivables_overdue', 'notices_unread', 'inquiries'],
-    supplier_staff: ['notices_unread', 'inquiries'],
-    brand_manager: ['reorder_needed', 'po_drafts', 'po_arriving', 'incoming_orders', 'orders_to_ship', 'stock_short', 'invoices_to_pay', 'notices_unread', 'inquiries'],
-    foodcourt_manager: ['incoming_orders', 'orders_to_ship', 'invoices_to_pay', 'notices_unread', 'inquiries'],
+    restaurant: ['new_orders', 'reservations_pending', 'reorder_needed', 'po_drafts', 'brand_menu_updates', 'invoices_to_pay', 'leave_requests', 'payroll_issues', 'staff_requests'],
+    brand: ['reorder_needed', 'po_drafts', 'incoming_orders', 'orders_to_ship', 'stock_short', 'invoices_to_pay'],
+    foodcourt: ['incoming_orders', 'orders_to_ship', 'invoices_to_pay'],
+    owner: ['po_approvals', 'invoices_to_pay'],
+    supplier: ['incoming_orders', 'orders_to_ship', 'supplier_low_stock', 'contract_requests', 'receivables_overdue'],
+    supplier_staff: [],
+    brand_manager: ['reorder_needed', 'po_drafts', 'incoming_orders', 'orders_to_ship', 'stock_short', 'invoices_to_pay'],
+    foodcourt_manager: ['incoming_orders', 'orders_to_ship', 'invoices_to_pay'],
   };
 
   test('security', '할 일 — 익명 GET /todos · /todos/count → 401', async () => {
@@ -18452,7 +18458,6 @@ function defineTodosTests() {
   // 설계 §9-1 «숫자 = 목적지 화면» — 할 일 숫자를 그 종류의 «열기» 화면이 부르는 API 숫자와 대조한다.
   //   (같은 배열 합·같은 함수 두 번 비교는 틀릴 수 없어서 시험이 아니다 — Fable 판정 2026-12-09)
   test('pos', '할 일 — 숫자 = 목적지 화면 API 숫자 (매장·브랜드·공급업체·오너·SA 종류별)', async () => {
-    const { ARRIVING_STATUSES } = require('../utils/poStatuses');
     const { sequelize } = require('../config/database');
     const [[saRow]] = await sequelize.query("SELECT id FROM users WHERE role = 'System Admin' AND is_active = 1 ORDER BY id LIMIT 1");
     const who = {
@@ -18468,13 +18473,28 @@ function defineTodosTests() {
     const poTotal = async (auth, st) => (await get(`/purchase-orders?status=${st}&limit=1`, auth)).pagination.total;
     const bad = [];
     const eq = (label, a, b) => { if (a !== b) bad.push(`${label} 할일 ${a} ≠ 화면 ${b}`); };
+    // 판매자 «배송 시작(shipped)» 목록(화면) 중 아직 안 보낸 물건 줄이 남은 일부 발송만 — 다 보낸 주문은 우리 일이 끝남(Irene 2026-12-14)
+    //   판정은 여기서 손 SQL 로 따로 한다(서버 함수 sellerShipTodoConds 를 다시 부르지 않음).
+    const shippedLeft = async (auth) => {
+      const ids = (await get('/seller-orders?status=shipped&limit=100', auth)).data.map(p => p.id);
+      if (!ids.length) return 0;
+      const { sequelize: sq } = require('../config/database');
+      const [rows] = await sq.query(
+        `SELECT poi.purchase_order_id AS id,
+                SUM(poi.shipped_at IS NOT NULL) AS sent,
+                SUM(poi.shipped_at IS NULL AND NOT (IFNULL(bp.product_kind,'') = 'service' OR IFNULL(sp.product_kind,'') = 'service')) AS left_goods
+           FROM purchase_order_items poi
+           LEFT JOIN ingredient_seller_products m ON m.id = poi.ingredient_seller_product_id
+           LEFT JOIN brand_products bp ON bp.id = m.seller_product_id AND m.seller_type = 'brand'
+           LEFT JOIN supplier_products sp ON sp.id = m.seller_product_id AND m.seller_type = 'supplier'
+          WHERE poi.purchase_order_id IN (:ids) GROUP BY poi.purchase_order_id`, { replacements: { ids } });
+      return rows.filter(r => Number(r.sent) > 0 && Number(r.left_goods) > 0).length;
+    };
     try {
       // 매장 관리자(데모 38)
       let T = await todo(who.restaurant);
       eq('RA 예약', T('reservations_pending').count, (await get('/reservations/restaurant/38/pending', who.restaurant)).data.length);
       eq('RA 안 보낸 발주', T('po_drafts').count, await poTotal(who.restaurant, 'draft'));
-      let arr = 0; for (const st of ARRIVING_STATUSES) arr += await poTotal(who.restaurant, st);
-      eq('RA 받을 배송', T('po_arriving').count, arr);
       eq('RA 휴가', T('leave_requests').count, (await get('/restaurants/38/attendance/leave/requests?status=pending', who.restaurant)).data.length);
       eq('RA 급여', T('payroll_issues').count, (await get('/restaurants/38/payroll/issues/count', who.restaurant)).data.red);
       eq('RA 연결 요청', T('staff_requests').count, (await get('/context-requests/pending-count', who.restaurant)).data.count);
@@ -18484,7 +18504,7 @@ function defineTodosTests() {
       T = await todo(who.brand);
       let st = (await get('/seller-orders/stats', who.brand)).data;
       eq('BG 새 주문', T('incoming_orders').count, st.pending);
-      eq('BG 출고할 주문', T('orders_to_ship').count, st.confirmed + st.shipped);   // 2026-12-12 설계 §5-4 — 보낼 주문 = confirmed + shipped
+      eq('BG 출고할 주문', T('orders_to_ship').count, st.confirmed + await shippedLeft(who.brand));   // 보낼 주문 = confirmed + 남은 줄 있는 일부 발송(2026-12-14)
       eq('BG 재고 모자람', T('stock_short').count, st.stock_short);
       eq('BG 안 보낸 발주', T('po_drafts').count, await poTotal(who.brand, 'draft'));
       // 공급업체
@@ -18492,7 +18512,7 @@ function defineTodosTests() {
       st = (await get('/seller-orders/stats', who.supplier)).data;
       const dash = (await get('/supplier/dashboard', who.supplier)).data;
       eq('SUP 새 주문', T('incoming_orders').count, st.pending);
-      eq('SUP 출고할 주문', T('orders_to_ship').count, st.confirmed + st.shipped);
+      eq('SUP 출고할 주문', T('orders_to_ship').count, st.confirmed + await shippedLeft(who.supplier));
       eq('SUP 재고 부족', T('supplier_low_stock').count, dash.low_stock_count);
       // 오너 — 일회 발주 승인(정기 발주는 extra.standing 으로 따로)
       T = await todo(who.owner);
@@ -18510,7 +18530,7 @@ function defineTodosTests() {
   test('security', '할 일 — 발주·인보이스 권한 없는 매장 직원에게 그 종류가 안 내려옴 · 매장 없는 사용자 0종', async () => {
     const { collectTodos } = require('../services/todos');
     const staff = await collectTodos({ id: 0, role: 'Staff', restaurant_id: 38, permissions: ['access_pos'] }, { preview: false });
-    const money = staff.available.filter(k => ['reorder_needed', 'po_drafts', 'po_arriving', 'invoices_to_pay', 'leave_requests', 'payroll_issues'].includes(k));
+    const money = staff.available.filter(k => ['reorder_needed', 'po_drafts', 'invoices_to_pay', 'leave_requests', 'payroll_issues'].includes(k));
     const none = await collectTodos({ id: 0, role: 'Restaurant Admin', restaurant_id: null, permissions: [] }, { preview: false });
     const ok = money.length === 0 && staff.available.includes('new_orders') && none.total === 0;
     if (!ok) console.log('      ', money, staff.available, none.total, none.available);

@@ -7,7 +7,7 @@
     "stock": "Pembelian & stok",
     "money": "Wang",
     "people": "Orang",
-    "news": "Notis & pertanyaan"
+    "system": "Sistem"
   },
   "loading": "Memuatkan…",
   "loadError": "Tidak dapat memuatkan tugasan anda.",
@@ -30,12 +30,6 @@
     "stock": {
       "out": "Habis stok",
       "order_now": "Pesan sekarang"
-    },
-    "po": {
-      "shipped": "Dihantar",
-      "in_transit": "Dalam perjalanan",
-      "delivered": "Sudah tiba",
-      "partial_received": "Diterima sebahagian"
     }
   },
   "kinds": {
@@ -57,11 +51,6 @@
     "po_drafts": {
       "title": "Pesanan belian belum dihantar",
       "open": "Buka pesanan belum dihantar"
-    },
-    "po_arriving": {
-      "title": "Barang untuk diterima",
-      "open": "Buka barang untuk diterima",
-      "urgent": "{{count}} sudah tiba"
     },
     "brand_menu_updates": {
       "title": "Kemas kini menu jenama",
@@ -123,22 +112,10 @@
       "title": "Permintaan sertai kakitangan",
       "open": "Buka kakitangan"
     },
-    "support_open": {
-      "title": "Permintaan sokongan untuk dijawab",
-      "open": "Buka sokongan"
-    },
     "system_alerts": {
       "title": "Amaran sistem kritikal",
       "open": "Buka log sistem",
       "urgent": "{{count}} kritikal"
-    },
-    "notices_unread": {
-      "title": "Notis belum dibaca",
-      "open": "Buka notis"
-    },
-    "inquiries": {
-      "title": "Pertanyaan dan balasan",
-      "open": "Buka pertanyaan"
     },
     "unknown": {
       "title": "Lain-lain",

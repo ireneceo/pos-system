@@ -162,21 +162,8 @@ const KINDS = [
       return { count, urgent: 0, link, items };
     },
   },
-  {
-    kind: 'po_arriving', group: 'stock', roles: [...R, ...BRAND],
-    applies: (ctx) => (R.includes(ctx.user.role) ? staffPerm(ctx.user, 'purchasing') : mgrPerm(ctx.user, 'products')),
-    guard: buyerGuard('/api/purchase-orders'),
-    async run(ctx, g, { preview }) {
-      const bw = buyerWhere(g); if (!bw) return null;
-      const { ARRIVING_STATUSES } = require('../../utils/poStatuses');
-      const where = { ...bw, status: { [Op.in]: ARRIVING_STATUSES } };
-      const count = await models.PurchaseOrder.count({ where });
-      const urgent = count ? await models.PurchaseOrder.count({ where: { ...bw, status: 'delivered' } }) : 0;
-      const link = '/pos/purchase-orders/history';             // 발주 대기(staging)는 안 보낸 것만 보임 — 받을 배송은 발주 기록 화면(Fable 판정 2026-12-09)
-      const items = preview && count ? (await poPreview(where, PREVIEW_N, (r) => `/pos/purchase-orders/${r.id}`)).map(i => ({ ...i, urgent: i.status === 'delivered' })) : [];
-      return { count, urgent, link, items };
-    },
-  },
+  // po_arriving(받을 배송) 은 뺐다 — 오는 중인 배송은 기다리는 것이지 할 일이 아니다.
+  //   판매자가 배송완료했으면 일은 끝난 것이고 고객 수령은 할 일로 세지 않는다(Irene 2026-12-14).
   {
     kind: 'brand_menu_updates', group: 'stock', roles: R,
     applies: (ctx) => staffPerm(ctx.user, 'menu_management'),
@@ -223,9 +210,10 @@ const KINDS = [
     async run(ctx, g, { preview }) {
       const sw = await C.livePoSellerWhere(ctx.user); if (!sw) return null;
       // 보낼 주문 = 판매자 «할 일» 상태에서 새 주문(submitted — incoming_orders 가 센다)을 뺀 것: confirmed + shipped(일부 발송·옛 주문)
-      //   (2026-12-12 설계 .claude/fable-design-20261212-seller-delivery-one-step.md §5-4 · = stats.confirmed + stats.shipped)
-      const { SELLER_TODO_STATUSES } = require('../../utils/poStatuses');
-      const where = { ...sw, status: { [Op.in]: SELLER_TODO_STATUSES.filter(st => st !== 'submitted') } };
+      //   (2026-12-12 설계 .claude/fable-design-20261212-seller-delivery-one-step.md §5-4 · 2026-12-14: confirmed + 남은 줄 있는 일부 발송만 — stats.shipped 전체가 아님)
+      //   2026-12-14 Irene «우리가 배송을 했으면 완료» — shipped 는 아직 안 보낸 줄이 남은 일부 발송만(다 보낸 옛 주문 제외).
+      const { sellerShipTodoConds } = require('../../utils/sellerVisibility');
+      const where = { [Op.and]: [sw, { [Op.or]: sellerShipTodoConds(['confirmed', 'shipped']) }] };
       const count = await models.PurchaseOrder.count({ where });
       const link = sellerOrdersLink(ctx.user.role);             // 기본 탭이 «할 일»
       const items = preview && count ? await poPreview(where, PREVIEW_N, () => link) : [];
@@ -372,22 +360,6 @@ const KINDS = [
 
   // ===== 시스템 관리자 =====
   {
-    kind: 'support_open', group: 'news', roles: SA,
-    applies: () => true,
-    guard: async (ctx) => ({ user: ctx.user }),
-    async run(ctx, g, { preview }) {
-      const where = { status: 'open' };                        // = 빨간 점 systemInquiry
-      const count = await models.SupportTicket.count({ where });
-      const link = '/pos/admin/support';
-      let items = [];
-      if (preview && count) {
-        const rows = await models.SupportTicket.findAll({ where, attributes: ['id', 'ticketNumber', 'subject', 'restaurantName', 'createdAt'], order: [['createdAt', 'DESC']], limit: PREVIEW_N });
-        items = rows.map(t => ({ id: t.id, label: t.subject || t.ticketNumber, sub: t.restaurantName || null, at: iso(t.createdAt), link }));
-      }
-      return { count, urgent: 0, link, items };
-    },
-  },
-  {
     kind: 'overdue_invoices_all', group: 'money', roles: SA,
     applies: () => true,
     guard: async (ctx) => ({ user: ctx.user }),
@@ -402,7 +374,7 @@ const KINDS = [
     },
   },
   {
-    kind: 'system_alerts', group: 'news', roles: SA,
+    kind: 'system_alerts', group: 'system', roles: SA,
     applies: () => true,
     guard: async (ctx) => ({ user: ctx.user }),
     async run() {
@@ -413,28 +385,8 @@ const KINDS = [
     },
   },
 
-  // ===== 소식(공지·문의) — 빨간 점 계산(computeBadgeCounts) 그대로 =====
-  {
-    kind: 'notices_unread', group: 'news', roles: [...R, ...OWNER, ...BRAND, ...FC, ...SUP, ...SA],
-    applies: (ctx) => (R.includes(ctx.user.role) ? staffPerm(ctx.user, 'support') : mgrPerm(ctx.user, 'communication')),
-    guard: async (ctx) => ({ user: ctx.user }),
-    async run(ctx) {
-      const b = await ctx.badges();
-      return { count: (b.notices || 0) + ((b.unreadComments && b.unreadComments.notices) || 0), urgent: 0, link: noticesLink(ctx), items: [] };
-    },
-  },
-  {
-    kind: 'inquiries', group: 'news', roles: [...R, ...OWNER, ...BRAND, ...FC, ...SUP],
-    applies: (ctx) => (R.includes(ctx.user.role) ? staffPerm(ctx.user, 'support') : mgrPerm(ctx.user, 'communication')),
-    guard: async (ctx) => ({ user: ctx.user }),
-    async run(ctx) {
-      const b = await ctx.badges();
-      const uc = b.unreadComments || {};
-      // 열린 운영 문의(오너·브랜드·푸드코트가 답할 것) + 내 문의에 온 안 읽은 답
-      const count = (b.operationInquiry || 0) + (uc.systemInquiry || 0) + (uc.operationInquiry || 0);
-      return { count, urgent: 0, link: inquiriesLink(ctx, b), items: [] };
-    },
-  },
+  // 공지·문의(notices_unread · inquiries · support_open)는 «할 일» 에 넣지 않는다 — 들어온 소식이지 처리할 업무가 아니다.
+  //   각 메뉴의 빨간 점이 그대로 알려 준다(Irene 2026-12-14 «공지문의가 그냥 온게 죄다 나와서 이상하잖아»).
 ];
 
 // 오너 범위 가드 — 승인 화면(routes/purchase-orders-approval.js requireOwnerScope)과 같은 함수로 범위를 푼다.
@@ -460,26 +412,7 @@ function invoicesLink(ctx) {
   if (FC.includes(role)) return '/pos/foodcourt/invoices';
   return null;
 }
-function noticesLink(ctx) {
-  const role = ctx.user.role;
-  if (R.includes(role)) return `/restaurant/${rid(ctx)}/notices`;
-  if (role === 'Restaurant Owner') return '/pos/owner/notices';
-  if (BRAND.includes(role)) return '/pos/brand/general/notices';
-  if (FC.includes(role)) return '/pos/foodcourt/general/notices';
-  if (SUP.includes(role)) return '/pos/supplier/notices';
-  return '/pos/admin/notices';
-}
-function inquiriesLink(ctx, b) {
-  const role = ctx.user.role;
-  const uc = (b && b.unreadComments) || {};
-  const sys = !(b && b.operationInquiry) && !uc.operationInquiry && uc.systemInquiry;   // 시스템 문의 답만 있으면 그쪽으로
-  if (R.includes(role)) return `/restaurant/${rid(ctx)}/${sys ? 'support' : 'operation-inquiry'}`;
-  if (role === 'Restaurant Owner') return `/pos/owner/${sys ? 'system-inquiry' : 'operation-inquiry'}`;
-  if (BRAND.includes(role)) return `/pos/brand/general/${sys ? 'system-inquiry' : 'operation-inquiry'}`;
-  if (FC.includes(role)) return `/pos/foodcourt/general/${sys ? 'system-inquiry' : 'operation-inquiry'}`;
-  return '/pos/supplier/system-inquiry';
-}
 
-const GROUPS = ['orders', 'stock', 'money', 'people', 'news'];
+const GROUPS = ['orders', 'stock', 'money', 'people', 'system'];
 
 module.exports = { KINDS, GROUPS };

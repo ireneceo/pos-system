@@ -7,7 +7,7 @@
     "stock": "발주·재고",
     "money": "돈",
     "people": "사람",
-    "news": "공지·문의"
+    "system": "시스템"
   },
   "loading": "불러오는 중…",
   "loadError": "할 일을 불러오지 못했습니다.",
@@ -30,12 +30,6 @@
     "stock": {
       "out": "재고 없음",
       "order_now": "지금 주문"
-    },
-    "po": {
-      "shipped": "보냄",
-      "in_transit": "오는 중",
-      "delivered": "도착",
-      "partial_received": "일부 받음"
     }
   },
   "kinds": {
@@ -57,11 +51,6 @@
     "po_drafts": {
       "title": "안 보낸 발주",
       "open": "발주 대기 열기"
-    },
-    "po_arriving": {
-      "title": "받을 배송",
-      "open": "받을 발주 열기",
-      "urgent": "도착 {{count}}"
     },
     "brand_menu_updates": {
       "title": "브랜드 메뉴 업데이트",
@@ -123,22 +112,10 @@
       "title": "직원 연결 요청",
       "open": "직원 열기"
     },
-    "support_open": {
-      "title": "답할 지원 문의",
-      "open": "지원 열기"
-    },
     "system_alerts": {
       "title": "심각한 시스템 경고",
       "open": "시스템 로그 열기",
       "urgent": "심각 {{count}}"
-    },
-    "notices_unread": {
-      "title": "안 읽은 공지",
-      "open": "공지 열기"
-    },
-    "inquiries": {
-      "title": "문의·답변",
-      "open": "문의 열기"
     },
     "unknown": {
       "title": "기타",

@@ -23,8 +23,8 @@ import { getAuthToken } from '../../utils/auth';
 import { formatDate, formatDateTime } from '../../utils/dateFormat';
 import { formatCurrency } from '../../utils/currency';
 
-type Group = 'orders' | 'stock' | 'money' | 'people' | 'news';
-const GROUPS: Group[] = ['orders', 'stock', 'money', 'people', 'news'];
+type Group = 'orders' | 'stock' | 'money' | 'people' | 'system';
+const GROUPS: Group[] = ['orders', 'stock', 'money', 'people', 'system'];
 type TabKey = 'all' | Group;
 const TABS: TabKey[] = ['all', ...GROUPS];
 
@@ -61,13 +61,14 @@ interface TodosData {
   computed_at: string;
 }
 
-// 화면이 아는 종류 → 갈래. 서버가 보낸 group 이 여기 없으면 «기타»(news 칸 맨 아래)로 보인다.
+// 화면이 아는 종류 → 갈래. 서버가 보낸 group 이 여기 없으면 «시스템» 칸 맨 아래로 보인다.
+// 공지·문의·받을 배송은 할 일이 아니라 뺐다(2026-12-14 Irene — 처리할 업무만 · 배송했으면 끝).
 const KNOWN_KINDS = [
   'new_orders', 'reservations_pending', 'incoming_orders', 'orders_to_ship', 'stock_short',
-  'reorder_needed', 'po_drafts', 'po_arriving', 'brand_menu_updates', 'po_approvals', 'supplier_low_stock',
+  'reorder_needed', 'po_drafts', 'brand_menu_updates', 'po_approvals', 'supplier_low_stock',
   'invoices_to_pay', 'receivables_overdue', 'overdue_invoices_all',
   'leave_requests', 'payroll_issues', 'staff_requests', 'contract_requests',
-  'support_open', 'system_alerts', 'notices_unread', 'inquiries',
+  'system_alerts',
 ];
 
 // 마지막 응답 — 다시 들어오면 바로 그린다(사용자별)
@@ -123,11 +124,11 @@ const TodosPage: React.FC = () => {
     };
   }, [load]);
 
-  const groupOf = (k: KindRow): Group => (KNOWN_KINDS.includes(k.kind) && GROUPS.includes(k.group as Group) ? (k.group as Group) : 'news');
+  const groupOf = (k: KindRow): Group => (KNOWN_KINDS.includes(k.kind) && GROUPS.includes(k.group as Group) ? (k.group as Group) : 'system');
 
   // 갈래별 건수(탭 숫자) — 실패 종류는 숫자에 넣지 않는다
   const groupCounts = useMemo(() => {
-    const c: Record<TabKey, number> = { all: 0, orders: 0, stock: 0, money: 0, people: 0, news: 0 };
+    const c: Record<TabKey, number> = { all: 0, orders: 0, stock: 0, money: 0, people: 0, system: 0 };
     for (const k of data?.kinds || []) { c[groupOf(k)] += k.count; c.all += k.count; }
     return c;
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -138,6 +139,15 @@ const TodosPage: React.FC = () => {
     const rows = (data?.kinds || []).filter(k => k.count > 0 && (tab === 'all' || groupOf(k) === tab));
     return rows.sort((a, b) => (b.urgent > 0 ? 1 : 0) - (a.urgent > 0 ? 1 : 0)
       || GROUPS.indexOf(groupOf(a)) - GROUPS.indexOf(groupOf(b)));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, tab]);
+
+  // 이 사람에게 해당 종류가 하나도 없는 갈래 탭은 숨긴다(빈 탭 금지)
+  const shownTabs = useMemo((): TabKey[] => {
+    if (!data) return ['all'];
+    const have = new Set<Group>();
+    for (const k of data.kinds || []) have.add(groupOf(k));
+    return ['all', ...GROUPS.filter(g => have.has(g) || g === tab)];
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, tab]);
 
@@ -163,7 +173,6 @@ const TodosPage: React.FC = () => {
     if (k.kind === 'reservations_pending' && r.party_size) parts.push(t('preview.party', '{{count}} guests', { count: r.party_size }));
     if (k.kind === 'reorder_needed' && r.status) parts.push(t(`preview.stock.${r.status}`, r.status));
     if (k.kind === 'supplier_low_stock' && r.stock != null) parts.push(t('preview.onHand', 'On hand {{qty}}', { qty: `${r.stock}${r.unit ? ` ${r.unit}` : ''}` }));
-    if (k.kind === 'po_arriving' && r.status) parts.push(t(`preview.po.${r.status}`, r.status));
     return parts.join(' · ');
   };
   const previewWhen = (k: KindRow, r: PreviewRow): string => {
@@ -184,7 +193,7 @@ const TodosPage: React.FC = () => {
       <Content>
         <Lead>{t('lead', 'Everything waiting for you, in one place. Open an item to handle it.')}</Lead>
         <TabContainer>
-          {TABS.map(k => (
+          {shownTabs.map(k => (
             <Tab key={k} active={tab === k} onClick={() => go(k)} data-testid={`todos-tab-${k}`}>
               {t(`tabs.${k}`)}{groupCounts[k] > 0 ? ` ${groupCounts[k]}` : ''}
             </Tab>

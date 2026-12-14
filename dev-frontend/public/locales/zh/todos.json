@@ -7,7 +7,7 @@
     "stock": "采购与库存",
     "money": "资金",
     "people": "人员",
-    "news": "公告与咨询"
+    "system": "系统"
   },
   "loading": "加载中…",
   "loadError": "无法加载待办事项。",
@@ -30,12 +30,6 @@
     "stock": {
       "out": "缺货",
       "order_now": "立即订货"
-    },
-    "po": {
-      "shipped": "已发出",
-      "in_transit": "运输中",
-      "delivered": "已到达",
-      "partial_received": "部分收货"
     }
   },
   "kinds": {
@@ -57,11 +51,6 @@
     "po_drafts": {
       "title": "未发送的采购订单",
       "open": "打开待发送订单"
-    },
-    "po_arriving": {
-      "title": "待收货",
-      "open": "打开待收货订单",
-      "urgent": "已到 {{count}}"
     },
     "brand_menu_updates": {
       "title": "品牌菜单更新",
@@ -123,22 +112,10 @@
       "title": "员工加入请求",
       "open": "打开员工"
     },
-    "support_open": {
-      "title": "待回复的支持请求",
-      "open": "打开支持"
-    },
     "system_alerts": {
       "title": "严重系统警报",
       "open": "打开系统日志",
       "urgent": "严重 {{count}}"
-    },
-    "notices_unread": {
-      "title": "未读公告",
-      "open": "打开公告"
-    },
-    "inquiries": {
-      "title": "咨询与回复",
-      "open": "打开咨询"
     },
     "unknown": {
       "title": "其他",
