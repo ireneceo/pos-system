@@ -20,6 +20,7 @@ import { getAuthToken } from '../../utils/auth';
 import { formatAddress, AppLocale } from '../../utils/formatAddress';
 import { formatCurrency } from '../../utils/currency';
 import DeliveryTermsText from '../../components/Common/DeliveryTermsText';
+import OrderOnlineLink from '../../components/Common/OrderOnlineLink';
 
 interface ProductRow {
   id: number;
@@ -32,6 +33,7 @@ interface ProductRow {
   unit_price: number;
   min_order_quantity?: number | null;
   lead_time_days?: number | null;
+  order_url?: string | null;                // 온라인 주문 주소(외부 공급업체 · 2026-12-14)
   category_id?: number | null;
   category_name?: string | null;
   image_url?: string | null;
@@ -900,6 +902,7 @@ const SupplierProfilePage: React.FC = () => {
                   {p.min_order_quantity != null && Number(p.min_order_quantity) > 0 && (
                     <ProductMeta>{t('profile.moq', { n: Number(p.min_order_quantity) })}</ProductMeta>
                   )}
+                  {p.order_url && <div style={{ marginTop: 4 }}><OrderOnlineLink url={p.order_url} /></div>}
                   {isOwnedExternal && (
                     <div style={{ display: 'flex', gap: 8, marginTop: 'auto', paddingTop: 8 }}>
                       <ThemedButton size="small" variant="outline" onClick={() => openEditProduct(p)} style={{ flex: 1 }}>{t('common:button.edit', { defaultValue: 'Edit' })}</ThemedButton>

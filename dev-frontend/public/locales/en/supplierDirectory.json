@@ -275,7 +275,11 @@
       "applySwitch": "Switch & delete",
       "applyUnlink": "Unlink & delete",
       "check": "Preview"
-    }
+    },
+    "orderUrl": "Online order link",
+    "orderUrlPlaceholder": "https://… (the page where you order this product)",
+    "orderUrlHint": "Only for suppliers that take orders online. Purchase orders show an «Order online» link to this page.",
+    "orderOnline": "Order online"
   },
   "common": {
     "save": "Save",

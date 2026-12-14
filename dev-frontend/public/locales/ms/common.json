@@ -987,7 +987,7 @@
   "brandStaffPage.linkedTag": "Akaun dipautkan",
   "brandStaffPage.inviteExisting": "Tambah akaun sedia ada",
   "brandStaffPage.inviteTitle": "Tambah akaun sedia ada sebagai pengurus",
-  "brandStaffPage.inviteHint": "Tiada permohonan diperlukan dahulu. Orang itu kekal menggunakan nama pengguna dan kata laluan sendiri. Selepas dihantar, mereka log masuk, melihat jemputan dan menerimanya bagi setiap jenama.",
+  "brandStaffPage.inviteHint": "Tiada permohonan diperlukan dahulu. Orang itu kekal menggunakan nama pengguna dan kata laluan sendiri. Selepas dihantar, mereka log masuk, melihat jemputan dan menerimanya sekali untuk semua jenama yang dipilih.",
   "brandStaffPage.inviteEmail": "E-mel akaun sedia ada",
   "brandStaffPage.invitePerBrandHint": "Pengurus dipautkan ditambah mengikut jenama. Jenama yang ditambah kemudian tidak termasuk.",
   "brandStaffPage.selectAllBrands": "Pilih semua",
@@ -1007,10 +1007,10 @@
   "brandStaffPage.cancelInviteConfirm": "Batalkan jemputan untuk {{email}} ke {{brand}}?",
   "brandStaffPage.keep": "Kekalkan",
   "brandStaffPage.inviteCancelFailed": "Tidak dapat membatalkan jemputan.",
-  "brandStaffPage.removeLinked": "Keluarkan dari jenama ini",
+  "brandStaffPage.removeLinked": "Keluarkan dari jenama saya",
   "brandStaffPage.removeLinkedConfirm": "Keluarkan {{name}} dari {{brand}}? Akaun tidak dipadam — hanya akses ke jenama ini ditamatkan.",
   "brandStaffPage.removeLinkedFailed": "Tidak dapat mengeluarkan pengurus ini dari jenama.",
-  "brandStaffPage.linkedHint": "Pengurus ini menggunakan akaun sendiri (dipautkan). Nama, e-mel dan kata laluan milik akaun itu — di sini anda boleh menukar menu yang mereka lihat untuk jenama ini.",
+  "brandStaffPage.linkedHint": "Pengurus ini menggunakan akaun sendiri (dipautkan). Nama, e-mel dan kata laluan milik akaun itu — di sini anda boleh menukar jenama yang mereka uruskan dan menu yang mereka lihat.",
   "orderSchedule": {
     "title": "Had masa pesanan & hari penghantaran",
     "help": "Kakitangan melihat ini semasa membuat pesanan. Biarkan kosong jika pembekal tiada had masa tetap.",
@@ -1296,5 +1296,7 @@
   "brandStaffPage.inviteIdentifier": "Nama pengguna atau e-mel akaun sedia ada",
   "brandStaffPage.inviteInsteadUsername": "\"{{username}}\" sudah mempunyai akaun — tambah akaun itu sebagai pengurus",
   "brandStaffPage.addExistingHint": "Orang ini sudah ada nama pengguna PurpleHere (contohnya pentadbir restoran)? Jangan cipta yang baharu.",
-  "brandStaffPage.addExistingLink": "Tambah akaun sedia ada"
+  "brandStaffPage.addExistingLink": "Tambah akaun sedia ada",
+  "brandStaffPage.linkedBrands": "Jenama yang diuruskan pengurus ini",
+  "brandStaffPage.linkedBrandsMin": "Pilih sekurang-kurangnya satu jenama"
 }

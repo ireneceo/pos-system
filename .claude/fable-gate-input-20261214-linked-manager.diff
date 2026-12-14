@@ -1,0 +1,1740 @@
+diff --git a/dev-backend/middleware/auth.js b/dev-backend/middleware/auth.js
+index bf78405c5..d408a6b1f 100755
+--- a/dev-backend/middleware/auth.js
++++ b/dev-backend/middleware/auth.js
+@@ -52,7 +52,7 @@ async function projectContext(baseUser, ctx) {
+       role: ctx.r,
+       restaurant_id: (ctx.t === 'owner' || ctx.t === 'brand') ? null : ctx.id, // 오너·브랜드 모자는 매장 스칼라가 없다
+       brand_id: ctx.t === 'brand' ? ctx.id : null,                              // 브랜드 관리자 모자(2026-10-04)
+-      // 모자 = 그 브랜드 하나(교체). 매니저 «회사 전체»·연결표를 읽지 않게 고정(2026-10-11 managerBrandIds)
++      // 모자 묶음 = 같은 주인의 내 브랜드 매니저 모자 행 전부(회사 매니저 · 2026-12-14 managerBrandIds). 회사 «전체» 칸·연결표는 읽지 않게 고정
+       brand_scope_fixed: ctx.t === 'brand',
+       foodcourt_id: null,
+       branch_id: null,
+diff --git a/dev-backend/routes/auth.js b/dev-backend/routes/auth.js
+index d4d981e49..3e3d7c1db 100755
+--- a/dev-backend/routes/auth.js
++++ b/dev-backend/routes/auth.js
+@@ -696,7 +696,7 @@ router.get('/contexts', authenticateToken, async (req, res, next) => {
+     if (!native) {
+       return errorResponse(res, 'User not found', 401, 'USER_NOT_FOUND');
+     }
+-    const contexts = await userContexts.listContexts(native);
++    const contexts = await userContexts.listContexts(native, { groupBrandHats: true });
+     // v1.4 받은 초대 수 — 화면이 다시 읽을 때(신호·새로고침) 같이 갱신된다.
+     const pending_invitations = await authService.countPendingInvitations(native.id);
+     successResponse(res, { contexts, pending_invitations }, 'Contexts retrieved');
+@@ -848,7 +848,11 @@ router.post('/switch-context', authenticateToken, async (req, res, next) => {
+       // suspended 매장이어도 전환은 막지 않는다(설계 §4.2) — 프론트가 인보이스 pin 으로 처리.
+       restaurantStatus: resolved.status,
+       restaurantName: resolved.name,
+-      context: { kind: 'granted', entity_type: resolved.entity_type, entity_id: resolved.entity_id, role: resolved.role, label: resolved.name }
++      context: {
++        kind: 'granted', entity_type: resolved.entity_type, entity_id: resolved.entity_id, role: resolved.role,
++        // 브랜드 매니저 모자 = 회사 매니저 카드(2026-12-14) — 제목은 선택 화면과 같은 회사 이름
++        label: isBrandHat ? ((await userContexts.brandCompanyLabel(resolved.entity_id)) || resolved.name) : resolved.name
++      }
+     }, 'Context switched');
+   } catch (error) {
+     next(error);
+diff --git a/dev-backend/routes/brands-core.js b/dev-backend/routes/brands-core.js
+index 81f5c099d..d272919a5 100644
+--- a/dev-backend/routes/brands-core.js
++++ b/dev-backend/routes/brands-core.js
+@@ -871,6 +871,95 @@ router.get('/:id/payment-settings/available/:currency', authenticateToken, async
+ });
+ 
+ // Get subscription info for a brand (System Admin can set, Brand General can view)
++// 연결(기존 아이디) 회사 매니저의 «맡은 브랜드» 고치기 — 주인이 바로(다시 수락 없음 · 2026-12-14 Fable 설계 §3.5 · C7).
++//   대상이 요청자(주인) 브랜드에 모자를 **지금 1개 이상** 가진 사람일 때만(아니면 404 — 존재 여부 안 흘림).
++//   처음 붙이는 것은 여전히 초대 → 본인 수락(POST /api/context-requests/invite/brand-manager).
++router.put('/linked-managers/:userId/brands', authenticateToken, async (req, res) => {
++  try {
++    if (req.user.role !== 'System Admin' && req.user.role !== 'Brand General') {
++      return res.status(403).json({ success: false, message: 'Not allowed' });
++    }
++    if (req.user.is_demo) return res.status(403).json({ success: false, message: 'Demo accounts cannot change managers' });
++    const userContexts = require('../services/userContexts');
++    const uid = userContexts.normalizeEntityId(req.params.userId);
++    if (!uid) return res.status(400).json({ success: false, message: 'Invalid id' });
++    const ownerId = req.user.role === 'System Admin'
++      ? userContexts.normalizeEntityId((req.body || {}).owner_id)
++      : Number(req.user.id);
++    if (!ownerId) return res.status(400).json({ success: false, message: 'owner_id is required' });
++
++    const raw = (req.body || {}).brand_ids;
++    if (!Array.isArray(raw) || raw.length > 200) return res.status(400).json({ success: false, message: 'brand_ids must be an array' });
++    const wanted = [...new Set(raw.map((x) => userContexts.normalizeEntityId(x)))];
++    if (wanted.some((x) => !x)) return res.status(400).json({ success: false, message: 'Invalid brand id' });
++    if (!wanted.length) return res.status(400).json({ success: false, message: 'Pick at least one brand' });
++
++    // 전부 요청자 소유여야 — 하나라도 아니면 전체 404(초대와 같은 규칙)
++    const owned = await Brand.findAll({ where: { id: wanted, owner_id: ownerId }, attributes: ['id', 'name'] });
++    if (owned.length !== wanted.length) return res.status(404).json({ success: false, message: 'Brand not found' });
++
++    // 대상이 이 주인의 브랜드에 지금 모자를 1개 이상 가진 사람인가
++    const [current] = await sequelize.query(
++      `SELECT uc.id, uc.entity_id, uc.permissions, b.name
++         FROM user_contexts uc JOIN brands b ON b.id = uc.entity_id
++        WHERE uc.user_id = :u AND uc.entity_type = 'brand' AND uc.role = 'Brand Manager' AND b.owner_id = :o
++        ORDER BY uc.id`,
++      { replacements: { u: uid, o: ownerId } }
++    );
++    if (!current.length) return res.status(404).json({ success: false, message: 'Manager not found' });
++    const target = await User.findByPk(uid);
++    if (!target) return res.status(404).json({ success: false, message: 'Manager not found' });
++    if (target.is_active === false || target.is_active === 0) {
++      return res.status(400).json({ success: false, message: 'Cannot grant to a deactivated account' });
++    }
++
++    const have = new Map(current.map((r) => [Number(r.entity_id), r]));
++    const toAdd = owned.filter((b) => !have.has(Number(b.id)));
++    const toRemove = current.filter((r) => !wanted.includes(Number(r.entity_id)));
++    // 묶음의 지금 권한 값(홈 = 가장 작은 행 id) — 새 행이 그대로 받는다
++    const groupPerms = userContexts.parsePermissions(current[0].permissions);
++
++    for (const b of toAdd) {
++      const result = await userContexts.grantContext({
++        target, entity_type: 'brand', entity_id: b.id, role: 'Brand Manager',
++        permissions: groupPerms, grantedBy: req.user.id
++      });
++      if (!result.ok) return res.status(result.status).json({ success: false, message: result.message });
++    }
++    await sequelize.transaction(async (t) => {
++      for (const r of toRemove) {
++        await sequelize.query('DELETE FROM user_contexts WHERE id = :c AND user_id = :u',
++          { replacements: { c: r.id, u: uid }, transaction: t });
++      }
++      // 더한 브랜드에 걸려 있던 이 사람의 대기 초대는 닫는다(이중 방지)
++      if (toAdd.length) {
++        await sequelize.query(
++          // 초대 취소와 같은 방식(DELETE /api/context-requests/:id — 대기 초대 행 삭제)
++          `DELETE FROM user_context_requests
++            WHERE user_id = :u AND initiator = 'grantor' AND status = 'pending'
++              AND entity_type = 'brand' AND role = 'Brand Manager' AND entity_id IN (:ids)`,
++          { replacements: { u: uid, ids: toAdd.map((b) => b.id) }, transaction: t }
++        );
++      }
++    });
++
++    if (toAdd.length || toRemove.length) {
++      const { logActivity } = require('../utils/activityLogger');
++      logActivity(req, {
++        action_type: 'update', entity_type: 'user_context', entity_id: uid,
++        entity_name: target.full_name || target.username || target.email,
++        description: `Linked manager brands changed — added [${toAdd.map((b) => b.name).join(', ')}] removed [${toRemove.map((r) => r.name).join(', ')}]`
++      });
++      const { emitContextChanged } = require('../services/contextSignals');
++      emitContextChanged({ kind: 'updated', userId: uid, entityType: 'brand', entityId: wanted[0], role: 'Brand Manager' });
++    }
++    res.json({ success: true, data: { brand_ids: wanted, added: toAdd.map((b) => b.id), removed: toRemove.map((r) => Number(r.entity_id)) }, message: 'Manager brands updated' });
++  } catch (error) {
++    console.error('[brands] PUT /linked-managers/:userId/brands error:', error.message);
++    res.status(500).json({ success: false, message: 'Internal server error' });
++  }
++});
++
+ router.get('/:id/staff', authenticateToken, async (req, res) => {
+   try {
+     const brandId = req.params.id;
+@@ -916,12 +1005,29 @@ router.get('/:id/staff', authenticateToken, async (req, res) => {
+           ORDER BY u.full_name ASC`,
+         { replacements: { b: parseInt(brandId, 10) } }
+       );
++      // 회사 매니저(2026-12-14 §3.6) — 그 사람이 이 브랜드 주인의 브랜드에 가진 모자 전부(브랜드→행 id).
++      const sibling = {};
++      if (hatRows.length && brand.owner_id != null) {
++        const [sibRows] = await sequelize.query(
++          `SELECT uc.user_id, uc.id AS context_id, uc.entity_id AS brand_id
++             FROM user_contexts uc JOIN brands b ON b.id = uc.entity_id
++            WHERE uc.entity_type = 'brand' AND uc.role = 'Brand Manager' AND b.owner_id = :o AND uc.user_id IN (:u)
++            ORDER BY uc.entity_id`,
++          { replacements: { o: brand.owner_id, u: hatRows.map(h => h.id) } }
++        );
++        for (const r of sibRows) {
++          (sibling[r.user_id] = sibling[r.user_id] || {})[r.brand_id] = r.context_id;
++        }
++      }
+       for (const h of hatRows) {
++        const ctxMap = sibling[h.id] || { [parseInt(brandId, 10)]: h.context_id };
+         data.push({
+           id: h.id, username: h.username, full_name: h.full_name, email: h.email, phone: h.phone, createdAt: h.createdAt,
+           brand_id: parseInt(brandId, 10), linked: true, context_id: h.context_id,
+           permissions: userContexts.hatPermissions('brand', 'Brand Manager', userContexts.parsePermissions(h.hat_permissions)),
+-          brand_scope_all: false, managed_brand_ids: [parseInt(brandId, 10)]
++          brand_scope_all: false,
++          managed_brand_ids: Object.keys(ctxMap).map(Number),
++          context_ids: ctxMap
+         });
+       }
+     }
+diff --git a/dev-backend/routes/context-requests.js b/dev-backend/routes/context-requests.js
+index 56f354b2b..d163fb059 100644
+--- a/dev-backend/routes/context-requests.js
++++ b/dev-backend/routes/context-requests.js
+@@ -156,6 +156,7 @@ router.get('/mine', authenticateToken, async (req, res) => {
+     // v1.4 받은 초대(pending) — data 는 종전 배열 그대로(호환), 초대는 meta 로.
+     const [inv] = await sequelize.query(
+       `SELECT ucr.id, ucr.entity_type, ucr.entity_id, ucr.role, ucr.permissions, ucr.message, ucr.created_at, ${LABEL_SELECT},
++              ucr.created_by, b.owner_id,
+               COALESCE(NULLIF(cb.full_name, ''), cb.username) AS invited_by_name
+          FROM user_context_requests ucr ${LABEL_JOIN}
+          LEFT JOIN users cb ON cb.id = ucr.created_by
+@@ -163,12 +164,24 @@ router.get('/mine', authenticateToken, async (req, res) => {
+         ORDER BY ucr.created_at DESC, ucr.id DESC`,
+       { replacements: { uid: req.user.id } }
+     );
+-    const invitations = inv.map(r => ({
+-      id: r.id, entity_type: r.entity_type, entity_id: r.entity_id, role: r.role,
+-      label: r.label ?? null, permissions: parsePermissions(r.permissions), message: r.message,
+-      invited_by_name: r.invited_by_name ? String(r.invited_by_name).replace(/^r\d+:/i, '') : null,
+-      created_at: r.created_at
+-    }));
++    const companyLabels = new Map();
++    const invitations = [];
++    for (const r of inv) {
++      const item = {
++        id: r.id, entity_type: r.entity_type, entity_id: r.entity_id, role: r.role,
++        label: r.label ?? null, permissions: parsePermissions(r.permissions), message: r.message,
++        invited_by_name: r.invited_by_name ? String(r.invited_by_name).replace(/^r\d+:/i, '') : null,
++        created_at: r.created_at
++      };
++      // 브랜드 매니저 초대 — 보낸 사람×회사 묶음 키와 회사 이름(카드 1장으로 묶기 · 2026-12-14)
++      const group = inviteGroupKey(r);
++      if (group) {
++        if (!companyLabels.has(group)) companyLabels.set(group, (await userContexts.brandCompanyLabel(r.entity_id)) || r.label || null);
++        item.group = group;
++        item.company_label = companyLabels.get(group);
++      }
++      invitations.push(item);
++    }
+     res.json({ success: true, data: rows.map(r => ({ ...r, label: r.label ?? null })), meta: { invitations } });
+   } catch (error) {
+     console.error('[context-requests] GET /mine error:', error.message);
+@@ -272,6 +285,41 @@ async function findMyInvite(reqUser, id) {
+   return row || null;
+ }
+ 
++// ── 회사 매니저 묶음(2026-12-14 Fable 설계 linked-manager-company-scope §3.3) ─────────────
++// 브랜드 매니저 초대는 «보낸 사람 × 회사(브랜드 주인)» 로 묶어 받는 사람에게 카드 1장 · 수락 한 번.
++function inviteGroupKey(row) {
++  if (!row || !userContexts.isBrandManagerHat(row.entity_type, row.role)) return null;
++  if (row.owner_id == null) return `bm:${row.created_by || 0}:solo${row.entity_id}`;
++  return `bm:${row.created_by || 0}:${row.owner_id}`;
++}
++
++// 수락한 초대의 권한 값을 그 회사 묶음(같은 주인의 내 모자 행 전부)에 맞춘다 — 주인이 마지막에 정한 값이 이긴다.
++async function syncGroupPermissionsFromInvite(userId, row) {
++  const brand = await userContexts.loadGrantEntity('brand', row.entity_id);
++  if (!brand || brand.owner_id == null) return;
++  await userContexts.syncCompanyHatPermissions({
++    userId, ownerId: brand.owner_id, permissions: userContexts.parsePermissions(row.permissions)
++  });
++}
++
++// 내 pending 브랜드 매니저 초대 여러 행 — 전부 내 것·pending·브랜드 매니저·같은 묶음이어야. 아니면 null.
++async function findMyInviteGroup(reqUser, rawIds) {
++  if (!Array.isArray(rawIds) || !rawIds.length || rawIds.length > 50) return null;
++  const ids = [...new Set(rawIds.map((x) => userContexts.normalizeEntityId(x)))];
++  if (ids.some((x) => !x)) return null;
++  const [rows] = await sequelize.query(
++    `SELECT ucr.*, b.owner_id, ${LABEL_SELECT}
++       FROM user_context_requests ucr ${LABEL_JOIN}
++      WHERE ucr.id IN (:ids) AND ucr.user_id = :uid AND ucr.initiator = 'grantor'`,
++    { replacements: { ids, uid: reqUser.id } }
++  );
++  if (rows.length !== ids.length) return null;
++  if (rows.some((r) => r.status !== 'pending')) return null;
++  const keys = new Set(rows.map(inviteGroupKey));
++  if (keys.size !== 1 || keys.has(null)) return null;
++  return rows;
++}
++
+ async function notifyInviteReceived({ userId, inviter, targetName, permissionCount, message, role }) {
+   try {
+     const ns = require('../utils/notificationService');
+@@ -586,7 +634,7 @@ router.get('/sent', authenticateToken, async (req, res) => {
+     }
+     const [rows] = await sequelize.query(
+       `SELECT ucr.id, ucr.entity_type, ucr.entity_id, ucr.role, ucr.permissions, ucr.message, ucr.created_at, ucr.created_by,
+-              ${LABEL_SELECT}, u.email, u.full_name
++              ${LABEL_SELECT}, u.email, u.full_name, ucr.user_id
+          FROM user_context_requests ucr ${LABEL_JOIN}
+          JOIN users u ON u.id = ucr.user_id
+         WHERE ucr.initiator = 'grantor' AND ucr.status = 'pending' AND (${where})
+@@ -594,9 +642,16 @@ router.get('/sent', authenticateToken, async (req, res) => {
+         LIMIT 200`,
+       { replacements }
+     );
++    // 사람당 한 줄로 묶을 불투명 값(2026-12-14) — 그 사람 초대 행 id 중 최소값. 대상 user id·아이디는 싣지 않는다(12-12 E6).
++    const userKey = new Map();
++    for (const r of rows) {
++      const k = Number(r.user_id);
++      if (!userKey.has(k) || r.id < userKey.get(k)) userKey.set(k, r.id);
++    }
+     res.json({
+       success: true,
+       data: rows.map(r => ({
++        user_key: `u${userKey.get(Number(r.user_id))}`,
+         id: r.id, entity_type: r.entity_type, entity_id: r.entity_id, role: r.role, label: r.label ?? null,
+         // BG 는 수락 전 상대 이메일을 가려서 본다(아이디로 초대해도 이메일이 새지 않게 · 2026-12-12)
+         email: req.user.role === 'Brand General' ? maskEmail(r.email) : r.email, full_name: r.full_name, permissions: parsePermissions(r.permissions),
+@@ -850,6 +905,114 @@ router.post('/:id/reject', authenticateToken, async (req, res) => {
+ 
+ // ── 초대받은 본인: 수락 · 거절 ───────────────────────────────────────────────
+ 
++// 묶음 수락 — 같은 보낸 사람×회사의 브랜드 매니저 초대 여러 장을 한 번에(2026-12-14 §3.3).
++//   행마다 단건 수락과 같은 판정·부여. 걸린 행은 pending 으로 남는다. 성공 1개 이상이면 권한 맞추기·알림·신호 1회.
++router.post('/accept-group', authenticateToken, async (req, res) => {
++  try {
++    const rows = await findMyInviteGroup(req.user, (req.body || {}).ids);
++    if (!rows) return bad(res, 400, 'Invalid invitation group');
++    const User = require('../models/User');
++    const native = await User.findByPk(req.user.id);
++    if (!native) return bad(res, 401, 'User not found');
++    if (native.is_active === false || native.is_active === 0) return bad(res, 400, 'Cannot grant to a deactivated account');
++
++    const results = [];
++    const accepted = [];
++    for (const row of rows.sort((a, b) => a.id - b.id)) {
++      const out = await acceptInviteRow(native, row);
++      if (out.ok) {
++        accepted.push(row);
++        results.push({ id: row.id, status: 'approved' });
++        logActivity(req, {
++          action_type: 'create', entity_type: 'user_context', entity_id: native.id,
++          entity_name: native.full_name || native.username || native.email,
++          description: `${out.result.logDescription} (accepted invitation #${row.id})`
++        });
++      } else {
++        results.push({ id: row.id, status: 'failed', reason: out.message });
++      }
++    }
++    if (accepted.length) {
++      // 가장 최근 초대 값 = 주인이 마지막에 정한 값
++      const latest = accepted.reduce((a, b) => (new Date(b.created_at) >= new Date(a.created_at) ? b : a));
++      await syncGroupPermissionsFromInvite(native.id, latest);
++      const names = accepted.map((r) => r.label).filter(Boolean).join(', ');
++      notifyInviteResult({ inviterId: latest.created_by, accepted: true, invitee: native, targetName: names, entityId: latest.entity_id, entityType: 'brand' });
++      emitContextChanged({ kind: 'granted', userId: native.id, entityType: 'brand', entityId: latest.entity_id, role: latest.role, requestId: latest.id, label: names });
++    }
++    res.json({ success: true, data: { results, accepted: accepted.length }, message: accepted.length ? 'Invitation accepted' : 'No invitation accepted' });
++  } catch (error) {
++    console.error('[context-requests] POST /accept-group error:', error.message);
++    res.status(500).json({ success: false, message: 'Internal server error' });
++  }
++});
++
++router.post('/decline-group', authenticateToken, async (req, res) => {
++  try {
++    const rows = await findMyInviteGroup(req.user, (req.body || {}).ids);
++    if (!rows) return bad(res, 400, 'Invalid invitation group');
++    const note = cleanText((req.body || {}).note, 300);
++    const declined = [];
++    for (const row of rows) {
++      const [, meta] = await sequelize.query(
++        `UPDATE user_context_requests
++            SET status = 'rejected', decided_by = :by, decided_at = NOW(), decision_note = :note, updated_at = NOW()
++          WHERE id = :id AND initiator = 'grantor' AND status = 'pending'`,
++        { replacements: { by: req.user.id, note, id: row.id } }
++      );
++      const affected = meta && typeof meta.affectedRows === 'number' ? meta.affectedRows : 1;
++      if (affected) declined.push(row);
++    }
++    if (declined.length) {
++      const User = require('../models/User');
++      const native = await User.findByPk(req.user.id);
++      const first = declined[0];
++      notifyInviteResult({ inviterId: first.created_by, accepted: false, invitee: native, targetName: declined.map((r) => r.label).filter(Boolean).join(', '), entityId: first.entity_id, entityType: 'brand', note });
++      emitContextChanged({ kind: 'invite_declined', userId: req.user.id, entityType: 'brand', entityId: first.entity_id, role: first.role, requestId: first.id });
++    }
++    res.json({ success: true, data: { declined: declined.map((r) => r.id) }, message: 'Invitation declined' });
++  } catch (error) {
++    console.error('[context-requests] POST /decline-group error:', error.message);
++    res.status(500).json({ success: false, message: 'Internal server error' });
++  }
++});
++
++// 초대 1행 수락의 판정·부여·상태 변경 — 단건 수락(/:id/accept)과 묶음 수락(/accept-group)이 같이 쓴다.
++//   반환 { ok:true, result } | { ok:false, status, message, body? } · 알림·신호는 부른 쪽이 보낸다.
++async function acceptInviteRow(native, row) {
++  if (row.status !== 'pending') return { ok: false, status: 409, message: 'Request is not pending' };
++  const isBrandInvite = userContexts.isBrandManagerHat(row.entity_type, row.role);
++  // 브랜드 매니저 초대 — 초대한 사람이 지금도 그 브랜드 주인(또는 SA)이어야 (2026-11-24 설계 §2.2 ③)
++  if (isBrandInvite && !(await brandInviterStillValid(row))) return { ok: false, status: 409, message: 'This invitation is no longer valid' };
++
++  // 좌석 본검사(수락 순간) — 보낸 뒤 늘어난 직원이 새지 않게(FI-22). 매장 모자만(브랜드 번호로 매장 한도를 보지 않는다).
++  if (userContexts.isRestaurantHat(row.entity_type, row.role)) {
++    const full = await seatLimitBody(row.entity_id);
++    if (full) return { ok: false, status: 403, message: full.message, body: full };
++  }
++
++  const result = await userContexts.grantContext({
++    target: native,
++    entity_type: row.entity_type,
++    entity_id: row.entity_id,
++    role: row.role,
++    // 브랜드 매니저 행은 NULL 을 그대로(= 기본값) — 이 파일의 parsePermissions 는 NULL→[] 라 «dashboard 만» 이 된다.
++    permissions: isBrandInvite ? userContexts.parsePermissions(row.permissions) : parsePermissions(row.permissions),
++    grantedBy: row.created_by || native.id
++  });
++  if (!result.ok) return { ok: false, status: result.status, message: result.message };
++
++  const [, meta] = await sequelize.query(
++    `UPDATE user_context_requests
++        SET status = 'approved', decided_by = :by, decided_at = NOW(), updated_at = NOW()
++      WHERE id = :id AND initiator = 'grantor' AND status = 'pending'`,
++    { replacements: { by: native.id, id: row.id } }
++  );
++  const affected = meta && typeof meta.affectedRows === 'number' ? meta.affectedRows : 1;
++  if (!affected) return { ok: false, status: 409, message: 'Request is not pending' };
++  return { ok: true, result };
++}
++
+ router.post('/:id/accept', authenticateToken, async (req, res) => {
+   try {
+     const row = await findMyInvite(req.user, req.params.id);
+@@ -862,35 +1025,11 @@ router.post('/:id/accept', authenticateToken, async (req, res) => {
+     if (!native) return bad(res, 401, 'User not found');
+     if (native.is_active === false || native.is_active === 0) return bad(res, 400, 'Cannot grant to a deactivated account');
+ 
+-    const isBrandInvite = userContexts.isBrandManagerHat(row.entity_type, row.role);
+-    // 브랜드 매니저 초대 — 초대한 사람이 지금도 그 브랜드 주인(또는 SA)이어야 (2026-11-24 설계 §2.2 ③)
+-    if (isBrandInvite && !(await brandInviterStillValid(row))) return bad(res, 409, 'This invitation is no longer valid');
+-
+-    // 좌석 본검사(수락 순간) — 보낸 뒤 늘어난 직원이 새지 않게(FI-22). 매장 모자만(브랜드 번호로 매장 한도를 보지 않는다).
+-    if (userContexts.isRestaurantHat(row.entity_type, row.role)) {
+-      const full = await seatLimitBody(row.entity_id);
+-      if (full) return res.status(403).json(full);
+-    }
+-
+-    const result = await userContexts.grantContext({
+-      target: native,
+-      entity_type: row.entity_type,
+-      entity_id: row.entity_id,
+-      role: row.role,
+-      // 브랜드 매니저 행은 NULL 을 그대로(= 기본값) — 이 파일의 parsePermissions 는 NULL→[] 라 «dashboard 만» 이 된다.
+-      permissions: isBrandInvite ? userContexts.parsePermissions(row.permissions) : parsePermissions(row.permissions),
+-      grantedBy: row.created_by || native.id
+-    });
+-    if (!result.ok) return bad(res, result.status, result.message);
+-
+-    const [, meta] = await sequelize.query(
+-      `UPDATE user_context_requests
+-          SET status = 'approved', decided_by = :by, decided_at = NOW(), updated_at = NOW()
+-        WHERE id = :id AND initiator = 'grantor' AND status = 'pending'`,
+-      { replacements: { by: native.id, id: row.id } }
+-    );
+-    const affected = meta && typeof meta.affectedRows === 'number' ? meta.affectedRows : 1;
+-    if (!affected) return bad(res, 409, 'Request is not pending');
++    const out = await acceptInviteRow(native, row);
++    if (!out.ok) return out.body ? res.status(out.status).json(out.body) : bad(res, out.status, out.message);
++    const result = out.result;
++    // 브랜드 매니저 모자 — 같은 회사 묶음의 권한을 이번 초대 값으로 맞춘다(사람×회사에 하나 · 2026-12-14 §3.4)
++    if (userContexts.isBrandManagerHat(row.entity_type, row.role)) await syncGroupPermissionsFromInvite(native.id, row);
+ 
+     logActivity(req, {
+       action_type: 'create',
+diff --git a/dev-backend/routes/users.js b/dev-backend/routes/users.js
+index 9137b34a8..cb0eee7ce 100755
+--- a/dev-backend/routes/users.js
++++ b/dev-backend/routes/users.js
+@@ -1609,6 +1609,13 @@ router.put('/:id/contexts/:contextId', authenticateToken, async (req, res) => {
+       grantedBy: req.user.id
+     });
+     if (!result.ok) return res.status(result.status).json({ success: false, message: result.message });
++    // 브랜드 매니저 모자 — 권한은 사람×회사에 하나: 같은 주인의 형제 행도 같은 값(2026-12-14 회사 매니저 §3.4)
++    if (userContexts.isBrandManagerHat(rows[0].entity_type, rows[0].role)) {
++      const [[b]] = await _seq.query('SELECT owner_id FROM brands WHERE id = :e', { replacements: { e: rows[0].entity_id } });
++      if (b && b.owner_id != null) {
++        await userContexts.syncCompanyHatPermissions({ userId: uid, ownerId: b.owner_id, permissions: norm.permissions });
++      }
++    }
+ 
+     logActivity(req, {
+       action_type: 'update',
+diff --git a/dev-backend/scripts/health-check.js b/dev-backend/scripts/health-check.js
+index 744b89c78..aa7bf1e7f 100644
+--- a/dev-backend/scripts/health-check.js
++++ b/dev-backend/scripts/health-check.js
+@@ -865,6 +865,51 @@ function defineSecurityTests({ customerToken, member, restId, adminToken }) {
+       await sequelize.query(`DELETE FROM users WHERE id IN (?, ?)`, { replacements: [allId, partId] });
+     }
+   });
++  // 2026-12-14 Fable 설계 fable-design-20261214-linked-manager-company-scope.md §6 — 연결(기존 아이디) 회사 매니저.
++  //   임시 계정·임시 모자 행만 만들고 finally 로 지운다. 데모 BG 의 브랜드 2개를 범위 확인에 쓴다(읽기만).
++  //   ⓐ 모자 1개 = 그 브랜드만(같은 주인의 모자 없는 브랜드는 안 보임) · 모자 2개 = 둘 다
++  //   ⓑ 맡은 브랜드 고치기: 모자 없는 계정 404 · 다른 주인이 부르면 404
++  test('security', '연결 회사 매니저 — 모자 있는 브랜드만 같이 보임 · 맡은 브랜드 고치기 404 2건', async () => {
++    const { sequelize } = require('../config/database');
++    const jwt = require('jsonwebtoken');
++    const tag = 'zzhclmc' + Date.now().toString(36);
++    const [[owner]] = await sequelize.query(`SELECT u.id FROM users u WHERE u.role = 'Brand General' AND u.username = 'demo-brand' LIMIT 1`);
++    if (!owner) return false;
++    const [brands] = await sequelize.query('SELECT id FROM brands WHERE owner_id = ? ORDER BY id LIMIT 2', { replacements: [owner.id] });
++    if (brands.length < 2) return false;
++    const [b1, b2] = brands.map(b => Number(b.id));
++    const mkU = async (suffix, role) => (await sequelize.query(`INSERT INTO users (username, email, password, role, is_active, email_verified, is_demo, is_test, createdAt, updatedAt)
++      VALUES (?, ?, 'x', ?, 1, 1, 0, 1, NOW(), NOW())`, { replacements: [tag + suffix, `${tag}${suffix}@example.com`, role] }))[0];
++    const tgt = await mkU('t', 'Restaurant Admin');
++    const none = await mkU('n', 'Restaurant Admin');
++    const bgA = await mkU('a', 'Brand General');
++    const bgB = await mkU('b', 'Brand General');
++    const [brA] = await sequelize.query('INSERT INTO brands (name, owner_id, created_at, updated_at) VALUES (?, ?, NOW(), NOW())', { replacements: [`${tag} A`, bgA] });
++    const [brB] = await sequelize.query('INSERT INTO brands (name, owner_id, created_at, updated_at) VALUES (?, ?, NOW(), NOW())', { replacements: [`${tag} B`, bgB] });
++    const hat = (u, b, g) => sequelize.query(`INSERT INTO user_contexts (user_id, entity_type, entity_id, role, granted_by, created_at, updated_at)
++      VALUES (?, 'brand', ?, 'Brand Manager', ?, NOW(), NOW())`, { replacements: [u, b, g] });
++    const tok = (u, extra) => ({ Authorization: `Bearer ${jwt.sign({ userId: u, ...extra }, process.env.JWT_SECRET, { expiresIn: '5m' })}` });
++    const hatTok = b => tok(tgt, { role: 'Brand Manager', brand_id: b, restaurant_id: null, ctx: { v: 1, t: 'brand', id: b, r: 'Brand Manager' } });
++    const ids = r => (Array.isArray(r.body) ? r.body : []).map(b => Number(b.id)).sort((x, y) => x - y);
++    try {
++      await hat(tgt, b1, owner.id);
++      const one = ids(await request('GET', '/brands', null, hatTok(b1)));
++      await hat(tgt, b2, owner.id);
++      const two = ids(await request('GET', '/brands', null, hatTok(b1)));
++      await hat(tgt, brA, bgA);
++      const noHat = await request('PUT', `/brands/linked-managers/${none}/brands`, { brand_ids: [brA] }, tok(bgA));
++      const otherOwner = await request('PUT', `/brands/linked-managers/${tgt}/brands`, { brand_ids: [brB] }, tok(bgB));
++      const [left] = await sequelize.query("SELECT COUNT(*) n FROM user_contexts WHERE user_id IN (?, ?) AND entity_id = ?", { replacements: [tgt, none, brB] });
++      return JSON.stringify(one) === JSON.stringify([b1])
++        && JSON.stringify(two) === JSON.stringify([b1, b2].sort((x, y) => x - y))
++        && noHat.status === 404 && otherOwner.status === 404 && Number(left[0].n) === 0;
++    } finally {
++      await sequelize.query('DELETE FROM user_contexts WHERE user_id IN (?, ?)', { replacements: [tgt, none] });
++      await sequelize.query('DELETE FROM activity_logs WHERE user_id IN (?, ?, ?, ?)', { replacements: [tgt, none, bgA, bgB] });
++      await sequelize.query('DELETE FROM brands WHERE id IN (?, ?)', { replacements: [brA, brB] });
++      await sequelize.query('DELETE FROM users WHERE id IN (?, ?, ?, ?)', { replacements: [tgt, none, bgA, bgB] });
++    }
++  });
+   // 2026-11-01 Fable 설계 fable-design-20261101-brand-performance.md §2-5 — 브랜드 사람의 «내 매장» 은 한 규칙.
+   //   임시 BM(홈=데모 소유자 첫 브랜드·그 브랜드만) · 임시 배정 BG(같은 브랜드 배정·소유 0) 를 만들어 finally 로 지운다.
+   //   ① 목록 2경로(GET /restaurants · /restaurants/manager/:id) = 그 브랜드 매장 ② 목록 ⊆ 상세(메뉴 200)
+diff --git a/dev-backend/services/authService.js b/dev-backend/services/authService.js
+index 246201b17..752e0e85d 100755
+--- a/dev-backend/services/authService.js
++++ b/dev-backend/services/authService.js
+@@ -163,7 +163,7 @@ async function login(emailOrUsername, password) {
+   // 목록 조회가 실패해도 로그인은 막지 않는다 — 로그인은 영업 생명선이다.
+   let contexts = [];
+   try {
+-    contexts = await require('./userContexts').listContexts(user);
++    contexts = await require('./userContexts').listContexts(user, { groupBrandHats: true });
+   } catch (e) {
+     console.warn('[AUTH] listContexts 실패(로그인은 계속):', e.message);
+   }
+@@ -954,7 +954,7 @@ async function loginAsTestAccount(email, label) {
+   // login() 과 같은 패턴: 실패해도 로그인은 진행(로그인은 영업 생명선).
+   let contexts = [];
+   try {
+-    contexts = await require('./userContexts').listContexts(user);
++    contexts = await require('./userContexts').listContexts(user, { groupBrandHats: true });
+   } catch (e) {
+     console.warn('[AUTH] listContexts 실패(빠른 로그인은 계속):', e.message);
+   }
+diff --git a/dev-backend/services/userContexts.js b/dev-backend/services/userContexts.js
+index 57d9b420b..c6d83387d 100644
+--- a/dev-backend/services/userContexts.js
++++ b/dev-backend/services/userContexts.js
+@@ -296,7 +296,84 @@ async function resolveDefaultLabel(user, base) {
+  * INNER JOIN restaurants 가 "고아 모자"(삭제된 매장)를 목록에서 제외하므로 list ⊆ detail.
+  * @returns {Promise<Array>}
+  */
+-async function listContexts(user) {
++/** 브랜드 → 회사 이름(같은 주인 브랜드의 company_name → 없으면 주인의 첫 브랜드 이름 → 브랜드 이름). 어느 브랜드로 물어도 같은 답. 회사 매니저 카드·전환 응답·초대 묶음이 같이 쓴다. */
++async function brandCompanyLabel(brandId) {
++  const bid = normalizeEntityId(brandId);
++  if (!bid) return null;
++  return readName(
++    `SELECT COALESCE(
++        (SELECT NULLIF(TRIM(o.company_name), '') FROM brands o WHERE o.owner_id = b.owner_id AND b.owner_id IS NOT NULL
++          AND NULLIF(TRIM(o.company_name), '') IS NOT NULL ORDER BY o.id LIMIT 1),
++        NULLIF(TRIM(b.company_name), ''),
++        (SELECT o.name FROM brands o WHERE o.owner_id = b.owner_id AND b.owner_id IS NOT NULL ORDER BY o.id LIMIT 1),
++        b.name) AS name
++       FROM brands b WHERE b.id = :bid LIMIT 1`,
++    { bid }
++  );
++}
++
++/**
++ * 브랜드 매니저 모자 행들을 **같은 주인(brands.owner_id) 묶음 = 회사 매니저 카드 1장**으로(2026-12-14 Fable 설계 §3.2).
++ *   entity_id = 묶음에서 uc.id 가 가장 작은 행의 브랜드(홈 — 항상 같은 답) · id = 그 행 id
++ *   label = 홈 브랜드의 회사 이름 · brand_ids/brand_names(이름순) · permissions = 홈 행 값 · last_used_at = 가장 최근
++ *   주인이 비어 있는 브랜드는 행마다 따로.
++ */
++async function groupBrandHatRows(rows) {
++  const groups = new Map();
++  for (const row of rows) {
++    const key = row.owner_id == null ? `solo:${row.id}` : `owner:${row.owner_id}`;
++    if (!groups.has(key)) groups.set(key, []);
++    groups.get(key).push(row);
++  }
++  const cards = [];
++  for (const list of groups.values()) {
++    const home = list.reduce((a, b) => (Number(b.id) < Number(a.id) ? b : a));
++    const sorted = [...list].sort((a, b) => String(a.entity_name).localeCompare(String(b.entity_name)));
++    const lastUsed = list.map((r) => r.last_used_at).filter(Boolean)
++      .sort((a, b) => new Date(b) - new Date(a))[0] || null;
++    const label = (home.owner_id == null ? null : await brandCompanyLabel(home.entity_id)) || home.entity_name;
++    cards.push({
++      kind: 'granted',
++      id: home.id,
++      entity_type: home.entity_type,
++      entity_id: home.entity_id,
++      role: home.role,
++      label,
++      last_used_at: lastUsed,
++      brand_ids: sorted.map((r) => Number(r.entity_id)),
++      brand_names: sorted.map((r) => r.entity_name),
++      brand_count: sorted.length,
++      permissions: hatPermissions(home.entity_type, home.role, parsePermissions(home.permissions))
++    });
++  }
++  cards.sort((a, b) => {
++    if (!a.last_used_at && b.last_used_at) return 1;
++    if (a.last_used_at && !b.last_used_at) return -1;
++    if (a.last_used_at && b.last_used_at) return new Date(b.last_used_at) - new Date(a.last_used_at);
++    return String(a.label).localeCompare(String(b.label));
++  });
++  return cards;
++}
++
++/**
++ * 한 사람의 한 회사(주인) 브랜드 매니저 모자 행 전부의 메뉴 권한을 같은 값으로(사람×회사에 하나 · 설계 §3.4).
++ * 주인이 NULL 이면 맞출 형제가 없다(호출자가 그 행만 쓴다).
++ */
++async function syncCompanyHatPermissions({ userId, ownerId, permissions, transaction }) {
++  const uid = normalizeEntityId(userId);
++  const oid = normalizeEntityId(ownerId);
++  if (!uid || !oid) return 0;
++  const value = permissions == null ? null : JSON.stringify(permissions);
++  const [res] = await sequelize.query(
++    `UPDATE user_contexts uc JOIN brands b ON b.id = uc.entity_id
++        SET uc.permissions = :value
++      WHERE uc.user_id = :uid AND uc.entity_type = 'brand' AND uc.role = 'Brand Manager' AND b.owner_id = :oid`,
++    { replacements: { value, uid, oid }, transaction }
++  );
++  return res && res.affectedRows != null ? res.affectedRows : 0;
++}
++
++async function listContexts(user, { groupBrandHats = false } = {}) {
+   const contexts = [];
+   const base = deriveDefaultContext(user);
+   if (base) {
+@@ -339,7 +416,7 @@ async function listContexts(user) {
+ 
+   // 브랜드 관리자 모자 (v1.2) — 브랜드 행은 brands 를 JOIN 한다(고아 모자는 목록에서 빠진다).
+   const [brandRows] = await sequelize.query(
+-    `SELECT uc.id, uc.entity_type, uc.entity_id, uc.role, uc.permissions, uc.last_used_at, b.name AS entity_name
++    `SELECT uc.id, uc.entity_type, uc.entity_id, uc.role, uc.permissions, uc.last_used_at, b.name AS entity_name, b.owner_id
+        FROM user_contexts uc
+        JOIN brands b ON b.id = uc.entity_id
+       WHERE uc.user_id = :userId
+@@ -348,7 +425,10 @@ async function listContexts(user) {
+       ORDER BY uc.last_used_at IS NULL, uc.last_used_at DESC, b.name ASC`,
+     { replacements: { userId, entityType: BRAND_MANAGER_HAT.entity_type, role: BRAND_MANAGER_HAT.role } }
+   );
+-  for (const row of brandRows) {
++  if (groupBrandHats) {
++    // 본인 선택 화면만 묶는다(SA 관리 화면은 행 단위 그대로 — 고치고 떼는 단위가 행).
++    contexts.push(...await groupBrandHatRows(brandRows));
++  } else for (const row of brandRows) {
+     contexts.push({
+       kind: 'granted',
+       id: row.id,
+@@ -779,6 +859,8 @@ async function touchContextUsage(contextRowId) {
+ }
+ 
+ module.exports = {
++  brandCompanyLabel,
++  syncCompanyHatPermissions,
+   deriveDefaultContext,
+   listContexts,
+   validateGrantedContext,
+diff --git a/dev-backend/tests/context-requests.test.js b/dev-backend/tests/context-requests.test.js
+index d89b56860..497bf43dd 100644
+--- a/dev-backend/tests/context-requests.test.js
++++ b/dev-backend/tests/context-requests.test.js
+@@ -137,7 +137,9 @@ describe('④ SA 승인 → 카드', () => {
+     expect(req.status).toBe('approved');
+     expect(req.decided_by).toBe(saId);
+     const ctx = await http('get', '/api/auth/contexts').set(bearer(t1));
+-    expect(ctx.body.data.contexts.some(c => c.entity_type === 'brand' && c.entity_id === BRAND_A && c.label === 'K-Dine')).toBe(true);
++    // 2026-12-14 회사 매니저 카드 — 제목 = 회사 이름(company_name → 브랜드 이름) · brand_ids 에 그 브랜드
++    const label = await require('../services/userContexts').brandCompanyLabel(BRAND_A);
++    expect(ctx.body.data.contexts.some(c => c.entity_type === 'brand' && (c.brand_ids || [c.entity_id]).includes(BRAND_A) && c.label === label)).toBe(true);
+     const mine = await get('/mine', bearer(t1));
+     expect(mine.body.data.some(x => x.id === ids.bm)).toBe(false);
+   });
+diff --git a/dev-backend/tests/user-contexts-switch.test.js b/dev-backend/tests/user-contexts-switch.test.js
+index b2a986ef6..d7d2f0927 100644
+--- a/dev-backend/tests/user-contexts-switch.test.js
++++ b/dev-backend/tests/user-contexts-switch.test.js
+@@ -421,7 +421,8 @@ describe('⑧ 브랜드 관리자 모자 (v1.2)', () => {
+     const card = list.body.data.contexts.find(c => c.entity_type === 'brand');
+     expect(card).toBeDefined();
+     expect(card.entity_id).toBe(BM_BRAND);
+-    expect(card.label).toBe('K-Dine');
++    // 2026-12-14 회사 매니저 카드 — 제목 = 회사 이름(company_name → 브랜드 이름)
++    expect(card.label).toBe(await require('../services/userContexts').brandCompanyLabel(BM_BRAND));
+     ctxRowId = card.id;
+     const sw = await http('post', '/api/auth/switch-context').set(auth(raToken)).send(BM_CTX);
+     expect(sw.status).toBe(200);
+diff --git a/dev-backend/utils/managerBrandScope.js b/dev-backend/utils/managerBrandScope.js
+index 8b23491c3..d4a210d5d 100644
+--- a/dev-backend/utils/managerBrandScope.js
++++ b/dev-backend/utils/managerBrandScope.js
+@@ -47,8 +47,9 @@ async function brandIdsForUser(user) {
+  *   - users.brand_scope_all = 1 → 그 소유자의 브랜드 **전부**(소유자 계정이 보는 것과 같은 규칙).
+  *   - 0 → brand_manager_brands 행 ∩ 회사 브랜드 ∪ 홈. 소유자가 바뀐 브랜드는 행이 남아 있어도 닫힌다.
+  *   - 홈 브랜드가 없거나 지워졌으면 0개(넓히지 않는다). 홈 소유자가 비어 있으면 홈 하나.
+- * 브랜드 «모자»(user_contexts brand×Brand Manager — 다른 회사 사람에게 주는 자격)로 투영된 사용자는
+- *   `brand_scope_fixed` 가 붙어 **모자 브랜드 하나**만이다(모자는 교체 — 설계 §5.4). 전체 칸·연결표를 읽지 않는다.
++ * 브랜드 «모자»(user_contexts brand×Brand Manager — 기존 아이디를 붙인 연결 매니저)로 투영된 사용자는
++ *   `brand_scope_fixed` 가 붙고, 범위 = **같은 주인의 내 모자 행 전부**(회사 매니저 한 장 · 2026-12-14 — 12-12 E7
++ *   «브랜드 하나 고정» 대체). 전체 칸·연결표를 읽지 않는다.
+  * ⚠ 전체 칸은 DB 에서 다시 읽는다 — 넘겨받은 user 객체(토큰 시점·소켓 등)의 값은 믿지 않는다.
+  */
+ async function managerBrandIds(user) {
+@@ -57,9 +58,22 @@ async function managerBrandIds(user) {
+   if (!Number.isFinite(home)) return [];
+   const homeRow = await Brand.findByPk(home, { attributes: ['id', 'owner_id'] });
+   if (!homeRow) return [];
+-  if (user.brand_scope_fixed || homeRow.owner_id == null) return [homeRow.id];
++  if (homeRow.owner_id == null) return [homeRow.id];
+ 
+   const { sequelize } = require('../config/database');
++  // 연결(모자) 매니저 = 회사 매니저 한 장(2026-12-14 Fable 설계 linked-manager-company-scope §3.1).
++  //   범위 = 이 사람이 **실제로 가진** 브랜드 매니저 모자 행 중 지금 주인이 홈과 같은 것. 주인의 다른 브랜드는 붙지 않는다.
++  //   매 요청 DB 에서 읽는다(행을 떼면 다음 요청부터 빠진다). brand_scope_all·연결표는 읽지 않는다(자체 계정 매니저 것).
++  if (user.brand_scope_fixed) {
++    const [hatRows] = await sequelize.query(
++      `SELECT DISTINCT b.id FROM user_contexts uc JOIN brands b ON b.id = uc.entity_id
++        WHERE uc.user_id = :uid AND uc.entity_type = 'brand' AND uc.role = 'Brand Manager'
++          AND b.owner_id = :owner`,
++      { replacements: { uid: user.id, owner: homeRow.owner_id } }
++    );
++    const ids = hatRows.map((r) => Number(r.id));
++    return ids.includes(homeRow.id) ? ids : [homeRow.id];
++  }
+   const [[me]] = await sequelize.query(
+     'SELECT brand_scope_all FROM users WHERE id = :id AND role = \'Brand Manager\'',
+     { replacements: { id: user.id } }
+diff --git a/dev-frontend/e2e/brand-manager-invite.spec.js b/dev-frontend/e2e/brand-manager-invite.spec.js
+index 5234b2c40..4bfc4244c 100644
+--- a/dev-frontend/e2e/brand-manager-invite.spec.js
++++ b/dev-frontend/e2e/brand-manager-invite.spec.js
+@@ -6,6 +6,8 @@
+  *   주인: 연결 매니저 행 → «Remove from this brand» → 확인 → 행 사라짐
+  *   «Add Manager» 에 기존 이메일 → «invite it instead» → 초대 창 이메일 고정
+  *   (2026-12-12) «Add Manager» 창 맨 위 길 안내 · 이미 있는 아이디 → «add that account as a manager» → 아이디·브랜드 채워진 초대 → 보냄
++ *   (2026-12-14 회사 매니저) 대기 줄·초대 카드는 사람×회사 1장 · 수락 한 번 → 회사 카드 1장 → 누르면 /pos/brand/dashboard ·
++ *     두 브랜드가 같이 · 주인 수정 창 «맡을 브랜드» 체크 → 바로 반영 · «Remove from my brands»
+  * 데모 계정은 초대 금지라 임시 is_test 사용자·임시 브랜드를 만들고 끝에 지운다(실매장·실브랜드 무접촉).
+  */
+ const { test, expect } = require('@playwright/test');
+@@ -92,28 +94,51 @@ test('주인 — 기존 계정 초대 → 대기 2줄 (1440 · 390)', async ({ p
+     await page.getByRole('button', { name: 'Send invitation' }).click();
+     await expect(page.getByText('Invited — waiting for acceptance')).toBeVisible();
+     // 2026-12-12: 수락 전 이메일은 가려서 보인다 — 이름으로 찾고, 진짜 이메일은 화면에 없어야 한다
+-    await expect(page.locator('tr', { hasText: 'ZZ E2E tgt' })).toHaveCount(2);
++    // 2026-12-14: 사람당 한 줄 — 두 브랜드 이름이 한 줄에
++    const pendRow = page.locator('tr', { hasText: 'ZZ E2E tgt' });
++    await expect(pendRow).toHaveCount(1);
++    await expect(pendRow).toContainText(`ZZ E2E Alpha ${TAG}`);
++    await expect(pendRow).toContainText(`ZZ E2E Beta ${TAG}`);
+     await expect(page.getByText(`${TAG}tgt@example.com`)).toHaveCount(0);
+     await page.screenshot({ path: `/tmp/e2e-bm-pending-${vp.w}.png`, fullPage: true });
+   }
+   expect(errors).toEqual([]);
+ });
+ 
+-test('받는 사람 — 초대 카드 2장 · 하나 수락', async ({ page }) => {
++test('받는 사람 — 초대 카드 1장 · 수락 한 번 → 회사 카드 → 브랜드 관리 화면에서 두 브랜드', async ({ page }) => {
+   const errors = [];
+   page.on('pageerror', (e) => errors.push(e.message));
+   await page.setViewportSize({ width: 1440, height: 900 });
+   await login(page, tgt, 'Restaurant Admin');
+   await page.goto('/pos/select-context', { waitUntil: 'networkidle' });
+   await dismiss(page);
+-  const cardA = page.locator('div', { hasText: `ZZ E2E Alpha ${TAG}` }).filter({ has: page.getByRole('button', { name: 'Accept' }) }).last();
+-  await expect(page.getByText(`ZZ E2E Alpha ${TAG}`)).toBeVisible();
+-  await expect(page.getByText(`ZZ E2E Beta ${TAG}`)).toBeVisible();
+-  await expect(page.getByText(/Brand manager · invited by/).first()).toBeVisible();
++  // 초대 = 카드 1장(브랜드 이름 나열) · Accept 단추 1개
++  await expect(page.getByRole('button', { name: 'Accept' })).toHaveCount(1);
++  await expect(page.getByText(/Brand manager · invited by/)).toHaveCount(1);
++  await expect(page.getByText(new RegExp(`Brands: .*ZZ E2E Alpha ${TAG}.*ZZ E2E Beta ${TAG}`))).toBeVisible();
+   await page.screenshot({ path: '/tmp/e2e-bm-select-context.png', fullPage: true });
+-  await cardA.getByRole('button', { name: 'Accept' }).click();
++  await page.getByRole('button', { name: 'Accept' }).click();
+   await expect.poll(async () => (await Q(
+-    "SELECT COUNT(*) c FROM user_contexts WHERE user_id = ? AND entity_type='brand' AND entity_id = ? AND role='Brand Manager'", [tgt, brandA]))[0][0].c).toBe(1);
++    "SELECT COUNT(*) c FROM user_contexts WHERE user_id = ? AND entity_type='brand' AND entity_id IN (?, ?) AND role='Brand Manager'", [tgt, brandA, brandB]))[0][0].c).toBe(2);
++  // 회사 카드 1장(Brand Manager · 두 브랜드)
++  const companyCard = page.getByRole('button').filter({ hasText: 'Brand Manager' }).filter({ hasText: `ZZ E2E Beta ${TAG}` });
++  await expect(companyCard).toHaveCount(1);
++  await page.screenshot({ path: '/tmp/e2e-bm-company-card.png', fullPage: true });
++  await companyCard.click();
++  // ① 착지 = 브랜드 관리 화면(매장 화면 아님)
++  await page.waitForURL(/\/pos\/brand\//, { timeout: 15000 });
++  console.log('LANDING_URL', page.url());
++  expect(page.url()).toMatch(/\/pos\/brand\/dashboard/);
++  expect(page.url()).not.toMatch(/\/restaurant\//);
++  await page.waitForLoadState('networkidle');
++  await page.screenshot({ path: '/tmp/e2e-bm-landing.png', fullPage: true });
++  // 두 브랜드가 같이 — 이 토큰으로 브랜드 목록
++  const brands = await page.evaluate(async () => {
++    const r = await fetch('/api/brands', { headers: { Authorization: `Bearer ${localStorage.getItem('auth_token')}` } });
++    const b = await r.json();
++    return (Array.isArray(b) ? b : (b.data || [])).map((x) => x.id).sort((a, c) => a - c);
++  });
++  expect(brands).toEqual([brandA, brandB].sort((a, c) => a - c));
+   expect(errors).toEqual([]);
+ });
+ 
+@@ -125,11 +150,23 @@ test('주인 — 연결 매니저 떼기 · 기존 이메일로 Add → 초대
+   await page.goto('/pos/brand/manager', { waitUntil: 'networkidle' });
+   await dismiss(page);
+   const linkedRow = page.locator('tr', { hasText: 'Linked account' }).filter({ hasText: `${TAG}tgt@example.com` });
++  // 사람당 한 줄 · 두 브랜드
+   await expect(linkedRow).toHaveCount(1);
++  await expect(linkedRow).toContainText(`ZZ E2E Alpha ${TAG}`);
++  await expect(linkedRow).toContainText(`ZZ E2E Beta ${TAG}`);
+   await page.screenshot({ path: '/tmp/e2e-bm-linked.png', fullPage: true });
+-  await linkedRow.getByRole('button', { name: 'Remove from this brand' }).click();
+-  await expect(page.getByText(/only access to this brand ends/)).toBeVisible();
+-  await page.getByRole('button', { name: 'Remove from this brand' }).last().click();
++  // 수정 창 «맡을 브랜드» 에서 Beta 빼기 → 다시 수락 없이 바로
++  await linkedRow.getByRole('button', { name: 'Edit' }).click();
++  await expect(page.getByText('Brands this manager works on')).toBeVisible();
++  await page.getByLabel(`ZZ E2E Beta ${TAG}`).uncheck();
++  await page.screenshot({ path: '/tmp/e2e-bm-linked-edit.png' });
++  await page.getByRole('button', { name: 'Update Manager' }).click();
++  await expect.poll(async () => (await Q(
++    "SELECT COUNT(*) c FROM user_contexts WHERE user_id = ? AND entity_type='brand' AND entity_id = ? AND role='Brand Manager'", [tgt, brandB]))[0][0].c).toBe(0);
++  await expect(linkedRow).not.toContainText(`ZZ E2E Beta ${TAG}`);
++  await linkedRow.getByRole('button', { name: 'Remove from my brands' }).click();
++  await expect(page.getByText(/only access to these brands ends/)).toBeVisible();
++  await page.getByRole('button', { name: 'Remove from my brands' }).last().click();
+   await expect(linkedRow).toHaveCount(0);
+ 
+   await page.getByRole('button', { name: 'Add Manager' }).first().click();
+diff --git a/dev-frontend/public/locales/en/auth.json b/dev-frontend/public/locales/en/auth.json
+index b8a325fae..385430f72 100644
+--- a/dev-frontend/public/locales/en/auth.json
++++ b/dev-frontend/public/locales/en/auth.json
+@@ -157,7 +157,9 @@
+       "failed": "Could not process the invitation.",
+       "sent": "Sent invitations",
+       "sentOn": "Sent {{date}}",
+-      "cancel": "Cancel invitation"
++      "cancel": "Cancel invitation",
++      "brandsLine": "Brands: {{names}}",
++      "addsToCompany": "Adds these brands to your {{company}} manager access."
+     },
+     "pinSessionSwitch": "You signed in with a PIN. To switch stores, sign out and sign in with your email or username.",
+     "pinUnlock": {
+@@ -169,6 +171,10 @@
+       "wrong": "Incorrect password.",
+       "failed": "Could not sign in. Please try again.",
+       "noAccount": "This sign-in has no email or username. Sign out and sign in with your email or username."
++    },
++    "card": {
++      "brands": "{{names}}",
++      "brandsMore": "{{names}} +{{count}}"
+     }
+   },
+   "devLogin": {
+diff --git a/dev-frontend/public/locales/en/common.json b/dev-frontend/public/locales/en/common.json
+index f1ae3d4c1..cbbcac767 100644
+--- a/dev-frontend/public/locales/en/common.json
++++ b/dev-frontend/public/locales/en/common.json
+@@ -987,7 +987,7 @@
+   "brandStaffPage.linkedTag": "Linked account",
+   "brandStaffPage.inviteExisting": "Add existing account",
+   "brandStaffPage.inviteTitle": "Add an existing account as a manager",
+-  "brandStaffPage.inviteHint": "No request is needed first. The person keeps their own username and password. After you send this, they sign in, see the invitation and accept it for each brand.",
++  "brandStaffPage.inviteHint": "No request is needed first. The person keeps their own username and password. After you send this, they sign in, see the invitation and accept it once for all the brands you picked.",
+   "brandStaffPage.inviteEmail": "Email of the existing account",
+   "brandStaffPage.invitePerBrandHint": "Linked managers are added per brand. Brands you add later are not included.",
+   "brandStaffPage.selectAllBrands": "Select all",
+@@ -1007,10 +1007,10 @@
+   "brandStaffPage.cancelInviteConfirm": "Cancel the invitation for {{email}} to {{brand}}?",
+   "brandStaffPage.keep": "Keep",
+   "brandStaffPage.inviteCancelFailed": "Could not cancel the invitation.",
+-  "brandStaffPage.removeLinked": "Remove from this brand",
+-  "brandStaffPage.removeLinkedConfirm": "Remove {{name}} from {{brand}}? Their account is not deleted — only access to this brand ends.",
++  "brandStaffPage.removeLinked": "Remove from my brands",
++  "brandStaffPage.removeLinkedConfirm": "Remove {{name}} from {{brand}}? Their account is not deleted — only access to these brands ends.",
+   "brandStaffPage.removeLinkedFailed": "Could not remove this manager from the brand.",
+-  "brandStaffPage.linkedHint": "This manager uses their own account (linked). Name, email and password belong to that account — here you can change which menus they see for this brand.",
++  "brandStaffPage.linkedHint": "This manager uses their own account (linked). Name, email and password belong to that account — here you can change which of your brands they work on and which menus they see.",
+   "orderSchedule": {
+     "title": "Order cutoff & delivery days",
+     "help": "Staff see these when placing orders. Leave empty if the supplier has no fixed cutoff.",
+@@ -1296,5 +1296,7 @@
+   "brandStaffPage.inviteIdentifier": "Username or email of the existing account",
+   "brandStaffPage.inviteInsteadUsername": "\"{{username}}\" already has an account — add that account as a manager",
+   "brandStaffPage.addExistingHint": "Does this person already have a PurpleHere username (for example a restaurant admin)? Don't create a new one.",
+-  "brandStaffPage.addExistingLink": "Add the existing account"
++  "brandStaffPage.addExistingLink": "Add the existing account",
++  "brandStaffPage.linkedBrands": "Brands this manager works on",
++  "brandStaffPage.linkedBrandsMin": "Pick at least one brand"
+ }
+diff --git a/dev-frontend/public/locales/ko/auth.json b/dev-frontend/public/locales/ko/auth.json
+index 33edbd23c..9f687d4e5 100644
+--- a/dev-frontend/public/locales/ko/auth.json
++++ b/dev-frontend/public/locales/ko/auth.json
+@@ -157,7 +157,9 @@
+       "failed": "초대를 처리하지 못했습니다.",
+       "sent": "보낸 초대",
+       "sentOn": "{{date}} 보냄",
+-      "cancel": "초대 취소"
++      "cancel": "초대 취소",
++      "brandsLine": "브랜드: {{names}}",
++      "addsToCompany": "이 브랜드들이 지금 쓰는 {{company}} 매니저 자격에 더해집니다."
+     },
+     "pinSessionSwitch": "PIN 으로 들어왔습니다. 매장을 바꾸려면 로그아웃 뒤 이메일이나 아이디로 로그인하세요.",
+     "pinUnlock": {
+@@ -169,6 +171,10 @@
+       "wrong": "비밀번호가 맞지 않습니다.",
+       "failed": "로그인하지 못했습니다. 다시 시도해 주세요.",
+       "noAccount": "이 로그인에는 이메일이나 아이디가 없습니다. 로그아웃 뒤 이메일이나 아이디로 로그인하세요."
++    },
++    "card": {
++      "brands": "{{names}}",
++      "brandsMore": "{{names}} 외 {{count}}개"
+     }
+   },
+   "devLogin": {
+diff --git a/dev-frontend/public/locales/ko/common.json b/dev-frontend/public/locales/ko/common.json
+index 34804f2d1..0a4841e2f 100644
+--- a/dev-frontend/public/locales/ko/common.json
++++ b/dev-frontend/public/locales/ko/common.json
+@@ -987,7 +987,7 @@
+   "brandStaffPage.linkedTag": "연결 계정",
+   "brandStaffPage.inviteExisting": "기존 아이디 추가",
+   "brandStaffPage.inviteTitle": "기존 아이디를 매니저로 추가",
+-  "brandStaffPage.inviteHint": "먼저 신청을 받을 필요 없습니다. 상대는 자기 아이디·비밀번호를 그대로 씁니다. 보내면 상대가 로그인해서 초대를 보고 브랜드마다 수락하면 매니저가 됩니다.",
++  "brandStaffPage.inviteHint": "먼저 신청을 받을 필요 없습니다. 상대는 자기 아이디·비밀번호를 그대로 씁니다. 보내면 상대가 로그인해서 초대를 보고 한 번 수락하면 고른 브랜드 모두의 매니저가 됩니다.",
+   "brandStaffPage.inviteEmail": "기존 계정 이메일",
+   "brandStaffPage.invitePerBrandHint": "연결 매니저는 브랜드마다 붙습니다. 나중에 추가하는 브랜드에는 자동으로 붙지 않습니다.",
+   "brandStaffPage.selectAllBrands": "전체 선택",
+@@ -1007,10 +1007,10 @@
+   "brandStaffPage.cancelInviteConfirm": "{{email}} 의 {{brand}} 초대를 취소할까요?",
+   "brandStaffPage.keep": "그대로 두기",
+   "brandStaffPage.inviteCancelFailed": "초대를 취소하지 못했습니다.",
+-  "brandStaffPage.removeLinked": "이 브랜드에서 빼기",
+-  "brandStaffPage.removeLinkedConfirm": "{{name}} 님을 {{brand}} 에서 뺄까요? 계정은 지워지지 않고 이 브랜드 접근만 끊깁니다.",
++  "brandStaffPage.removeLinked": "내 브랜드에서 빼기",
++  "brandStaffPage.removeLinkedConfirm": "{{name}} 님을 {{brand}} 에서 뺄까요? 계정은 지워지지 않고 이 브랜드들 접근만 끊깁니다.",
+   "brandStaffPage.removeLinkedFailed": "이 브랜드에서 빼지 못했습니다.",
+-  "brandStaffPage.linkedHint": "이 매니저는 자기 계정으로 연결돼 있습니다. 이름·이메일·비밀번호는 그 계정의 것이라 여기서는 이 브랜드에서 보일 메뉴만 바꿀 수 있습니다.",
++  "brandStaffPage.linkedHint": "이 매니저는 자기 계정으로 연결돼 있습니다. 이름·이메일·비밀번호는 그 계정의 것이라 여기서는 맡을 브랜드와 보일 메뉴만 바꿀 수 있습니다.",
+   "orderSchedule": {
+     "title": "발주 마감·배송일",
+     "help": "직원이 발주할 때 이 정보를 봅니다. 정해진 마감이 없는 업체면 비워 두세요.",
+@@ -1296,5 +1296,7 @@
+   "brandStaffPage.inviteIdentifier": "기존 계정의 아이디 또는 이메일",
+   "brandStaffPage.inviteInsteadUsername": "«{{username}}» 은 이미 있는 아이디입니다 — 이 아이디를 매니저로 추가하기",
+   "brandStaffPage.addExistingHint": "이미 PurpleHere 아이디가 있는 사람(예: 매장 관리자)인가요? 새로 만들지 마세요.",
+-  "brandStaffPage.addExistingLink": "기존 아이디 추가"
++  "brandStaffPage.addExistingLink": "기존 아이디 추가",
++  "brandStaffPage.linkedBrands": "이 매니저가 맡을 브랜드",
++  "brandStaffPage.linkedBrandsMin": "브랜드를 하나 이상 고르세요"
+ }
+diff --git a/dev-frontend/public/locales/ms/auth.json b/dev-frontend/public/locales/ms/auth.json
+index 4f272e95d..14949b35f 100644
+--- a/dev-frontend/public/locales/ms/auth.json
++++ b/dev-frontend/public/locales/ms/auth.json
+@@ -157,7 +157,9 @@
+       "failed": "Tidak dapat memproses jemputan.",
+       "sent": "Jemputan dihantar",
+       "sentOn": "Dihantar {{date}}",
+-      "cancel": "Batal jemputan"
++      "cancel": "Batal jemputan",
++      "brandsLine": "Jenama: {{names}}",
++      "addsToCompany": "Jenama ini ditambah pada akses pengurus {{company}} anda."
+     },
+     "pinSessionSwitch": "Anda log masuk dengan PIN. Untuk menukar kedai, log keluar dan log masuk dengan e-mel atau nama pengguna.",
+     "pinUnlock": {
+@@ -169,6 +171,10 @@
+       "wrong": "Kata laluan salah.",
+       "failed": "Tidak dapat log masuk. Sila cuba lagi.",
+       "noAccount": "Log masuk ini tiada e-mel atau nama pengguna. Log keluar dan log masuk dengan e-mel atau nama pengguna."
++    },
++    "card": {
++      "brands": "{{names}}",
++      "brandsMore": "{{names}} +{{count}}"
+     }
+   },
+   "devLogin": {
+diff --git a/dev-frontend/public/locales/ms/common.json b/dev-frontend/public/locales/ms/common.json
+index 00bb6629a..3190e7f2c 100644
+--- a/dev-frontend/public/locales/ms/common.json
++++ b/dev-frontend/public/locales/ms/common.json
+@@ -987,7 +987,7 @@
+   "brandStaffPage.linkedTag": "Akaun dipautkan",
+   "brandStaffPage.inviteExisting": "Tambah akaun sedia ada",
+   "brandStaffPage.inviteTitle": "Tambah akaun sedia ada sebagai pengurus",
+-  "brandStaffPage.inviteHint": "Tiada permohonan diperlukan dahulu. Orang itu kekal menggunakan nama pengguna dan kata laluan sendiri. Selepas dihantar, mereka log masuk, melihat jemputan dan menerimanya bagi setiap jenama.",
++  "brandStaffPage.inviteHint": "Tiada permohonan diperlukan dahulu. Orang itu kekal menggunakan nama pengguna dan kata laluan sendiri. Selepas dihantar, mereka log masuk, melihat jemputan dan menerimanya sekali untuk semua jenama yang dipilih.",
+   "brandStaffPage.inviteEmail": "E-mel akaun sedia ada",
+   "brandStaffPage.invitePerBrandHint": "Pengurus dipautkan ditambah mengikut jenama. Jenama yang ditambah kemudian tidak termasuk.",
+   "brandStaffPage.selectAllBrands": "Pilih semua",
+@@ -1007,10 +1007,10 @@
+   "brandStaffPage.cancelInviteConfirm": "Batalkan jemputan untuk {{email}} ke {{brand}}?",
+   "brandStaffPage.keep": "Kekalkan",
+   "brandStaffPage.inviteCancelFailed": "Tidak dapat membatalkan jemputan.",
+-  "brandStaffPage.removeLinked": "Keluarkan dari jenama ini",
++  "brandStaffPage.removeLinked": "Keluarkan dari jenama saya",
+   "brandStaffPage.removeLinkedConfirm": "Keluarkan {{name}} dari {{brand}}? Akaun tidak dipadam — hanya akses ke jenama ini ditamatkan.",
+   "brandStaffPage.removeLinkedFailed": "Tidak dapat mengeluarkan pengurus ini dari jenama.",
+-  "brandStaffPage.linkedHint": "Pengurus ini menggunakan akaun sendiri (dipautkan). Nama, e-mel dan kata laluan milik akaun itu — di sini anda boleh menukar menu yang mereka lihat untuk jenama ini.",
++  "brandStaffPage.linkedHint": "Pengurus ini menggunakan akaun sendiri (dipautkan). Nama, e-mel dan kata laluan milik akaun itu — di sini anda boleh menukar jenama yang mereka uruskan dan menu yang mereka lihat.",
+   "orderSchedule": {
+     "title": "Had masa pesanan & hari penghantaran",
+     "help": "Kakitangan melihat ini semasa membuat pesanan. Biarkan kosong jika pembekal tiada had masa tetap.",
+@@ -1296,5 +1296,7 @@
+   "brandStaffPage.inviteIdentifier": "Nama pengguna atau e-mel akaun sedia ada",
+   "brandStaffPage.inviteInsteadUsername": "\"{{username}}\" sudah mempunyai akaun — tambah akaun itu sebagai pengurus",
+   "brandStaffPage.addExistingHint": "Orang ini sudah ada nama pengguna PurpleHere (contohnya pentadbir restoran)? Jangan cipta yang baharu.",
+-  "brandStaffPage.addExistingLink": "Tambah akaun sedia ada"
++  "brandStaffPage.addExistingLink": "Tambah akaun sedia ada",
++  "brandStaffPage.linkedBrands": "Jenama yang diuruskan pengurus ini",
++  "brandStaffPage.linkedBrandsMin": "Pilih sekurang-kurangnya satu jenama"
+ }
+diff --git a/dev-frontend/public/locales/zh/auth.json b/dev-frontend/public/locales/zh/auth.json
+index caa0852eb..f1b5ca87d 100644
+--- a/dev-frontend/public/locales/zh/auth.json
++++ b/dev-frontend/public/locales/zh/auth.json
+@@ -157,7 +157,9 @@
+       "failed": "无法处理该邀请。",
+       "sent": "已发送的邀请",
+       "sentOn": "{{date}} 发送",
+-      "cancel": "取消邀请"
++      "cancel": "取消邀请",
++      "brandsLine": "品牌：{{names}}",
++      "addsToCompany": "这些品牌将加入您现有的 {{company}} 管理员权限。"
+     },
+     "pinSessionSwitch": "您使用 PIN 登录。要切换门店，请退出后用邮箱或用户名登录。",
+     "pinUnlock": {
+@@ -169,6 +171,10 @@
+       "wrong": "密码不正确。",
+       "failed": "无法登录，请重试。",
+       "noAccount": "此登录没有邮箱或用户名。请退出后用邮箱或用户名登录。"
++    },
++    "card": {
++      "brands": "{{names}}",
++      "brandsMore": "{{names}} 等另 {{count}} 个"
+     }
+   },
+   "devLogin": {
+diff --git a/dev-frontend/public/locales/zh/common.json b/dev-frontend/public/locales/zh/common.json
+index 121f75993..a0eea8bbf 100644
+--- a/dev-frontend/public/locales/zh/common.json
++++ b/dev-frontend/public/locales/zh/common.json
+@@ -987,7 +987,7 @@
+   "brandStaffPage.linkedTag": "关联账户",
+   "brandStaffPage.inviteExisting": "添加已有账户",
+   "brandStaffPage.inviteTitle": "将已有账户添加为管理员",
+-  "brandStaffPage.inviteHint": "无需对方先申请。对方继续使用自己的用户名和密码。发送后，对方登录即可看到邀请，并逐个品牌接受。",
++  "brandStaffPage.inviteHint": "无需对方先申请。对方继续使用自己的用户名和密码。发送后，对方登录即可看到邀请，接受一次即可管理所选的全部品牌。",
+   "brandStaffPage.inviteEmail": "已有账户的邮箱",
+   "brandStaffPage.invitePerBrandHint": "关联管理员按品牌添加。之后新增的品牌不会自动包含。",
+   "brandStaffPage.selectAllBrands": "全选",
+@@ -1007,10 +1007,10 @@
+   "brandStaffPage.cancelInviteConfirm": "取消 {{email}} 加入 {{brand}} 的邀请？",
+   "brandStaffPage.keep": "保留",
+   "brandStaffPage.inviteCancelFailed": "无法取消邀请。",
+-  "brandStaffPage.removeLinked": "从此品牌移除",
+-  "brandStaffPage.removeLinkedConfirm": "将 {{name}} 从 {{brand}} 移除？账户不会被删除，只会结束对此品牌的访问。",
++  "brandStaffPage.removeLinked": "从我的品牌移除",
++  "brandStaffPage.removeLinkedConfirm": "将 {{name}} 从 {{brand}} 移除？账户不会被删除，只会结束对这些品牌的访问。",
+   "brandStaffPage.removeLinkedFailed": "无法将该管理员从品牌移除。",
+-  "brandStaffPage.linkedHint": "该管理员使用自己的账户（已关联）。姓名、邮箱和密码属于该账户——这里只能更改其在本品牌可见的菜单。",
++  "brandStaffPage.linkedHint": "该管理员使用自己的账户（已关联）。姓名、邮箱和密码属于该账户——这里可以更改其负责的品牌和可见的菜单。",
+   "orderSchedule": {
+     "title": "下单截止与送货日",
+     "help": "员工下单时会看到这些信息。如果该供应商没有固定截止时间，请留空。",
+@@ -1296,5 +1296,7 @@
+   "brandStaffPage.inviteIdentifier": "已有账户的用户名或邮箱",
+   "brandStaffPage.inviteInsteadUsername": "“{{username}}”已有账户——将该账户添加为管理员",
+   "brandStaffPage.addExistingHint": "此人已有 PurpleHere 用户名（例如餐厅管理员）？无需新建。",
+-  "brandStaffPage.addExistingLink": "添加已有账户"
++  "brandStaffPage.addExistingLink": "添加已有账户",
++  "brandStaffPage.linkedBrands": "该管理员负责的品牌",
++  "brandStaffPage.linkedBrandsMin": "请至少选择一个品牌"
+ }
+diff --git a/dev-frontend/src/components/Layout/HeaderContextSwitcher.tsx b/dev-frontend/src/components/Layout/HeaderContextSwitcher.tsx
+index f2ce7181f..d2b55e2c0 100644
+--- a/dev-frontend/src/components/Layout/HeaderContextSwitcher.tsx
++++ b/dev-frontend/src/components/Layout/HeaderContextSwitcher.tsx
+@@ -183,7 +183,9 @@ const HeaderContextSwitcher: React.FC<{ variant?: SwitcherVariant }> = ({ varian
+   // 지금 있는 곳: 오너 모자면 오너 카드, 매장 자격이면 그 매장, 아니면 본래 정체 카드.
+   const rid = String(user?.restaurant_id ?? user?.restaurantId ?? '');
+   const current =
+-    (user?.role === 'Brand Manager' && list.find((c) => c.kind === 'granted' && c.entity_type === 'brand' && String(c.entity_id) === String(user?.brand_id ?? ''))) ||
++    // 회사 매니저 카드(2026-12-14)는 브랜드 여러 개 — 지금 브랜드가 brand_ids 에 있으면 그 카드
++    (user?.role === 'Brand Manager' && list.find((c) => c.kind === 'granted' && c.entity_type === 'brand'
++      && ((c.brand_ids || []).map(String).includes(String(user?.brand_id ?? '')) || String(c.entity_id) === String(user?.brand_id ?? '')))) ||
+     (user?.role === 'Restaurant Owner' && list.find((c) => c.kind === 'granted' && c.entity_type === 'owner')) ||
+     list.find((c) => c.kind === 'granted' && c.entity_type === 'restaurant' && String(c.entity_id) === rid) ||
+     list.find((c) => c.kind === 'default');
+diff --git a/dev-frontend/src/contexts/AuthContext.tsx b/dev-frontend/src/contexts/AuthContext.tsx
+index 739e15d9d..e4661cd79 100755
+--- a/dev-frontend/src/contexts/AuthContext.tsx
++++ b/dev-frontend/src/contexts/AuthContext.tsx
+@@ -51,6 +51,10 @@ export interface UserContextOption {
+   id?: number | null;
+   owned_count?: number;
+   last_used_at?: string | null;
++  // 회사 매니저 카드(브랜드 매니저 모자 묶음 · 2026-12-14) — 같은 주인의 브랜드들
++  brand_ids?: number[];
++  brand_names?: string[];
++  brand_count?: number;
+ }
+ 
+ export type SwitchContextTarget =
+diff --git a/dev-frontend/src/pages/Brand/BrandStaffPage.tsx b/dev-frontend/src/pages/Brand/BrandStaffPage.tsx
+index 8ce6fd98d..3642e36b6 100644
+--- a/dev-frontend/src/pages/Brand/BrandStaffPage.tsx
++++ b/dev-frontend/src/pages/Brand/BrandStaffPage.tsx
+@@ -28,6 +28,10 @@ interface PendingInvite {
+   full_name: string | null;
+   permissions: string[];
+   created_at: string;
++  // 사람당 한 줄로 묶는 불투명 값(2026-12-14) · 화면에서 묶은 줄만: 초대 id 전부·브랜드 이름들
++  user_key?: string;
++  ids?: number[];
++  labels?: string[];
+ }
+ interface Manager {
+   id: string;
+@@ -45,6 +49,8 @@ interface Manager {
+   // 멀티아이디(브랜드 매니저 모자)로 붙은 매니저 — 본 계정이 따로라 메뉴 권한만 여기서 고친다(2026-10-26)
+   linked?: boolean;
+   context_id?: number | null;
++  // 회사 매니저(2026-12-14) — 이 사람이 내 브랜드들에 가진 모자: 브랜드 id → 모자 행 id
++  context_ids?: Record<number, number>;
+ }
+ 
+ const PERMISSION_GROUPS = BRAND_MANAGER_PERMISSION_GROUPS;
+@@ -307,9 +313,22 @@ const BrandStaffPage: React.FC = () => {
+         brand_scope_all: !!u.brand_scope_all,
+         managed_brand_ids: Array.isArray(u.managed_brand_ids) ? u.managed_brand_ids.map(Number) : [],
+         linked: !!u.linked,
+-        context_id: u.context_id ?? null
++        context_id: u.context_id ?? null,
++        context_ids: u.context_ids && typeof u.context_ids === 'object'
++          ? Object.fromEntries(Object.entries(u.context_ids).map(([k, v]) => [Number(k), Number(v)]))
++          : (u.linked && u.context_id ? { [Number(u.brand_id)]: Number(u.context_id) } : undefined)
+       }));
+-      setManagers(transformed);
++      // 연결(기존 아이디) 매니저는 사람당 한 줄 — 브랜드마다 같은 사람이 오므로 합친다(2026-12-14 회사 매니저)
++      const merged: Manager[] = [];
++      const linkedById = new Map<string, Manager>();
++      for (const m of transformed) {
++        if (!m.linked) { merged.push(m); continue; }
++        const prev = linkedById.get(m.id);
++        if (!prev) { linkedById.set(m.id, m); merged.push(m); continue; }
++        prev.managed_brand_ids = Array.from(new Set([...(prev.managed_brand_ids || []), ...(m.managed_brand_ids || [])]));
++        prev.context_ids = { ...(prev.context_ids || {}), ...(m.context_ids || {}) };
++      }
++      setManagers(merged);
+     } catch (_) { /* silently fail */ }
+   }, [brandId, ownedBrands]);
+ 
+@@ -333,7 +352,21 @@ const BrandStaffPage: React.FC = () => {
+       if (!res.ok) return;
+       const body = await res.json();
+       const arr = Array.isArray(body?.data) ? body.data : [];
+-      setPendingInvites(arr.filter((x: any) => x.entity_type === 'brand' && x.role === 'Brand Manager'));
++      const rows: PendingInvite[] = arr.filter((x: any) => x.entity_type === 'brand' && x.role === 'Brand Manager');
++      // 사람당 한 줄(user_key) — 브랜드 이름·초대 id 를 모은다(2026-12-14)
++      const byKey = new Map<string, PendingInvite>();
++      const out: PendingInvite[] = [];
++      for (const r of rows) {
++        const key = r.user_key || `id${r.id}`;
++        const prev = byKey.get(key);
++        if (!prev) {
++          const row = { ...r, ids: [r.id], labels: r.label ? [r.label] : [] };
++          byKey.set(key, row); out.push(row); continue;
++        }
++        prev.ids = [...(prev.ids || []), r.id];
++        if (r.label) prev.labels = [...(prev.labels || []), r.label];
++      }
++      setPendingInvites(out);
+     } catch (_) { /* silent */ }
+   }, [isOwnerGeneral]);
+ 
+@@ -359,12 +392,16 @@ const BrandStaffPage: React.FC = () => {
+   const executeCancelInvite = async () => {
+     if (!cancelInviteTarget) return;
+     try {
+-      const res = await fetch(`/api/context-requests/${cancelInviteTarget.id}`, {
+-        method: 'DELETE', headers: { Authorization: `Bearer ${getAuthToken()}` }
+-      });
+-      if (!res.ok) {
+-        const body = await res.json().catch(() => ({}));
+-        setErrorMessage(body.message || t('common:brandStaffPage.inviteCancelFailed', 'Could not cancel the invitation.'));
++      // 그 사람의 초대 전부를 한 번에(행마다 종전 DELETE)
++      for (const id of (cancelInviteTarget.ids && cancelInviteTarget.ids.length ? cancelInviteTarget.ids : [cancelInviteTarget.id])) {
++        const res = await fetch(`/api/context-requests/${id}`, {
++          method: 'DELETE', headers: { Authorization: `Bearer ${getAuthToken()}` }
++        });
++        if (!res.ok) {
++          const body = await res.json().catch(() => ({}));
++          setErrorMessage(body.message || t('common:brandStaffPage.inviteCancelFailed', 'Could not cancel the invitation.'));
++          break;
++        }
+       }
+       await fetchPendingInvites();
+     } catch (error) {
+@@ -377,12 +414,19 @@ const BrandStaffPage: React.FC = () => {
+   const executeRemoveLinked = async () => {
+     if (!removeLinkedTarget) return;
+     try {
+-      const res = await fetch(`/api/users/${removeLinkedTarget.id}/contexts/${removeLinkedTarget.context_id}`, {
+-        method: 'DELETE', headers: { Authorization: `Bearer ${getAuthToken()}` }
+-      });
+-      if (!res.ok) {
+-        const body = await res.json().catch(() => ({}));
+-        setErrorMessage(body.message || t('common:brandStaffPage.removeLinkedFailed', 'Could not remove this manager from the brand.'));
++      // 사람 단위 — 그 사람의 내 브랜드 모자 전부(행마다 종전 DELETE · 2026-12-14)
++      const ctxIds = removeLinkedTarget.context_ids && Object.keys(removeLinkedTarget.context_ids).length
++        ? Object.values(removeLinkedTarget.context_ids)
++        : [removeLinkedTarget.context_id];
++      for (const cid of ctxIds) {
++        const res = await fetch(`/api/users/${removeLinkedTarget.id}/contexts/${cid}`, {
++          method: 'DELETE', headers: { Authorization: `Bearer ${getAuthToken()}` }
++        });
++        if (!res.ok) {
++          const body = await res.json().catch(() => ({}));
++          setErrorMessage(body.message || t('common:brandStaffPage.removeLinkedFailed', 'Could not remove this manager from the brand.'));
++          break;
++        }
+       }
+       await fetchManagers();
+     } catch (error) {
+@@ -486,8 +530,37 @@ const BrandStaffPage: React.FC = () => {
+     if (!editingManager) return;
+     // 연결 계정 = 메뉴 권한만 — 모자 행 권한 수정(PUT /api/users/:id/contexts/:context_id, 브랜드 소유자 허용)
+     if (editingManager.linked) {
++      if (editForm.brand_ids.length === 0) {
++        setFormError(t('common:brandStaffPage.linkedBrandsMin', 'Pick at least one brand'));
++        return;
++      }
+       try {
+-        const res = await fetch(`/api/users/${editingManager.id}/contexts/${editingManager.context_id}`, {
++        // 맡은 브랜드가 바뀌었으면 먼저(주인이 바로 · 다시 수락 없음 — 2026-12-14 회사 매니저)
++        const before = [...(editingManager.managed_brand_ids || [])].sort((a, b) => a - b).join(',');
++        const after = [...editForm.brand_ids].sort((a, b) => a - b).join(',');
++        if (isOwnerGeneral && before !== after) {
++          const br = await fetch(`/api/brands/linked-managers/${editingManager.id}/brands`, {
++            method: 'PUT',
++            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${getAuthToken()}` },
++            body: JSON.stringify({ brand_ids: editForm.brand_ids })
++          });
++          if (!br.ok) {
++            const errorData = await br.json().catch(() => ({}));
++            setFormError(errorData.message || 'Failed to update brands');
++            return;
++          }
++        }
++        // 권한은 남은 모자 하나로 보내면 서버가 회사 묶음 전부를 맞춘다
++        const keepCtx = editingManager.context_ids && editForm.brand_ids.map(b => editingManager.context_ids![b]).find(Boolean);
++        const ctxForPerm = keepCtx || editingManager.context_id;
++        if (!keepCtx && before !== after) {
++          // 남은 브랜드가 모두 새로 더한 것 — 목록을 다시 읽어 그 행으로 권한을 보낸다
++          await fetchManagers();
++          setShowEditModal(false);
++          setEditingManager(null);
++          return;
++        }
++        const res = await fetch(`/api/users/${editingManager.id}/contexts/${ctxForPerm}`, {
+           method: 'PUT',
+           headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${getAuthToken()}` },
+           body: JSON.stringify({ permissions: editForm.permissions })
+@@ -869,7 +942,7 @@ const BrandStaffPage: React.FC = () => {
+                         <ManagerEmail>{inv.email}</ManagerEmail>
+                       </DataTableCell>
+                       <DataTableCell data-label={t('common:brandStaffPage.brands', 'Brands')} align="center">
+-                        <span style={{ fontSize: '13px', color: '#4B5563' }}>{inv.label || '—'}</span>
++                        <span style={{ fontSize: '13px', color: '#4B5563' }}>{(inv.labels && inv.labels.length ? inv.labels.join(', ') : inv.label) || '—'}</span>
+                       </DataTableCell>
+                       <DataTableCell data-label={t('common:brandStaffPage.permissions')} align="center">
+                         <PermissionTags>
+@@ -913,7 +986,7 @@ const BrandStaffPage: React.FC = () => {
+       <ConfirmModal
+         isOpen={!!cancelInviteTarget}
+         title={t('common:brandStaffPage.cancelInvite', 'Cancel invitation')}
+-        message={t('common:brandStaffPage.cancelInviteConfirm', { email: cancelInviteTarget?.full_name || cancelInviteTarget?.email || '', brand: cancelInviteTarget?.label || '', defaultValue: 'Cancel the invitation for {{email}} to {{brand}}?' })}
++        message={t('common:brandStaffPage.cancelInviteConfirm', { email: cancelInviteTarget?.full_name || cancelInviteTarget?.email || '', brand: (cancelInviteTarget?.labels && cancelInviteTarget.labels.length ? cancelInviteTarget.labels.join(', ') : cancelInviteTarget?.label) || '', defaultValue: 'Cancel the invitation for {{email}} to {{brand}}?' })}
+         onConfirm={executeCancelInvite}
+         onCancel={() => setCancelInviteTarget(null)}
+         confirmText={t('common:brandStaffPage.cancelInvite', 'Cancel invitation')}
+@@ -924,7 +997,7 @@ const BrandStaffPage: React.FC = () => {
+       <ConfirmModal
+         isOpen={!!removeLinkedTarget}
+         title={t('common:brandStaffPage.removeLinked', 'Remove from this brand')}
+-        message={t('common:brandStaffPage.removeLinkedConfirm', { name: removeLinkedTarget?.name || '', brand: removeLinkedTarget?.brand_name || '', defaultValue: 'Remove {{name}} from {{brand}}? Their account is not deleted — only access to this brand ends.' })}
++        message={t('common:brandStaffPage.removeLinkedConfirm', { name: removeLinkedTarget?.name || '', brand: removeLinkedTarget ? brandScopeLabel(removeLinkedTarget) : '', defaultValue: 'Remove {{name}} from {{brand}}? Their account is not deleted — only access to this brand ends.' })}
+         onConfirm={executeRemoveLinked}
+         onCancel={() => setRemoveLinkedTarget(null)}
+         confirmText={t('common:brandStaffPage.removeLinked', 'Remove from this brand')}
+@@ -1046,8 +1119,31 @@ const BrandStaffPage: React.FC = () => {
+         {editingManager && editingManager.linked && (
+           <>
+             <div style={{ fontSize: '13px', color: '#4B5563', marginBottom: '12px', lineHeight: 1.5 }}>
+-              {t('common:brandStaffPage.linkedHint', 'This manager uses their own account (linked). Name, email and password belong to that account — here you can change which menus they see for this brand.')}
++              {t('common:brandStaffPage.linkedHint', 'This manager uses their own account (linked). Name, email and password belong to that account — here you can change which of your brands they work on and which menus they see.')}
+             </div>
++            {isGeneral && ownedBrands.length > 1 && (
++              <div style={{ marginTop: '12px', padding: '16px', background: '#F1F4F8', borderRadius: '8px', border: '1px solid #C7CED6' }}>
++                <div style={{ fontSize: '14px', fontWeight: 600, color: '#0A2540', marginBottom: '12px' }}>
++                  {t('common:brandStaffPage.linkedBrands', 'Brands this manager works on')} *
++                </div>
++                <PermissionGrid>
++                  {ownedBrands.map(b => (
++                    <PermissionLabel key={b.id}>
++                      <input
++                        type="checkbox"
++                        checked={editForm.brand_ids.includes(b.id)}
++                        onChange={(e) => {
++                          const next = e.target.checked ? [...editForm.brand_ids, b.id] : editForm.brand_ids.filter(id => id !== b.id);
++                          setEditForm(prev => ({ ...prev, brand_ids: next }));
++                        }}
++                        style={{ accentColor: '#635BFF' }}
++                      />
++                      {b.name}
++                    </PermissionLabel>
++                  ))}
++                </PermissionGrid>
++              </div>
++            )}
+             {renderPermissionCheckboxes(
+               editForm.permissions,
+               (updated) => setEditForm(prev => ({ ...prev, permissions: updated }))
+diff --git a/dev-frontend/src/pages/ContextSelect/ContextSelectPage.tsx b/dev-frontend/src/pages/ContextSelect/ContextSelectPage.tsx
+index e7a15ef37..0d75d3365 100644
+--- a/dev-frontend/src/pages/ContextSelect/ContextSelectPage.tsx
++++ b/dev-frontend/src/pages/ContextSelect/ContextSelectPage.tsx
+@@ -272,8 +272,45 @@ interface Invitation {
+   message: string | null;
+   invited_by_name: string | null;
+   created_at: string;
++  // 브랜드 매니저 초대 묶음(보낸 사람×회사 · 2026-12-14) — 같은 group 은 카드 1장·수락 한 번
++  group?: string;
++  company_label?: string | null;
++  // 화면에서 묶은 카드만: 묶음의 초대 id 전부 · 브랜드 이름들
++  ids?: number[];
++  brand_names?: string[];
+ }
+ 
++// 같은 group 의 초대를 카드 1장으로 — 대표 id = 가장 작은 id · 권한 = 가장 최근 초대 값(서버 수락 규칙과 같음)
++function groupInvitations(list: Invitation[]): Invitation[] {
++  const out: Invitation[] = [];
++  const byGroup = new Map<string, Invitation[]>();
++  for (const inv of list) {
++    if (!inv.group) { out.push(inv); continue; }
++    if (!byGroup.has(inv.group)) { byGroup.set(inv.group, []); out.push({ ...inv, ids: [] }); }
++    byGroup.get(inv.group)!.push(inv);
++  }
++  return out.map((inv) => {
++    if (!inv.group) return inv;
++    const rows = byGroup.get(inv.group)!;
++    const latest = rows.reduce((a, b) => (new Date(b.created_at) >= new Date(a.created_at) ? b : a));
++    const names = rows.map((r) => r.label).filter((x): x is string => !!x).sort((a, b) => a.localeCompare(b));
++    return {
++      ...latest,
++      id: Math.min(...rows.map((r) => r.id)),
++      ids: rows.map((r) => r.id),
++      brand_names: names,
++      label: inv.company_label || latest.label,
++    };
++  });
++}
++
++// 브랜드 이름 나열 — 3개 넘으면 «첫 2개 +N»
++const brandList = (names: string[] | undefined, t: (k: string, o?: any) => string): string => {
++  if (!names || !names.length) return '';
++  if (names.length <= 3) return t('context.card.brands', { names: names.join(', ') });
++  return t('context.card.brandsMore', { names: names.slice(0, 2).join(', '), count: names.length - 2 });
++};
++
+ interface MyRequest {
+   id: number;
+   entity_type: 'restaurant' | 'brand';
+@@ -352,11 +389,15 @@ const ContextSelectPage: React.FC = () => {
+     setInviteBusy(inv.id);
+     setInviteError(inv.id, null);
+     try {
+-      const res = await fetch(`/api/context-requests/${inv.id}/accept`, { method: 'POST', headers: requestHeaders() });
++      const res = inv.ids && inv.ids.length
++        ? await fetch('/api/context-requests/accept-group', { method: 'POST', headers: requestHeaders(), body: JSON.stringify({ ids: inv.ids }) })
++        : await fetch(`/api/context-requests/${inv.id}/accept`, { method: 'POST', headers: requestHeaders() });
+       const body = await res.json().catch(() => null);
++      const failed = Array.isArray(body?.data?.results) ? body.data.results.find((r: any) => r.status === 'failed') : null;
+       if (!res.ok) {
+         setInviteError(inv.id, (body && body.message) || t('context.invite.failed'));
+       } else {
++        if (failed) setInviteError(inv.id, failed.reason || t('context.invite.failed'));
+         const fresh = await refreshContexts();
+         if (fresh) setList(fresh);
+       }
+@@ -373,11 +414,17 @@ const ContextSelectPage: React.FC = () => {
+     setDeclineTarget(null);
+     setInviteError(inv.id, null);
+     try {
+-      const res = await fetch(`/api/context-requests/${inv.id}/decline`, {
+-        method: 'POST',
+-        headers: requestHeaders(),
+-        body: JSON.stringify({ note: declineNote.trim() || undefined })
+-      });
++      const res = inv.ids && inv.ids.length
++        ? await fetch('/api/context-requests/decline-group', {
++          method: 'POST',
++          headers: requestHeaders(),
++          body: JSON.stringify({ ids: inv.ids, note: declineNote.trim() || undefined })
++        })
++        : await fetch(`/api/context-requests/${inv.id}/decline`, {
++          method: 'POST',
++          headers: requestHeaders(),
++          body: JSON.stringify({ note: declineNote.trim() || undefined })
++        });
+       const body = await res.json().catch(() => null);
+       if (!res.ok) setInviteError(inv.id, (body && body.message) || t('context.invite.failed'));
+     } catch {
+@@ -454,6 +501,9 @@ const ContextSelectPage: React.FC = () => {
+     }
+   }, []);
+ 
++  // 브랜드 매니저 초대는 보낸 사람×회사로 묶어 카드 1장(2026-12-14)
++  const groupedInvitations = useMemo(() => groupInvitations(invitations), [invitations]);
++
+   // 본래 정체를 항상 맨 위에 — 구글 계정 선택이 주 계정을 배지 없이 맨 위에 두는 방식과 같다.
+   const orderedList = useMemo(
+     () => [...list].sort((a, b) => (a.kind === 'default' ? -1 : 0) - (b.kind === 'default' ? -1 : 0)),
+@@ -565,7 +615,11 @@ const ContextSelectPage: React.FC = () => {
+               <CardGlyph aria-hidden="true">{ctx.kind === 'default' ? '◉' : ctx.entity_type === 'owner' ? '◯' : ctx.entity_type === 'brand' ? '◐' : '▦'}</CardGlyph>
+               <CardText>
+                 <CardLabel>{ctx.label}</CardLabel>
+-                <CardRole>{ctx.role}</CardRole>
++                <CardRole>
++                  {ctx.role}
++                  {ctx.kind === 'granted' && ctx.entity_type === 'brand' && ctx.brand_names && ctx.brand_names.length > 0
++                    ? ` · ${brandList(ctx.brand_names, t)}` : ''}
++                </CardRole>
+               </CardText>
+             </Card>
+           ))}
+@@ -583,7 +637,7 @@ const ContextSelectPage: React.FC = () => {
+ 
+           {/* 받은 초대 — 행동이 필요한 것이 먼저(요청 행 위) */}
+           {invitations.length > 0 && <SectionTitle>{t('context.invite.title')}</SectionTitle>}
+-          {invitations.map((inv) => {
++          {groupedInvitations.map((inv) => {
+             const date = requestDate(inv.created_at);
+             // 매장 관리자 초대(새 매장 만들 때 · 2026-10-29)는 권한 목록이 없다 — 역할만 보인다.
+             const isAdminInvite = inv.role === 'Restaurant Admin';
+@@ -593,6 +647,7 @@ const ContextSelectPage: React.FC = () => {
+               ? t('context.invite.lineAdmin', { who: inv.invited_by_name || '—' })
+               : isBrandInvite
+                 ? t('context.invite.lineBrandManager', { who: inv.invited_by_name || '—', count: inv.permissions.length })
++                  + (inv.brand_names && inv.brand_names.length ? ` · ${t('context.invite.brandsLine', { names: inv.brand_names.join(', ') })}` : '')
+                 : t('context.invite.line', { who: inv.invited_by_name || '—', count: inv.permissions.length });
+             const typeKey = isAdminInvite ? 'context.request.typeStoreAdmin'
+               : isBrandInvite ? 'context.request.typeBrandManager' : 'context.request.typeStoreStaff';
+@@ -619,6 +674,9 @@ const ContextSelectPage: React.FC = () => {
+                     {t('context.invite.decline')}
+                   </ThemedButton>
+                 </InviteActions>
++                {isBrandInvite && inv.group && list.some((c) => c.kind === 'granted' && c.entity_type === 'brand' && c.label === inv.label) && (
++                  <InvitePerms>{t('context.invite.addsToCompany', { company: inv.label || '' })}</InvitePerms>
++                )}
+                 {permsOpen === inv.id && (
+                   <InvitePerms>{inv.permissions.map(permText).join(' · ')}{inv.message ? ` — “${inv.message}”` : ''}</InvitePerms>
+                 )}
+diff --git a/dev-frontend/src/utils/contextMatch.ts b/dev-frontend/src/utils/contextMatch.ts
+index b7a2d8e02..e4e08dfe9 100644
+--- a/dev-frontend/src/utils/contextMatch.ts
++++ b/dev-frontend/src/utils/contextMatch.ts
+@@ -52,7 +52,10 @@ export function isCurrentContext(ctx: ParsedCtx, user: User | null): boolean {
+ export function findContextCard(ctx: ParsedCtx, cards: UserContextOption[]): UserContextOption | null {
+   const want = ctx.entityType === 'owner' ? 'owner' : ctx.entityType;
+   return cards.find((c) => c.role === ctx.role && (
+-    want === 'owner' ? c.entity_type === 'owner' : sameEntity(ctx, c.entity_type, c.entity_id)
++    want === 'owner' ? c.entity_type === 'owner'
++      : sameEntity(ctx, c.entity_type, c.entity_id)
++        // 회사 매니저 카드(2026-12-14) — 묶음 안 어느 브랜드든 그 카드
++        || (c.entity_type === 'brand' && (c.brand_ids || []).some((b) => sameEntity(ctx, 'brand', b)))
+   )) || null;
+ }
+ 
+diff --git a/docs/MULTI_CONTEXT_LOGIN_DESIGN.md b/docs/MULTI_CONTEXT_LOGIN_DESIGN.md
+index fef8b5397..f45ba6c17 100644
+--- a/docs/MULTI_CONTEXT_LOGIN_DESIGN.md
++++ b/docs/MULTI_CONTEXT_LOGIN_DESIGN.md
+@@ -365,6 +365,8 @@ v1 은 "표준 claim 에 투영값이 있으니 소켓 무변경"이라 했다.
+ ---
+ 
+ ### 5.5 브랜드 관리자 모자 (v1.2, 2026-10-04 — 판정서 09-29 §6-10 ④ · Irene 「권고대로 해」 · Fable 지시서 `.claude/fable-instruction-20261004-brand-manager.md`)
++
++> **2026-12-14:** 같은 주인(`brands.owner_id`)의 브랜드 매니저 모자 행 묶음 = **회사 매니저 자격 하나** — 선택 화면 카드 1장(본인 목록만 묶음 `listContexts(user,{groupBrandHats})` · SA 화면은 행마다) · 범위 = 묶음의 브랜드 전부(`managerBrandIds`) · 투영·전환 토큰 모양은 그대로(홈 = 묶음의 가장 작은 행). 상세 `.claude/fable-design-20261214-linked-manager-company-scope.md`.
+ - **관리자 표 = `user_contexts (entity_type='brand', role='Brand Manager')`.** 새 표(`brand_managers`) 만들지 않는다 — 기존 개념(Brand Manager 역할)에 세 번째 목록을 만들지 않는다.
+ - **「관리자」 = Brand Manager 역할.** 네이티브(`users.brand_id`)든 모자든 같은 판정 `utils/managerBrandScope.brandIdsForUser`(소유 ∪ 배정). 모자는 투영으로 `brand_id` 를 채운다 — BM 판정은 2026-09-06·09-08 에 스칼라 경로로 통일돼 있어 투영이 그대로 먹는다. **§5.2 가 막은 것은 소유자 모자다.**
+ - **부여 = SA 전용**(§8-3·Q3 봉인 유지) — Staff Management 의 `UserContextsSection` 에 유형(매장/브랜드) 1칸. 브랜드 소유자가 직접 부여하는 입구는 후속 별건.
+diff --git a/docs/ROLES_AND_PERMISSIONS.md b/docs/ROLES_AND_PERMISSIONS.md
+index 008585d15..42e0432ab 100755
+--- a/docs/ROLES_AND_PERMISSIONS.md
++++ b/docs/ROLES_AND_PERMISSIONS.md
+@@ -98,7 +98,7 @@ System Admin (최고 관리자)
+ > - 범위: `users.brand_id` = 홈 브랜드(그대로) + `users.brand_scope_all`(1 = 홈 브랜드 소유자의 브랜드 전부) + 부분 배정 `brand_manager_brands`. 판정은 `utils/managerBrandScope.brandIdsForUser` 하나(BM 은 `managerBrandIds`) — `authenticateToken` 이 `req.user.managed_brand_ids` 로 채운다. 새 매니저 기본 = 회사 전체.
+ > - 회사 공용 자료(브랜드 상품·상품 레시피·재고 아이템·실사·공급업체 — `owner_user_id`)는 매니저에게 **회사(홈 브랜드 소유자) 것**으로: `requireBGScope` · `ingredients.js` 브랜드 재료 · `suppliers.js` 브랜드 목록/수정 · `requireBrandUserModule`(요금제는 소유자 것). 공급업체 **삭제**는 소유자만(종전 그대로).
+ > - 판매 주문은 맡은 브랜드 합쳐 보기(`sellerScope` BM 분기 · 배지 같은 범위). 발주(구매)는 다른 맡은 브랜드는 **보기만**(`buyerScope`), 쓰기는 홈 브랜드 명의.
+-> - 모자(`user_contexts` brand×Brand Manager)는 `brand_scope_fixed` 로 **그 브랜드 하나** 고정 — 다른 회사 사람에게 주는 자격.
++> - 모자(`user_contexts` brand×Brand Manager)는 `brand_scope_fixed` — 범위는 회사 «전체» 칸·연결표가 아니라 **같은 주인의 내 모자 행 묶음**. **2026-12-14 (Fable 설계 `.claude/fable-design-20261214-linked-manager-company-scope.md`): 연결(기존 아이디) 매니저 = «회사 매니저» 한 장** — 같은 주인(`brands.owner_id`) 브랜드의 모자 행들 = 선택 화면 카드 1장(제목 = 회사 이름) · 들어가면 그 브랜드들을 같이(`managerBrandIds` 한 곳) · 초대도 보낸 사람×회사 묶음 1장·수락 한 번(`POST /api/context-requests/accept-group`·`decline-group`) · 메뉴 권한은 사람×회사에 하나(`syncCompanyHatPermissions`) · 이미 회사 매니저인 사람의 브랜드 추가·빼기는 주인이 바로(`PUT /api/brands/linked-managers/:userId/brands` — 대상이 주인 브랜드에 모자 1개 이상일 때만, 아니면 404) · 처음 붙일 때만 본인 수락 · 주인의 새 브랜드는 자동으로 붙지 않음 · SA 관리 화면 목록은 행 단위 그대로. 12-12 E7 «브랜드 하나 고정» 대체.
+ > - **2026-10-26 (Fable 설계·게이트 PASS · Irene «권고대로»): 모자(멀티아이디) 매니저의 메뉴 권한 = 그 모자 행 `user_contexts.permissions`.** 같은 7키(dashboard 항상) · NULL = 기본 `dashboard·products`(예전 행). 투영·전환 응답 모두 `services/userContexts.hatPermissions` 하나. 고치는 곳: SA 매니저/직원 상세 «매장·브랜드 접근 권한» 체크칸 · **그 브랜드 소유자(BG)** «매니저» 화면(연결 계정 행 — 권한만, 비밀번호·삭제 없음) → `PUT /api/users/:id/contexts/:contextId`(`canManageContextRowOrOwnBrandHat`). 계정(users.permissions) 값은 모자에 쓰이지 않는다.
+ > - **2026-11-24 (Fable 설계·게이트 PASS): 브랜드 소유자(BG)가 기존 계정을 «연결 매니저»로 초대.** 매니저 화면 «Invite existing account» → `POST /api/context-requests/invite/brand-manager`(이메일·내 브랜드 여러 개·메뉴 권한 · 브랜드마다 초대 한 장 · 남의 브랜드가 섞이면 전체 404) → 본인이 `/pos/select-context` 에서 브랜드마다 **수락**해야 모자가 생긴다(수락 때 초대한 사람이 아직 그 브랜드 소유자/SA 인지 재확인 · 아니면 409). 소유자는 자기 브랜드의 연결 매니저를 **떼기**(`DELETE /api/users/:id/contexts/:contextId`)·초대 취소도 한다. 바로 부여(초대 없이)는 여전히 SA 만 · «Request a role» 브랜드 매니저 요청 승인도 SA 만. 상세 `.claude/fable-design-20261124-brand-manager-invite.md`.
+ > - **2026-12-12 (Fable 설계): 아이디 또는 이메일로 초대.** 매니저 화면 단추 «기존 아이디 추가» · 초대 본문 `identifier`(옛 `email` 도 통함) · 없는 계정은 아이디·이메일 같은 문구 404 · 응답·기록에 상대 이메일 없음 · BG 의 `GET /sent` 는 수락 전 이메일을 가림(`wi•••@g•••.com`)·아이디 안 실음 · 수락·거절 알림도 이름(없으면 가린 이메일)만(`utils/inviteDisplay`). «Add New Manager» 에서 아이디만 겹치면 400 `USERNAME_IN_USE`, 서로 다른 두 계정이면 `IN_USE_CONFLICT` — 화면이 EMAIL/USERNAME 겹침을 «이 아이디를 매니저로 추가하기» 로 잇는다(친 값·브랜드·권한 그대로). 연결 매니저엔 «나중 브랜드 포함» 이 없다(지금 브랜드 전부 체크). 상세 `.claude/fable-design-20261212-existing-id-manager.md`.
+
+=== NEW dev-backend/tests/linked-manager-company.test.js
+/**
+ * linked-manager-company.test.js — 연결(기존 아이디) 매니저 = «회사 매니저» 한 장 (2026-12-14).
+ * .claude/fable-design-20261214-linked-manager-company-scope.md §6 사례 1~11.
+ *
+ * 고정물: 실행 중인 dev 서버(localhost:3001). 임시 is_test 사용자·임시 브랜드만.
+ *   bgA = 임시 Brand General(브랜드 A1·A2·A3 주인) · bgB = 다른 BG(브랜드 B1 주인)
+ *   tgt = 대상(본래 Restaurant Admin of 27) · stranger = 모자 없는 계정.
+ * afterAll: 요청 행 · user_contexts · 활동 기록 · 알림 · 임시 브랜드 · 임시 사용자.
+ */
+require('dotenv').config({ path: require('path').resolve(__dirname, '../.env'), quiet: true });
+const jwt = require('jsonwebtoken');
+const { sequelize } = require('../config/database');
+const { http } = require('./_helpers');
+
+const OWN_RID = 27;
+const TAG = 'zzlmc' + Date.now().toString(36);
+const q = async (s, r) => (await sequelize.query(s, r ? { replacements: r } : undefined))[0];
+const bearer = (t) => ({ Authorization: `Bearer ${t}` });
+const sign = (id, extra = {}) => jwt.sign({ userId: id, ...extra }, process.env.JWT_SECRET, { expiresIn: '10m' });
+const api = (m, p) => http(m, `/api${p}`);
+const hatToken = (uid, bid) => sign(uid, { role: 'Brand Manager', brand_id: bid, restaurant_id: null,
+  ctx: { v: 1, t: 'brand', id: bid, r: 'Brand Manager' } });
+const parse = (v) => (typeof v === 'string' ? JSON.parse(v) : v);
+
+let bgA, bgB, tgt, stranger;
+let tA, tB, tTgt, tStranger;
+let A1, A2, A3, B1;
+const COMPANY = `${TAG} Co`;
+
+async function mkUser(suffix, role, { rid = null } = {}) {
+  const [id] = await sequelize.query(
+    `INSERT INTO users (username, email, password, role, restaurant_id, full_name, is_active, email_verified, is_demo, is_test, createdAt, updatedAt)
+     VALUES (?, ?, 'x', ?, ?, ?, 1, 1, 0, 1, NOW(), NOW())`,
+    { replacements: [`${TAG}${suffix}`, `${TAG}${suffix}@example.com`, role, rid, `ZZ LMC ${suffix}`] }
+  );
+  return id;
+}
+async function mkBrand(name, ownerId, company = null) {
+  const [id] = await sequelize.query(
+    'INSERT INTO brands (name, owner_id, company_name, created_at, updated_at) VALUES (?, ?, ?, NOW(), NOW())',
+    { replacements: [name, ownerId, company] }
+  );
+  return id;
+}
+const hats = async (uid) => (await q(
+  `SELECT id, entity_id, permissions FROM user_contexts WHERE user_id = :u AND entity_type = 'brand' AND role = 'Brand Manager' ORDER BY entity_id`,
+  { u: uid }));
+const visibleBrands = async (token) => {
+  const r = await api('get', '/brands').set(bearer(token));
+  expect(r.status).toBe(200);
+  return (Array.isArray(r.body) ? r.body : (r.body.data || [])).map((b) => Number(b.id)).sort((a, b) => a - b);
+};
+const myContexts = async (token) => (await api('get', '/auth/contexts').set(bearer(token))).body.data.contexts;
+const brandCards = (ctxs) => ctxs.filter((c) => c.entity_type === 'brand' && c.kind === 'granted');
+
+beforeAll(async () => {
+  bgA = await mkUser('bga', 'Brand General');
+  bgB = await mkUser('bgb', 'Brand General');
+  tgt = await mkUser('tgt', 'Restaurant Admin', { rid: OWN_RID });
+  stranger = await mkUser('str', 'Restaurant Admin', { rid: OWN_RID });
+  A1 = await mkBrand(`${TAG} A1`, bgA, COMPANY);
+  A2 = await mkBrand(`${TAG} A2`, bgA);
+  A3 = await mkBrand(`${TAG} A3`, bgA);
+  B1 = await mkBrand(`${TAG} B1`, bgB);
+  await q('UPDATE users SET brand_id = :b WHERE id = :id', { b: A1, id: bgA });
+  await q('UPDATE users SET brand_id = :b WHERE id = :id', { b: B1, id: bgB });
+  tA = sign(bgA, { role: 'Brand General' });
+  tB = sign(bgB, { role: 'Brand General' });
+  tTgt = sign(tgt, { role: 'Restaurant Admin', restaurant_id: OWN_RID });
+  tStranger = sign(stranger, { role: 'Restaurant Admin', restaurant_id: OWN_RID });
+});
+
+afterAll(async () => {
+  const us = [bgA, bgB, tgt, stranger].filter(Boolean);
+  const bs = [A1, A2, A3, B1].filter(Boolean);
+  if (us.length) {
+    await q('DELETE FROM user_context_requests WHERE user_id IN (:us) OR created_by IN (:us)', { us });
+    await q('DELETE FROM user_contexts WHERE user_id IN (:us)', { us });
+    await q('DELETE FROM activity_logs WHERE user_id IN (:us)', { us });
+    await q('DELETE FROM activity_logs WHERE entity_type = :t AND entity_id IN (:us)', { t: 'user_context', us });
+  }
+  if (bs.length) {
+    await q("DELETE FROM user_context_requests WHERE entity_type = 'brand' AND entity_id IN (:bs)", { bs });
+    await q("DELETE FROM user_contexts WHERE entity_type = 'brand' AND entity_id IN (:bs)", { bs });
+    await q('DELETE FROM brands WHERE id IN (:bs)', { bs });
+  }
+  await q('DELETE FROM users WHERE username LIKE :p', { p: `${TAG}%` });
+  await sequelize.close();
+});
+
+const PERMS = ['products', 'operations', 'reports'];
+let invIds = [];
+
+describe('회사 매니저 — 초대 묶음·수락 한 번', () => {
+  test('1. A 가 브랜드 2개로 초대 → 대상 /mine 초대 2행 · 같은 group · company_label', async () => {
+    const r = await api('post', '/context-requests/invite/brand-manager').set(bearer(tA))
+      .send({ identifier: `${TAG}tgt`, brand_ids: [A1, A2], permissions: PERMS });
+    expect(r.status).toBe(201);
+    const mine = await api('get', '/context-requests/mine').set(bearer(tTgt));
+    const inv = mine.body.meta.invitations.filter((i) => [A1, A2].includes(Number(i.entity_id)));
+    expect(inv).toHaveLength(2);
+    expect(new Set(inv.map((i) => i.group)).size).toBe(1);
+    expect(inv[0].group).toBeTruthy();
+    expect(inv.every((i) => i.company_label === COMPANY)).toBe(true);
+    invIds = inv.map((i) => i.id);
+  });
+
+  test('10. accept-group 에 남의 초대·다른 group·없는 id 를 섞으면 400 · 부여 0', async () => {
+    // 다른 회사(B) 초대 1장을 만들어 섞는다
+    const rb = await api('post', '/context-requests/invite/brand-manager').set(bearer(tB))
+      .send({ identifier: `${TAG}tgt`, brand_ids: [B1], permissions: ['reports'] });
+    expect(rb.status).toBe(201);
+    const [bInv] = await q(`SELECT id FROM user_context_requests WHERE user_id = :u AND entity_id = :b AND status = 'pending'`, { u: tgt, b: B1 });
+    const mixed = await api('post', '/context-requests/accept-group').set(bearer(tTgt)).send({ ids: [...invIds, bInv.id] });
+    expect(mixed.status).toBe(400);
+    const notMine = await api('post', '/context-requests/accept-group').set(bearer(tStranger)).send({ ids: invIds });
+    expect(notMine.status).toBe(400);
+    const missing = await api('post', '/context-requests/accept-group').set(bearer(tTgt)).send({ ids: [...invIds, 999999999] });
+    expect(missing.status).toBe(400);
+    expect(await hats(tgt)).toHaveLength(0);
+  });
+
+  test('2. accept-group → 모자 2행 · 선택 목록에 회사 카드 1장(brand_ids 2 · label=회사 이름)', async () => {
+    const r = await api('post', '/context-requests/accept-group').set(bearer(tTgt)).send({ ids: invIds });
+    expect(r.status).toBe(200);
+    expect(r.body.data.accepted).toBe(2);
+    expect((await hats(tgt)).map((h) => Number(h.entity_id))).toEqual([A1, A2]);
+    const cards = brandCards(await myContexts(tTgt)).filter((c) => (c.brand_ids || []).includes(A1));
+    expect(cards).toHaveLength(1);
+    expect([...cards[0].brand_ids].sort((a, b) => a - b)).toEqual([A1, A2]);
+    expect(cards[0].label).toBe(COMPANY);
+  });
+
+  test('3. 회사 카드 토큰: 두 브랜드가 같이 · A3(모자 없음)·B1 은 안 보임 · 어느 브랜드로 들어가도 같음', async () => {
+    expect(await visibleBrands(hatToken(tgt, A1))).toEqual([A1, A2]);
+    expect(await visibleBrands(hatToken(tgt, A2))).toEqual([A1, A2]);
+    const a3 = await api('get', `/brands/${A3}/staff`).set(bearer(hatToken(tgt, A1)));
+    expect(a3.status).toBe(403);
+  });
+
+  test('4. B 초대도 수락 → 카드 2장 · A 카드엔 B 브랜드 없음(반대도)', async () => {
+    const [bInv] = await q(`SELECT id FROM user_context_requests WHERE user_id = :u AND entity_id = :b AND status = 'pending'`, { u: tgt, b: B1 });
+    const r = await api('post', '/context-requests/accept-group').set(bearer(tTgt)).send({ ids: [bInv.id] });
+    expect(r.status).toBe(200);
+    const cards = brandCards(await myContexts(tTgt)).filter((c) => (c.brand_ids || []).some((b) => [A1, A2, A3, B1].includes(b)));
+    expect(cards).toHaveLength(2);
+    expect(await visibleBrands(hatToken(tgt, A1))).toEqual([A1, A2]);
+    expect(await visibleBrands(hatToken(tgt, B1))).toEqual([B1]);
+  });
+});
+
+describe('회사 매니저 — 맡은 브랜드 고치기 · 권한 하나', () => {
+  test('5. A 가 바로 A3 추가 → 다시 수락 없이 3개 · 하나 빼면 2개 · 0개 400', async () => {
+    const add = await api('put', `/brands/linked-managers/${tgt}/brands`).set(bearer(tA)).send({ brand_ids: [A1, A2, A3] });
+    expect(add.status).toBe(200);
+    expect(await visibleBrands(hatToken(tgt, A1))).toEqual([A1, A2, A3]);
+    // 새 행은 묶음의 지금 권한을 그대로
+    const hs = (await hats(tgt)).filter((h) => [A1, A2, A3].includes(Number(h.entity_id)));
+    expect(new Set(hs.map((h) => JSON.stringify(parse(h.permissions)))).size).toBe(1);
+    const rm = await api('put', `/brands/linked-managers/${tgt}/brands`).set(bearer(tA)).send({ brand_ids: [A1, A3] });
+    expect(rm.status).toBe(200);
+    expect(await visibleBrands(hatToken(tgt, A1))).toEqual([A1, A3]);
+    const zero = await api('put', `/brands/linked-managers/${tgt}/brands`).set(bearer(tA)).send({ brand_ids: [] });
+    expect(zero.status).toBe(400);
+  });
+
+  test('6. 모자 없는 계정 404 · B 가 A 의 매니저에게(B 브랜드로) — 자기 모자 있으니 B 묶음만 · A 브랜드 섞으면 전체 404', async () => {
+    const none = await api('put', `/brands/linked-managers/${stranger}/brands`).set(bearer(tA)).send({ brand_ids: [A1] });
+    expect(none.status).toBe(404);
+    expect(await hats(stranger)).toHaveLength(0);
+    const mix = await api('put', `/brands/linked-managers/${tgt}/brands`).set(bearer(tB)).send({ brand_ids: [B1, A2] });
+    expect(mix.status).toBe(404);
+    // B 가 모자 없는(=A 에만 모자 있는) 다른 사람에게: stranger 에게 A 모자만 주고 B 가 부르면 404
+    await q(`INSERT INTO user_contexts (user_id, entity_type, entity_id, role, granted_by, created_at, updated_at)
+             VALUES (:u, 'brand', :b, 'Brand Manager', :g, NOW(), NOW())`, { u: stranger, b: A1, g: bgA });
+    const other = await api('put', `/brands/linked-managers/${stranger}/brands`).set(bearer(tB)).send({ brand_ids: [B1] });
+    expect(other.status).toBe(404);
+    expect((await hats(stranger)).map((h) => Number(h.entity_id))).toEqual([A1]);
+    await q("DELETE FROM user_contexts WHERE user_id = :u AND entity_type = 'brand'", { u: stranger });
+  });
+
+  test('7. 한 행 권한을 고치면 형제 행도 같은 값 · 어느 브랜드로 전환해도 permissions 동일', async () => {
+    const [h] = (await hats(tgt)).filter((x) => Number(x.entity_id) === A3);
+    const r = await api('put', `/users/${tgt}/contexts/${h.id}`).set(bearer(tA)).send({ permissions: ['dashboard', 'products', 'operations'] });
+    expect(r.status).toBe(200);
+    const vals = (await hats(tgt)).filter((x) => [A1, A3].includes(Number(x.entity_id))).map((x) => JSON.stringify(parse(x.permissions)));
+    expect(new Set(vals).size).toBe(1);
+    // 다른 회사(B) 행은 그대로
+    const [hb] = (await hats(tgt)).filter((x) => Number(x.entity_id) === B1);
+    expect(parse(hb.permissions)).toEqual(['dashboard', 'reports']);
+    const s1 = await api('post', '/auth/switch-context').set(bearer(tTgt)).send({ entity_type: 'brand', entity_id: A1, role: 'Brand Manager' });
+    const s3 = await api('post', '/auth/switch-context').set(bearer(tTgt)).send({ entity_type: 'brand', entity_id: A3, role: 'Brand Manager' });
+    expect(s1.status).toBe(200);
+    expect(s1.body.data.user.permissions).toEqual(s3.body.data.user.permissions);
+    expect(s1.body.data.context.label).toBe(COMPANY);
+  });
+
+  test('8. 묶음 안 한 행을 떼면 그 브랜드만 빠짐 · 남은 행 토큰은 그대로', async () => {
+    const [h3] = (await hats(tgt)).filter((x) => Number(x.entity_id) === A3);
+    const del = await api('delete', `/users/${tgt}/contexts/${h3.id}`).set(bearer(tA));
+    expect(del.status).toBe(200);
+    expect(await visibleBrands(hatToken(tgt, A1))).toEqual([A1]);
+    const fb = await api('get', '/auth/me').set(bearer(hatToken(tgt, A3)));
+    expect(fb.headers['x-context-fallback']).toBe('revoked');
+  });
+
+  test('9. 브랜드 주인이 바뀌면 옛 회사 카드에서 빠지고 새 주인 쪽으로', async () => {
+    await api('put', `/brands/linked-managers/${tgt}/brands`).set(bearer(tA)).send({ brand_ids: [A1, A2] });
+    expect(await visibleBrands(hatToken(tgt, A1))).toEqual([A1, A2]);
+    await q('UPDATE brands SET owner_id = :o WHERE id = :b', { o: bgB, b: A2 });
+    try {
+      expect(await visibleBrands(hatToken(tgt, A1))).toEqual([A1]);
+      expect(await visibleBrands(hatToken(tgt, B1))).toEqual([A2, B1].sort((a, b) => a - b));
+      const cards = brandCards(await myContexts(tTgt)).filter((c) => (c.brand_ids || []).some((b) => [A1, A2, B1].includes(b)));
+      expect(cards).toHaveLength(2);
+    } finally {
+      await q('UPDATE brands SET owner_id = :o WHERE id = :b', { o: bgA, b: A2 });
+    }
+  });
+
+  test('11a. SA 관리 화면 목록(GET /users/:id/contexts)은 행마다 그대로', async () => {
+    const [sa] = await q("SELECT id FROM users WHERE role='System Admin' AND is_active=1 ORDER BY id LIMIT 1");
+    const r = await api('get', `/users/${tgt}/contexts`).set(bearer(sign(sa.id, { role: 'System Admin' })));
+    expect(r.status).toBe(200);
+    const list = (r.body.data.contexts || r.body.data || []).filter((c) => c.entity_type === 'brand');
+    expect(list.length).toBe((await hats(tgt)).length);
+    expect(list.every((c) => c.brand_ids === undefined)).toBe(true);
+  });
+
+  test('11b. 주인 매니저 목록 — 연결 줄에 맡은 브랜드 전부·context_ids', async () => {
+    const r = await api('get', `/brands/${A1}/staff`).set(bearer(tA));
+    const row = r.body.data.find((m) => m.linked && Number(m.id) === tgt);
+    expect(row.managed_brand_ids.sort((a, b) => a - b)).toEqual([A1, A2]);
+    expect(Object.keys(row.context_ids).map(Number).sort((a, b) => a - b)).toEqual([A1, A2]);
+    expect(row.managed_brand_ids).not.toContain(B1);
+  });
+});

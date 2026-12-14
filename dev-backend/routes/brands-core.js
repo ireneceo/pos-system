@@ -871,6 +871,95 @@ router.get('/:id/payment-settings/available/:currency', authenticateToken, async
 });
 
 // Get subscription info for a brand (System Admin can set, Brand General can view)
+// 연결(기존 아이디) 회사 매니저의 «맡은 브랜드» 고치기 — 주인이 바로(다시 수락 없음 · 2026-12-14 Fable 설계 §3.5 · C7).
+//   대상이 요청자(주인) 브랜드에 모자를 **지금 1개 이상** 가진 사람일 때만(아니면 404 — 존재 여부 안 흘림).
+//   처음 붙이는 것은 여전히 초대 → 본인 수락(POST /api/context-requests/invite/brand-manager).
+router.put('/linked-managers/:userId/brands', authenticateToken, async (req, res) => {
+  try {
+    if (req.user.role !== 'System Admin' && req.user.role !== 'Brand General') {
+      return res.status(403).json({ success: false, message: 'Not allowed' });
+    }
+    if (req.user.is_demo) return res.status(403).json({ success: false, message: 'Demo accounts cannot change managers' });
+    const userContexts = require('../services/userContexts');
+    const uid = userContexts.normalizeEntityId(req.params.userId);
+    if (!uid) return res.status(400).json({ success: false, message: 'Invalid id' });
+    const ownerId = req.user.role === 'System Admin'
+      ? userContexts.normalizeEntityId((req.body || {}).owner_id)
+      : Number(req.user.id);
+    if (!ownerId) return res.status(400).json({ success: false, message: 'owner_id is required' });
+
+    const raw = (req.body || {}).brand_ids;
+    if (!Array.isArray(raw) || raw.length > 200) return res.status(400).json({ success: false, message: 'brand_ids must be an array' });
+    const wanted = [...new Set(raw.map((x) => userContexts.normalizeEntityId(x)))];
+    if (wanted.some((x) => !x)) return res.status(400).json({ success: false, message: 'Invalid brand id' });
+    if (!wanted.length) return res.status(400).json({ success: false, message: 'Pick at least one brand' });
+
+    // 전부 요청자 소유여야 — 하나라도 아니면 전체 404(초대와 같은 규칙)
+    const owned = await Brand.findAll({ where: { id: wanted, owner_id: ownerId }, attributes: ['id', 'name'] });
+    if (owned.length !== wanted.length) return res.status(404).json({ success: false, message: 'Brand not found' });
+
+    // 대상이 이 주인의 브랜드에 지금 모자를 1개 이상 가진 사람인가
+    const [current] = await sequelize.query(
+      `SELECT uc.id, uc.entity_id, uc.permissions, b.name
+         FROM user_contexts uc JOIN brands b ON b.id = uc.entity_id
+        WHERE uc.user_id = :u AND uc.entity_type = 'brand' AND uc.role = 'Brand Manager' AND b.owner_id = :o
+        ORDER BY uc.id`,
+      { replacements: { u: uid, o: ownerId } }
+    );
+    if (!current.length) return res.status(404).json({ success: false, message: 'Manager not found' });
+    const target = await User.findByPk(uid);
+    if (!target) return res.status(404).json({ success: false, message: 'Manager not found' });
+    if (target.is_active === false || target.is_active === 0) {
+      return res.status(400).json({ success: false, message: 'Cannot grant to a deactivated account' });
+    }
+
+    const have = new Map(current.map((r) => [Number(r.entity_id), r]));
+    const toAdd = owned.filter((b) => !have.has(Number(b.id)));
+    const toRemove = current.filter((r) => !wanted.includes(Number(r.entity_id)));
+    // 묶음의 지금 권한 값(홈 = 가장 작은 행 id) — 새 행이 그대로 받는다
+    const groupPerms = userContexts.parsePermissions(current[0].permissions);
+
+    for (const b of toAdd) {
+      const result = await userContexts.grantContext({
+        target, entity_type: 'brand', entity_id: b.id, role: 'Brand Manager',
+        permissions: groupPerms, grantedBy: req.user.id
+      });
+      if (!result.ok) return res.status(result.status).json({ success: false, message: result.message });
+    }
+    await sequelize.transaction(async (t) => {
+      for (const r of toRemove) {
+        await sequelize.query('DELETE FROM user_contexts WHERE id = :c AND user_id = :u',
+          { replacements: { c: r.id, u: uid }, transaction: t });
+      }
+      // 더한 브랜드에 걸려 있던 이 사람의 대기 초대는 닫는다(이중 방지)
+      if (toAdd.length) {
+        await sequelize.query(
+          // 초대 취소와 같은 방식(DELETE /api/context-requests/:id — 대기 초대 행 삭제)
+          `DELETE FROM user_context_requests
+            WHERE user_id = :u AND initiator = 'grantor' AND status = 'pending'
+              AND entity_type = 'brand' AND role = 'Brand Manager' AND entity_id IN (:ids)`,
+          { replacements: { u: uid, ids: toAdd.map((b) => b.id) }, transaction: t }
+        );
+      }
+    });
+
+    if (toAdd.length || toRemove.length) {
+      const { logActivity } = require('../utils/activityLogger');
+      logActivity(req, {
+        action_type: 'update', entity_type: 'user_context', entity_id: uid,
+        entity_name: target.full_name || target.username || target.email,
+        description: `Linked manager brands changed — added [${toAdd.map((b) => b.name).join(', ')}] removed [${toRemove.map((r) => r.name).join(', ')}]`
+      });
+      const { emitContextChanged } = require('../services/contextSignals');
+      emitContextChanged({ kind: 'updated', userId: uid, entityType: 'brand', entityId: wanted[0], role: 'Brand Manager' });
+    }
+    res.json({ success: true, data: { brand_ids: wanted, added: toAdd.map((b) => b.id), removed: toRemove.map((r) => Number(r.entity_id)) }, message: 'Manager brands updated' });
+  } catch (error) {
+    console.error('[brands] PUT /linked-managers/:userId/brands error:', error.message);
+    res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+});
+
 router.get('/:id/staff', authenticateToken, async (req, res) => {
   try {
     const brandId = req.params.id;
@@ -916,12 +1005,29 @@ router.get('/:id/staff', authenticateToken, async (req, res) => {
           ORDER BY u.full_name ASC`,
         { replacements: { b: parseInt(brandId, 10) } }
       );
+      // 회사 매니저(2026-12-14 §3.6) — 그 사람이 이 브랜드 주인의 브랜드에 가진 모자 전부(브랜드→행 id).
+      const sibling = {};
+      if (hatRows.length && brand.owner_id != null) {
+        const [sibRows] = await sequelize.query(
+          `SELECT uc.user_id, uc.id AS context_id, uc.entity_id AS brand_id
+             FROM user_contexts uc JOIN brands b ON b.id = uc.entity_id
+            WHERE uc.entity_type = 'brand' AND uc.role = 'Brand Manager' AND b.owner_id = :o AND uc.user_id IN (:u)
+            ORDER BY uc.entity_id`,
+          { replacements: { o: brand.owner_id, u: hatRows.map(h => h.id) } }
+        );
+        for (const r of sibRows) {
+          (sibling[r.user_id] = sibling[r.user_id] || {})[r.brand_id] = r.context_id;
+        }
+      }
       for (const h of hatRows) {
+        const ctxMap = sibling[h.id] || { [parseInt(brandId, 10)]: h.context_id };
         data.push({
           id: h.id, username: h.username, full_name: h.full_name, email: h.email, phone: h.phone, createdAt: h.createdAt,
           brand_id: parseInt(brandId, 10), linked: true, context_id: h.context_id,
           permissions: userContexts.hatPermissions('brand', 'Brand Manager', userContexts.parsePermissions(h.hat_permissions)),
-          brand_scope_all: false, managed_brand_ids: [parseInt(brandId, 10)]
+          brand_scope_all: false,
+          managed_brand_ids: Object.keys(ctxMap).map(Number),
+          context_ids: ctxMap
         });
       }
     }

@@ -365,6 +365,8 @@ v1 은 "표준 claim 에 투영값이 있으니 소켓 무변경"이라 했다. 
 ---
 
 ### 5.5 브랜드 관리자 모자 (v1.2, 2026-10-04 — 판정서 09-29 §6-10 ④ · Irene 「권고대로 해」 · Fable 지시서 `.claude/fable-instruction-20261004-brand-manager.md`)
+
+> **2026-12-14:** 같은 주인(`brands.owner_id`)의 브랜드 매니저 모자 행 묶음 = **회사 매니저 자격 하나** — 선택 화면 카드 1장(본인 목록만 묶음 `listContexts(user,{groupBrandHats})` · SA 화면은 행마다) · 범위 = 묶음의 브랜드 전부(`managerBrandIds`) · 투영·전환 토큰 모양은 그대로(홈 = 묶음의 가장 작은 행). 상세 `.claude/fable-design-20261214-linked-manager-company-scope.md`.
 - **관리자 표 = `user_contexts (entity_type='brand', role='Brand Manager')`.** 새 표(`brand_managers`) 만들지 않는다 — 기존 개념(Brand Manager 역할)에 세 번째 목록을 만들지 않는다.
 - **「관리자」 = Brand Manager 역할.** 네이티브(`users.brand_id`)든 모자든 같은 판정 `utils/managerBrandScope.brandIdsForUser`(소유 ∪ 배정). 모자는 투영으로 `brand_id` 를 채운다 — BM 판정은 2026-09-06·09-08 에 스칼라 경로로 통일돼 있어 투영이 그대로 먹는다. **§5.2 가 막은 것은 소유자 모자다.**
 - **부여 = SA 전용**(§8-3·Q3 봉인 유지) — Staff Management 의 `UserContextsSection` 에 유형(매장/브랜드) 1칸. 브랜드 소유자가 직접 부여하는 입구는 후속 별건.

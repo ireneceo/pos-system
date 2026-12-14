@@ -275,7 +275,11 @@
       "applySwitch": "바꾸고 삭제",
       "applyUnlink": "연결 끊고 삭제",
       "check": "미리보기"
-    }
+    },
+    "orderUrl": "온라인 주문 링크",
+    "orderUrlPlaceholder": "https://… (이 상품을 주문하는 페이지)",
+    "orderUrlHint": "온라인으로 주문받는 공급업체만 넣으세요. 발주 화면에 «온라인 주문» 링크로 보입니다.",
+    "orderOnline": "온라인 주문"
   },
   "common": {
     "save": "저장",

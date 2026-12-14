@@ -696,7 +696,7 @@ router.get('/contexts', authenticateToken, async (req, res, next) => {
     if (!native) {
       return errorResponse(res, 'User not found', 401, 'USER_NOT_FOUND');
     }
-    const contexts = await userContexts.listContexts(native);
+    const contexts = await userContexts.listContexts(native, { groupBrandHats: true });
     // v1.4 받은 초대 수 — 화면이 다시 읽을 때(신호·새로고침) 같이 갱신된다.
     const pending_invitations = await authService.countPendingInvitations(native.id);
     successResponse(res, { contexts, pending_invitations }, 'Contexts retrieved');
@@ -848,7 +848,11 @@ router.post('/switch-context', authenticateToken, async (req, res, next) => {
       // suspended 매장이어도 전환은 막지 않는다(설계 §4.2) — 프론트가 인보이스 pin 으로 처리.
       restaurantStatus: resolved.status,
       restaurantName: resolved.name,
-      context: { kind: 'granted', entity_type: resolved.entity_type, entity_id: resolved.entity_id, role: resolved.role, label: resolved.name }
+      context: {
+        kind: 'granted', entity_type: resolved.entity_type, entity_id: resolved.entity_id, role: resolved.role,
+        // 브랜드 매니저 모자 = 회사 매니저 카드(2026-12-14) — 제목은 선택 화면과 같은 회사 이름
+        label: isBrandHat ? ((await userContexts.brandCompanyLabel(resolved.entity_id)) || resolved.name) : resolved.name
+      }
     }, 'Context switched');
   } catch (error) {
     next(error);

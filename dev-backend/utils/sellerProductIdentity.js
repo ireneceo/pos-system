@@ -30,6 +30,7 @@ async function attachSellerProductIdentity(pos) {
   for (const it of allItems) {
     it.seller_product_name = null;
     it.seller_product_sku = null;
+    it.seller_product_order_url = null;   // 온라인 주문 주소(외부 공급업체 상품 · 2026-12-14) — 발주 상세 «Order online ↗»
   }
 
   const ispIds = [...new Set(allItems.map(it => it.ingredient_seller_product_id).filter(Boolean))];
@@ -45,7 +46,7 @@ async function attachSellerProductIdentity(pos) {
     isps.filter(m => m.seller_type === 'supplier' && m.seller_product_id).map(m => m.seller_product_id)
   )];
   const spRows = spIds.length
-    ? await SupplierProduct.findAll({ where: { id: spIds }, attributes: ['id', 'name', 'sku'], paranoid: false })
+    ? await SupplierProduct.findAll({ where: { id: spIds }, attributes: ['id', 'name', 'sku', 'order_url'], paranoid: false })
     : [];
   const spMap = Object.fromEntries(spRows.map(s => [s.id, s]));
 
@@ -66,7 +67,7 @@ async function attachSellerProductIdentity(pos) {
       : m.seller_type === 'brand' ? bpMap[m.seller_product_id]
       : m.seller_type === 'foodcourt' ? fpMap[m.seller_product_id]
       : null;
-    return [m.id, sp ? { name: sp.name, sku: sp.sku } : null];
+    return [m.id, sp ? { name: sp.name, sku: sp.sku, order_url: sp.order_url || null } : null];
   }));
 
   for (const it of allItems) {
@@ -76,6 +77,7 @@ async function attachSellerProductIdentity(pos) {
       //   (2026-10-15 · utils/poLineOptions.js). 받은 주문·청구서·PDF·메일이 이 이름을 쓴다.
       it.seller_product_name = sp.name ? descriptionWithOptions(sp.name, it.options) : null;
       it.seller_product_sku = sp.sku || null;
+      it.seller_product_order_url = sp.order_url || null;
     }
   }
 }

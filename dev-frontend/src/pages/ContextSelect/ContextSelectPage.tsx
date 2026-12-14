@@ -272,7 +272,44 @@ interface Invitation {
   message: string | null;
   invited_by_name: string | null;
   created_at: string;
+  // 브랜드 매니저 초대 묶음(보낸 사람×회사 · 2026-12-14) — 같은 group 은 카드 1장·수락 한 번
+  group?: string;
+  company_label?: string | null;
+  // 화면에서 묶은 카드만: 묶음의 초대 id 전부 · 브랜드 이름들
+  ids?: number[];
+  brand_names?: string[];
 }
+
+// 같은 group 의 초대를 카드 1장으로 — 대표 id = 가장 작은 id · 권한 = 가장 최근 초대 값(서버 수락 규칙과 같음)
+function groupInvitations(list: Invitation[]): Invitation[] {
+  const out: Invitation[] = [];
+  const byGroup = new Map<string, Invitation[]>();
+  for (const inv of list) {
+    if (!inv.group) { out.push(inv); continue; }
+    if (!byGroup.has(inv.group)) { byGroup.set(inv.group, []); out.push({ ...inv, ids: [] }); }
+    byGroup.get(inv.group)!.push(inv);
+  }
+  return out.map((inv) => {
+    if (!inv.group) return inv;
+    const rows = byGroup.get(inv.group)!;
+    const latest = rows.reduce((a, b) => (new Date(b.created_at) >= new Date(a.created_at) ? b : a));
+    const names = rows.map((r) => r.label).filter((x): x is string => !!x).sort((a, b) => a.localeCompare(b));
+    return {
+      ...latest,
+      id: Math.min(...rows.map((r) => r.id)),
+      ids: rows.map((r) => r.id),
+      brand_names: names,
+      label: inv.company_label || latest.label,
+    };
+  });
+}
+
+// 브랜드 이름 나열 — 3개 넘으면 «첫 2개 +N»
+const brandList = (names: string[] | undefined, t: (k: string, o?: any) => string): string => {
+  if (!names || !names.length) return '';
+  if (names.length <= 3) return t('context.card.brands', { names: names.join(', ') });
+  return t('context.card.brandsMore', { names: names.slice(0, 2).join(', '), count: names.length - 2 });
+};
 
 interface MyRequest {
   id: number;
@@ -352,11 +389,15 @@ const ContextSelectPage: React.FC = () => {
     setInviteBusy(inv.id);
     setInviteError(inv.id, null);
     try {
-      const res = await fetch(`/api/context-requests/${inv.id}/accept`, { method: 'POST', headers: requestHeaders() });
+      const res = inv.ids && inv.ids.length
+        ? await fetch('/api/context-requests/accept-group', { method: 'POST', headers: requestHeaders(), body: JSON.stringify({ ids: inv.ids }) })
+        : await fetch(`/api/context-requests/${inv.id}/accept`, { method: 'POST', headers: requestHeaders() });
       const body = await res.json().catch(() => null);
+      const failed = Array.isArray(body?.data?.results) ? body.data.results.find((r: any) => r.status === 'failed') : null;
       if (!res.ok) {
         setInviteError(inv.id, (body && body.message) || t('context.invite.failed'));
       } else {
+        if (failed) setInviteError(inv.id, failed.reason || t('context.invite.failed'));
         const fresh = await refreshContexts();
         if (fresh) setList(fresh);
       }
@@ -373,11 +414,17 @@ const ContextSelectPage: React.FC = () => {
     setDeclineTarget(null);
     setInviteError(inv.id, null);
     try {
-      const res = await fetch(`/api/context-requests/${inv.id}/decline`, {
-        method: 'POST',
-        headers: requestHeaders(),
-        body: JSON.stringify({ note: declineNote.trim() || undefined })
-      });
+      const res = inv.ids && inv.ids.length
+        ? await fetch('/api/context-requests/decline-group', {
+          method: 'POST',
+          headers: requestHeaders(),
+          body: JSON.stringify({ ids: inv.ids, note: declineNote.trim() || undefined })
+        })
+        : await fetch(`/api/context-requests/${inv.id}/decline`, {
+          method: 'POST',
+          headers: requestHeaders(),
+          body: JSON.stringify({ note: declineNote.trim() || undefined })
+        });
       const body = await res.json().catch(() => null);
       if (!res.ok) setInviteError(inv.id, (body && body.message) || t('context.invite.failed'));
     } catch {
@@ -453,6 +500,9 @@ const ContextSelectPage: React.FC = () => {
       return null;
     }
   }, []);
+
+  // 브랜드 매니저 초대는 보낸 사람×회사로 묶어 카드 1장(2026-12-14)
+  const groupedInvitations = useMemo(() => groupInvitations(invitations), [invitations]);
 
   // 본래 정체를 항상 맨 위에 — 구글 계정 선택이 주 계정을 배지 없이 맨 위에 두는 방식과 같다.
   const orderedList = useMemo(
@@ -565,7 +615,11 @@ const ContextSelectPage: React.FC = () => {
               <CardGlyph aria-hidden="true">{ctx.kind === 'default' ? '◉' : ctx.entity_type === 'owner' ? '◯' : ctx.entity_type === 'brand' ? '◐' : '▦'}</CardGlyph>
               <CardText>
                 <CardLabel>{ctx.label}</CardLabel>
-                <CardRole>{ctx.role}</CardRole>
+                <CardRole>
+                  {ctx.role}
+                  {ctx.kind === 'granted' && ctx.entity_type === 'brand' && ctx.brand_names && ctx.brand_names.length > 0
+                    ? ` · ${brandList(ctx.brand_names, t)}` : ''}
+                </CardRole>
               </CardText>
             </Card>
           ))}
@@ -583,7 +637,7 @@ const ContextSelectPage: React.FC = () => {
 
           {/* 받은 초대 — 행동이 필요한 것이 먼저(요청 행 위) */}
           {invitations.length > 0 && <SectionTitle>{t('context.invite.title')}</SectionTitle>}
-          {invitations.map((inv) => {
+          {groupedInvitations.map((inv) => {
             const date = requestDate(inv.created_at);
             // 매장 관리자 초대(새 매장 만들 때 · 2026-10-29)는 권한 목록이 없다 — 역할만 보인다.
             const isAdminInvite = inv.role === 'Restaurant Admin';
@@ -593,6 +647,7 @@ const ContextSelectPage: React.FC = () => {
               ? t('context.invite.lineAdmin', { who: inv.invited_by_name || '—' })
               : isBrandInvite
                 ? t('context.invite.lineBrandManager', { who: inv.invited_by_name || '—', count: inv.permissions.length })
+                  + (inv.brand_names && inv.brand_names.length ? ` · ${t('context.invite.brandsLine', { names: inv.brand_names.join(', ') })}` : '')
                 : t('context.invite.line', { who: inv.invited_by_name || '—', count: inv.permissions.length });
             const typeKey = isAdminInvite ? 'context.request.typeStoreAdmin'
               : isBrandInvite ? 'context.request.typeBrandManager' : 'context.request.typeStoreStaff';
@@ -619,6 +674,9 @@ const ContextSelectPage: React.FC = () => {
                     {t('context.invite.decline')}
                   </ThemedButton>
                 </InviteActions>
+                {isBrandInvite && inv.group && list.some((c) => c.kind === 'granted' && c.entity_type === 'brand' && c.label === inv.label) && (
+                  <InvitePerms>{t('context.invite.addsToCompany', { company: inv.label || '' })}</InvitePerms>
+                )}
                 {permsOpen === inv.id && (
                   <InvitePerms>{inv.permissions.map(permText).join(' · ')}{inv.message ? ` — “${inv.message}”` : ''}</InvitePerms>
                 )}

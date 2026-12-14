@@ -183,7 +183,9 @@ const HeaderContextSwitcher: React.FC<{ variant?: SwitcherVariant }> = ({ varian
   // 지금 있는 곳: 오너 모자면 오너 카드, 매장 자격이면 그 매장, 아니면 본래 정체 카드.
   const rid = String(user?.restaurant_id ?? user?.restaurantId ?? '');
   const current =
-    (user?.role === 'Brand Manager' && list.find((c) => c.kind === 'granted' && c.entity_type === 'brand' && String(c.entity_id) === String(user?.brand_id ?? ''))) ||
+    // 회사 매니저 카드(2026-12-14)는 브랜드 여러 개 — 지금 브랜드가 brand_ids 에 있으면 그 카드
+    (user?.role === 'Brand Manager' && list.find((c) => c.kind === 'granted' && c.entity_type === 'brand'
+      && ((c.brand_ids || []).map(String).includes(String(user?.brand_id ?? '')) || String(c.entity_id) === String(user?.brand_id ?? '')))) ||
     (user?.role === 'Restaurant Owner' && list.find((c) => c.kind === 'granted' && c.entity_type === 'owner')) ||
     list.find((c) => c.kind === 'granted' && c.entity_type === 'restaurant' && String(c.entity_id) === rid) ||
     list.find((c) => c.kind === 'default');

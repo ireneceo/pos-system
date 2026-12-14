@@ -24,12 +24,13 @@ export interface ExtProductForm {
   unit_price: string;      // Price / Package — 포장 1개 값(무게 주문이면 단위당)
   min_order_quantity: string;
   lead_time_days: string;
+  order_url: string;       // 온라인 주문 주소(선택) — 업체 사이트의 이 상품 주문 페이지 · 서버가 http/https 만 받음
 }
 
 /** 새 상품 기본값 — 판매자 폼(SupplierProductsTab)과 같다 */
 export const EMPTY_EXT_PRODUCT: ExtProductForm = {
   sku: '', name: '', order_mode: 'pack', unit: '', base_quantity: '1', package_unit: '',
-  unit_price: '', min_order_quantity: '1', lead_time_days: '0',
+  unit_price: '', min_order_quantity: '1', lead_time_days: '0', order_url: '',
 };
 
 const numStr = (v: unknown, fallback = ''): string => {
@@ -43,6 +44,7 @@ export function extProductFormFrom(p: {
   sku?: string | null; name?: string | null; order_mode?: string | null; unit?: string | null;
   base_quantity?: number | string | null; package_unit?: string | null; unit_price?: number | string | null;
   min_order_quantity?: number | string | null; lead_time_days?: number | string | null;
+  order_url?: string | null;
 }): ExtProductForm {
   return {
     sku: p.sku || '',
@@ -55,6 +57,7 @@ export function extProductFormFrom(p: {
     unit_price: p.unit_price === null || p.unit_price === undefined || p.unit_price === '' ? '' : Number(p.unit_price).toFixed(2),
     min_order_quantity: numStr(p.min_order_quantity, '1'),
     lead_time_days: numStr(p.lead_time_days, '0'),
+    order_url: p.order_url || '',
   };
 }
 
@@ -71,6 +74,8 @@ export function extProductPayload(f: ExtProductForm) {
     unit_price: parseFloat(f.unit_price),
     min_order_quantity: parseMinOrderQty(f.min_order_quantity),
     lead_time_days: f.lead_time_days !== '' && parseInt(f.lead_time_days, 10) >= 0 ? parseInt(f.lead_time_days, 10) : 0,
+    // 빈 값 = 지우기(서버가 null 로) · 앞에 https:// 가 없으면 서버가 붙인다
+    order_url: f.order_url.trim(),
   };
 }
 
@@ -174,6 +179,17 @@ export default function ExternalSupplierProductFields({ value: f, onChange, idPr
           <FormInput type="number" min="0" value={f.lead_time_days} onChange={(e) => set({ lead_time_days: e.target.value })} placeholder="0" />
         </FormGroup>
       </FormRow>
+
+      {/* 온라인 주문 주소 (2026-12-14) — 온라인으로 주문받는 업체만. 발주 화면에 «Order online ↗» 로 보인다. */}
+      <FormGroup>
+        <FormLabel>{t('extProduct.orderUrl', { defaultValue: 'Online order link' })}</FormLabel>
+        <FormInput type="text" inputMode="url" maxLength={1000} value={f.order_url}
+          onChange={(e) => set({ order_url: e.target.value })}
+          placeholder={t('extProduct.orderUrlPlaceholder', { defaultValue: 'https://… (the page where you order this product)' }) as string} />
+        <div style={{ fontSize: 11, color: '#6B7280', marginTop: 4 }}>
+          {t('extProduct.orderUrlHint', { defaultValue: 'Only for suppliers that take orders online. Purchase orders show an «Order online» link to this page.' })}
+        </div>
+      </FormGroup>
     </>
   );
 }

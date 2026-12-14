@@ -32,6 +32,7 @@ import OrderCutoffBadge, { useMinuteNow } from '../../components/PurchaseOrders/
 import { OrderWindows, cutoffState, cutoffClock, cutoffWhen, dateInTz, deliveryText, intlLocale } from '../../utils/orderCutoff';
 import ReceivePayModal, { ReceivePayMode } from '../../components/PurchaseOrders/ReceivePayModal';
 import { getCurrencySymbol } from '../../utils/currency';
+import OrderOnlineLink from '../../components/Common/OrderOnlineLink';
 
 interface POItem {
   id: number; ingredient_id: number; quantity_ordered: string; unit_price: string; created_at?: string | null;
@@ -45,6 +46,7 @@ interface POItem {
   // 내부 재고명과 실제로 다르다: 우리 `Cheddar Cheese` ↔ 공급업체 `Fresh Whole Milk`.
   seller_product_name?: string | null;
   seller_product_sku?: string | null;
+  seller_product_order_url?: string | null;   // 온라인 주문 주소(외부 공급업체 · 2026-12-14)
   product_name?: string | null;
   ingredient_name?: string | null;
   product_ingredient_id?: number | null;
@@ -672,6 +674,7 @@ const PurchaseOrderStagingPage: React.FC = () => {
                 {isRealSupplierSku(it.seller_product_sku) && (
                   <span style={{ color: '#6B7280' }}> [{it.seller_product_sku}]</span>
                 )}
+                <OrderOnlineLink url={it.seller_product_order_url} compact />
                 {/* 2026-09-11 Irene 「1 kg X 2pack 발주할 때 내역은 이렇게 나오면 되지. 1kg/pack 이 표기는 아이템/상품 정보에」 — «10 kg × 2 carton» */}
                 {' '}· {lineQtyText(it, it.quantity_ordered)} @ {parseFloat(it.unit_price).toFixed(2)}
                 {' '}= {(it.line_total != null ? Number(it.line_total) : Number(it.quantity_ordered) * Number(it.unit_price)).toFixed(2)}

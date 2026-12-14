@@ -987,7 +987,7 @@
   "brandStaffPage.linkedTag": "关联账户",
   "brandStaffPage.inviteExisting": "添加已有账户",
   "brandStaffPage.inviteTitle": "将已有账户添加为管理员",
-  "brandStaffPage.inviteHint": "无需对方先申请。对方继续使用自己的用户名和密码。发送后，对方登录即可看到邀请，并逐个品牌接受。",
+  "brandStaffPage.inviteHint": "无需对方先申请。对方继续使用自己的用户名和密码。发送后，对方登录即可看到邀请，接受一次即可管理所选的全部品牌。",
   "brandStaffPage.inviteEmail": "已有账户的邮箱",
   "brandStaffPage.invitePerBrandHint": "关联管理员按品牌添加。之后新增的品牌不会自动包含。",
   "brandStaffPage.selectAllBrands": "全选",
@@ -1007,10 +1007,10 @@
   "brandStaffPage.cancelInviteConfirm": "取消 {{email}} 加入 {{brand}} 的邀请？",
   "brandStaffPage.keep": "保留",
   "brandStaffPage.inviteCancelFailed": "无法取消邀请。",
-  "brandStaffPage.removeLinked": "从此品牌移除",
-  "brandStaffPage.removeLinkedConfirm": "将 {{name}} 从 {{brand}} 移除？账户不会被删除，只会结束对此品牌的访问。",
+  "brandStaffPage.removeLinked": "从我的品牌移除",
+  "brandStaffPage.removeLinkedConfirm": "将 {{name}} 从 {{brand}} 移除？账户不会被删除，只会结束对这些品牌的访问。",
   "brandStaffPage.removeLinkedFailed": "无法将该管理员从品牌移除。",
-  "brandStaffPage.linkedHint": "该管理员使用自己的账户（已关联）。姓名、邮箱和密码属于该账户——这里只能更改其在本品牌可见的菜单。",
+  "brandStaffPage.linkedHint": "该管理员使用自己的账户（已关联）。姓名、邮箱和密码属于该账户——这里可以更改其负责的品牌和可见的菜单。",
   "orderSchedule": {
     "title": "下单截止与送货日",
     "help": "员工下单时会看到这些信息。如果该供应商没有固定截止时间，请留空。",
@@ -1296,5 +1296,7 @@
   "brandStaffPage.inviteIdentifier": "已有账户的用户名或邮箱",
   "brandStaffPage.inviteInsteadUsername": "“{{username}}”已有账户——将该账户添加为管理员",
   "brandStaffPage.addExistingHint": "此人已有 PurpleHere 用户名（例如餐厅管理员）？无需新建。",
-  "brandStaffPage.addExistingLink": "添加已有账户"
+  "brandStaffPage.addExistingLink": "添加已有账户",
+  "brandStaffPage.linkedBrands": "该管理员负责的品牌",
+  "brandStaffPage.linkedBrandsMin": "请至少选择一个品牌"
 }

@@ -421,7 +421,8 @@ describe('⑧ 브랜드 관리자 모자 (v1.2)', () => {
     const card = list.body.data.contexts.find(c => c.entity_type === 'brand');
     expect(card).toBeDefined();
     expect(card.entity_id).toBe(BM_BRAND);
-    expect(card.label).toBe('K-Dine');
+    // 2026-12-14 회사 매니저 카드 — 제목 = 회사 이름(company_name → 브랜드 이름)
+    expect(card.label).toBe(await require('../services/userContexts').brandCompanyLabel(BM_BRAND));
     ctxRowId = card.id;
     const sw = await http('post', '/api/auth/switch-context').set(auth(raToken)).send(BM_CTX);
     expect(sw.status).toBe(200);

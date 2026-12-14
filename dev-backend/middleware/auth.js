@@ -52,7 +52,7 @@ async function projectContext(baseUser, ctx) {
       role: ctx.r,
       restaurant_id: (ctx.t === 'owner' || ctx.t === 'brand') ? null : ctx.id, // 오너·브랜드 모자는 매장 스칼라가 없다
       brand_id: ctx.t === 'brand' ? ctx.id : null,                              // 브랜드 관리자 모자(2026-10-04)
-      // 모자 = 그 브랜드 하나(교체). 매니저 «회사 전체»·연결표를 읽지 않게 고정(2026-10-11 managerBrandIds)
+      // 모자 묶음 = 같은 주인의 내 브랜드 매니저 모자 행 전부(회사 매니저 · 2026-12-14 managerBrandIds). 회사 «전체» 칸·연결표는 읽지 않게 고정
       brand_scope_fixed: ctx.t === 'brand',
       foodcourt_id: null,
       branch_id: null,

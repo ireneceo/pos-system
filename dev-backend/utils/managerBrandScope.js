@@ -47,8 +47,9 @@ async function brandIdsForUser(user) {
  *   - users.brand_scope_all = 1 → 그 소유자의 브랜드 **전부**(소유자 계정이 보는 것과 같은 규칙).
  *   - 0 → brand_manager_brands 행 ∩ 회사 브랜드 ∪ 홈. 소유자가 바뀐 브랜드는 행이 남아 있어도 닫힌다.
  *   - 홈 브랜드가 없거나 지워졌으면 0개(넓히지 않는다). 홈 소유자가 비어 있으면 홈 하나.
- * 브랜드 «모자»(user_contexts brand×Brand Manager — 다른 회사 사람에게 주는 자격)로 투영된 사용자는
- *   `brand_scope_fixed` 가 붙어 **모자 브랜드 하나**만이다(모자는 교체 — 설계 §5.4). 전체 칸·연결표를 읽지 않는다.
+ * 브랜드 «모자»(user_contexts brand×Brand Manager — 기존 아이디를 붙인 연결 매니저)로 투영된 사용자는
+ *   `brand_scope_fixed` 가 붙고, 범위 = **같은 주인의 내 모자 행 전부**(회사 매니저 한 장 · 2026-12-14 — 12-12 E7
+ *   «브랜드 하나 고정» 대체). 전체 칸·연결표를 읽지 않는다.
  * ⚠ 전체 칸은 DB 에서 다시 읽는다 — 넘겨받은 user 객체(토큰 시점·소켓 등)의 값은 믿지 않는다.
  */
 async function managerBrandIds(user) {
@@ -57,9 +58,22 @@ async function managerBrandIds(user) {
   if (!Number.isFinite(home)) return [];
   const homeRow = await Brand.findByPk(home, { attributes: ['id', 'owner_id'] });
   if (!homeRow) return [];
-  if (user.brand_scope_fixed || homeRow.owner_id == null) return [homeRow.id];
+  if (homeRow.owner_id == null) return [homeRow.id];
 
   const { sequelize } = require('../config/database');
+  // 연결(모자) 매니저 = 회사 매니저 한 장(2026-12-14 Fable 설계 linked-manager-company-scope §3.1).
+  //   범위 = 이 사람이 **실제로 가진** 브랜드 매니저 모자 행 중 지금 주인이 홈과 같은 것. 주인의 다른 브랜드는 붙지 않는다.
+  //   매 요청 DB 에서 읽는다(행을 떼면 다음 요청부터 빠진다). brand_scope_all·연결표는 읽지 않는다(자체 계정 매니저 것).
+  if (user.brand_scope_fixed) {
+    const [hatRows] = await sequelize.query(
+      `SELECT DISTINCT b.id FROM user_contexts uc JOIN brands b ON b.id = uc.entity_id
+        WHERE uc.user_id = :uid AND uc.entity_type = 'brand' AND uc.role = 'Brand Manager'
+          AND b.owner_id = :owner`,
+      { replacements: { uid: user.id, owner: homeRow.owner_id } }
+    );
+    const ids = hatRows.map((r) => Number(r.id));
+    return ids.includes(homeRow.id) ? ids : [homeRow.id];
+  }
   const [[me]] = await sequelize.query(
     'SELECT brand_scope_all FROM users WHERE id = :id AND role = \'Brand Manager\'',
     { replacements: { id: user.id } }

@@ -987,7 +987,7 @@
   "brandStaffPage.linkedTag": "연결 계정",
   "brandStaffPage.inviteExisting": "기존 아이디 추가",
   "brandStaffPage.inviteTitle": "기존 아이디를 매니저로 추가",
-  "brandStaffPage.inviteHint": "먼저 신청을 받을 필요 없습니다. 상대는 자기 아이디·비밀번호를 그대로 씁니다. 보내면 상대가 로그인해서 초대를 보고 브랜드마다 수락하면 매니저가 됩니다.",
+  "brandStaffPage.inviteHint": "먼저 신청을 받을 필요 없습니다. 상대는 자기 아이디·비밀번호를 그대로 씁니다. 보내면 상대가 로그인해서 초대를 보고 한 번 수락하면 고른 브랜드 모두의 매니저가 됩니다.",
   "brandStaffPage.inviteEmail": "기존 계정 이메일",
   "brandStaffPage.invitePerBrandHint": "연결 매니저는 브랜드마다 붙습니다. 나중에 추가하는 브랜드에는 자동으로 붙지 않습니다.",
   "brandStaffPage.selectAllBrands": "전체 선택",
@@ -1007,10 +1007,10 @@
   "brandStaffPage.cancelInviteConfirm": "{{email}} 의 {{brand}} 초대를 취소할까요?",
   "brandStaffPage.keep": "그대로 두기",
   "brandStaffPage.inviteCancelFailed": "초대를 취소하지 못했습니다.",
-  "brandStaffPage.removeLinked": "이 브랜드에서 빼기",
-  "brandStaffPage.removeLinkedConfirm": "{{name}} 님을 {{brand}} 에서 뺄까요? 계정은 지워지지 않고 이 브랜드 접근만 끊깁니다.",
+  "brandStaffPage.removeLinked": "내 브랜드에서 빼기",
+  "brandStaffPage.removeLinkedConfirm": "{{name}} 님을 {{brand}} 에서 뺄까요? 계정은 지워지지 않고 이 브랜드들 접근만 끊깁니다.",
   "brandStaffPage.removeLinkedFailed": "이 브랜드에서 빼지 못했습니다.",
-  "brandStaffPage.linkedHint": "이 매니저는 자기 계정으로 연결돼 있습니다. 이름·이메일·비밀번호는 그 계정의 것이라 여기서는 이 브랜드에서 보일 메뉴만 바꿀 수 있습니다.",
+  "brandStaffPage.linkedHint": "이 매니저는 자기 계정으로 연결돼 있습니다. 이름·이메일·비밀번호는 그 계정의 것이라 여기서는 맡을 브랜드와 보일 메뉴만 바꿀 수 있습니다.",
   "orderSchedule": {
     "title": "발주 마감·배송일",
     "help": "직원이 발주할 때 이 정보를 봅니다. 정해진 마감이 없는 업체면 비워 두세요.",
@@ -1296,5 +1296,7 @@
   "brandStaffPage.inviteIdentifier": "기존 계정의 아이디 또는 이메일",
   "brandStaffPage.inviteInsteadUsername": "«{{username}}» 은 이미 있는 아이디입니다 — 이 아이디를 매니저로 추가하기",
   "brandStaffPage.addExistingHint": "이미 PurpleHere 아이디가 있는 사람(예: 매장 관리자)인가요? 새로 만들지 마세요.",
-  "brandStaffPage.addExistingLink": "기존 아이디 추가"
+  "brandStaffPage.addExistingLink": "기존 아이디 추가",
+  "brandStaffPage.linkedBrands": "이 매니저가 맡을 브랜드",
+  "brandStaffPage.linkedBrandsMin": "브랜드를 하나 이상 고르세요"
 }

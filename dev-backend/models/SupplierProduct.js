@@ -15,6 +15,9 @@ const SupplierProduct = sequelize.define('SupplierProduct', {
    * ⛔ 새 표를 만들지 않는다 — «이 판매자가 이 물건을 뭐라 부르는가» 는 판매자 상품 행의 속성이다.
    */
   invoice_name: { type: DataTypes.STRING(255), allowNull: true, comment: '공급업체 인보이스에 인쇄되는 이름 (대조 자동매칭용)' },
+  // 온라인 주문 주소 (2026-12-14) — 외부 공급업체 사이트의 이 상품 주문 페이지. http/https 만(utils/orderUrl.js).
+  //   발주 화면이 «Order online ↗» 로 띄운다. 마이그 scripts/migrate-supplier-product-order-url.js
+  order_url: { type: DataTypes.STRING(1000), allowNull: true, comment: '온라인 주문 주소 — 외부 공급업체 사이트의 이 상품 주문 페이지' },
   unit: { type: DataTypes.STRING(50), allowNull: true, comment: 'kg, L, piece, etc.' },
   base_quantity: { type: DataTypes.DECIMAL(10, 2), defaultValue: 1, comment: '규격 — 1 주문단위에 담긴 양 (예: 5 = 5kg 들이 한 포대)' },
   // 기준단위(포장) — 인보이스 UOM 열(BOX·Btl·PKT·Tin). 자유 문자열. docs/TRADE_STRUCTURE.md §2-2 · utils/poLineSpec.js

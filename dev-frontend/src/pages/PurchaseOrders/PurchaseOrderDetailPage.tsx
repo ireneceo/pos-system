@@ -31,6 +31,7 @@ import PoFileManageModal from '../../components/PurchaseOrders/PoFileManageModal
 import BuyerRefundCard from './BuyerRefundCard';
 import { getCurrencySymbol } from '../../utils/currency';
 import { reconcileGap, formatGap, gapColor } from '../../utils/reconcileGap';
+import OrderOnlineLink from '../../components/Common/OrderOnlineLink';
 
 // Icon-only buttons (matches PurchaseOrdersPage pattern)
 const HeaderIconBtn = styled.button`
@@ -108,6 +109,7 @@ interface POItem {
   seller_product_id?: number | null;
   seller_product_name?: string | null;
   seller_product_sku?: string | null;
+  seller_product_order_url?: string | null;   // 온라인 주문 주소(외부 공급업체 · 2026-12-14)
   // 발주 줄 단위(포장단위, 공급업체 기준) + 주문 시점 용량 스냅샷 «10 kg/BOX» (2026-09-11)
   unit?: string | null;
   base_quantity?: number | string | null;
@@ -1586,6 +1588,7 @@ const PurchaseOrderDetailPage: React.FC<PurchaseOrderDetailPageProps> = ({ embed
                                   우리 재고 이름(«영문(한글)»)은 아래 작은 줄로 남긴다 — 주방이 알아보는 이름이라 빼지 않는다.
                                   판매 상품 연결이 없는 줄(옛 발주·브랜드 판매자)은 우리 이름이 그대로 큰 글씨가 된다. */}
                               <strong>{nm.main}</strong>
+                              <OrderOnlineLink url={it.seller_product_order_url} compact />
                               {it.is_staff_meal && (
                                 <span style={{ marginLeft: 6, padding: '1px 6px', borderRadius: 999, fontSize: 11, fontWeight: 600, background: '#F3F4F6', color: '#374151', border: '1px solid #E5E7EB', verticalAlign: 'middle' }}>
                                   {t('detail.items.staffMeal', 'Staff meal')}

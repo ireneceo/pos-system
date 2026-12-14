@@ -52,7 +52,10 @@ export function isCurrentContext(ctx: ParsedCtx, user: User | null): boolean {
 export function findContextCard(ctx: ParsedCtx, cards: UserContextOption[]): UserContextOption | null {
   const want = ctx.entityType === 'owner' ? 'owner' : ctx.entityType;
   return cards.find((c) => c.role === ctx.role && (
-    want === 'owner' ? c.entity_type === 'owner' : sameEntity(ctx, c.entity_type, c.entity_id)
+    want === 'owner' ? c.entity_type === 'owner'
+      : sameEntity(ctx, c.entity_type, c.entity_id)
+        // 회사 매니저 카드(2026-12-14) — 묶음 안 어느 브랜드든 그 카드
+        || (c.entity_type === 'brand' && (c.brand_ids || []).some((b) => sameEntity(ctx, 'brand', b)))
   )) || null;
 }
 

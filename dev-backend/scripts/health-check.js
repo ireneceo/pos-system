@@ -865,6 +865,51 @@ function defineSecurityTests({ customerToken, member, restId, adminToken }) {
       await sequelize.query(`DELETE FROM users WHERE id IN (?, ?)`, { replacements: [allId, partId] });
     }
   });
+  // 2026-12-14 Fable 설계 fable-design-20261214-linked-manager-company-scope.md §6 — 연결(기존 아이디) 회사 매니저.
+  //   임시 계정·임시 모자 행만 만들고 finally 로 지운다. 데모 BG 의 브랜드 2개를 범위 확인에 쓴다(읽기만).
+  //   ⓐ 모자 1개 = 그 브랜드만(같은 주인의 모자 없는 브랜드는 안 보임) · 모자 2개 = 둘 다
+  //   ⓑ 맡은 브랜드 고치기: 모자 없는 계정 404 · 다른 주인이 부르면 404
+  test('security', '연결 회사 매니저 — 모자 있는 브랜드만 같이 보임 · 맡은 브랜드 고치기 404 2건', async () => {
+    const { sequelize } = require('../config/database');
+    const jwt = require('jsonwebtoken');
+    const tag = 'zzhclmc' + Date.now().toString(36);
+    const [[owner]] = await sequelize.query(`SELECT u.id FROM users u WHERE u.role = 'Brand General' AND u.username = 'demo-brand' LIMIT 1`);
+    if (!owner) return false;
+    const [brands] = await sequelize.query('SELECT id FROM brands WHERE owner_id = ? ORDER BY id LIMIT 2', { replacements: [owner.id] });
+    if (brands.length < 2) return false;
+    const [b1, b2] = brands.map(b => Number(b.id));
+    const mkU = async (suffix, role) => (await sequelize.query(`INSERT INTO users (username, email, password, role, is_active, email_verified, is_demo, is_test, createdAt, updatedAt)
+      VALUES (?, ?, 'x', ?, 1, 1, 0, 1, NOW(), NOW())`, { replacements: [tag + suffix, `${tag}${suffix}@example.com`, role] }))[0];
+    const tgt = await mkU('t', 'Restaurant Admin');
+    const none = await mkU('n', 'Restaurant Admin');
+    const bgA = await mkU('a', 'Brand General');
+    const bgB = await mkU('b', 'Brand General');
+    const [brA] = await sequelize.query('INSERT INTO brands (name, owner_id, created_at, updated_at) VALUES (?, ?, NOW(), NOW())', { replacements: [`${tag} A`, bgA] });
+    const [brB] = await sequelize.query('INSERT INTO brands (name, owner_id, created_at, updated_at) VALUES (?, ?, NOW(), NOW())', { replacements: [`${tag} B`, bgB] });
+    const hat = (u, b, g) => sequelize.query(`INSERT INTO user_contexts (user_id, entity_type, entity_id, role, granted_by, created_at, updated_at)
+      VALUES (?, 'brand', ?, 'Brand Manager', ?, NOW(), NOW())`, { replacements: [u, b, g] });
+    const tok = (u, extra) => ({ Authorization: `Bearer ${jwt.sign({ userId: u, ...extra }, process.env.JWT_SECRET, { expiresIn: '5m' })}` });
+    const hatTok = b => tok(tgt, { role: 'Brand Manager', brand_id: b, restaurant_id: null, ctx: { v: 1, t: 'brand', id: b, r: 'Brand Manager' } });
+    const ids = r => (Array.isArray(r.body) ? r.body : []).map(b => Number(b.id)).sort((x, y) => x - y);
+    try {
+      await hat(tgt, b1, owner.id);
+      const one = ids(await request('GET', '/brands', null, hatTok(b1)));
+      await hat(tgt, b2, owner.id);
+      const two = ids(await request('GET', '/brands', null, hatTok(b1)));
+      await hat(tgt, brA, bgA);
+      const noHat = await request('PUT', `/brands/linked-managers/${none}/brands`, { brand_ids: [brA] }, tok(bgA));
+      const otherOwner = await request('PUT', `/brands/linked-managers/${tgt}/brands`, { brand_ids: [brB] }, tok(bgB));
+      const [left] = await sequelize.query("SELECT COUNT(*) n FROM user_contexts WHERE user_id IN (?, ?) AND entity_id = ?", { replacements: [tgt, none, brB] });
+      return JSON.stringify(one) === JSON.stringify([b1])
+        && JSON.stringify(two) === JSON.stringify([b1, b2].sort((x, y) => x - y))
+        && noHat.status === 404 && otherOwner.status === 404 && Number(left[0].n) === 0;
+    } finally {
+      await sequelize.query('DELETE FROM user_contexts WHERE user_id IN (?, ?)', { replacements: [tgt, none] });
+      await sequelize.query('DELETE FROM activity_logs WHERE user_id IN (?, ?, ?, ?)', { replacements: [tgt, none, bgA, bgB] });
+      await sequelize.query('DELETE FROM brands WHERE id IN (?, ?)', { replacements: [brA, brB] });
+      await sequelize.query('DELETE FROM users WHERE id IN (?, ?, ?, ?)', { replacements: [tgt, none, bgA, bgB] });
+    }
+  });
   // 2026-11-01 Fable 설계 fable-design-20261101-brand-performance.md §2-5 — 브랜드 사람의 «내 매장» 은 한 규칙.
   //   임시 BM(홈=데모 소유자 첫 브랜드·그 브랜드만) · 임시 배정 BG(같은 브랜드 배정·소유 0) 를 만들어 finally 로 지운다.
   //   ① 목록 2경로(GET /restaurants · /restaurants/manager/:id) = 그 브랜드 매장 ② 목록 ⊆ 상세(메뉴 200)

@@ -28,6 +28,10 @@ interface PendingInvite {
   full_name: string | null;
   permissions: string[];
   created_at: string;
+  // 사람당 한 줄로 묶는 불투명 값(2026-12-14) · 화면에서 묶은 줄만: 초대 id 전부·브랜드 이름들
+  user_key?: string;
+  ids?: number[];
+  labels?: string[];
 }
 interface Manager {
   id: string;
@@ -45,6 +49,8 @@ interface Manager {
   // 멀티아이디(브랜드 매니저 모자)로 붙은 매니저 — 본 계정이 따로라 메뉴 권한만 여기서 고친다(2026-10-26)
   linked?: boolean;
   context_id?: number | null;
+  // 회사 매니저(2026-12-14) — 이 사람이 내 브랜드들에 가진 모자: 브랜드 id → 모자 행 id
+  context_ids?: Record<number, number>;
 }
 
 const PERMISSION_GROUPS = BRAND_MANAGER_PERMISSION_GROUPS;
@@ -307,9 +313,22 @@ const BrandStaffPage: React.FC = () => {
         brand_scope_all: !!u.brand_scope_all,
         managed_brand_ids: Array.isArray(u.managed_brand_ids) ? u.managed_brand_ids.map(Number) : [],
         linked: !!u.linked,
-        context_id: u.context_id ?? null
+        context_id: u.context_id ?? null,
+        context_ids: u.context_ids && typeof u.context_ids === 'object'
+          ? Object.fromEntries(Object.entries(u.context_ids).map(([k, v]) => [Number(k), Number(v)]))
+          : (u.linked && u.context_id ? { [Number(u.brand_id)]: Number(u.context_id) } : undefined)
       }));
-      setManagers(transformed);
+      // 연결(기존 아이디) 매니저는 사람당 한 줄 — 브랜드마다 같은 사람이 오므로 합친다(2026-12-14 회사 매니저)
+      const merged: Manager[] = [];
+      const linkedById = new Map<string, Manager>();
+      for (const m of transformed) {
+        if (!m.linked) { merged.push(m); continue; }
+        const prev = linkedById.get(m.id);
+        if (!prev) { linkedById.set(m.id, m); merged.push(m); continue; }
+        prev.managed_brand_ids = Array.from(new Set([...(prev.managed_brand_ids || []), ...(m.managed_brand_ids || [])]));
+        prev.context_ids = { ...(prev.context_ids || {}), ...(m.context_ids || {}) };
+      }
+      setManagers(merged);
     } catch (_) { /* silently fail */ }
   }, [brandId, ownedBrands]);
 
@@ -333,7 +352,21 @@ const BrandStaffPage: React.FC = () => {
       if (!res.ok) return;
       const body = await res.json();
       const arr = Array.isArray(body?.data) ? body.data : [];
-      setPendingInvites(arr.filter((x: any) => x.entity_type === 'brand' && x.role === 'Brand Manager'));
+      const rows: PendingInvite[] = arr.filter((x: any) => x.entity_type === 'brand' && x.role === 'Brand Manager');
+      // 사람당 한 줄(user_key) — 브랜드 이름·초대 id 를 모은다(2026-12-14)
+      const byKey = new Map<string, PendingInvite>();
+      const out: PendingInvite[] = [];
+      for (const r of rows) {
+        const key = r.user_key || `id${r.id}`;
+        const prev = byKey.get(key);
+        if (!prev) {
+          const row = { ...r, ids: [r.id], labels: r.label ? [r.label] : [] };
+          byKey.set(key, row); out.push(row); continue;
+        }
+        prev.ids = [...(prev.ids || []), r.id];
+        if (r.label) prev.labels = [...(prev.labels || []), r.label];
+      }
+      setPendingInvites(out);
     } catch (_) { /* silent */ }
   }, [isOwnerGeneral]);
 
@@ -359,12 +392,16 @@ const BrandStaffPage: React.FC = () => {
   const executeCancelInvite = async () => {
     if (!cancelInviteTarget) return;
     try {
-      const res = await fetch(`/api/context-requests/${cancelInviteTarget.id}`, {
-        method: 'DELETE', headers: { Authorization: `Bearer ${getAuthToken()}` }
-      });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        setErrorMessage(body.message || t('common:brandStaffPage.inviteCancelFailed', 'Could not cancel the invitation.'));
+      // 그 사람의 초대 전부를 한 번에(행마다 종전 DELETE)
+      for (const id of (cancelInviteTarget.ids && cancelInviteTarget.ids.length ? cancelInviteTarget.ids : [cancelInviteTarget.id])) {
+        const res = await fetch(`/api/context-requests/${id}`, {
+          method: 'DELETE', headers: { Authorization: `Bearer ${getAuthToken()}` }
+        });
+        if (!res.ok) {
+          const body = await res.json().catch(() => ({}));
+          setErrorMessage(body.message || t('common:brandStaffPage.inviteCancelFailed', 'Could not cancel the invitation.'));
+          break;
+        }
       }
       await fetchPendingInvites();
     } catch (error) {
@@ -377,12 +414,19 @@ const BrandStaffPage: React.FC = () => {
   const executeRemoveLinked = async () => {
     if (!removeLinkedTarget) return;
     try {
-      const res = await fetch(`/api/users/${removeLinkedTarget.id}/contexts/${removeLinkedTarget.context_id}`, {
-        method: 'DELETE', headers: { Authorization: `Bearer ${getAuthToken()}` }
-      });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        setErrorMessage(body.message || t('common:brandStaffPage.removeLinkedFailed', 'Could not remove this manager from the brand.'));
+      // 사람 단위 — 그 사람의 내 브랜드 모자 전부(행마다 종전 DELETE · 2026-12-14)
+      const ctxIds = removeLinkedTarget.context_ids && Object.keys(removeLinkedTarget.context_ids).length
+        ? Object.values(removeLinkedTarget.context_ids)
+        : [removeLinkedTarget.context_id];
+      for (const cid of ctxIds) {
+        const res = await fetch(`/api/users/${removeLinkedTarget.id}/contexts/${cid}`, {
+          method: 'DELETE', headers: { Authorization: `Bearer ${getAuthToken()}` }
+        });
+        if (!res.ok) {
+          const body = await res.json().catch(() => ({}));
+          setErrorMessage(body.message || t('common:brandStaffPage.removeLinkedFailed', 'Could not remove this manager from the brand.'));
+          break;
+        }
       }
       await fetchManagers();
     } catch (error) {
@@ -486,8 +530,37 @@ const BrandStaffPage: React.FC = () => {
     if (!editingManager) return;
     // 연결 계정 = 메뉴 권한만 — 모자 행 권한 수정(PUT /api/users/:id/contexts/:context_id, 브랜드 소유자 허용)
     if (editingManager.linked) {
+      if (editForm.brand_ids.length === 0) {
+        setFormError(t('common:brandStaffPage.linkedBrandsMin', 'Pick at least one brand'));
+        return;
+      }
       try {
-        const res = await fetch(`/api/users/${editingManager.id}/contexts/${editingManager.context_id}`, {
+        // 맡은 브랜드가 바뀌었으면 먼저(주인이 바로 · 다시 수락 없음 — 2026-12-14 회사 매니저)
+        const before = [...(editingManager.managed_brand_ids || [])].sort((a, b) => a - b).join(',');
+        const after = [...editForm.brand_ids].sort((a, b) => a - b).join(',');
+        if (isOwnerGeneral && before !== after) {
+          const br = await fetch(`/api/brands/linked-managers/${editingManager.id}/brands`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${getAuthToken()}` },
+            body: JSON.stringify({ brand_ids: editForm.brand_ids })
+          });
+          if (!br.ok) {
+            const errorData = await br.json().catch(() => ({}));
+            setFormError(errorData.message || 'Failed to update brands');
+            return;
+          }
+        }
+        // 권한은 남은 모자 하나로 보내면 서버가 회사 묶음 전부를 맞춘다
+        const keepCtx = editingManager.context_ids && editForm.brand_ids.map(b => editingManager.context_ids![b]).find(Boolean);
+        const ctxForPerm = keepCtx || editingManager.context_id;
+        if (!keepCtx && before !== after) {
+          // 남은 브랜드가 모두 새로 더한 것 — 목록을 다시 읽어 그 행으로 권한을 보낸다
+          await fetchManagers();
+          setShowEditModal(false);
+          setEditingManager(null);
+          return;
+        }
+        const res = await fetch(`/api/users/${editingManager.id}/contexts/${ctxForPerm}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${getAuthToken()}` },
           body: JSON.stringify({ permissions: editForm.permissions })
@@ -869,7 +942,7 @@ const BrandStaffPage: React.FC = () => {
                         <ManagerEmail>{inv.email}</ManagerEmail>
                       </DataTableCell>
                       <DataTableCell data-label={t('common:brandStaffPage.brands', 'Brands')} align="center">
-                        <span style={{ fontSize: '13px', color: '#4B5563' }}>{inv.label || '—'}</span>
+                        <span style={{ fontSize: '13px', color: '#4B5563' }}>{(inv.labels && inv.labels.length ? inv.labels.join(', ') : inv.label) || '—'}</span>
                       </DataTableCell>
                       <DataTableCell data-label={t('common:brandStaffPage.permissions')} align="center">
                         <PermissionTags>
@@ -913,7 +986,7 @@ const BrandStaffPage: React.FC = () => {
       <ConfirmModal
         isOpen={!!cancelInviteTarget}
         title={t('common:brandStaffPage.cancelInvite', 'Cancel invitation')}
-        message={t('common:brandStaffPage.cancelInviteConfirm', { email: cancelInviteTarget?.full_name || cancelInviteTarget?.email || '', brand: cancelInviteTarget?.label || '', defaultValue: 'Cancel the invitation for {{email}} to {{brand}}?' })}
+        message={t('common:brandStaffPage.cancelInviteConfirm', { email: cancelInviteTarget?.full_name || cancelInviteTarget?.email || '', brand: (cancelInviteTarget?.labels && cancelInviteTarget.labels.length ? cancelInviteTarget.labels.join(', ') : cancelInviteTarget?.label) || '', defaultValue: 'Cancel the invitation for {{email}} to {{brand}}?' })}
         onConfirm={executeCancelInvite}
         onCancel={() => setCancelInviteTarget(null)}
         confirmText={t('common:brandStaffPage.cancelInvite', 'Cancel invitation')}
@@ -924,7 +997,7 @@ const BrandStaffPage: React.FC = () => {
       <ConfirmModal
         isOpen={!!removeLinkedTarget}
         title={t('common:brandStaffPage.removeLinked', 'Remove from this brand')}
-        message={t('common:brandStaffPage.removeLinkedConfirm', { name: removeLinkedTarget?.name || '', brand: removeLinkedTarget?.brand_name || '', defaultValue: 'Remove {{name}} from {{brand}}? Their account is not deleted — only access to this brand ends.' })}
+        message={t('common:brandStaffPage.removeLinkedConfirm', { name: removeLinkedTarget?.name || '', brand: removeLinkedTarget ? brandScopeLabel(removeLinkedTarget) : '', defaultValue: 'Remove {{name}} from {{brand}}? Their account is not deleted — only access to this brand ends.' })}
         onConfirm={executeRemoveLinked}
         onCancel={() => setRemoveLinkedTarget(null)}
         confirmText={t('common:brandStaffPage.removeLinked', 'Remove from this brand')}
@@ -1046,8 +1119,31 @@ const BrandStaffPage: React.FC = () => {
         {editingManager && editingManager.linked && (
           <>
             <div style={{ fontSize: '13px', color: '#4B5563', marginBottom: '12px', lineHeight: 1.5 }}>
-              {t('common:brandStaffPage.linkedHint', 'This manager uses their own account (linked). Name, email and password belong to that account — here you can change which menus they see for this brand.')}
+              {t('common:brandStaffPage.linkedHint', 'This manager uses their own account (linked). Name, email and password belong to that account — here you can change which of your brands they work on and which menus they see.')}
             </div>
+            {isGeneral && ownedBrands.length > 1 && (
+              <div style={{ marginTop: '12px', padding: '16px', background: '#F1F4F8', borderRadius: '8px', border: '1px solid #C7CED6' }}>
+                <div style={{ fontSize: '14px', fontWeight: 600, color: '#0A2540', marginBottom: '12px' }}>
+                  {t('common:brandStaffPage.linkedBrands', 'Brands this manager works on')} *
+                </div>
+                <PermissionGrid>
+                  {ownedBrands.map(b => (
+                    <PermissionLabel key={b.id}>
+                      <input
+                        type="checkbox"
+                        checked={editForm.brand_ids.includes(b.id)}
+                        onChange={(e) => {
+                          const next = e.target.checked ? [...editForm.brand_ids, b.id] : editForm.brand_ids.filter(id => id !== b.id);
+                          setEditForm(prev => ({ ...prev, brand_ids: next }));
+                        }}
+                        style={{ accentColor: '#635BFF' }}
+                      />
+                      {b.name}
+                    </PermissionLabel>
+                  ))}
+                </PermissionGrid>
+              </div>
+            )}
             {renderPermissionCheckboxes(
               editForm.permissions,
               (updated) => setEditForm(prev => ({ ...prev, permissions: updated }))

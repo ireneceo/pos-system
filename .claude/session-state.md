@@ -1,5 +1,46 @@
 ## 현재 작업 상태
 
+### ✅ 완료: 연결(기존 아이디) 매니저 = «회사 매니저» 한 장 — Fable gate PASS (작업방 cdc3d1e5 · 2026-12-14 · 개발서버·미배포)
+- Irene: «매니저를 추가했는데 왜 다른 레스토랑 관리자까지 등록돼? … 브랜드매니저가 왜 레스토랑으로 들어가? 브랜드제너럴 관리페이지에 들어와야지 … 브랜드 선택한게 다같이 보여야 하는데 주문이 위드민만보이고»
+- 원인: 연결 매니저 자격이 브랜드마다 한 장(12-12 E7) → 초대 카드가 브랜드마다 · 카드 제목 = 브랜드 이름 · 들어가면 그 브랜드 하나만. 매장 관리자 자격이 새로 생기는 길은 없음(«with MIN Cafe — Restaurant Admin» 은 withmin1 본래 계정)
+- Fable 설계 .claude/fable-design-20261214-linked-manager-company-scope.md · 게이트 PASS .claude/fable-gate-20261214-linked-manager.md(마커 64cd14f390ce)
+- 바꾼 것: managerBrandScope(같은 주인 모자 묶음 = 범위) · userContexts(brandCompanyLabel·묶음 카드·syncCompanyHatPermissions) · context-requests(accept-group/decline-group · /mine group · /sent user_key) · users.js 권한 형제 맞춤 · brands-core(PUT /linked-managers/:userId/brands · 목록 맡은 브랜드) · auth.js 주석 1줄 · 화면 ContextSelectPage·HeaderContextSwitcher·contextMatch·BrandStaffPage · 4언어 · docs 2 · 새 테스트 linked-manager-company.test.js · health-check security 1건
+- 검사: jest 새 12/12(3회) · 회귀 111/111 · 고장주입 4/4 · health-check security 134/134 · verify-all --full 24/25(✗ 배포 준비 = 배포 준비 방 몫) · mount sweep 크래시 0 · e2e brand-manager-invite 3회 연속 4/4(착지 /pos/brand/dashboard) · typecheck 신규 0 · i18n · print-guard 8/8 · design-guard 신규 0 · 마이그 0
+- 확인 못 함: 운영 브랜드 1·2·13 주인이 같은지·withmin1 모자 권한 값(배포 준비 방: 운영 읽기 1회 — 다르면 카드가 회사별로 갈림을 Irene 보고에) · 알림 실제 건수 DB 단언 · 폰 폭 실브라우저
+- 다음 «보기만/수정까지»(cbb2a649) 구현 때 같은 수정 창에서: ① 맡은 브랜드를 전부 새 브랜드로 바꾸며 권한도 바꾸면 권한 변경이 버려짐 → 브랜드 저장 뒤 다시 읽어 남은 행으로 권한 보내기 ② 브랜드 체크칸 표시(isGeneral)·저장(isOwnerGeneral) 조건 하나로 (Fable 지시)
+- 운영 반영: 다음 배포 때 — 배포 뒤 withmin1 로그인하면 대기 초대 2장이 «GIT Consulting» 카드 1장 → 수락 한 번 → 세 브랜드 같이
+
+### 🔄 진행 중: 브랜드 매니저 메뉴 권한 «보기만 / 수정까지» 나누기 (작업방 cbb2a649 · 2026-12-14)
+- Irene: «브랜드제너럴에서 매니저를 추가하면 이런 기능이 있는데. 읽기만하거나 수정까지 하거나 하는 권한이 나눠져야 할 것 같은데.»
+- 사실: 메뉴 키 7개는 지금 사이드바 표시 전용(서버 강제 미착수 — docs/ROLES_AND_PERMISSIONS.md §3)
+- Fable 설계 받음 → .claude/fable-design-20261214-brand-manager-read-write.md (Irene 질문 없음 · 끝난 뒤 Fable 게이트 1회 필요)
+- 설계 요지: 메뉴마다 끔/보기만/수정까지 · 저장 = 같은 배열에 'products'(수정까지·옛 뜻 그대로) / 'products:view'(보기만) · 마이그 없음 · 서버가 매니저의 쓰기를 authenticateToken 한 곳 + 경로 표로 막음 · 화면 공용 고르기 부품 3곳 · 푸드코트 매니저·꺼진 메뉴 읽기 막기는 다음 건
+- 고친 코드 없음(작업기록만)
+
+### 답 기다림: 운영 매니저 권한 값 읽기(읽기 전용) 허락 (작업방 cbb2a649 · 2026-12-14)
+- 무엇을: 설계 0단계 — 운영 DB 에서 Brand Manager 의 users.permissions · user_contexts.permissions 값 분포와 7키 밖 값이 있는지 읽기만(쓰기 없음). 스크립트 $CLAUDE_JOB_DIR/tmp/bm-perms.js
+- 왜: 운영 접속 허락 창에서 3분 넘게 멈춰 상황판이 창을 닫음(실행 안 됨 — 운영 /tmp 에 파일이 올라갔는지는 확인 못 함 · 올라갔어도 읽기 스크립트, 다음 실행 때 rm 함)
+- 답이 오면: 결과 확인 → 7키 밖 값이 있으면 Fable 에 전달 · 없으면 설계 §6 1~6단계 구현(서버 판정·경로 표·전수 검사·게이트·health-check·화면·빌드 1회·verify-all --full·Fable 게이트)
+
+### ✅ 완료: 외부 공급업체 «상품 주문 링크» — Fable gate PASS (작업방 3480e58b · 2026-12-14 · 개발서버·미배포)
+- Irene: «외부공급업체 중 온라인발주를 받는 곳에는 상품주문링크 넣어야 하는데 이거 보완 가능해? Mak'Cik 여기에서 상품링크 넣어야 하거든 모든 레스토랑» → 운영 읽기 허락 «권고대로»
+- 운영 읽기(바꾼 것 없음): Mak'Cik = 업체 27 한 벌(매장 10 with MIN Cafe 등록 · 상품 1개 ARYZTA Croissant · 복사본 없음) → 상품에 한 번 넣으면 그 업체 쓰는 곳 모두에 보임. 브랜드 «매장에 공유» 복사본도 copySupplierToStore 가 칸째 복사(order_url 포함)
+- 바꾼 것: supplier_products.order_url(VARCHAR 1000 · 마이그 migrate-supplier-product-order-url.js · 레지스트리 deploy) · utils/orderUrl.js(http/https 만 · 앞에 없으면 https://) · supplier-directory.js(buildProductFields · 카탈로그 응답) · sellerProductIdentity(발주 줄 seller_product_order_url) · 프론트 ExternalSupplierProductFields «Online order link» 칸(3곳 공용) · OrderOnlineLink.tsx «Order online ↗»(공급업체 상세 카드 · 발주 대기 줄 · 발주 상세 줄) · supplierDirectory 4언어
+- 검사: 실호출 10/10(저장·https 붙임·읽기 3경로·칸 없이 수정 = 유지·javascript:/data: 400·빈 값 = 지움·삭제) · 발주 줄 붙임 확인(원복) · jest order-url 12/12 + 고장주입(프로토콜 검사 끔 → 1건 실패 → 원복) · typecheck 신규 0 · print-guard 8/8 · design-guard 신규 0 · 마이그 레지스트리 · i18n 통과 · 빌드 1회
+- verify-all --full 24/25(✗ deploy-ready = 배포 기록·SW 버전 — 배포 준비 방 몫) · health-check 전체 통과 · mount sweep 크래시 0
+- Fable gate PASS(.claude/fable-gate-20261214-supplier-order-url.md · 마커 f353a371ef43) — 실호출로 ?·#·'·-- 섞인 쇼핑몰 주소 201 확인 · 수정 폼 3곳 값 안 지워짐 · 매장 복사본에 칸 따라감
+- 확인 못 함: 실브라우저로 칸 입력·링크 클릭 · https:// 없이 포트만 쓴 주소(makcik.com:8080/x)는 400(앞에 https:// 쓰면 됨)
+- 운영 반영: 다음 배포 때(마이그 1 · 칸 추가만) → 배포 뒤 with MIN Cafe(매장 10) 관리자가 Mak'Cik 상품(ARYZTA Croissant)에 링크 넣기. 다른 매장도 Mak'Cik 을 쓰면 그 매장 자기 업체 상품에 넣음(외부 업체는 매장별 등록)
+
+### 답 기다림: 매장 29 세트 2개를 «Combo SET» 로 되돌릴 방법 (작업방 4417c26d · 2026-12-14)
+- Irene: «https://purplehere.com/restaurant/29/menu 여기에 SET로 카테고리 들어있던 브랜드메뉴들이 세트로 카테고리로 안들어와. 브랜드제너럴이 세트메뉴 카테고리 설정해도 레스토랑 메뉴로는 카테고리 안 이어지는 것 같고, 그리고 레스토랑 메뉴에 세트메뉴 보이는데 카테고리 설정이 안돼. 체크해줘.» → 운영 읽기 허락 «권고대로»
+- 운영 읽기 결과(바꾼 것 없음): 매장 29 = 브랜드 13 «K-DINE Noodles»(보내기 멈춤 아님 · 자동 배포) · 브랜드 세트 2개(389 Tteokbokki SET · 390 Combo SET) 카테고리 = «Combo SET»(잠금 없음 · 브랜드에서 마지막 수정 11-10) · 매장 28 은 두 세트 모두 «Combo SET» 정상 · 매장 29 는 상품 974·975 가 «50%⬇»(12-14 11:14:22 UTC 새로 만든 매장 자체 카테고리) 에 있고 «Combo SET» 칸(162)은 비어 있음
+- 활동 기록: 12-14 11:08~11:15 user 23(Brand General 계정)이 매장 29 에서 단품 6개 복사 → «50%⬇ …» 이름 · 11:14:22 카테고리 «50%⬇» 만듦 · 같은 초에 세트 2개의 카테고리가 «50%⬇» 로 바뀜(그 2개 수정 기록은 없음 — 어느 코드가 옮겼는지 못 찾음: categories.js 만들기·menu.js 수정·브랜드 푸시·DB 연쇄·운영 로그 모두 해당 없음)
+- 브랜드→매장이 «안 이어지는» 까닭: 브랜드 푸시는 브랜드 메뉴를 저장할 때만 나간다. 11-10 뒤로 브랜드 세트 저장이 없어 매장 29 의 바뀐 값이 그대로 남음(브랜드 카테고리 설정은 «Combo SET» 로 맞음)
+- «매장 화면에서 카테고리 안 바뀜»: 개발서버 실브라우저(데모 매장 38 · 레스토랑 관리자)로 세트 수정 창 → 카테고리 바꿔 저장 = 됨(DB 바뀜 확인 후 원복) · 운영 계정(user 23, Brand General 이 매장 화면에 들어간 경우)은 재현 못 함 — 확인 못 함
+- 답이 오면: A) 운영 products 974·975 category «50%⬇»→«Combo SET» 2줄(트랜잭션 · 전후 SELECT) B) BG 가 브랜드 메뉴에서 두 세트 저장(자동 푸시가 매장 28·29 모두 «Combo SET» 으로 맞춤) C) 매장에서 직접
+- 고친 파일 없음(조사만 · 임시 e2e 파일 지움)
+
 ### ✅ 완료: 메뉴 시간 스케줄 «모바일 / 계산대 / 둘 다» 고르기 — Fable gate PASS (작업방 b9dd9566 · 2026-12-14)
 - Irene: «스케줄로 메뉴 할인하는 기능을 모바일메뉴와 포스에 둘다 적용할지 각각할지 선택하게 해줘»
 - Fable 설계 받음(.claude/fable-design-20261214-schedule-channel.md) → 구현 끝 · Irene 질문 없음
@@ -11,15 +52,33 @@
 - 확인 못 함(브라우저 미측정): 옵션 버튼 안 열림 · 창 안으로 바뀌면 30초 안에 풀림 · 길게 눌러 품절 · ko/zh/ms 표시 · 담긴 줄 주문 전송 · 메뉴관리에 시간 밖 항목 그대로
 - 운영 반영: 다음 배포 때 · thefire «LUNCH MENU» 를 POS 에도 걸려면 배포 뒤 매장 관리자가 설정 › Mobile Order 카테고리 스케줄에서 «POS» 또는 «모두» 선택
 
-### 답 기다림: 누들 IOI(운영 매장 29) 인쇄 기록 읽기 허락 + 인쇄 실패 안내 위치 (작업방 57f0978a · 2026-12-14)
-- 무엇을: ① 운영 DB 읽기만(매장 29 인쇄 실패·기기·프린터 설정) 명령 허락 ② 빨간 «Kitchen auto-print failed…» 안내를 프린터 설정 화면에만 둘지
-- 왜: ① 운영 접속 명령이 허락 창에서 멈춤(실행 안 됨) — 정기 점검 기록엔 29 «print_failures critical(192.168.0.160 failed 10건 · 앱 인쇄 성공 72)»·«기기 5대 자동인쇄 켬» 이 떠 있어 «잘 쓰고 있다» 와 어긋나는지 확인 필요 ② 지금 안내는 App.tsx 전역(AutoPrintFailureBanner.tsx)이라 어느 화면에서나 뜸. 인쇄 규칙 6(«자동인쇄 실패는 POS 에 보여야 함» · docs/PRINT_RULES_MATRIX.md)과 부딪힘
-- 답이 오면: ① 스크립트 $CLAUDE_JOB_DIR/tmp/pw29.js 그대로 읽기 실행 → 오탐인지(다른 기기가 실패·한 기기가 성공) 판정해 보고 ② 안내를 프린터 설정 화면(+진단 칸)에서만 보이게 · 다른 화면은 안 띄움(인쇄 보호 파일 무접촉 · 표시만) → 빌드 1회·검사
+### ✅ 완료: 설정 › Mobile Order 카드 정리 (작업방 372ed788 · 2026-12-14 · 개발서버·미배포)
+- 결과: 1440폭 페이지 길이 3681→2953px · 큰 빈칸 없어짐 · 링크 칸이 반폭이라 잘리던 주소 → 줄바꿈 상자 · 폰(390)은 한 줄로 쌓임 · 화면 오류 0
+- 검사: 빌드 2회(주소 잘림 발견 후 1회 더) · verify-all --full 24/25(✗ deploy-ready = SW 버전·배포 기록 — 배포 준비 방 몫) · mount sweep 크래시 0 · health-check 통과 · print-guard 8/8 · design-guard 신규 0 · i18n 통과 · 민감 diff 비대상 · Fable 안 씀(설정 화면 배치·문구, 동작 무변경)
+- Irene: «https://purplehere.com/restaurant/29/settings?tab=mobileOrder 여기 카드들 정리 좀 해줘. 엉망이야» — 아래 4c6c58dd «어느 카드» 질문의 답(C 앱 화면)과 같은 일로 봄
+- 실측(데모 38, 1440폭): 높이 제각각 카드가 줄 맞춤 격자라 «표시 옵션» 옆 847px·«카테고리 시간 제한» 아래 큰 빈칸 · 주문 유형과 유형별 설정이 흩어짐 · 한국어 화면에 영어 문구 17곳
+- 바꾼 것: SettingsPage.tsx Mobile Order 탭만 — 링크 카드 2장 나란히 · 일시 중단 한 줄 · 두 기둥(왼쪽 주문 유형→픽업/포장/배달 설정→주문 처리→빠른 주문 · 오른쪽 표시 옵션→애드온 추천→알림) · 시간 제한 2장 그대로 · 문구 t() + 4언어 settings.json(settingsPage.mobileCards.*) · 설정 동작·저장 무변경
+
+### ✅ 끝남(이전): «카드 정리» — 어느 카드인지 (작업방 4c6c58dd · 2026-12-14) — Irene 답 «레이아웃 카드들 배치» = 작업방 372ed788 가 이미 한 설정 › Mobile Order 카드 배치 정리와 같은 일 · 이 방은 고친 파일 없음
+- 무엇을: Irene «여기 카드들 정리 좀 해줘. 다 엉망이야.» 의 «카드» 가 A) 상황판 맨 위 19장(18장이 PlanQ·Lingo·서버) B) 상황판 PurpleHere 6장 C) 앱 화면 카드 중 어느 것인지
+- 왜: 첨부·주소 없음. B 는 실측상 정돈됨(끝난 일 4·답 기다림 1·이 방 1 · 끝난 일 목록 미확인 0). A 는 다른 솔루션 카드라 이 방이 못 건드림
+- 답이 오면: A → 서버 방에 맡기라고 안내 · B → 다시 볼 기준을 받아 정리 · C → 그 화면 조사·수정
 - 고친 파일 없음(조사만)
-**마지막 업데이트:** 2026-12-14 (/개발완료 · 작업방 b9dd9566)
-**작업 상태:** 완료 — 메뉴 시간 스케줄 «적용할 곳»(모바일·키오스크 / POS / 둘 다) (Fable PASS · 개발서버·미배포)
+
+### ✅ 완료: 인쇄 실패 안내는 프린터 설정에만 · 누들 IOI(매장 29) 프린터 확인 [Claude Code · 작업방 57f0978a · 2026-12-14 · 개발서버·미배포]
+- Irene: «이런 안내문구는 프린터설정에만 나와야지 (Kitchen auto-print failed…) · 누들 ioimall 프린터 설정이 문제가 있어? 잘 쓰고 있다는데» → «권고대로»
+- 바꾼 것: AutoPrintFailureBanner.tsx — 실패는 어디서든 듣고 기억, 보여 주는 곳은 /restaurant/:id/settings?tab=printer 뿐 · docs/PRINT_RULES_MATRIX.md 규칙 6·실패 알림 줄 · 새 e2e autoprint-banner-printer-only.spec.js. 인쇄 보호 파일 무접촉(print-guard 8/8)
+- 검사: 빌드 1회 · e2e 3회 연속 3/3(다른 화면 안 보임 → 프린터 탭 보임 → 대시보드 안 보임) · design-guard 신규 0 · 고장주입 안 함(프론트 재빌드 2회 필요) · verify-all --full 23/25(✗ health = DB 연결 수 초과로 끊김 → 단독 재실행 570/570 통과 · ✗ 배포 준비 기록 = 배포 준비 방 몫) · mount sweep 크래시 0 · 타입 신규 0 · i18n 통과
+- 매장 29 운영 읽기(Irene 터미널 실행 · 쓰기 없음 · 2026-12-14 13:06 UTC): 7일 주문 105 · 안 찍힌 주문 0 → 실제로 잘 쓰는 중. 실패는 안드로이드 앱 0.3.4(태블릿 192.168.0.135)가 192.168.0.160:9100 에 못 붙은 것 — 12-08 9 · 12-09 2 · 12-12 10(04:23~04:24 UTC 16초 몰림) · 12-13~14 0. 지킴이 print_failures 12-13 05:07 풀림
+- 남은 경고(문제 아님): ① 자동인쇄 켠 기기 5(브라우저 기록 4 = 같은 태블릿 새 기기번호 가능 · 중복 티켓 근거 없음) ② 앱 0.3.4(기준 0.4.1) ③ 기기 칸(ws_default) 영수증 프린터가 옛 «qztray 192.168.0.160» 그대로 — 매장 방식은 rawbt. 매장 설정이라 손대지 않음
+- 운영 반영: 다음 배포 때
+
+**마지막 업데이트:** 2026-12-14 (/개발완료 · 작업방 cdc3d1e5)
+**작업 상태:** 완료 — 연결 매니저 = «회사 매니저» 한 장 (Fable PASS · 개발서버·미배포) + 외부 공급업체 주문 링크(3480e58b) · 인쇄 실패 안내 프린터 탭만(57f0978a) · Mobile Order 카드 정리(372ed788) 묶음 커밋
 
 ### 완료된 작업 (이번 묶음)
+- [Claude Code] 연결(기존 아이디) 브랜드 매니저 = «회사 매니저» 한 장 — 초대 카드 1장·수락 한 번 · 회사 카드 1장 · 브랜드 관리 화면에서 맡은 브랜드 같이 · 주인이 맡은 브랜드 바로 고치기 (작업방 cdc3d1e5 · Fable 설계+게이트 PASS · 마이그 0)
+- [Claude Code] 외부 공급업체 상품 주문 링크(3480e58b · Fable PASS · 마이그 1) · 인쇄 실패 안내 프린터 탭만(57f0978a) · 설정 › Mobile Order 카드 정리(372ed788)
 - [Claude Code] 메뉴 시간 스케줄 «적용할 곳» — 카테고리·메뉴 스케줄마다 모바일·키오스크 / POS / 둘 다 · POS 시간 밖 메뉴 회색·못 담음 · 기존 스케줄은 모바일만 (작업방 b9dd9566 · Fable 설계+게이트 PASS · print-guard bless · 마이그 0)
 - [Claude Code] 출퇴근 고치기 요청(직원 → 관리자 승인/반려) · 16시간 넘게 열린 기록 놓아 주기 · How 배지 · 급여 «확인할 것» 2줄 (작업방 5d0a836c · Fable 설계+게이트 PASS · 마이그 1)
 - [Claude Code] 개인정보처리방침 «알림 토큰(Google FCM)» 4언어 · mobile-app/store app-content·data-safety·app-access · google-services.json (작업방 bcb7da43)
@@ -29,6 +88,7 @@
 - ✅ 안드로이드 앱 알림(FCM) — Play 내부 테스트 0.5.0 출시(12-13) · 운영 FCM 열쇠·.env 2줄 들어감(12-13 Irene 명령 · isConfigured true · 운영 /api/health 200) · 남은 것: 폰 확인(Irene 판단) → 다음 배포(방침 알림 토큰 문장) 뒤 Data safety 제출 → 프로덕션 트랙 · google-services.json 은 /개발완료 때 커밋 (작업방 bcb7da43)
 
 ### 다음 확정 작업
+- 배포 준비 방: 운영 읽기 1회 — 브랜드 1·2·13 owner_id 같은지 · withmin1 모자·대기 초대(다르면 Irene 보고에 «카드가 회사별로 갈림») [cdc3d1e5 Fable 지시]
 - 매니저 «수정»(PUT /api/brands/:id/staff/:userId) 길이 초과 시 4칸 모두 500 «Data too long» — POST 와 같은 검사를 공용 함수로 묶어 PUT 에도(Fable 권고 · 작은 수정이라 Fable 재호출 불필요) [eb65eabd 실측]
 - 기록만: 공용 PhoneInput 이 onChange 로 자르지 않은 값을 넘김(33곳) · 아이디 배열로 보내면 500 · health-check [po] 9건 한 번 실패 원인 미확정
 

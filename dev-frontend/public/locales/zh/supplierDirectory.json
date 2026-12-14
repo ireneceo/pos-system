@@ -275,7 +275,11 @@
       "applySwitch": "切换并删除",
       "applyUnlink": "解除关联并删除",
       "check": "预览"
-    }
+    },
+    "orderUrl": "在线订购链接",
+    "orderUrlPlaceholder": "https://…（订购此商品的页面）",
+    "orderUrlHint": "仅适用于接受在线订购的供应商。采购单中会显示指向此页面的“在线订购”链接。",
+    "orderOnline": "在线订购"
   },
   "common": {
     "save": "保存",

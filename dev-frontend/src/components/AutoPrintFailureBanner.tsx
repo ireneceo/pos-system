@@ -1,7 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { printerHelpKey } from '../utils/printerHelpHint';
+
+// 2026-12-14 Irene «이런 안내문구는 프린터설정에만 나와야지» — 실패는 어디서든 계속 듣되(놓치지 않게)
+// 보여 주는 곳은 매장 설정 › 프린터 탭뿐. 계산대·주문 화면 위에는 띄우지 않는다.
+// 실제로 안 찍힌 주문은 인쇄 지킴이(services/printWatch · 매시)와 «인쇄 대기» 숫자가 따로 잡는다.
+export const isPrinterSettingsScreen = (pathname: string, search: string): boolean => {
+  if (!/\/settings\/?$/.test(pathname || '')) return false;
+  try { return new URLSearchParams(search || '').get('tab') === 'printer'; } catch { return false; }
+};
 
 /**
  * AutoPrintFailureBanner — PRINT_RULES_MATRIX rule 6: when an auto-print fails,
@@ -35,6 +44,7 @@ const failKey = (scope?: string, orderNumber?: string) => `${scope || ''}|${orde
 const AutoPrintFailureBanner: React.FC = () => {
   const { t } = useTranslation('common');
   const { user } = useAuth();
+  const location = useLocation();
   const [fail, setFail] = useState<{ orderNumber?: string; scope?: string; at: number } | null>(null);
   // key → suppress-until timestamp. Dismiss puts the current failure's key here.
   const dismissedRef = useRef<Map<string, number>>(new Map());
@@ -67,6 +77,7 @@ const AutoPrintFailureBanner: React.FC = () => {
   }, []);
 
   if (!fail) return null;
+  if (!isPrinterSettingsScreen(location.pathname, location.search)) return null;
 
   const scopeLabel = fail.scope === 'bill'
     ? t('printFailBanner.scopeBill', 'Receipt')

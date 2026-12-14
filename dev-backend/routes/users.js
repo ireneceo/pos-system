@@ -1609,6 +1609,13 @@ router.put('/:id/contexts/:contextId', authenticateToken, async (req, res) => {
       grantedBy: req.user.id
     });
     if (!result.ok) return res.status(result.status).json({ success: false, message: result.message });
+    // 브랜드 매니저 모자 — 권한은 사람×회사에 하나: 같은 주인의 형제 행도 같은 값(2026-12-14 회사 매니저 §3.4)
+    if (userContexts.isBrandManagerHat(rows[0].entity_type, rows[0].role)) {
+      const [[b]] = await _seq.query('SELECT owner_id FROM brands WHERE id = :e', { replacements: { e: rows[0].entity_id } });
+      if (b && b.owner_id != null) {
+        await userContexts.syncCompanyHatPermissions({ userId: uid, ownerId: b.owner_id, permissions: norm.permissions });
+      }
+    }
 
     logActivity(req, {
       action_type: 'update',

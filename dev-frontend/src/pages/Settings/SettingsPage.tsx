@@ -124,6 +124,25 @@ const SettingsGrid = styled.div`
   }
 `;
 
+/* Mobile Order 탭 — 두 기둥 쌓기(2026-12-14). 칸마다 카드가 위에서부터 붙어 쌓여 옆 칸 높이 차이로 빈 구멍이 생기지 않는다. 폰에서는 한 줄. */
+const MobileOrderColumns = styled.div`
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+
+  @media (max-width: 768px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+`;
+
+const MobileOrderColumn = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+`;
+
 const SettingsCard = styled.div`
   background: white;
   padding: 24px;
@@ -5075,18 +5094,17 @@ const SettingsPage: React.FC = () => {
             <>
               <SettingsGrid>
                 {restaurantSlug && (
-                  <SettingsCard style={{ gridColumn: '1 / -1' }}>
+                  <SettingsCard>
                     <CardTitle>{t('settings:settingsPage.mobileOrderAccess')}</CardTitle>
                     <p style={{ color: '#4B5563', marginBottom: '16px', fontSize: '14px' }}>
                       {t('settings:settingsPage.mobileOrderAccessHint')}
                     </p>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '20px', flexWrap: 'wrap' }}>
                       <div style={{ flex: 1, minWidth: 280 }}>
-                        <Input
-                          readOnly
-                          value={`${tableSettings.qrCodeBaseUrl}/mobile/${restaurantSlug}`}
-                          style={{ fontSize: '13px', fontFamily: 'monospace', background: '#F8F9FC' }}
-                        />
+                        {/* 2026-12-14 카드가 반폭이 되어 한 줄 입력칸이면 주소 끝이 잘림 — 줄바꿈되는 읽기 전용 상자로 */}
+                        <div style={{ fontSize: '13px', fontFamily: 'monospace', background: '#F8F9FC', border: '1px solid #C7CED6', borderRadius: '8px', padding: '10px 12px', color: '#0A2540', wordBreak: 'break-all', userSelect: 'all' }}>
+                          {`${tableSettings.qrCodeBaseUrl}/mobile/${restaurantSlug}`}
+                        </div>
                         <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
                           <button type="button"
                             type="button"
@@ -5120,18 +5138,17 @@ const SettingsPage: React.FC = () => {
                     2026-09-12 Irene: 「모바일오더하는 링크만 있는데?」 — 이 링크가 Tables & QR 탭의
                     QR 묶음에 묻혀 있어 아무도 못 찾았다. 손님에게 보내는 주소는 **한자리에** 둔다. */}
                 {restaurantSlug && (
-                  <SettingsCard style={{ gridColumn: '1 / -1' }}>
+                  <SettingsCard>
                     <CardTitle>{t('settings:settingsPage.entryCards.menuBoardLabel', 'Online menu (view only)')}</CardTitle>
                     <p style={{ color: '#4B5563', marginBottom: '16px', fontSize: '14px' }}>
                       {t('settings:settingsPage.entryCards.menuBoardDesc', 'Share anywhere for promotion. Shows the menu and options only — no ordering, no customer details.')}
                     </p>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '20px', flexWrap: 'wrap' }}>
                       <div style={{ flex: 1, minWidth: 280 }}>
-                        <Input
-                          readOnly
-                          value={`${tableSettings.qrCodeBaseUrl}/mobile/${restaurantSlug}?menu=1`}
-                          style={{ fontSize: '13px', fontFamily: 'monospace', background: '#F8F9FC' }}
-                        />
+                        {/* 2026-12-14 카드가 반폭이 되어 한 줄 입력칸이면 주소 끝이 잘림 — 줄바꿈되는 읽기 전용 상자로 */}
+                        <div style={{ fontSize: '13px', fontFamily: 'monospace', background: '#F8F9FC', border: '1px solid #C7CED6', borderRadius: '8px', padding: '10px 12px', color: '#0A2540', wordBreak: 'break-all', userSelect: 'all' }}>
+                          {`${tableSettings.qrCodeBaseUrl}/mobile/${restaurantSlug}?menu=1`}
+                        </div>
                         <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
                           <button
                             type="button"
@@ -5193,107 +5210,15 @@ const SettingsPage: React.FC = () => {
                   )}
                 </SettingsCard>
 
-                {/* Quick Order + Mobile Order Alerts — paired side by side (2-col). */}
+                {/* 2026-12-14 카드 정리(Irene «카드들 정리 좀 해줘. 엉망이야»): 줄 맞춤 격자 대신 두 기둥으로 쌓는다 —
+                    높이 제각각 카드가 옆 칸에 큰 빈 구멍을 만들던 것 해소 · 왼쪽 = 주문 받기(유형·유형별 설정·처리·빠른 주문) · 오른쪽 = 손님 화면·알림. */}
                 <div style={{ gridColumn: '1 / -1' }}>
-                <SettingsGrid>
-                <SettingsCard>
-                  <CardTitle>{t('settings:settingsPage.quickOrder')}</CardTitle>
-                  <p style={{ color: '#4B5563', marginBottom: '16px', fontSize: '14px' }}>
-                    Allow customers to order without providing contact information
-                  </p>
-                  <Toggle>
-                      <ToggleLabel>
-                        <span>{t('settings:settingsPage.allowQuickOrder')}</span>
-                        <span style={{ fontSize: '12px', color: '#6B7280', fontWeight: 400, marginLeft: '8px' }}>(No customer info required)</span>
-                      </ToggleLabel>
-                      <AutoSaveField ref={mobileOrderQuickOrderRef} onSave={handleSave} type="toggle">
-                      <ToggleSwitch>
-                        <ToggleInput type="checkbox" checked={operationSettings.allowQuickOrder !== false}
-                          onChange={(e) => { setOperationSettings(prev => ({ ...prev, allowQuickOrder: e.target.checked })); mobileOrderQuickOrderRef.current?.triggerSave(); }} />
-                        <ToggleSlider />
-                      </ToggleSwitch>
-                      </AutoSaveField>
-                    </Toggle>
-                  <p style={{ color: '#6B7280', fontSize: '12px', marginTop: '8px' }}>
-                    {operationSettings.allowQuickOrder !== false
-                      ? 'Customers can place orders without entering their name or phone number'
-                      : 'Customers must sign in as Guest or Member to place an order'}
-                  </p>
-                  {operationSettings.allowQuickOrder !== false && (
-                    <div style={{
-                      marginTop: '12px',
-                      padding: '12px 14px',
-                      background: '#EEF2FF',
-                      border: '1px solid #C7D2FE',
-                      borderRadius: '8px',
-                      color: '#3730A3',
-                      fontSize: '13px',
-                      lineHeight: 1.5
-                    }}>
-                      {t('settings:settingsPage.quickOrderCallout')}
-                    </div>
-                  )}
-                </SettingsCard>
-
-                <SettingsCard>
-                  <CardTitle>{t('settings:settingsPage.mobileOrderAlerts', 'Mobile Order Alerts')}</CardTitle>
-                  <p style={{ color: '#4B5563', marginBottom: '16px', fontSize: '14px' }}>
-                    {t('settings:settingsPage.mobileOrderAlertsHint', 'How staff are notified when a new mobile/QR order arrives. Sidebar badge and Floor Plan dot are always shown.')}
-                  </p>
-                  <Toggle>
-                    <ToggleLabel>{t('settings:settingsPage.alertBannerOnAllPages', 'Show notification banner on all pages')}</ToggleLabel>
-                    <AutoSaveField onSave={handleSave} type="toggle">
-                      <ToggleSwitch>
-                        <ToggleInput
-                          type="checkbox"
-                          checked={operationSettings.mobileOrderAlerts?.bannerEnabled !== false}
-                          onChange={(e) => {
-                            setOperationSettings(prev => ({
-                              ...prev,
-                              mobileOrderAlerts: { ...(prev.mobileOrderAlerts || { bannerEnabled: true, soundEnabled: true, soundType: 'bell' }), bannerEnabled: e.target.checked }
-                            }));
-                          }}
-                        />
-                        <ToggleSlider />
-                      </ToggleSwitch>
-                    </AutoSaveField>
-                  </Toggle>
-                  <p style={{ color: '#6B7C93', fontSize: '13px', marginTop: '8px' }}>
-                    {t('settings:settingsPage.mobileAlertSoundMoved', 'The new-order alert sound is now set in Operations → Order Notification Sounds (shared across all screens).')}
-                  </p>
-                </SettingsCard>
-                </SettingsGrid>
-                </div>
-
-                {/* #11c 모바일 애드온(크로스셀) 추천 마스터 토글 */}
-                <SettingsCard>
-                  <CardTitle>{t('settings:settingsPage.crossSell', 'Add-on Recommendations')}</CardTitle>
-                  <p style={{ color: '#4B5563', marginBottom: '16px', fontSize: '14px' }}>
-                    {t('settings:settingsPage.crossSellHint', 'Show a "You might also like" suggestion (e.g. desserts, drinks) after a customer adds an item on mobile ordering.')}
-                  </p>
-                  <Toggle>
-                    <ToggleLabel>
-                      <span>{t('settings:settingsPage.crossSellEnable', 'Show add-on recommendations')}</span>
-                    </ToggleLabel>
-                    <AutoSaveField ref={crossSellEnabledRef} onSave={handleSave} type="toggle">
-                      <ToggleSwitch>
-                        <ToggleInput type="checkbox" checked={operationSettings.crossSellEnabled === true}
-                          onChange={(e) => { setOperationSettings(prev => ({ ...prev, crossSellEnabled: e.target.checked })); crossSellEnabledRef.current?.triggerSave(); }} />
-                        <ToggleSlider />
-                      </ToggleSwitch>
-                    </AutoSaveField>
-                  </Toggle>
-                  <p style={{ color: '#6B7280', fontSize: '12px', marginTop: '8px' }}>
-                    {operationSettings.crossSellEnabled === true
-                      ? t('settings:settingsPage.crossSellOnHint', 'Recommendations are shown. Items from the same category as the viewed product are skipped automatically.')
-                      : t('settings:settingsPage.crossSellOffHint', 'No add-on suggestions are shown on mobile ordering.')}
-                  </p>
-                </SettingsCard>
-
+                <MobileOrderColumns>
+                <MobileOrderColumn>
                 <SettingsCard>
                   <CardTitle>{t('settings:settingsPage.orderTypes')}</CardTitle>
                   <p style={{ color: '#4B5563', marginBottom: '16px', fontSize: '14px' }}>
-                    Enable or disable order types for mobile ordering
+                    {t('settings:settingsPage.mobileCards.orderTypesHint', 'Choose which order types customers can use on mobile ordering')}
                   </p>
                   <Toggle>
                       <ToggleLabel>
@@ -5357,9 +5282,9 @@ const SettingsPage: React.FC = () => {
                     </Toggle>
                   <Toggle>
                       <ToggleLabel>
-                        Reservation
+                        {t('settings:settingsPage.mobileCards.reservation', 'Reservation')}
                         <span style={{ fontSize: 12, color: '#6B7280', fontWeight: 400, marginLeft: 8 }}>
-                          (Customers can book a table from mobile order page)
+                          ({t('settings:settingsPage.mobileCards.reservationHint', 'Customers can book a table from the mobile order page')})
                         </span>
                       </ToggleLabel>
                       <AutoSaveField
@@ -5410,49 +5335,9 @@ const SettingsPage: React.FC = () => {
                       fontSize: '13px',
                       lineHeight: 1.5
                     }}>
-                      <strong>⚠ Mobile ordering is now disabled.</strong> Customers scanning your QR code will see a "currently unavailable" message instead of the order page. Enable at least one order type to accept mobile orders.
+                      <strong>{t('settings:settingsPage.mobileCards.allTypesOffTitle', 'Mobile ordering is now disabled.')}</strong> {t('settings:settingsPage.mobileCards.allTypesOffBody', 'Customers scanning your QR code will see a "currently unavailable" message instead of the order page. Enable at least one order type to accept mobile orders.')}
                     </div>
                   )}
-                </SettingsCard>
-
-                <SettingsCard>
-                  <CardTitle>{t('settings:mobileOrder.orderProcessingTitle')}</CardTitle>
-                  <p style={{ color: '#4B5563', marginBottom: '16px', fontSize: '14px' }}>
-                    {t('settings:mobileOrder.orderProcessingDesc')}
-                  </p>
-                  <Toggle>
-                    <div style={{ flex: 1 }}>
-                      <ToggleLabel style={{ marginBottom: '4px' }}>{t('settings:mobileOrder.requirePaymentLabel')}</ToggleLabel>
-                      <p style={{ fontSize: '12px', color: '#4B5563', margin: 0 }}>
-                        {t('settings:mobileOrder.requirePaymentDescOff')}<br/>
-                        {t('settings:mobileOrder.requirePaymentDescOn')}
-                      </p>
-                    </div>
-                    {/* 2026-05-27: UI 토글 의미 반전 — 매장 직원 직관에 맞춤.
-                        ON  (체크) = "즉시 키친 발송" (사용자가 자연스럽게 기대하는 방향)
-                        OFF (해제) = "결제 후 키친 발송" (안전 모드)
-                        DB 컬럼 (`requirePaymentBeforeKitchen`) 의미는 그대로 — 단지 표시만 뒤집어
-                        토글 ON 시 DB 에 false 저장. 라벨/설명도 함께 바뀜. */}
-                    <AutoSaveField ref={requirePaymentBeforeKitchenRef} onSave={handleSave} type="toggle">
-                      <ToggleSwitch>
-                        <ToggleInput
-                          type="checkbox"
-                          checked={!(operationSettings.mobileOrderProcessing?.requirePaymentBeforeKitchen ?? false)}
-                          onChange={(e) => {
-                            // UI ON = 즉시 발송 = DB false
-                            const sendImmediately = e.target.checked;
-                            setOperationSettings(prev => ({
-                              ...prev,
-                              mobileOrderProcessing: { ...prev.mobileOrderProcessing, requirePaymentBeforeKitchen: !sendImmediately }
-                            }));
-                            requirePaymentBeforeKitchenRef.current?.triggerSave();
-                          }}
-                        />
-                        <ToggleSlider />
-                      </ToggleSwitch>
-                    </AutoSaveField>
-                  </Toggle>
-
                 </SettingsCard>
 
                 {operationSettings.orderTypes?.pickup && (
@@ -5549,7 +5434,7 @@ const SettingsPage: React.FC = () => {
                             onChange={(e) => { setOperationSettings(prev => ({ ...prev, deliveryPricing: { ...prev.deliveryPricing, minimumOrder: Number(e.target.value) } })); }} />
                         </AutoSaveField>
                         <span style={{ color: '#4B5563', fontSize: '14px' }}>{getCurrencySymbol(currencySettings.currency)}</span>
-                        <HelpText>Minimum subtotal required for delivery orders (0 = no minimum)</HelpText>
+                        <HelpText>{t('settings:settingsPage.mobileCards.minimumOrderHelp', 'Minimum subtotal required for delivery orders (0 = no minimum)')}</HelpText>
                       </FormGroup>
                       <FormGroup>
                         <Label>{t('settings:settingsPage.freeDeliveryAbove')}</Label>
@@ -5558,7 +5443,7 @@ const SettingsPage: React.FC = () => {
                             onChange={(e) => { setOperationSettings(prev => ({ ...prev, deliveryPricing: { ...prev.deliveryPricing, freeAbove: Number(e.target.value) } })); }} />
                         </AutoSaveField>
                         <span style={{ color: '#4B5563', fontSize: '14px' }}>{getCurrencySymbol(currencySettings.currency)}</span>
-                        <HelpText>Waive delivery fee if order subtotal exceeds this amount (999999 = never free)</HelpText>
+                        <HelpText>{t('settings:settingsPage.mobileCards.freeAboveHelp', 'Waive delivery fee if order subtotal exceeds this amount (999999 = never free)')}</HelpText>
                       </FormGroup>
                       <Divider />
                       <Label style={{ marginBottom: '16px' }}>{t('settings:settingsPage.deliveryZones')}</Label>
@@ -5566,17 +5451,17 @@ const SettingsPage: React.FC = () => {
                           {(operationSettings.deliveryPricing.zones || []).map((zone: any, index: number) => (
                             <div key={index} style={{ background: '#F9FAFB', padding: '16px', borderRadius: '8px', marginBottom: '12px', border: '1px solid #C7CED6' }}>
                               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-                                <Label style={{ margin: 0 }}>Zone {index + 1}</Label>
+                                <Label style={{ margin: 0 }}>{t('settings:settingsPage.mobileCards.zoneN', 'Zone {{n}}', { n: index + 1 })}</Label>
                                 <button type="button" onClick={() => {
                                   const zones = [...(operationSettings.deliveryPricing.zones || [])]; zones.splice(index, 1);
                                   setOperationSettings(prev => ({ ...prev, deliveryPricing: { ...prev.deliveryPricing, zones } }));
                                   setTimeout(() => handleSave(), 300);
                                 }} style={{ background: 'none', border: 'none', color: '#DC2626', cursor: 'pointer', fontSize: '14px', padding: '4px 8px' }}>{t('settings:settingsPage.remove')}</button>
                               </div>
-                              <FormGroup><Label>{t('settings:settingsPage.zoneName')}</Label><AutoSaveField onSave={handleSave}><Input type="text" placeholder="e.g., Zone A (City Center)" value={zone.name}
+                              <FormGroup><Label>{t('settings:settingsPage.zoneName')}</Label><AutoSaveField onSave={handleSave}><Input type="text" placeholder={t('settings:settingsPage.mobileCards.zoneNamePlaceholder', 'e.g., Zone A (City Center)') as string} value={zone.name}
                                 onChange={(e) => { const zones = [...(operationSettings.deliveryPricing.zones || [])]; zones[index] = { ...zones[index], name: e.target.value };
                                   setOperationSettings(prev => ({ ...prev, deliveryPricing: { ...prev.deliveryPricing, zones } })); }} /></AutoSaveField></FormGroup>
-                              <FormGroup><Label>{t('settings:settingsPage.description')}</Label><AutoSaveField onSave={handleSave}><Input type="text" placeholder="e.g., 3km radius" value={zone.description}
+                              <FormGroup><Label>{t('settings:settingsPage.description')}</Label><AutoSaveField onSave={handleSave}><Input type="text" placeholder={t('settings:settingsPage.mobileCards.zoneDescPlaceholder', 'e.g., 3km radius') as string} value={zone.description}
                                 onChange={(e) => { const zones = [...(operationSettings.deliveryPricing.zones || [])]; zones[index] = { ...zones[index], description: e.target.value };
                                   setOperationSettings(prev => ({ ...prev, deliveryPricing: { ...prev.deliveryPricing, zones } })); }} /></AutoSaveField></FormGroup>
                               <FormGroup><Label>{t('settings:settingsPage.deliveryFee')}</Label><AutoSaveField onSave={handleSave}><FeeInput type="number" step="0.50" value={zone.fee}
@@ -5590,7 +5475,7 @@ const SettingsPage: React.FC = () => {
                             setOperationSettings(prev => ({ ...prev, deliveryPricing: { ...prev.deliveryPricing, zones } }));
                             setTimeout(() => handleSave(), 300);
                           }} style={{ width: '100%', padding: '12px', background: '#F0F4FF', border: '1px dashed #635BFF', borderRadius: '8px', color: '#635BFF', fontSize: '14px', fontWeight: '500', cursor: 'pointer', transition: 'all 0.2s' }}>
-                            Add Delivery Zone
+                            {t('settings:settingsPage.mobileCards.addDeliveryZone', 'Add Delivery Zone')}
                           </button>
                     </>
                   )}
@@ -5598,9 +5483,89 @@ const SettingsPage: React.FC = () => {
                 )}
 
                 <SettingsCard>
+                  <CardTitle>{t('settings:mobileOrder.orderProcessingTitle')}</CardTitle>
+                  <p style={{ color: '#4B5563', marginBottom: '16px', fontSize: '14px' }}>
+                    {t('settings:mobileOrder.orderProcessingDesc')}
+                  </p>
+                  <Toggle>
+                    <div style={{ flex: 1 }}>
+                      <ToggleLabel style={{ marginBottom: '4px' }}>{t('settings:mobileOrder.requirePaymentLabel')}</ToggleLabel>
+                      <p style={{ fontSize: '12px', color: '#4B5563', margin: 0 }}>
+                        {t('settings:mobileOrder.requirePaymentDescOff')}<br/>
+                        {t('settings:mobileOrder.requirePaymentDescOn')}
+                      </p>
+                    </div>
+                    {/* 2026-05-27: UI 토글 의미 반전 — 매장 직원 직관에 맞춤.
+                        ON  (체크) = "즉시 키친 발송" (사용자가 자연스럽게 기대하는 방향)
+                        OFF (해제) = "결제 후 키친 발송" (안전 모드)
+                        DB 컬럼 (`requirePaymentBeforeKitchen`) 의미는 그대로 — 단지 표시만 뒤집어
+                        토글 ON 시 DB 에 false 저장. 라벨/설명도 함께 바뀜. */}
+                    <AutoSaveField ref={requirePaymentBeforeKitchenRef} onSave={handleSave} type="toggle">
+                      <ToggleSwitch>
+                        <ToggleInput
+                          type="checkbox"
+                          checked={!(operationSettings.mobileOrderProcessing?.requirePaymentBeforeKitchen ?? false)}
+                          onChange={(e) => {
+                            // UI ON = 즉시 발송 = DB false
+                            const sendImmediately = e.target.checked;
+                            setOperationSettings(prev => ({
+                              ...prev,
+                              mobileOrderProcessing: { ...prev.mobileOrderProcessing, requirePaymentBeforeKitchen: !sendImmediately }
+                            }));
+                            requirePaymentBeforeKitchenRef.current?.triggerSave();
+                          }}
+                        />
+                        <ToggleSlider />
+                      </ToggleSwitch>
+                    </AutoSaveField>
+                  </Toggle>
+
+                </SettingsCard>
+
+                <SettingsCard>
+                  <CardTitle>{t('settings:settingsPage.quickOrder')}</CardTitle>
+                  <p style={{ color: '#4B5563', marginBottom: '16px', fontSize: '14px' }}>
+                    {t('settings:settingsPage.mobileCards.quickOrderHint', 'Allow customers to order without providing contact information')}
+                  </p>
+                  <Toggle>
+                      <ToggleLabel>
+                        <span>{t('settings:settingsPage.allowQuickOrder')}</span>
+                        <span style={{ fontSize: '12px', color: '#6B7280', fontWeight: 400, marginLeft: '8px' }}>({t('settings:settingsPage.mobileCards.quickOrderNoInfo', 'No customer info required')})</span>
+                      </ToggleLabel>
+                      <AutoSaveField ref={mobileOrderQuickOrderRef} onSave={handleSave} type="toggle">
+                      <ToggleSwitch>
+                        <ToggleInput type="checkbox" checked={operationSettings.allowQuickOrder !== false}
+                          onChange={(e) => { setOperationSettings(prev => ({ ...prev, allowQuickOrder: e.target.checked })); mobileOrderQuickOrderRef.current?.triggerSave(); }} />
+                        <ToggleSlider />
+                      </ToggleSwitch>
+                      </AutoSaveField>
+                    </Toggle>
+                  <p style={{ color: '#6B7280', fontSize: '12px', marginTop: '8px' }}>
+                    {operationSettings.allowQuickOrder !== false
+                      ? t('settings:settingsPage.mobileCards.quickOrderOn', 'Customers can place orders without entering their name or phone number')
+                      : t('settings:settingsPage.mobileCards.quickOrderOff', 'Customers must sign in as Guest or Member to place an order')}
+                  </p>
+                  {operationSettings.allowQuickOrder !== false && (
+                    <div style={{
+                      marginTop: '12px',
+                      padding: '12px 14px',
+                      background: '#EEF2FF',
+                      border: '1px solid #C7D2FE',
+                      borderRadius: '8px',
+                      color: '#3730A3',
+                      fontSize: '13px',
+                      lineHeight: 1.5
+                    }}>
+                      {t('settings:settingsPage.quickOrderCallout')}
+                    </div>
+                  )}
+                </SettingsCard>
+                </MobileOrderColumn>
+                <MobileOrderColumn>
+                <SettingsCard>
                   <CardTitle>{t('settings:settingsPage.displayOptions')}</CardTitle>
                   <p style={{ color: '#4B5563', marginBottom: '16px', fontSize: '14px' }}>
-                    Control which sections appear on the mobile menu
+                    {t('settings:settingsPage.mobileCards.displayHint', 'Control which sections appear on the mobile menu')}
                   </p>
                   <Toggle>
                       <ToggleLabel>{t('settings:settingsPage.showFeaturedMenu')}</ToggleLabel>
@@ -5613,7 +5578,7 @@ const SettingsPage: React.FC = () => {
                       </AutoSaveField>
                     </Toggle>
                   <p style={{ color: '#6B7280', fontSize: '12px', marginTop: '4px', marginBottom: '12px' }}>
-                    Display recommended items in a dedicated tab (set in Menu Management)
+                    {t('settings:settingsPage.mobileCards.featuredHint', 'Display recommended items in a dedicated tab (set in Menu Management)')}
                   </p>
                   <Toggle>
                       <ToggleLabel>{t('settings:settingsPage.showPopularMenu')}</ToggleLabel>
@@ -5626,7 +5591,7 @@ const SettingsPage: React.FC = () => {
                       </AutoSaveField>
                     </Toggle>
                   <p style={{ color: '#6B7280', fontSize: '12px', marginTop: '4px' }}>
-                    Show best-selling items based on recent order history
+                    {t('settings:settingsPage.mobileCards.popularHint', 'Show best-selling items based on recent order history')}
                   </p>
 
                   {/* Source categories — a sub-setting of "Show Popular Menu", shown only when it's on. */}
@@ -5661,6 +5626,62 @@ const SettingsPage: React.FC = () => {
                     </div>
                   )}
                 </SettingsCard>
+
+                {/* #11c 모바일 애드온(크로스셀) 추천 마스터 토글 */}
+                <SettingsCard>
+                  <CardTitle>{t('settings:settingsPage.crossSell', 'Add-on Recommendations')}</CardTitle>
+                  <p style={{ color: '#4B5563', marginBottom: '16px', fontSize: '14px' }}>
+                    {t('settings:settingsPage.crossSellHint', 'Show a "You might also like" suggestion (e.g. desserts, drinks) after a customer adds an item on mobile ordering.')}
+                  </p>
+                  <Toggle>
+                    <ToggleLabel>
+                      <span>{t('settings:settingsPage.crossSellEnable', 'Show add-on recommendations')}</span>
+                    </ToggleLabel>
+                    <AutoSaveField ref={crossSellEnabledRef} onSave={handleSave} type="toggle">
+                      <ToggleSwitch>
+                        <ToggleInput type="checkbox" checked={operationSettings.crossSellEnabled === true}
+                          onChange={(e) => { setOperationSettings(prev => ({ ...prev, crossSellEnabled: e.target.checked })); crossSellEnabledRef.current?.triggerSave(); }} />
+                        <ToggleSlider />
+                      </ToggleSwitch>
+                    </AutoSaveField>
+                  </Toggle>
+                  <p style={{ color: '#6B7280', fontSize: '12px', marginTop: '8px' }}>
+                    {operationSettings.crossSellEnabled === true
+                      ? t('settings:settingsPage.crossSellOnHint', 'Recommendations are shown. Items from the same category as the viewed product are skipped automatically.')
+                      : t('settings:settingsPage.crossSellOffHint', 'No add-on suggestions are shown on mobile ordering.')}
+                  </p>
+                </SettingsCard>
+
+                <SettingsCard>
+                  <CardTitle>{t('settings:settingsPage.mobileOrderAlerts', 'Mobile Order Alerts')}</CardTitle>
+                  <p style={{ color: '#4B5563', marginBottom: '16px', fontSize: '14px' }}>
+                    {t('settings:settingsPage.mobileOrderAlertsHint', 'How staff are notified when a new mobile/QR order arrives. Sidebar badge and Floor Plan dot are always shown.')}
+                  </p>
+                  <Toggle>
+                    <ToggleLabel>{t('settings:settingsPage.alertBannerOnAllPages', 'Show notification banner on all pages')}</ToggleLabel>
+                    <AutoSaveField onSave={handleSave} type="toggle">
+                      <ToggleSwitch>
+                        <ToggleInput
+                          type="checkbox"
+                          checked={operationSettings.mobileOrderAlerts?.bannerEnabled !== false}
+                          onChange={(e) => {
+                            setOperationSettings(prev => ({
+                              ...prev,
+                              mobileOrderAlerts: { ...(prev.mobileOrderAlerts || { bannerEnabled: true, soundEnabled: true, soundType: 'bell' }), bannerEnabled: e.target.checked }
+                            }));
+                          }}
+                        />
+                        <ToggleSlider />
+                      </ToggleSwitch>
+                    </AutoSaveField>
+                  </Toggle>
+                  <p style={{ color: '#6B7C93', fontSize: '13px', marginTop: '8px' }}>
+                    {t('settings:settingsPage.mobileAlertSoundMoved', 'The new-order alert sound is now set in Operations → Order Notification Sounds (shared across all screens).')}
+                  </p>
+                </SettingsCard>
+                </MobileOrderColumn>
+                </MobileOrderColumns>
+                </div>
 
                 {/* Time restrictions — Category + Item side by side (2-col); inputs stack vertically inside each narrow card. */}
                 <div style={{ gridColumn: '1 / -1' }}>
@@ -5700,7 +5721,7 @@ const SettingsPage: React.FC = () => {
                               }));
                               mobileOrderCategorySchedulesRef.current?.triggerSave();
                             }} style={{ padding: '10px 16px', background: '#F0F4FF', border: '1px dashed #635BFF', borderRadius: '8px', color: '#635BFF', fontSize: '14px', fontWeight: '500', cursor: 'pointer', whiteSpace: 'nowrap' }}>
-                              Add Schedule
+                              {t('settings:settingsPage.mobileCards.addSchedule', 'Add Schedule')}
                             </button>
                           </div>
                         );
@@ -5710,7 +5731,7 @@ const SettingsPage: React.FC = () => {
                         return (
                           <div key={index} style={{ background: '#F9FAFB', padding: '16px', borderRadius: '8px', marginBottom: '12px', border: '1px solid #C7CED6' }}>
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-                              <Label style={{ margin: 0 }}>{cat ? `${cat.emoji || '🍽️'} ${cat.name}` : `Category #${sched.category_id}`}</Label>
+                              <Label style={{ margin: 0 }}>{cat ? `${cat.emoji || '🍽️'} ${cat.name}` : t('settings:settingsPage.mobileCards.categoryN', 'Category #{{id}}', { id: sched.category_id })}</Label>
                               <button type="button" onClick={() => {
                                 setMobileSettings(prev => ({ ...prev, category_schedules: prev.category_schedules.filter((_, i) => i !== index) }));
                                 mobileOrderCategorySchedulesRef.current?.triggerSave();

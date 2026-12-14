@@ -809,6 +809,7 @@ router.get('/supplier-catalog', async (req, res) => {
         product_kind: p.product_kind || 'stock',
         is_exclusive: p.audience_mode === 'selected',
         image_url: p.image_url,
+        order_url: p.order_url || null,   // 온라인 주문 주소(외부 공급업체 · 2026-12-14)
         category_id: p.category_id,
         category_name: p.category?.name || null,
         supplier: sp ? { id: sp.id, name: sp.name, code: sp.code, logo_url: sp.logo_url, seller_type: 'supplier' } : null,
@@ -1378,7 +1379,11 @@ function buildProductFields(body) {
   if (!Number.isFinite(min_order_quantity) || min_order_quantity <= 0) return { error: 'min_order_quantity must be > 0' };
   const lead_time_days = body.lead_time_days !== undefined && body.lead_time_days !== '' ? parseInt(body.lead_time_days, 10) : 0;
   if (!Number.isInteger(lead_time_days) || lead_time_days < 0) return { error: 'lead_time_days must be a non-negative integer' };
+  // 온라인 주문 주소 (2026-12-14) — http/https 만. 칸을 안 보내면 그대로(PUT), 빈 값이면 지움.
+  const orderUrl = require('../utils/orderUrl').normalizeOrderUrl(body.order_url);
+  if (orderUrl.error) return { error: orderUrl.error };
   return { value: {
+    ...(orderUrl.skip ? {} : { order_url: orderUrl.value }),
     name, unit_price, base_quantity, min_order_quantity, lead_time_days,
     // SKU — 빈 값이면 칸을 안 실어 POST 는 자동 채번·PUT 은 그대로 (2026-10-15 Fable D2 · Irene «SKU도 안나오고»)
     ...(body.sku !== undefined && String(body.sku).trim() !== '' ? { sku: sanitizeString(String(body.sku)).trim().slice(0, 100) } : {}),

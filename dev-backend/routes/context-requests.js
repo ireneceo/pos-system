@@ -156,6 +156,7 @@ router.get('/mine', authenticateToken, async (req, res) => {
     // v1.4 받은 초대(pending) — data 는 종전 배열 그대로(호환), 초대는 meta 로.
     const [inv] = await sequelize.query(
       `SELECT ucr.id, ucr.entity_type, ucr.entity_id, ucr.role, ucr.permissions, ucr.message, ucr.created_at, ${LABEL_SELECT},
+              ucr.created_by, b.owner_id,
               COALESCE(NULLIF(cb.full_name, ''), cb.username) AS invited_by_name
          FROM user_context_requests ucr ${LABEL_JOIN}
          LEFT JOIN users cb ON cb.id = ucr.created_by
@@ -163,12 +164,24 @@ router.get('/mine', authenticateToken, async (req, res) => {
         ORDER BY ucr.created_at DESC, ucr.id DESC`,
       { replacements: { uid: req.user.id } }
     );
-    const invitations = inv.map(r => ({
-      id: r.id, entity_type: r.entity_type, entity_id: r.entity_id, role: r.role,
-      label: r.label ?? null, permissions: parsePermissions(r.permissions), message: r.message,
-      invited_by_name: r.invited_by_name ? String(r.invited_by_name).replace(/^r\d+:/i, '') : null,
-      created_at: r.created_at
-    }));
+    const companyLabels = new Map();
+    const invitations = [];
+    for (const r of inv) {
+      const item = {
+        id: r.id, entity_type: r.entity_type, entity_id: r.entity_id, role: r.role,
+        label: r.label ?? null, permissions: parsePermissions(r.permissions), message: r.message,
+        invited_by_name: r.invited_by_name ? String(r.invited_by_name).replace(/^r\d+:/i, '') : null,
+        created_at: r.created_at
+      };
+      // 브랜드 매니저 초대 — 보낸 사람×회사 묶음 키와 회사 이름(카드 1장으로 묶기 · 2026-12-14)
+      const group = inviteGroupKey(r);
+      if (group) {
+        if (!companyLabels.has(group)) companyLabels.set(group, (await userContexts.brandCompanyLabel(r.entity_id)) || r.label || null);
+        item.group = group;
+        item.company_label = companyLabels.get(group);
+      }
+      invitations.push(item);
+    }
     res.json({ success: true, data: rows.map(r => ({ ...r, label: r.label ?? null })), meta: { invitations } });
   } catch (error) {
     console.error('[context-requests] GET /mine error:', error.message);
@@ -270,6 +283,41 @@ async function findMyInvite(reqUser, id) {
     { replacements: { id: rid, uid: reqUser.id } }
   );
   return row || null;
+}
+
+// ── 회사 매니저 묶음(2026-12-14 Fable 설계 linked-manager-company-scope §3.3) ─────────────
+// 브랜드 매니저 초대는 «보낸 사람 × 회사(브랜드 주인)» 로 묶어 받는 사람에게 카드 1장 · 수락 한 번.
+function inviteGroupKey(row) {
+  if (!row || !userContexts.isBrandManagerHat(row.entity_type, row.role)) return null;
+  if (row.owner_id == null) return `bm:${row.created_by || 0}:solo${row.entity_id}`;
+  return `bm:${row.created_by || 0}:${row.owner_id}`;
+}
+
+// 수락한 초대의 권한 값을 그 회사 묶음(같은 주인의 내 모자 행 전부)에 맞춘다 — 주인이 마지막에 정한 값이 이긴다.
+async function syncGroupPermissionsFromInvite(userId, row) {
+  const brand = await userContexts.loadGrantEntity('brand', row.entity_id);
+  if (!brand || brand.owner_id == null) return;
+  await userContexts.syncCompanyHatPermissions({
+    userId, ownerId: brand.owner_id, permissions: userContexts.parsePermissions(row.permissions)
+  });
+}
+
+// 내 pending 브랜드 매니저 초대 여러 행 — 전부 내 것·pending·브랜드 매니저·같은 묶음이어야. 아니면 null.
+async function findMyInviteGroup(reqUser, rawIds) {
+  if (!Array.isArray(rawIds) || !rawIds.length || rawIds.length > 50) return null;
+  const ids = [...new Set(rawIds.map((x) => userContexts.normalizeEntityId(x)))];
+  if (ids.some((x) => !x)) return null;
+  const [rows] = await sequelize.query(
+    `SELECT ucr.*, b.owner_id, ${LABEL_SELECT}
+       FROM user_context_requests ucr ${LABEL_JOIN}
+      WHERE ucr.id IN (:ids) AND ucr.user_id = :uid AND ucr.initiator = 'grantor'`,
+    { replacements: { ids, uid: reqUser.id } }
+  );
+  if (rows.length !== ids.length) return null;
+  if (rows.some((r) => r.status !== 'pending')) return null;
+  const keys = new Set(rows.map(inviteGroupKey));
+  if (keys.size !== 1 || keys.has(null)) return null;
+  return rows;
 }
 
 async function notifyInviteReceived({ userId, inviter, targetName, permissionCount, message, role }) {
@@ -586,7 +634,7 @@ router.get('/sent', authenticateToken, async (req, res) => {
     }
     const [rows] = await sequelize.query(
       `SELECT ucr.id, ucr.entity_type, ucr.entity_id, ucr.role, ucr.permissions, ucr.message, ucr.created_at, ucr.created_by,
-              ${LABEL_SELECT}, u.email, u.full_name
+              ${LABEL_SELECT}, u.email, u.full_name, ucr.user_id
          FROM user_context_requests ucr ${LABEL_JOIN}
          JOIN users u ON u.id = ucr.user_id
         WHERE ucr.initiator = 'grantor' AND ucr.status = 'pending' AND (${where})
@@ -594,9 +642,16 @@ router.get('/sent', authenticateToken, async (req, res) => {
         LIMIT 200`,
       { replacements }
     );
+    // 사람당 한 줄로 묶을 불투명 값(2026-12-14) — 그 사람 초대 행 id 중 최소값. 대상 user id·아이디는 싣지 않는다(12-12 E6).
+    const userKey = new Map();
+    for (const r of rows) {
+      const k = Number(r.user_id);
+      if (!userKey.has(k) || r.id < userKey.get(k)) userKey.set(k, r.id);
+    }
     res.json({
       success: true,
       data: rows.map(r => ({
+        user_key: `u${userKey.get(Number(r.user_id))}`,
         id: r.id, entity_type: r.entity_type, entity_id: r.entity_id, role: r.role, label: r.label ?? null,
         // BG 는 수락 전 상대 이메일을 가려서 본다(아이디로 초대해도 이메일이 새지 않게 · 2026-12-12)
         email: req.user.role === 'Brand General' ? maskEmail(r.email) : r.email, full_name: r.full_name, permissions: parsePermissions(r.permissions),
@@ -850,6 +905,114 @@ router.post('/:id/reject', authenticateToken, async (req, res) => {
 
 // ── 초대받은 본인: 수락 · 거절 ───────────────────────────────────────────────
 
+// 묶음 수락 — 같은 보낸 사람×회사의 브랜드 매니저 초대 여러 장을 한 번에(2026-12-14 §3.3).
+//   행마다 단건 수락과 같은 판정·부여. 걸린 행은 pending 으로 남는다. 성공 1개 이상이면 권한 맞추기·알림·신호 1회.
+router.post('/accept-group', authenticateToken, async (req, res) => {
+  try {
+    const rows = await findMyInviteGroup(req.user, (req.body || {}).ids);
+    if (!rows) return bad(res, 400, 'Invalid invitation group');
+    const User = require('../models/User');
+    const native = await User.findByPk(req.user.id);
+    if (!native) return bad(res, 401, 'User not found');
+    if (native.is_active === false || native.is_active === 0) return bad(res, 400, 'Cannot grant to a deactivated account');
+
+    const results = [];
+    const accepted = [];
+    for (const row of rows.sort((a, b) => a.id - b.id)) {
+      const out = await acceptInviteRow(native, row);
+      if (out.ok) {
+        accepted.push(row);
+        results.push({ id: row.id, status: 'approved' });
+        logActivity(req, {
+          action_type: 'create', entity_type: 'user_context', entity_id: native.id,
+          entity_name: native.full_name || native.username || native.email,
+          description: `${out.result.logDescription} (accepted invitation #${row.id})`
+        });
+      } else {
+        results.push({ id: row.id, status: 'failed', reason: out.message });
+      }
+    }
+    if (accepted.length) {
+      // 가장 최근 초대 값 = 주인이 마지막에 정한 값
+      const latest = accepted.reduce((a, b) => (new Date(b.created_at) >= new Date(a.created_at) ? b : a));
+      await syncGroupPermissionsFromInvite(native.id, latest);
+      const names = accepted.map((r) => r.label).filter(Boolean).join(', ');
+      notifyInviteResult({ inviterId: latest.created_by, accepted: true, invitee: native, targetName: names, entityId: latest.entity_id, entityType: 'brand' });
+      emitContextChanged({ kind: 'granted', userId: native.id, entityType: 'brand', entityId: latest.entity_id, role: latest.role, requestId: latest.id, label: names });
+    }
+    res.json({ success: true, data: { results, accepted: accepted.length }, message: accepted.length ? 'Invitation accepted' : 'No invitation accepted' });
+  } catch (error) {
+    console.error('[context-requests] POST /accept-group error:', error.message);
+    res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+});
+
+router.post('/decline-group', authenticateToken, async (req, res) => {
+  try {
+    const rows = await findMyInviteGroup(req.user, (req.body || {}).ids);
+    if (!rows) return bad(res, 400, 'Invalid invitation group');
+    const note = cleanText((req.body || {}).note, 300);
+    const declined = [];
+    for (const row of rows) {
+      const [, meta] = await sequelize.query(
+        `UPDATE user_context_requests
+            SET status = 'rejected', decided_by = :by, decided_at = NOW(), decision_note = :note, updated_at = NOW()
+          WHERE id = :id AND initiator = 'grantor' AND status = 'pending'`,
+        { replacements: { by: req.user.id, note, id: row.id } }
+      );
+      const affected = meta && typeof meta.affectedRows === 'number' ? meta.affectedRows : 1;
+      if (affected) declined.push(row);
+    }
+    if (declined.length) {
+      const User = require('../models/User');
+      const native = await User.findByPk(req.user.id);
+      const first = declined[0];
+      notifyInviteResult({ inviterId: first.created_by, accepted: false, invitee: native, targetName: declined.map((r) => r.label).filter(Boolean).join(', '), entityId: first.entity_id, entityType: 'brand', note });
+      emitContextChanged({ kind: 'invite_declined', userId: req.user.id, entityType: 'brand', entityId: first.entity_id, role: first.role, requestId: first.id });
+    }
+    res.json({ success: true, data: { declined: declined.map((r) => r.id) }, message: 'Invitation declined' });
+  } catch (error) {
+    console.error('[context-requests] POST /decline-group error:', error.message);
+    res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+});
+
+// 초대 1행 수락의 판정·부여·상태 변경 — 단건 수락(/:id/accept)과 묶음 수락(/accept-group)이 같이 쓴다.
+//   반환 { ok:true, result } | { ok:false, status, message, body? } · 알림·신호는 부른 쪽이 보낸다.
+async function acceptInviteRow(native, row) {
+  if (row.status !== 'pending') return { ok: false, status: 409, message: 'Request is not pending' };
+  const isBrandInvite = userContexts.isBrandManagerHat(row.entity_type, row.role);
+  // 브랜드 매니저 초대 — 초대한 사람이 지금도 그 브랜드 주인(또는 SA)이어야 (2026-11-24 설계 §2.2 ③)
+  if (isBrandInvite && !(await brandInviterStillValid(row))) return { ok: false, status: 409, message: 'This invitation is no longer valid' };
+
+  // 좌석 본검사(수락 순간) — 보낸 뒤 늘어난 직원이 새지 않게(FI-22). 매장 모자만(브랜드 번호로 매장 한도를 보지 않는다).
+  if (userContexts.isRestaurantHat(row.entity_type, row.role)) {
+    const full = await seatLimitBody(row.entity_id);
+    if (full) return { ok: false, status: 403, message: full.message, body: full };
+  }
+
+  const result = await userContexts.grantContext({
+    target: native,
+    entity_type: row.entity_type,
+    entity_id: row.entity_id,
+    role: row.role,
+    // 브랜드 매니저 행은 NULL 을 그대로(= 기본값) — 이 파일의 parsePermissions 는 NULL→[] 라 «dashboard 만» 이 된다.
+    permissions: isBrandInvite ? userContexts.parsePermissions(row.permissions) : parsePermissions(row.permissions),
+    grantedBy: row.created_by || native.id
+  });
+  if (!result.ok) return { ok: false, status: result.status, message: result.message };
+
+  const [, meta] = await sequelize.query(
+    `UPDATE user_context_requests
+        SET status = 'approved', decided_by = :by, decided_at = NOW(), updated_at = NOW()
+      WHERE id = :id AND initiator = 'grantor' AND status = 'pending'`,
+    { replacements: { by: native.id, id: row.id } }
+  );
+  const affected = meta && typeof meta.affectedRows === 'number' ? meta.affectedRows : 1;
+  if (!affected) return { ok: false, status: 409, message: 'Request is not pending' };
+  return { ok: true, result };
+}
+
 router.post('/:id/accept', authenticateToken, async (req, res) => {
   try {
     const row = await findMyInvite(req.user, req.params.id);
@@ -862,35 +1025,11 @@ router.post('/:id/accept', authenticateToken, async (req, res) => {
     if (!native) return bad(res, 401, 'User not found');
     if (native.is_active === false || native.is_active === 0) return bad(res, 400, 'Cannot grant to a deactivated account');
 
-    const isBrandInvite = userContexts.isBrandManagerHat(row.entity_type, row.role);
-    // 브랜드 매니저 초대 — 초대한 사람이 지금도 그 브랜드 주인(또는 SA)이어야 (2026-11-24 설계 §2.2 ③)
-    if (isBrandInvite && !(await brandInviterStillValid(row))) return bad(res, 409, 'This invitation is no longer valid');
-
-    // 좌석 본검사(수락 순간) — 보낸 뒤 늘어난 직원이 새지 않게(FI-22). 매장 모자만(브랜드 번호로 매장 한도를 보지 않는다).
-    if (userContexts.isRestaurantHat(row.entity_type, row.role)) {
-      const full = await seatLimitBody(row.entity_id);
-      if (full) return res.status(403).json(full);
-    }
-
-    const result = await userContexts.grantContext({
-      target: native,
-      entity_type: row.entity_type,
-      entity_id: row.entity_id,
-      role: row.role,
-      // 브랜드 매니저 행은 NULL 을 그대로(= 기본값) — 이 파일의 parsePermissions 는 NULL→[] 라 «dashboard 만» 이 된다.
-      permissions: isBrandInvite ? userContexts.parsePermissions(row.permissions) : parsePermissions(row.permissions),
-      grantedBy: row.created_by || native.id
-    });
-    if (!result.ok) return bad(res, result.status, result.message);
-
-    const [, meta] = await sequelize.query(
-      `UPDATE user_context_requests
-          SET status = 'approved', decided_by = :by, decided_at = NOW(), updated_at = NOW()
-        WHERE id = :id AND initiator = 'grantor' AND status = 'pending'`,
-      { replacements: { by: native.id, id: row.id } }
-    );
-    const affected = meta && typeof meta.affectedRows === 'number' ? meta.affectedRows : 1;
-    if (!affected) return bad(res, 409, 'Request is not pending');
+    const out = await acceptInviteRow(native, row);
+    if (!out.ok) return out.body ? res.status(out.status).json(out.body) : bad(res, out.status, out.message);
+    const result = out.result;
+    // 브랜드 매니저 모자 — 같은 회사 묶음의 권한을 이번 초대 값으로 맞춘다(사람×회사에 하나 · 2026-12-14 §3.4)
+    if (userContexts.isBrandManagerHat(row.entity_type, row.role)) await syncGroupPermissionsFromInvite(native.id, row);
 
     logActivity(req, {
       action_type: 'create',

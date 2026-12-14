@@ -296,7 +296,84 @@ async function resolveDefaultLabel(user, base) {
  * INNER JOIN restaurants 가 "고아 모자"(삭제된 매장)를 목록에서 제외하므로 list ⊆ detail.
  * @returns {Promise<Array>}
  */
-async function listContexts(user) {
+/** 브랜드 → 회사 이름(같은 주인 브랜드의 company_name → 없으면 주인의 첫 브랜드 이름 → 브랜드 이름). 어느 브랜드로 물어도 같은 답. 회사 매니저 카드·전환 응답·초대 묶음이 같이 쓴다. */
+async function brandCompanyLabel(brandId) {
+  const bid = normalizeEntityId(brandId);
+  if (!bid) return null;
+  return readName(
+    `SELECT COALESCE(
+        (SELECT NULLIF(TRIM(o.company_name), '') FROM brands o WHERE o.owner_id = b.owner_id AND b.owner_id IS NOT NULL
+          AND NULLIF(TRIM(o.company_name), '') IS NOT NULL ORDER BY o.id LIMIT 1),
+        NULLIF(TRIM(b.company_name), ''),
+        (SELECT o.name FROM brands o WHERE o.owner_id = b.owner_id AND b.owner_id IS NOT NULL ORDER BY o.id LIMIT 1),
+        b.name) AS name
+       FROM brands b WHERE b.id = :bid LIMIT 1`,
+    { bid }
+  );
+}
+
+/**
+ * 브랜드 매니저 모자 행들을 **같은 주인(brands.owner_id) 묶음 = 회사 매니저 카드 1장**으로(2026-12-14 Fable 설계 §3.2).
+ *   entity_id = 묶음에서 uc.id 가 가장 작은 행의 브랜드(홈 — 항상 같은 답) · id = 그 행 id
+ *   label = 홈 브랜드의 회사 이름 · brand_ids/brand_names(이름순) · permissions = 홈 행 값 · last_used_at = 가장 최근
+ *   주인이 비어 있는 브랜드는 행마다 따로.
+ */
+async function groupBrandHatRows(rows) {
+  const groups = new Map();
+  for (const row of rows) {
+    const key = row.owner_id == null ? `solo:${row.id}` : `owner:${row.owner_id}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(row);
+  }
+  const cards = [];
+  for (const list of groups.values()) {
+    const home = list.reduce((a, b) => (Number(b.id) < Number(a.id) ? b : a));
+    const sorted = [...list].sort((a, b) => String(a.entity_name).localeCompare(String(b.entity_name)));
+    const lastUsed = list.map((r) => r.last_used_at).filter(Boolean)
+      .sort((a, b) => new Date(b) - new Date(a))[0] || null;
+    const label = (home.owner_id == null ? null : await brandCompanyLabel(home.entity_id)) || home.entity_name;
+    cards.push({
+      kind: 'granted',
+      id: home.id,
+      entity_type: home.entity_type,
+      entity_id: home.entity_id,
+      role: home.role,
+      label,
+      last_used_at: lastUsed,
+      brand_ids: sorted.map((r) => Number(r.entity_id)),
+      brand_names: sorted.map((r) => r.entity_name),
+      brand_count: sorted.length,
+      permissions: hatPermissions(home.entity_type, home.role, parsePermissions(home.permissions))
+    });
+  }
+  cards.sort((a, b) => {
+    if (!a.last_used_at && b.last_used_at) return 1;
+    if (a.last_used_at && !b.last_used_at) return -1;
+    if (a.last_used_at && b.last_used_at) return new Date(b.last_used_at) - new Date(a.last_used_at);
+    return String(a.label).localeCompare(String(b.label));
+  });
+  return cards;
+}
+
+/**
+ * 한 사람의 한 회사(주인) 브랜드 매니저 모자 행 전부의 메뉴 권한을 같은 값으로(사람×회사에 하나 · 설계 §3.4).
+ * 주인이 NULL 이면 맞출 형제가 없다(호출자가 그 행만 쓴다).
+ */
+async function syncCompanyHatPermissions({ userId, ownerId, permissions, transaction }) {
+  const uid = normalizeEntityId(userId);
+  const oid = normalizeEntityId(ownerId);
+  if (!uid || !oid) return 0;
+  const value = permissions == null ? null : JSON.stringify(permissions);
+  const [res] = await sequelize.query(
+    `UPDATE user_contexts uc JOIN brands b ON b.id = uc.entity_id
+        SET uc.permissions = :value
+      WHERE uc.user_id = :uid AND uc.entity_type = 'brand' AND uc.role = 'Brand Manager' AND b.owner_id = :oid`,
+    { replacements: { value, uid, oid }, transaction }
+  );
+  return res && res.affectedRows != null ? res.affectedRows : 0;
+}
+
+async function listContexts(user, { groupBrandHats = false } = {}) {
   const contexts = [];
   const base = deriveDefaultContext(user);
   if (base) {
@@ -339,7 +416,7 @@ async function listContexts(user) {
 
   // 브랜드 관리자 모자 (v1.2) — 브랜드 행은 brands 를 JOIN 한다(고아 모자는 목록에서 빠진다).
   const [brandRows] = await sequelize.query(
-    `SELECT uc.id, uc.entity_type, uc.entity_id, uc.role, uc.permissions, uc.last_used_at, b.name AS entity_name
+    `SELECT uc.id, uc.entity_type, uc.entity_id, uc.role, uc.permissions, uc.last_used_at, b.name AS entity_name, b.owner_id
        FROM user_contexts uc
        JOIN brands b ON b.id = uc.entity_id
       WHERE uc.user_id = :userId
@@ -348,7 +425,10 @@ async function listContexts(user) {
       ORDER BY uc.last_used_at IS NULL, uc.last_used_at DESC, b.name ASC`,
     { replacements: { userId, entityType: BRAND_MANAGER_HAT.entity_type, role: BRAND_MANAGER_HAT.role } }
   );
-  for (const row of brandRows) {
+  if (groupBrandHats) {
+    // 본인 선택 화면만 묶는다(SA 관리 화면은 행 단위 그대로 — 고치고 떼는 단위가 행).
+    contexts.push(...await groupBrandHatRows(brandRows));
+  } else for (const row of brandRows) {
     contexts.push({
       kind: 'granted',
       id: row.id,
@@ -779,6 +859,8 @@ async function touchContextUsage(contextRowId) {
 }
 
 module.exports = {
+  brandCompanyLabel,
+  syncCompanyHatPermissions,
   deriveDefaultContext,
   listContexts,
   validateGrantedContext,

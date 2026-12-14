@@ -163,7 +163,7 @@ async function login(emailOrUsername, password) {
   // 목록 조회가 실패해도 로그인은 막지 않는다 — 로그인은 영업 생명선이다.
   let contexts = [];
   try {
-    contexts = await require('./userContexts').listContexts(user);
+    contexts = await require('./userContexts').listContexts(user, { groupBrandHats: true });
   } catch (e) {
     console.warn('[AUTH] listContexts 실패(로그인은 계속):', e.message);
   }
@@ -954,7 +954,7 @@ async function loginAsTestAccount(email, label) {
   // login() 과 같은 패턴: 실패해도 로그인은 진행(로그인은 영업 생명선).
   let contexts = [];
   try {
-    contexts = await require('./userContexts').listContexts(user);
+    contexts = await require('./userContexts').listContexts(user, { groupBrandHats: true });
   } catch (e) {
     console.warn('[AUTH] listContexts 실패(빠른 로그인은 계속):', e.message);
   }

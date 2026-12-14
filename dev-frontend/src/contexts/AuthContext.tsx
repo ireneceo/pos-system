@@ -51,6 +51,10 @@ export interface UserContextOption {
   id?: number | null;
   owned_count?: number;
   last_used_at?: string | null;
+  // 회사 매니저 카드(브랜드 매니저 모자 묶음 · 2026-12-14) — 같은 주인의 브랜드들
+  brand_ids?: number[];
+  brand_names?: string[];
+  brand_count?: number;
 }
 
 export type SwitchContextTarget =

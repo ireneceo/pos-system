@@ -987,7 +987,7 @@
   "brandStaffPage.linkedTag": "Linked account",
   "brandStaffPage.inviteExisting": "Add existing account",
   "brandStaffPage.inviteTitle": "Add an existing account as a manager",
-  "brandStaffPage.inviteHint": "No request is needed first. The person keeps their own username and password. After you send this, they sign in, see the invitation and accept it for each brand.",
+  "brandStaffPage.inviteHint": "No request is needed first. The person keeps their own username and password. After you send this, they sign in, see the invitation and accept it once for all the brands you picked.",
   "brandStaffPage.inviteEmail": "Email of the existing account",
   "brandStaffPage.invitePerBrandHint": "Linked managers are added per brand. Brands you add later are not included.",
   "brandStaffPage.selectAllBrands": "Select all",
@@ -1007,10 +1007,10 @@
   "brandStaffPage.cancelInviteConfirm": "Cancel the invitation for {{email}} to {{brand}}?",
   "brandStaffPage.keep": "Keep",
   "brandStaffPage.inviteCancelFailed": "Could not cancel the invitation.",
-  "brandStaffPage.removeLinked": "Remove from this brand",
-  "brandStaffPage.removeLinkedConfirm": "Remove {{name}} from {{brand}}? Their account is not deleted — only access to this brand ends.",
+  "brandStaffPage.removeLinked": "Remove from my brands",
+  "brandStaffPage.removeLinkedConfirm": "Remove {{name}} from {{brand}}? Their account is not deleted — only access to these brands ends.",
   "brandStaffPage.removeLinkedFailed": "Could not remove this manager from the brand.",
-  "brandStaffPage.linkedHint": "This manager uses their own account (linked). Name, email and password belong to that account — here you can change which menus they see for this brand.",
+  "brandStaffPage.linkedHint": "This manager uses their own account (linked). Name, email and password belong to that account — here you can change which of your brands they work on and which menus they see.",
   "orderSchedule": {
     "title": "Order cutoff & delivery days",
     "help": "Staff see these when placing orders. Leave empty if the supplier has no fixed cutoff.",
@@ -1296,5 +1296,7 @@
   "brandStaffPage.inviteIdentifier": "Username or email of the existing account",
   "brandStaffPage.inviteInsteadUsername": "\"{{username}}\" already has an account — add that account as a manager",
   "brandStaffPage.addExistingHint": "Does this person already have a PurpleHere username (for example a restaurant admin)? Don't create a new one.",
-  "brandStaffPage.addExistingLink": "Add the existing account"
+  "brandStaffPage.addExistingLink": "Add the existing account",
+  "brandStaffPage.linkedBrands": "Brands this manager works on",
+  "brandStaffPage.linkedBrandsMin": "Pick at least one brand"
 }

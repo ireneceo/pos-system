@@ -6,6 +6,8 @@
  *   주인: 연결 매니저 행 → «Remove from this brand» → 확인 → 행 사라짐
  *   «Add Manager» 에 기존 이메일 → «invite it instead» → 초대 창 이메일 고정
  *   (2026-12-12) «Add Manager» 창 맨 위 길 안내 · 이미 있는 아이디 → «add that account as a manager» → 아이디·브랜드 채워진 초대 → 보냄
+ *   (2026-12-14 회사 매니저) 대기 줄·초대 카드는 사람×회사 1장 · 수락 한 번 → 회사 카드 1장 → 누르면 /pos/brand/dashboard ·
+ *     두 브랜드가 같이 · 주인 수정 창 «맡을 브랜드» 체크 → 바로 반영 · «Remove from my brands»
  * 데모 계정은 초대 금지라 임시 is_test 사용자·임시 브랜드를 만들고 끝에 지운다(실매장·실브랜드 무접촉).
  */
 const { test, expect } = require('@playwright/test');
@@ -92,28 +94,51 @@ test('주인 — 기존 계정 초대 → 대기 2줄 (1440 · 390)', async ({ p
     await page.getByRole('button', { name: 'Send invitation' }).click();
     await expect(page.getByText('Invited — waiting for acceptance')).toBeVisible();
     // 2026-12-12: 수락 전 이메일은 가려서 보인다 — 이름으로 찾고, 진짜 이메일은 화면에 없어야 한다
-    await expect(page.locator('tr', { hasText: 'ZZ E2E tgt' })).toHaveCount(2);
+    // 2026-12-14: 사람당 한 줄 — 두 브랜드 이름이 한 줄에
+    const pendRow = page.locator('tr', { hasText: 'ZZ E2E tgt' });
+    await expect(pendRow).toHaveCount(1);
+    await expect(pendRow).toContainText(`ZZ E2E Alpha ${TAG}`);
+    await expect(pendRow).toContainText(`ZZ E2E Beta ${TAG}`);
     await expect(page.getByText(`${TAG}tgt@example.com`)).toHaveCount(0);
     await page.screenshot({ path: `/tmp/e2e-bm-pending-${vp.w}.png`, fullPage: true });
   }
   expect(errors).toEqual([]);
 });
 
-test('받는 사람 — 초대 카드 2장 · 하나 수락', async ({ page }) => {
+test('받는 사람 — 초대 카드 1장 · 수락 한 번 → 회사 카드 → 브랜드 관리 화면에서 두 브랜드', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.setViewportSize({ width: 1440, height: 900 });
   await login(page, tgt, 'Restaurant Admin');
   await page.goto('/pos/select-context', { waitUntil: 'networkidle' });
   await dismiss(page);
-  const cardA = page.locator('div', { hasText: `ZZ E2E Alpha ${TAG}` }).filter({ has: page.getByRole('button', { name: 'Accept' }) }).last();
-  await expect(page.getByText(`ZZ E2E Alpha ${TAG}`)).toBeVisible();
-  await expect(page.getByText(`ZZ E2E Beta ${TAG}`)).toBeVisible();
-  await expect(page.getByText(/Brand manager · invited by/).first()).toBeVisible();
+  // 초대 = 카드 1장(브랜드 이름 나열) · Accept 단추 1개
+  await expect(page.getByRole('button', { name: 'Accept' })).toHaveCount(1);
+  await expect(page.getByText(/Brand manager · invited by/)).toHaveCount(1);
+  await expect(page.getByText(new RegExp(`Brands: .*ZZ E2E Alpha ${TAG}.*ZZ E2E Beta ${TAG}`))).toBeVisible();
   await page.screenshot({ path: '/tmp/e2e-bm-select-context.png', fullPage: true });
-  await cardA.getByRole('button', { name: 'Accept' }).click();
+  await page.getByRole('button', { name: 'Accept' }).click();
   await expect.poll(async () => (await Q(
-    "SELECT COUNT(*) c FROM user_contexts WHERE user_id = ? AND entity_type='brand' AND entity_id = ? AND role='Brand Manager'", [tgt, brandA]))[0][0].c).toBe(1);
+    "SELECT COUNT(*) c FROM user_contexts WHERE user_id = ? AND entity_type='brand' AND entity_id IN (?, ?) AND role='Brand Manager'", [tgt, brandA, brandB]))[0][0].c).toBe(2);
+  // 회사 카드 1장(Brand Manager · 두 브랜드)
+  const companyCard = page.getByRole('button').filter({ hasText: 'Brand Manager' }).filter({ hasText: `ZZ E2E Beta ${TAG}` });
+  await expect(companyCard).toHaveCount(1);
+  await page.screenshot({ path: '/tmp/e2e-bm-company-card.png', fullPage: true });
+  await companyCard.click();
+  // ① 착지 = 브랜드 관리 화면(매장 화면 아님)
+  await page.waitForURL(/\/pos\/brand\//, { timeout: 15000 });
+  console.log('LANDING_URL', page.url());
+  expect(page.url()).toMatch(/\/pos\/brand\/dashboard/);
+  expect(page.url()).not.toMatch(/\/restaurant\//);
+  await page.waitForLoadState('networkidle');
+  await page.screenshot({ path: '/tmp/e2e-bm-landing.png', fullPage: true });
+  // 두 브랜드가 같이 — 이 토큰으로 브랜드 목록
+  const brands = await page.evaluate(async () => {
+    const r = await fetch('/api/brands', { headers: { Authorization: `Bearer ${localStorage.getItem('auth_token')}` } });
+    const b = await r.json();
+    return (Array.isArray(b) ? b : (b.data || [])).map((x) => x.id).sort((a, c) => a - c);
+  });
+  expect(brands).toEqual([brandA, brandB].sort((a, c) => a - c));
   expect(errors).toEqual([]);
 });
 
@@ -125,11 +150,23 @@ test('주인 — 연결 매니저 떼기 · 기존 이메일로 Add → 초대�
   await page.goto('/pos/brand/manager', { waitUntil: 'networkidle' });
   await dismiss(page);
   const linkedRow = page.locator('tr', { hasText: 'Linked account' }).filter({ hasText: `${TAG}tgt@example.com` });
+  // 사람당 한 줄 · 두 브랜드
   await expect(linkedRow).toHaveCount(1);
+  await expect(linkedRow).toContainText(`ZZ E2E Alpha ${TAG}`);
+  await expect(linkedRow).toContainText(`ZZ E2E Beta ${TAG}`);
   await page.screenshot({ path: '/tmp/e2e-bm-linked.png', fullPage: true });
-  await linkedRow.getByRole('button', { name: 'Remove from this brand' }).click();
-  await expect(page.getByText(/only access to this brand ends/)).toBeVisible();
-  await page.getByRole('button', { name: 'Remove from this brand' }).last().click();
+  // 수정 창 «맡을 브랜드» 에서 Beta 빼기 → 다시 수락 없이 바로
+  await linkedRow.getByRole('button', { name: 'Edit' }).click();
+  await expect(page.getByText('Brands this manager works on')).toBeVisible();
+  await page.getByLabel(`ZZ E2E Beta ${TAG}`).uncheck();
+  await page.screenshot({ path: '/tmp/e2e-bm-linked-edit.png' });
+  await page.getByRole('button', { name: 'Update Manager' }).click();
+  await expect.poll(async () => (await Q(
+    "SELECT COUNT(*) c FROM user_contexts WHERE user_id = ? AND entity_type='brand' AND entity_id = ? AND role='Brand Manager'", [tgt, brandB]))[0][0].c).toBe(0);
+  await expect(linkedRow).not.toContainText(`ZZ E2E Beta ${TAG}`);
+  await linkedRow.getByRole('button', { name: 'Remove from my brands' }).click();
+  await expect(page.getByText(/only access to these brands ends/)).toBeVisible();
+  await page.getByRole('button', { name: 'Remove from my brands' }).last().click();
   await expect(linkedRow).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Add Manager' }).first().click();

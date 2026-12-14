@@ -137,7 +137,9 @@ describe('④ SA 승인 → 카드', () => {
     expect(req.status).toBe('approved');
     expect(req.decided_by).toBe(saId);
     const ctx = await http('get', '/api/auth/contexts').set(bearer(t1));
-    expect(ctx.body.data.contexts.some(c => c.entity_type === 'brand' && c.entity_id === BRAND_A && c.label === 'K-Dine')).toBe(true);
+    // 2026-12-14 회사 매니저 카드 — 제목 = 회사 이름(company_name → 브랜드 이름) · brand_ids 에 그 브랜드
+    const label = await require('../services/userContexts').brandCompanyLabel(BRAND_A);
+    expect(ctx.body.data.contexts.some(c => c.entity_type === 'brand' && (c.brand_ids || [c.entity_id]).includes(BRAND_A) && c.label === label)).toBe(true);
     const mine = await get('/mine', bearer(t1));
     expect(mine.body.data.some(x => x.id === ids.bm)).toBe(false);
   });

@@ -275,7 +275,11 @@
       "applySwitch": "Tukar & padam",
       "applyUnlink": "Nyahpaut & padam",
       "check": "Pratonton"
-    }
+    },
+    "orderUrl": "Pautan pesanan dalam talian",
+    "orderUrlPlaceholder": "https://… (halaman untuk memesan produk ini)",
+    "orderUrlHint": "Hanya untuk pembekal yang menerima pesanan dalam talian. Pesanan belian akan menunjukkan pautan «Pesan dalam talian» ke halaman ini.",
+    "orderOnline": "Pesan dalam talian"
   },
   "common": {
     "save": "Simpan",
