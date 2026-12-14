@@ -783,7 +783,7 @@
   "settingsPage.popularMenuCategoriesHint": "Top 8 best-sellers from the last 30 days appear in Popular. Turn off categories you don't want to source from (e.g., drinks, side dishes).",
   "settingsPage.categoryTimeRestrictions": "Category Time Restrictions",
   "settingsPage.itemTimeRestrictions": "Item Time Restrictions",
-  "settingsPage.itemTimeRestrictionsHint": "Restrict individual menu items to certain hours or days on mobile order (e.g. a weekday-only dish). Items without a schedule are always available.",
+  "settingsPage.itemTimeRestrictionsHint": "Restrict individual menu items to certain hours or days (e.g. a weekday-only dish). Choose where each schedule applies — mobile menu & kiosk, POS, or both. Items without a schedule are always available.",
   "settingsPage.searchItemToSchedule": "Search menu item to schedule...",
   "settingsPage.allItemsScheduled": "All menu items already have a schedule.",
   "settingsPage.noItemSchedulesHint": "No items are time-restricted. Search above to schedule a specific item.",

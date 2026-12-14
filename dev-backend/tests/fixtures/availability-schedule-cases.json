@@ -1,0 +1,34 @@
+{
+  "_note": "Shared case table — backend tests/availability-schedule.test.js AND frontend src/utils/availabilitySchedule.test.ts run these same cases so the two implementations cannot drift. now = ISO instant (UTC); tz = store timezone.",
+  "channel": [
+    { "sched": null, "channel": "mobile", "expect": false },
+    { "sched": {}, "channel": "mobile", "expect": true },
+    { "sched": {}, "channel": "pos", "expect": false },
+    { "sched": { "apply_to": "mobile" }, "channel": "mobile", "expect": true },
+    { "sched": { "apply_to": "mobile" }, "channel": "pos", "expect": false },
+    { "sched": { "apply_to": "pos" }, "channel": "pos", "expect": true },
+    { "sched": { "apply_to": "pos" }, "channel": "mobile", "expect": false },
+    { "sched": { "apply_to": "both" }, "channel": "pos", "expect": true },
+    { "sched": { "apply_to": "both" }, "channel": "mobile", "expect": true },
+    { "sched": { "apply_to": "weird" }, "channel": "mobile", "expect": true },
+    { "sched": { "apply_to": "weird" }, "channel": "pos", "expect": false }
+  ],
+  "within": [
+    { "name": "no schedule", "sched": null, "now": "2026-12-14T04:00:00Z", "tz": "Asia/Kuala_Lumpur", "expect": true },
+    { "name": "inside window (12:00 KL)", "sched": { "start_time": "11:00", "end_time": "15:00" }, "now": "2026-12-14T04:00:00Z", "tz": "Asia/Kuala_Lumpur", "expect": true },
+    { "name": "end is exclusive (15:00 KL)", "sched": { "start_time": "11:00", "end_time": "15:00" }, "now": "2026-12-14T07:00:00Z", "tz": "Asia/Kuala_Lumpur", "expect": false },
+    { "name": "start inclusive (11:00 KL)", "sched": { "start_time": "11:00", "end_time": "15:00" }, "now": "2026-12-14T03:00:00Z", "tz": "Asia/Kuala_Lumpur", "expect": true },
+    { "name": "before window (10:59 KL)", "sched": { "start_time": "11:00", "end_time": "15:00" }, "now": "2026-12-14T02:59:00Z", "tz": "Asia/Kuala_Lumpur", "expect": false },
+    { "name": "overnight inside late (23:00 KL)", "sched": { "start_time": "22:00", "end_time": "02:00" }, "now": "2026-12-14T15:00:00Z", "tz": "Asia/Kuala_Lumpur", "expect": true },
+    { "name": "overnight inside early (01:00 KL)", "sched": { "start_time": "22:00", "end_time": "02:00" }, "now": "2026-12-14T17:00:00Z", "tz": "Asia/Kuala_Lumpur", "expect": true },
+    { "name": "overnight outside (12:00 KL)", "sched": { "start_time": "22:00", "end_time": "02:00" }, "now": "2026-12-14T04:00:00Z", "tz": "Asia/Kuala_Lumpur", "expect": false },
+    { "name": "day matches (Mon 2026-12-14 KL)", "sched": { "days": [1] }, "now": "2026-12-14T04:00:00Z", "tz": "Asia/Kuala_Lumpur", "expect": true },
+    { "name": "day mismatch", "sched": { "days": [0, 6] }, "now": "2026-12-14T04:00:00Z", "tz": "Asia/Kuala_Lumpur", "expect": false },
+    { "name": "store tz decides the day (UTC Sun 20:00 = KL Mon 04:00)", "sched": { "days": [1] }, "now": "2026-12-13T20:00:00Z", "tz": "Asia/Kuala_Lumpur", "expect": true },
+    { "name": "date range inside", "sched": { "start_date": "2026-12-01", "end_date": "2026-12-31" }, "now": "2026-12-14T04:00:00Z", "tz": "Asia/Kuala_Lumpur", "expect": true },
+    { "name": "date range ended", "sched": { "start_date": "2026-11-01", "end_date": "2026-12-13" }, "now": "2026-12-14T04:00:00Z", "tz": "Asia/Kuala_Lumpur", "expect": false },
+    { "name": "date range not started", "sched": { "start_date": "2026-12-15" }, "now": "2026-12-14T04:00:00Z", "tz": "Asia/Kuala_Lumpur", "expect": false },
+    { "name": "end_date inclusive in store tz (UTC 13th 17:00 = KL 14th 01:00)", "sched": { "end_date": "2026-12-13" }, "now": "2026-12-13T17:00:00Z", "tz": "Asia/Kuala_Lumpur", "expect": false },
+    { "name": "other tz (Seoul 13:00 inside 11-15)", "sched": { "start_time": "11:00", "end_time": "15:00" }, "now": "2026-12-14T04:00:00Z", "tz": "Asia/Seoul", "expect": true }
+  ]
+}

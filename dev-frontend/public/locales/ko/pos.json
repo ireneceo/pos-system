@@ -145,6 +145,8 @@
   "posScreen.searchMenu": "메뉴 검색...",
   "posScreen.clearSearch": "검색 지우기",
   "posScreen.soldOutHint": "길게 눌러 품절 전환",
+  "posScreen.offScheduleWindow": "{{from}}–{{to}} 판매",
+  "posScreen.offScheduleNow": "지금은 판매 안 함",
   "posScreen.options": "옵션",
   "posScreen.dineIn": "매장식사",
   "posScreen.takeaway": "포장",

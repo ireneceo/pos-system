@@ -249,6 +249,15 @@ router.get('/', checkRestaurantAccess, async (req, res) => {
     const products = await Product.findAll(queryOptions);
 
     // Transform categories with emoji, id, displayOrder, and isActive
+    // Category time schedules live in mobile_settings.category_schedules[] (each entry has
+    // apply_to: 'mobile'|'pos'|'both', absent = 'mobile'). Pass the raw entry per category —
+    // NOT filtered here (menu management shows everything); the POS screen evaluates it in
+    // the store timezone (utils/availabilitySchedule.ts). 2026-12-14.
+    const _schedRest = await Restaurant.findByPk(restaurantId, { attributes: ['id', 'mobile_settings'] });
+    const _catSchedules = Array.isArray(_schedRest?.mobile_settings?.category_schedules) ? _schedRest.mobile_settings.category_schedules : [];
+    const _schedByCat = {};
+    for (const s of _catSchedules) { if (s && s.category_id != null) _schedByCat[String(s.category_id)] = s; }
+
     const categories = dbCategories.map(cat => ({
       id: cat.id,
       name: cat.name,
@@ -258,7 +267,9 @@ router.get('/', checkRestaurantAccess, async (req, res) => {
       kitchen_station_id: cat.kitchen_station_id || null,
       parent_id: cat.parent_id ?? null, // 2단 카테고리 (docs/MENU_CATEGORY_TWO_LEVEL.md)
       // #11c 크로스셀 — 카테고리 추천소스 플래그(true=강제포함 / false=강제제외 / null=이름 자동감지)
-      is_recommendation_source: cat.is_recommendation_source ?? null
+      is_recommendation_source: cat.is_recommendation_source ?? null,
+      // Time schedule entry for this category (raw) or null.
+      schedule: _schedByCat[String(cat.id)] || null
     }));
 
     // Transform products to ensure emoji and optionGroups are included
@@ -371,7 +382,7 @@ router.get('/', checkRestaurantAccess, async (req, res) => {
         // null = no override (use defaultPerItemCharge from operation_settings)
         // number (incl. 0) = explicit per-item override
         takeaway_charge: prod.takeaway_charge != null ? Number(prod.takeaway_charge) : null,
-        // Per-item mobile availability schedule (events). null = always available.
+        // Per-item availability schedule (events). apply_to picks mobile/pos/both (absent = mobile). null = always available.
         availability: prod.availability || null,
         // POS Terminal sort 기준 (Newest)
         createdAt: prod.createdAt || null

@@ -145,6 +145,8 @@
   "posScreen.searchMenu": "Cari item menu...",
   "posScreen.clearSearch": "Kosongkan carian",
   "posScreen.soldOutHint": "Tekan lama untuk tukar habis dijual",
+  "posScreen.offScheduleWindow": "Tersedia {{from}}–{{to}}",
+  "posScreen.offScheduleNow": "Tidak tersedia sekarang",
   "posScreen.options": "Pilihan",
   "posScreen.dineIn": "Makan Di Sini",
   "posScreen.takeaway": "Bungkus",

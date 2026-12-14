@@ -783,7 +783,7 @@
   "settingsPage.popularMenuCategoriesHint": "热门菜单显示最近 30 天前 8 名畅销商品。关闭不希望作为候选的分类(例如饮料、配菜)。",
   "settingsPage.categoryTimeRestrictions": "分类时间限制",
   "settingsPage.itemTimeRestrictions": "单品时间限制",
-  "settingsPage.itemTimeRestrictionsHint": "在移动点餐中将单个菜品限制在特定时间或星期（如仅工作日供应的菜品）。未设排程的菜品始终可售。",
+  "settingsPage.itemTimeRestrictionsHint": "将单个菜品限制在特定时间或星期（如仅工作日供应的菜品）。可为每个排程选择适用范围（手机菜单和自助点餐机 / POS / 全部）。未设排程的菜品始终可售。",
   "settingsPage.searchItemToSchedule": "搜索要排程的菜品...",
   "settingsPage.allItemsScheduled": "所有菜品都已设置排程。",
   "settingsPage.noItemSchedulesHint": "没有受时间限制的菜品。在上方搜索以为特定菜品设置排程。",

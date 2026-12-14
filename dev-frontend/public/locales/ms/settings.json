@@ -783,7 +783,7 @@
   "settingsPage.popularMenuCategoriesHint": "Top 8 paling laris dari 30 hari lepas akan muncul di Popular. Matikan kategori yang anda tidak mahu jadi sumber (cth. minuman, lauk sampingan).",
   "settingsPage.categoryTimeRestrictions": "Kategori Masa Restrictions",
   "settingsPage.itemTimeRestrictions": "Sekatan Masa Item",
-  "settingsPage.itemTimeRestrictionsHint": "Hadkan item menu tertentu kepada jam atau hari tertentu pada pesanan mudah alih (cth. hidangan hari bekerja sahaja). Item tanpa jadual sentiasa tersedia.",
+  "settingsPage.itemTimeRestrictionsHint": "Hadkan item menu tertentu kepada jam atau hari tertentu (cth. hidangan hari bekerja sahaja). Pilih tempat setiap jadual digunakan — menu mudah alih & kiosk, POS, atau kedua-duanya. Item tanpa jadual sentiasa tersedia.",
   "settingsPage.searchItemToSchedule": "Cari item menu untuk dijadualkan...",
   "settingsPage.allItemsScheduled": "Semua item menu sudah mempunyai jadual.",
   "settingsPage.noItemSchedulesHint": "Tiada item yang disekat masa. Cari di atas untuk menjadualkan item tertentu.",

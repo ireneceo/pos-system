@@ -12,7 +12,7 @@ const Option = require('../models/Option');
 const { Op } = require('sequelize');
 const { parseImageData, getProductEmoji, TableQRSession } = require('./mobile-helpers');
 const { buildSetResolved } = require('../utils/setMenu');
-const { isWithinSchedule, offScheduleMode } = require('../utils/availabilitySchedule');
+const { isWithinSchedule, offScheduleMode, appliesToChannel } = require('../utils/availabilitySchedule');
 const { getOrderingState, getPickupSlots } = require('../utils/businessHours');
 
 router.get('/verify-qr', async (req, res) => {
@@ -228,6 +228,8 @@ router.get('/menu/:slug', async (req, res) => {
     for (const sched of schedules) {
       const catId = sched.category_id?.toString();
       if (!catId) continue;
+      // apply_to='pos' schedules don't touch the mobile menu / kiosk (absent = 'mobile').
+      if (!appliesToChannel(sched, 'mobile')) continue;
       if (!isWithinSchedule(sched, now, tz)) {
         offSchedule[catId] = { mode: offScheduleMode(sched), sched };
       }
@@ -427,7 +429,8 @@ router.get('/menu/:slug', async (req, res) => {
         || disabledSchedByKey.get(product.category)
         || null;
       // Per-item schedule (Product.availability) — events set per menu item:
-      const itemSched = (product.availability && typeof product.availability === 'object') ? product.availability : null;
+      // apply_to='pos' item schedules are POS-only — ignored here (absent = 'mobile').
+      const itemSched = (product.availability && typeof product.availability === 'object' && appliesToChannel(product.availability, 'mobile')) ? product.availability : null;
       const itemOff = itemSched ? !isWithinSchedule(itemSched, now, tz) : false;
       const itemHide = itemOff && offScheduleMode(itemSched) === 'hide';
       const itemDisable = itemOff && offScheduleMode(itemSched) === 'disable';

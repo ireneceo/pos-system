@@ -31,6 +31,7 @@ import { getCurrencySymbol, formatCurrency } from '../../utils/currency';
 import { PosDisplayThemeStyle, getPosTheme, setPosTheme, POS_THEME_MODES, PosThemeMode, usePosThemeOnBody } from '../../styles/posDisplayTheme';
 import { formatDateTime, formatTime } from '../../utils/timezone';
 import { useRestaurantId } from '../../hooks/useRestaurantId';
+import { usePosSchedule } from '../../hooks/usePosSchedule';
 import { openCustomerDisplay, tryAutoReopen, isAutoOpenEnabled } from '../../utils/customerDisplay';
 import OverflowMenu, { OverflowMenuItem } from '../../components/UI/OverflowMenu';
 import { useTranslation } from 'react-i18next';
@@ -2062,6 +2063,8 @@ const POSTerminalPage: React.FC = () => {
   const lpTimer = useRef<any>(null);
   const lpFired = useRef(false);
   const effSoldOut = (item: any) => soldOutOverride[item.id] ?? item.soldOut;
+  // 메뉴 시간 스케줄(«적용할 곳» POS/모두) — 시간 밖이면 회색·못 담음 (2026-12-14 · fable-design-20261214-schedule-channel)
+  const { isOffSchedule, isShownOff, offScheduleLabel } = usePosSchedule();
 
   const handleToggleSoldOut = async (item: any) => {
     const cur = effSoldOut(item);
@@ -2109,6 +2112,7 @@ const POSTerminalPage: React.FC = () => {
 
   const handleAddItemDirectly = (menuItem: MenuItemType) => {
     if (effSoldOut(menuItem)) return;
+    if (isOffSchedule(menuItem)) return;
     // 세트 v2 → 선택 모달 (구성품 택1/옵션 선택 필요)
     if (isV2Set(menuItem)) { setSetModalProduct(menuItem); setShowSetModal(true); return; }
     // 필수 옵션이 있는 상품은 카드 어디를 눌러도 옵션 모달을 띄운다 (Irene 2026-06-10):
@@ -2158,6 +2162,7 @@ const POSTerminalPage: React.FC = () => {
   const handleShowOptions = (menuItem: MenuItemType, e: React.MouseEvent) => {
     e.stopPropagation();
     if (menuItem.soldOut) return;
+    if (isOffSchedule(menuItem)) return;
     // 세트 v2 → 선택 모달
     if (isV2Set(menuItem)) { setSetModalProduct(menuItem); setShowSetModal(true); return; }
 
@@ -3628,11 +3633,12 @@ const POSTerminalPage: React.FC = () => {
                         onPointerUp={cancelLongPress}
                         onPointerLeave={cancelLongPress}
                         title={t('pos:posScreen.soldOutHint', 'Long-press to toggle sold-out')}
-                        style={{ padding: '12px 16px', textAlign: 'left' }}
+                        style={{ padding: '12px 16px', textAlign: 'left', ...(isShownOff(item) ? { opacity: 0.45, cursor: 'not-allowed' } : {}) }}
                       >
                         {item.is_set_menu && <SetBadge>{'SET'}</SetBadge>}
                         <MenuName style={{ marginBottom: 2 }}>{item.code ? `${item.code} ` : ''}{item.name}</MenuName>
                         <MenuPrice style={{ fontSize: 14 }}>{currency} {item.price.toFixed(2)}</MenuPrice>
+                        {isShownOff(item) && <div style={{ fontSize: 12, color: '#6B7280' }}>{offScheduleLabel(item)}</div>}
                         {hasOptions && (
                           <MenuItemActions>
                             <OptionButton
@@ -3656,6 +3662,7 @@ const POSTerminalPage: React.FC = () => {
                       onPointerUp={cancelLongPress}
                       onPointerLeave={cancelLongPress}
                       title={t('pos:posScreen.soldOutHint', 'Long-press to toggle sold-out')}
+                      style={isShownOff(item) ? { opacity: 0.45, cursor: 'not-allowed' } : undefined}
                     >
                       {item.is_set_menu && <SetBadge>{'SET'}</SetBadge>}
                       <MenuImage hasImage={!!item.image}>
@@ -3669,6 +3676,7 @@ const POSTerminalPage: React.FC = () => {
                       </MenuImage>
                       <MenuName>{item.code ? `${item.code} ` : ''}{item.name}</MenuName>
                       <MenuPrice>{currency} {item.price.toFixed(2)}</MenuPrice>
+                      {isShownOff(item) && <div style={{ fontSize: 12, color: '#6B7280' }}>{offScheduleLabel(item)}</div>}
                       {item.is_set_menu && item.set_items && item.set_items.length > 0 && (
                         <SetItemsPreview>
                           {item.set_items.map(si => `${si.name} x${si.quantity}`).join(', ')}

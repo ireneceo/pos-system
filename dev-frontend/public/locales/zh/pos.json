@@ -145,6 +145,8 @@
   "posScreen.searchMenu": "搜索菜单...",
   "posScreen.clearSearch": "清除搜索",
   "posScreen.soldOutHint": "长按切换售罄",
+  "posScreen.offScheduleWindow": "{{from}}–{{to}} 供应",
+  "posScreen.offScheduleNow": "当前不可售",
   "posScreen.options": "选项",
   "posScreen.dineIn": "堂食",
   "posScreen.takeaway": "外卖",

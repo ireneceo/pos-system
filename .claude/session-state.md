@@ -1,8 +1,26 @@
 ## 현재 작업 상태
-**마지막 업데이트:** 2026-12-14 (/개발완료 · 작업방 5d0a836c)
-**작업 상태:** 완료 — 출퇴근 «고치기 요청» · 퇴근 안 찍은 기록 · «No check» 배지 (Fable PASS · 개발서버·미배포)
+
+### ✅ 완료: 메뉴 시간 스케줄 «모바일 / 계산대 / 둘 다» 고르기 — Fable gate PASS (작업방 b9dd9566 · 2026-12-14)
+- Irene: «스케줄로 메뉴 할인하는 기능을 모바일메뉴와 포스에 둘다 적용할지 각각할지 선택하게 해줘»
+- Fable 설계 받음(.claude/fable-design-20261214-schedule-channel.md) → 구현 끝 · Irene 질문 없음
+- 바꾼 것: 백엔드 utils/availabilitySchedule.js(appliesToChannel) · routes/mobile-public.js 2줄 · routes/menu.js(카테고리에 schedule 원본) · 프론트 utils/availabilitySchedule.ts · hooks/usePosSchedule.ts · MenuContext(schedule) · 🔒 POSTerminalPage 9줄(인쇄 블록 밖 — 훅·가드 2·타일 회색·문구) · ScheduleChannelSelect.tsx · ItemScheduleEditor · SettingsPage 카테고리 카드 · 4언어(menu·pos·settings)
+- 기존 스케줄(apply_to 없음) = 모바일만 → 배포해도 POS 변화 0 · orders-crud 무접촉 · 매니저 PIN·서버 차단 없음(Fable 결정)
+- 검사: backend jest 27/27 · 프론트 jest 30/30(같은 사례표 dev-backend/tests/fixtures/availability-schedule-cases.json) · 실호출 15/15 · 고장주입(모바일 채널 줄 제거 → 2건 실패 확인 → 원복) · health-check mobile 12/12(새 1건) · typecheck 신규 0 · i18n 통과 · 빌드 1회 · e2e pos-menu-schedule 3회 연속 4/4 · print-guard = POSTerminalPage 1건만(설계대로 — Fable 게이트 PASS 뒤 bless)
+- verify-all --full 22/25(✗ print-guard·health 지문 = POSTerminalPage(bless 전) · deploy-ready = 배포 준비 방 몫) · mount sweep 크래시 0
+- Fable gate PASS(.claude/fable-gate-20261214-schedule-channel.md) → print-guard bless(8/8) → 마커 b62b7e85b050
+- 확인 못 함(브라우저 미측정): 옵션 버튼 안 열림 · 창 안으로 바뀌면 30초 안에 풀림 · 길게 눌러 품절 · ko/zh/ms 표시 · 담긴 줄 주문 전송 · 메뉴관리에 시간 밖 항목 그대로
+- 운영 반영: 다음 배포 때 · thefire «LUNCH MENU» 를 POS 에도 걸려면 배포 뒤 매장 관리자가 설정 › Mobile Order 카테고리 스케줄에서 «POS» 또는 «모두» 선택
+
+### 답 기다림: 누들 IOI(운영 매장 29) 인쇄 기록 읽기 허락 + 인쇄 실패 안내 위치 (작업방 57f0978a · 2026-12-14)
+- 무엇을: ① 운영 DB 읽기만(매장 29 인쇄 실패·기기·프린터 설정) 명령 허락 ② 빨간 «Kitchen auto-print failed…» 안내를 프린터 설정 화면에만 둘지
+- 왜: ① 운영 접속 명령이 허락 창에서 멈춤(실행 안 됨) — 정기 점검 기록엔 29 «print_failures critical(192.168.0.160 failed 10건 · 앱 인쇄 성공 72)»·«기기 5대 자동인쇄 켬» 이 떠 있어 «잘 쓰고 있다» 와 어긋나는지 확인 필요 ② 지금 안내는 App.tsx 전역(AutoPrintFailureBanner.tsx)이라 어느 화면에서나 뜸. 인쇄 규칙 6(«자동인쇄 실패는 POS 에 보여야 함» · docs/PRINT_RULES_MATRIX.md)과 부딪힘
+- 답이 오면: ① 스크립트 $CLAUDE_JOB_DIR/tmp/pw29.js 그대로 읽기 실행 → 오탐인지(다른 기기가 실패·한 기기가 성공) 판정해 보고 ② 안내를 프린터 설정 화면(+진단 칸)에서만 보이게 · 다른 화면은 안 띄움(인쇄 보호 파일 무접촉 · 표시만) → 빌드 1회·검사
+- 고친 파일 없음(조사만)
+**마지막 업데이트:** 2026-12-14 (/개발완료 · 작업방 b9dd9566)
+**작업 상태:** 완료 — 메뉴 시간 스케줄 «적용할 곳»(모바일·키오스크 / POS / 둘 다) (Fable PASS · 개발서버·미배포)
 
 ### 완료된 작업 (이번 묶음)
+- [Claude Code] 메뉴 시간 스케줄 «적용할 곳» — 카테고리·메뉴 스케줄마다 모바일·키오스크 / POS / 둘 다 · POS 시간 밖 메뉴 회색·못 담음 · 기존 스케줄은 모바일만 (작업방 b9dd9566 · Fable 설계+게이트 PASS · print-guard bless · 마이그 0)
 - [Claude Code] 출퇴근 고치기 요청(직원 → 관리자 승인/반려) · 16시간 넘게 열린 기록 놓아 주기 · How 배지 · 급여 «확인할 것» 2줄 (작업방 5d0a836c · Fable 설계+게이트 PASS · 마이그 1)
 - [Claude Code] 개인정보처리방침 «알림 토큰(Google FCM)» 4언어 · mobile-app/store app-content·data-safety·app-access · google-services.json (작업방 bcb7da43)
 - 검사(4e2cf5d3): health-check 564/564 · print-guard 8/8 · design-guard 신규 0 · i18n 통과 · check-sensitive-diff 비대상(안전망 1건 health-check.js = 앞 커밋 몫)

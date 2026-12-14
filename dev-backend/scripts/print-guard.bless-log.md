@@ -45,3 +45,9 @@
 - 기준 지문(70383edb…) = git HEAD 파일 지문과 같음을 Fable 이 직접 대조 → 달라진 것은 2129~2132 의 4줄(`userCanAccessRestaurant` 아니면 403)뿐. pending-print / printed / print-claim / kitchen_items 무접촉
 - `health-check --category=print` 인쇄 계약 10/10(실패 1 = 이 파일 지문) · 보호파일 7개 변경 0 · security 110/110(새 검사 «남의 매장 주문 DELETE → 403» 건너뜀 없이 통과)
 - 종이 확인 대상 아님(인쇄 동작 변경 없음). Fable 통과 마커는 찍지 않음 — 작업공간에 다른 방의 미검증 민감 변경(restaurants-crud.js · store.js 등)이 같이 있고 화면 쪽 빌드·실브라우저 확인이 남음
+
+## 2026-12-14T10:05Z — POSTerminalPage.tsx (메뉴 시간 스케줄 «적용할 곳» POS/모두 — 시간 밖 메뉴 회색·못 담음) — Fable 게이트 PASS 뒤 bless
+- Irene 원문 「스케줄로 메뉴 할인하는 기능을 모바일메뉴와 포스에 둘다 적용할지 각각할지 선택하게 해줘」 — 설계 `.claude/fable-design-20261214-schedule-channel.md` §4-4
+- `POSTerminalPage.tsx` +9/−1: import 1 · `usePosSchedule()` 1 · 담기 가드 2줄(`handleAddItemDirectly`·`handleShowOptions`) · 타일 2종 style(opacity 0.45) + 문구 한 줄 — 인쇄 블록·주문 생성·soldOut·필터·세트 모달 무접촉(Fable 이 diff 직접 대조)
+- 보호파일 7개 변경 0 · e2e `pos-menu-schedule` 3회 연속 4/4 · mount sweep 크래시 0 · `check-print-guard` → 재등록 후 **8/8 변경 없음**
+- 종이 확인 대상 아님(인쇄 동작 변경 없음 — 선례 33c8497a4). 판정문 `.claude/fable-gate-20261214-schedule-channel.md` — manifest 가 git 추적 파일이라 bless → 마커 순서

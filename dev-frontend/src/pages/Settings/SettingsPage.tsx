@@ -17,6 +17,7 @@ import { findPrinterSetupGaps } from '../../utils/printerSetupGaps';
 import { PrinterAutoSave, PrinterLockContext, PrinterScopeBar, SetupDeviceModal, OtherDeviceModal, usePrinterDeviceScope, buildPrinterDevice, deviceKindLabel, SetupDeviceTag } from './PrinterDeviceScope';
 import DateField from '../../components/Common/DateField';
 import ItemScheduleEditor from '../MenuManagement/ItemScheduleEditor';
+import ScheduleChannelSelect from '../MenuManagement/ScheduleChannelSelect';
 import ReservationSettingsTab from '../../components/Settings/ReservationSettingsTab';
 import AutoPrintPreviewModal from '../../components/Settings/AutoPrintPreviewModal';
 import ZonesAndGroupsCard from './components/ZonesAndGroupsCard';
@@ -1256,7 +1257,7 @@ const SettingsPage: React.FC = () => {
     show_featured: boolean;
     show_popular: boolean;
     popular_excluded_category_ids: number[];
-    category_schedules: Array<{ category_id: number; start_time: string; end_time: string; days?: number[]; start_date?: string | null; end_date?: string | null; display?: 'hide' | 'disable' }>;
+    category_schedules: Array<{ category_id: number; start_time: string; end_time: string; days?: number[]; start_date?: string | null; end_date?: string | null; display?: 'hide' | 'disable'; apply_to?: 'mobile' | 'pos' | 'both' }>;
     pause_ordering: boolean;
     pause_message: string;
     kiosk_enabled: boolean;
@@ -5667,7 +5668,7 @@ const SettingsPage: React.FC = () => {
                 <SettingsCard>
                   <CardTitle>{t('settings:settingsPage.categoryTimeRestrictions')}</CardTitle>
                   <p style={{ color: '#4B5563', marginBottom: '16px', fontSize: '14px' }}>
-                    Restrict specific categories to certain hours on mobile order only. Categories without a schedule are always visible.
+                    {t('menu:menuManagementPage.categoryScheduleIntro', 'Limit categories to certain hours. Choose where each schedule applies. Categories without a schedule are always available.')}
                   </p>
                   <AutoSaveField ref={mobileOrderCategorySchedulesRef} onSave={handleSave} type="list">
                     <>
@@ -5695,7 +5696,7 @@ const SettingsPage: React.FC = () => {
                               const catId = parseInt(sel.value);
                               setMobileSettings(prev => ({
                                 ...prev,
-                                category_schedules: [...prev.category_schedules, { category_id: catId, start_time: '09:00', end_time: '22:00', days: [], display: 'hide' }]
+                                category_schedules: [...prev.category_schedules, { category_id: catId, start_time: '09:00', end_time: '22:00', days: [], display: 'hide', apply_to: 'mobile' }]
                               }));
                               mobileOrderCategorySchedulesRef.current?.triggerSave();
                             }} style={{ padding: '10px 16px', background: '#F0F4FF', border: '1px dashed #635BFF', borderRadius: '8px', color: '#635BFF', fontSize: '14px', fontWeight: '500', cursor: 'pointer', whiteSpace: 'nowrap' }}>
@@ -5802,7 +5803,23 @@ const SettingsPage: React.FC = () => {
                               </FormGroup>
                             </div>
 
-                            {/* Off-schedule display mode */}
+                            {/* Where this schedule applies — mobile & kiosk / POS / both (absent = mobile) */}
+                            <div style={{ marginTop: '12px' }}>
+                              <ScheduleChannelSelect value={sched.apply_to}
+                                onChange={(a) => {
+                                  setMobileSettings(prev => {
+                                    const arr = [...prev.category_schedules];
+                                    arr[index] = { ...arr[index], apply_to: a };
+                                    return { ...prev, category_schedules: arr };
+                                  });
+                                  mobileOrderCategorySchedulesRef.current?.triggerSave();
+                                }}
+                                labelStyle={{ fontSize: '14px', fontWeight: 500, color: '#0A2540', marginBottom: '8px' }}
+                                inputStyle={{ width: '100%', boxSizing: 'border-box', padding: '12px 16px', border: '1px solid #C7CED6', borderRadius: '8px', fontSize: '14px', background: 'white' }} />
+                            </div>
+
+                            {/* Off-schedule display mode (mobile only — hidden for POS-only schedules) */}
+                            {sched.apply_to !== 'pos' && (
                             <FormGroup style={{ marginTop: '12px', marginBottom: 0 }}>
                               <Label>{t('settings:settingsPage.whenOffSchedule', 'When off-schedule')}</Label>
                               <select value={sched.display || 'hide'}
@@ -5819,6 +5836,12 @@ const SettingsPage: React.FC = () => {
                                 <option value="disable">{t('settings:settingsPage.offScheduleDisable', 'Show as unavailable')}</option>
                               </select>
                             </FormGroup>
+                            )}
+                            {(sched.apply_to === 'pos' || sched.apply_to === 'both') && (
+                              <div style={{ fontSize: '12px', color: '#6B7280', marginTop: '6px' }}>
+                                {t('menu:menuManagementPage.schedulePosAlwaysGrey', 'On POS, off-schedule items are always shown greyed out and cannot be added.')}
+                              </div>
+                            )}
                           </div>
                         );
                       })}
@@ -5830,7 +5853,7 @@ const SettingsPage: React.FC = () => {
                 <SettingsCard>
                   <CardTitle>{t('settings:settingsPage.itemTimeRestrictions', 'Item Time Restrictions')}</CardTitle>
                   <p style={{ color: '#4B5563', marginBottom: '16px', fontSize: '14px' }}>
-                    {t('settings:settingsPage.itemTimeRestrictionsHint', 'Restrict individual menu items to certain hours or days on mobile order (e.g. a weekday-only dish). Items without a schedule are always available.')}
+                    {t('settings:settingsPage.itemTimeRestrictionsHint', 'Restrict individual menu items to certain hours or days (e.g. a weekday-only dish). Choose where each schedule applies — mobile menu & kiosk, POS, or both. Items without a schedule are always available.')}
                   </p>
                   {(() => {
                     const scheduled = allProducts.filter((p: any) => p.availability && typeof p.availability === 'object');
@@ -5842,7 +5865,7 @@ const SettingsPage: React.FC = () => {
                     const catById = new Map<string, any>(categories.map((c: any) => [String(c.id), c]));
                     const getCatFor = (prod: any) => catById.get(String(prod.categoryId ?? prod.category_id ?? prod.category));
                     const dropdownOpen = showItemSchedAdd;
-                    const defaultSched = { start_time: '09:00', end_time: '22:00', days: [], display: 'hide' as const };
+                    const defaultSched = { start_time: '09:00', end_time: '22:00', days: [], display: 'hide' as const, apply_to: 'mobile' as const };
                     const putAvail = async (id: number, availability: any) => {
                       const token = getAuthToken();
                       await fetch(`/api/menu/product/${id}?restaurantId=${user?.restaurantId}`, {

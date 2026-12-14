@@ -1,7 +1,8 @@
 'use strict';
 
 /**
- * Shared availability-schedule evaluation for the mobile customer menu.
+ * Shared availability-schedule evaluation for the menu — mobile customer menu/kiosk
+ * and (since 2026-12-14) the POS, chosen per schedule entry via `apply_to`.
  *
  * A "schedule entry" describes WHEN a menu category is available to customers.
  * It is stored per category inside `restaurant.mobile_settings.category_schedules[]`.
@@ -14,7 +15,8 @@
  *     start_time: "HH:MM",  end_time: "HH:MM",   // daily time window; end<start = overnight
  *     days: [0..6],                              // JS getDay() (0=Sun); empty/absent = every day
  *     start_date: "YYYY-MM-DD", end_date: "YYYY-MM-DD", // optional event window; absent = unbounded
- *     display: "hide" | "disable"                // how to show when OUT of schedule; absent = "hide"
+ *     display: "hide" | "disable",               // how to show when OUT of schedule (mobile only); absent = "hide"
+ *     apply_to: "mobile" | "pos" | "both"        // where the schedule applies; absent/unknown = "mobile"
  *   }
  *
  * Restaurant-local time is authoritative — the timezone comes from
@@ -73,4 +75,15 @@ function offScheduleMode(sched) {
   return sched && sched.display === 'disable' ? 'disable' : 'hide';
 }
 
-module.exports = { isWithinSchedule, offScheduleMode, localParts };
+/**
+ * Does this schedule entry apply to the given channel ('mobile' | 'pos')?
+ * Kiosk uses the mobile menu, so it is 'mobile'. apply_to absent/unknown = 'mobile'
+ * (schedules saved before 2026-12-14 keep their mobile-only behaviour).
+ */
+function appliesToChannel(sched, channel) {
+  if (!sched) return false;
+  const a = (sched.apply_to === 'pos' || sched.apply_to === 'both') ? sched.apply_to : 'mobile';
+  return a === 'both' || a === channel;
+}
+
+module.exports = { isWithinSchedule, offScheduleMode, localParts, appliesToChannel };

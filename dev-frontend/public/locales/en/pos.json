@@ -145,6 +145,8 @@
   "posScreen.searchMenu": "Search menu items...",
   "posScreen.clearSearch": "Clear search",
   "posScreen.soldOutHint": "Long-press to toggle sold-out",
+  "posScreen.offScheduleWindow": "Available {{from}}–{{to}}",
+  "posScreen.offScheduleNow": "Not available now",
   "posScreen.options": "Options",
   "posScreen.dineIn": "Dine In",
   "posScreen.takeaway": "Takeaway",

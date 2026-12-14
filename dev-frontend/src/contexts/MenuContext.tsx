@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
+import type { ScheduleEntry } from '../utils/availabilitySchedule';
 
 import { getAuthToken } from '../utils/auth';
 export interface SetMenuItem {
@@ -40,16 +41,10 @@ export interface MenuItem {
   brand_menu_synced_version?: number | null;
   brand_menu_status?: 'in_sync' | 'pending_update' | 'unlinked' | null;
   takeaway_charge?: number;
-  // Per-item mobile availability schedule (events). null = always available.
-  // Shape mirrors category schedule; evaluated by backend in restaurant timezone.
-  availability?: {
-    start_time?: string;
-    end_time?: string;
-    days?: number[];
-    start_date?: string | null;
-    end_date?: string | null;
-    display?: 'hide' | 'disable';
-  } | null;
+  // Per-item availability schedule (events). null = always available.
+  // Shape mirrors category schedule; apply_to picks mobile/pos/both (absent = mobile).
+  // Mobile: evaluated by backend · POS: hooks/usePosSchedule (store timezone).
+  availability?: ScheduleEntry | null;
   createdAt?: string | null;
 }
 
@@ -84,6 +79,9 @@ export interface MenuCategory {
   is_recommendation_source?: boolean | null;
   // 2단 카테고리 (docs/MENU_CATEGORY_TWO_LEVEL.md) — 상위 카테고리 id. null = 1단
   parent_id?: string | null;
+  // 이 카테고리의 시간 스케줄 원본(mobile_settings.category_schedules[] 항목) 또는 null.
+  // apply_to 로 모바일/POS/둘 다를 고른다(없음 = 모바일). POS 판정은 hooks/usePosSchedule. 2026-12-14
+  schedule?: ScheduleEntry | null;
 }
 
 interface MenuContextType {
@@ -258,7 +256,8 @@ export const MenuProvider: React.FC<MenuProviderProps> = ({ children }) => {
             isActive: cat.isActive !== undefined ? cat.isActive : true,
             kitchen_station_id: cat.kitchen_station_id || null,
             is_recommendation_source: cat.is_recommendation_source ?? null,
-            parent_id: cat.parent_id != null ? String(cat.parent_id) : null
+            parent_id: cat.parent_id != null ? String(cat.parent_id) : null,
+            schedule: cat.schedule || null
           };
         });
 

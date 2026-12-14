@@ -4171,6 +4171,39 @@ function defineMobileTests({ customerToken, member, restId }) {
   test('mobile', '익명 mobile/store/:slug → 200', async () => (await request('GET', `/mobile/store/${testSlug}`)).status === 200);
   test('mobile', '익명 mobile/menu/:slug → 200', async () => (await request('GET', `/mobile/menu/${testSlug}`)).status === 200);
   test('mobile', '익명 membership/settings/:rid → 200 (멤버십 정책 공개)', async () => (await request('GET', '/membership/settings/1')).status === 200);
+
+  // 메뉴 시간 스케줄 «적용할 곳»(apply_to) — 데모 38 메뉴 1개에 «지금 밖» 스케줄을 잠깐 넣고 모바일 메뉴를 본다(2026-12-14).
+  //   pos 만 → 모바일은 그대로 판매 · both(숨김) → 모바일 숨김 · apply_to 없음(옛 모양) → 모바일 숨김(지금과 같음). 끝나면 원래대로.
+  test('mobile', '메뉴 스케줄 apply_to: pos=모바일 그대로 · both/옛 모양=모바일 숨김 (데모 38)', async () => {
+    const { sequelize } = require('../config/database');
+    const [[rest]] = await sequelize.query("SELECT id, slug FROM restaurants WHERE id = 38");
+    if (!rest || !rest.slug) return false;
+    const [[prod]] = await sequelize.query(
+      "SELECT id, availability FROM products WHERE restaurant_id = 38 AND is_active = 1 AND COALESCE(set_only,0) = 0 AND brand_scope_active = 1 " +
+      "AND COALESCE(is_set_menu,0) = 0 AND availability IS NULL ORDER BY id LIMIT 1");
+    if (!prod) return false;
+    const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', hour12: false }).formatToParts(new Date());
+    const h = Number(p.find(x => x.type === 'hour').value) % 24;
+    const hh = (x) => String((h + x) % 24).padStart(2, '0') + ':00';
+    const win = { start_time: hh(2), end_time: hh(3), days: [], display: 'hide' };
+    const present = async () => {
+      const r = await request('GET', `/mobile/menu/${rest.slug}?limit=1000`);
+      return (r.body?.data?.items || []).some(i => String(i.id) === String(prod.id));
+    };
+    const setAv = (v) => sequelize.query('UPDATE products SET availability = ? WHERE id = ?', { replacements: [v ? JSON.stringify(v) : null, prod.id] });
+    try {
+      if (!(await present())) return false;                       // 기준: 스케줄 없으면 보임
+      await setAv({ ...win, apply_to: 'pos' });
+      const posOnly = await present();                             // 기대 true
+      await setAv({ ...win, apply_to: 'both' });
+      const both = await present();                                // 기대 false
+      await setAv({ ...win });
+      const legacy = await present();                              // 기대 false
+      return posOnly === true && both === false && legacy === false;
+    } finally {
+      await setAv(null);
+    }
+  });
   test('mobile', '익명 customers/auth (잘못된 자격) → 404 (계정없음)', async () => {
     const r = await request('POST', '/customers/auth', { identifier: 'nobody@nowhere.test', password: 'wrong' });
     return r.status === 404;
