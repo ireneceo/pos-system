@@ -1,6 +1,14 @@
 ## 현재 작업 상태
 
-### ⏸ 답 기다림: MainLayout·POSTerminal 인쇄 보호파일 지문 새로 등록(--bless) 승인 (작업방 75cdb2f5 · 2026-12-15) [Claude Code]
+### ⏸ 답 기다림: 운영 배포 밀림 — 상황판 «배포» 버튼을 누를지, 막힘(개발서버 검사 실패 11)부터 풀지 (작업방 c2fa86b1 · 2026-12-15) [Claude Code]
+- (이전) 상황판 질문 «지금 «배포» 버튼으로 내보낼까요?» → Irene «권고대로 진행해 줘»
+- 실측: 운영 = 2026-12-14 10:40 UTC 배포 그대로 · 안 나간 커밋 8 · 상황판 배포 막음 rcc9b277d(배포 준비 방 cc9b277d) 살아 있음 — 개발서버 health-check 실패 11 = 다른 방 미커밋 변경(cbb2a649 매니저 쓰기 막기 · 8d9b6959 매장 메뉴 발주 빼기) 탓. 세 방(ffd7a7b8·8d9b6959·cbb2a649) 모두 멈춤
+- 왜 이 방이 못 함: 배포 버튼·막음 풀기는 상황판 주인(Irene)만 · 막음이 살아 있으면 버튼도 배포 전 검사에서 다시 막힐 가능성 큼(이 방 health-check 재실행은 끝나기 전에 끊겨 지금 실패 수는 확인 못 함)
+- 답이 오면: A(막힘 먼저) → 멈춘 두 방(cbb2a649·8d9b6959)의 health-check 기대값을 새 동작에 맞추는 일을 이어서 → 실패 0 확인 → 상황판이 배포 준비 방 다시 → 배포 버튼 / B(지금 버튼) → Irene 가 상황판 «배포» 누름, 실패하면 원인 보고만
+
+### ✅ 끝남: MainLayout·POSTerminal 인쇄 보호파일 지문 새로 등록 (작업방 75cdb2f5 · 2026-12-15) [Claude Code]
+- Irene 답 «권고대로 진행해 줘» → 확인해 보니 이미 16:58 UTC 에 다른 방이 등록(두 파일 마지막 수정 13:54·15:07 보다 뒤) · check-print-guard 8/8 · 이 방은 다시 등록하지 않음
+#### (이전) 답 기다림 내용
 - 무엇: print-guard 가 MainLayout.tsx(이 방 사이드바)·POSTerminalPage.tsx(작업방 ffd7a7b8 POS 할인) 변경을 띄움 → 배포 게이트가 막음. --bless 는 전체 일괄
 - 왜: 인쇄 보호파일 지문 등록은 Irene 승인 사항 · Fable 권고: 두 파일 모두 인쇄 블록 무접촉(ffd7a7b8 는 14:49 UTC Fable PASS, 그 뒤 파일 안 바뀜) → 한 번에 등록 · 종이 확인 불필요
 - 답이 오면(«예»): `node dev-backend/scripts/check-print-guard.js` 변경 목록이 정확히 2건인지·두 파일 수정 시각 그대로인지 확인 → `--bless` → 다시 돌려 8/8. 3건 이상이거나 시각이 바뀌었으면 멈추고 Fable 재판정
@@ -22,7 +30,14 @@
 - 실패 원인 = 다른 방 미커밋 변경(나갈 커밋 아님): cbb2a649 managerWriteGate → security «Brand Manager POST /restaurants → 403» · 8d9b6959 MENU_NOT_STOCK_ITEM → cash 8건(PO not found · «Named replacement :p») + pos «오너 승인 예외»
 - 풀리는 조건: 그 두 일이 health-check 를 새 동작에 맞춰 통과하거나 커밋까지 끝나 `node scripts/health-check.js --quiet` 실패 0 → 상황판이 고치는 방·다시 준비 방을 잇는다
 
-### 🔧 진행 중: 메뉴 할인 POS 까지 — Irene 승인 «설정을 다 제대로 되게 해. 선택하고 말고에 따라. 그리고 fable이 검토하고 시켜» (작업방 ffd7a7b8 · 2026-12-15) [Claude Code]
+### ✅ 완료(개발서버): 메뉴 할인 POS 까지 — Irene 승인 «설정을 다 제대로 되게 해. 선택하고 말고에 따라. 그리고 fable이 검토하고 시켜» (작업방 ffd7a7b8 · 2026-12-15) [Claude Code]
+- Fable 2차 판정 통과 유지 · 마커 982c8feceda0 · F1~F4(TableDetailPanel)는 죽은 화면이라 무해 — 되돌리지 않음(Fable)
+- 확인 못 함: 고장주입 재현·verify-all --full(팀원 숫자) · 오프라인 큐 주문 · 브랜드 동기화 실호출(dev brand_menus 0행) · bless 뒤 health 재실행
+- 운영 배포 전: health 다시 돌려 다른 방 몫 10건(cash 8·오너 승인 예외 1·Brand Manager POST /restaurants 1) 정리된 숫자 붙이기
+- Fable 완료 검증 통과(1회) · Fable 지시 실브라우저 5건 통과: POS 옵션 Latte 8.00+Large 2.00+Extra shot 1.50=11.50(정가 13.50 기록) · 세트 9.60(정가 12.00) · 쿠폰 5% 겹침 소계 21.10 −1.06 세금 6% → 21.24 · Floor Plan «Add Items»(=POS ?mergeOrderId) 기존 주문에 10.32×2 합쳐짐 21.64 · 시간창이 담는 도중 끝남 → 10.32 줄 + 12.90 줄(23.22) · 화면 오류 0 · 시험 주문 지움·규칙 원복
+- TableDetailPanel «추가 항목» 화면은 여는 곳 없음(HEAD 에도 0) — Floor Plan 추가는 POS 화면으로 감
+- print-guard 새 기준 등록: Irene 가 방에서 직접 실행(16:58) → 8/8 변경 없음
+- 다음 할 일(이 일 밖): 추가 주문(merge-items) 옵션 추가금 합계 누락 — 🔒 orders-crud 별건, 설계부터
 - Fable 검토·지시 받음(.claude/fable-design-20261215-menu-discount.md §13) → R1~R6 · POS P1~P7(🔒 POSTerminalPage.tsx 그 자리만) · OrderContext · Floor Plan·Live Orders(+OrderDetailModal) 구현 · 빌드 1회
 - 실브라우저 POS: pos·both = 타일 취소선·10.32·−20% · 저장 줄 10.32·original 12.9·규칙 · 소계 20.64 / mobile·none = 12.90·키 없음 · 화면 오류 0
 - 실브라우저 Live Orders 추가 항목: pos = 10.32·두 키·소계 21.64(기본 1+20.64) / mobile = 12.90·키 없음
@@ -296,6 +311,15 @@
 - 알림 health-check 2건이 시작 때 데모 기기 알림 스위치를 켰다 되돌리게(85fcc822)
 
 ### 작업방별 기록
+### ✅ 완료 (2026-12-16 00:00 점검 · 실행 2026-12-15 16:00 UTC) — 정기 점검 12/16 /개발시작 (개발완료 건너뜀) [Claude Code · 백그라운드 작업방 92fcc1fe]
+- 개발완료 안 함 — 미완 변경 있음: 같은 폴더 일하는 방 없음(working 은 이 방뿐) · 마지막 개발완료 f39a4121b 뒤 미커밋 93파일 = 작업기록 «진행 중» 일들(ffd7a7b8 메뉴 할인 POS · 8d9b6959 매장 메뉴 발주 빼기 — verify-all --full·Fable 완료 검증 남음 · cbb2a649 매니저 쓰기 막기) + «답 기다림» print-guard --bless(75cdb2f5)
+- 운영 문의(확인 2026-12-15 16:00 UTC · 읽기만): inquiry-probe 0건 · 14일 새 시스템 문의·후속 글 0 · 랜딩 미처리 0 · 매장↔브랜드 운영 문의 in-progress 1·closed 4(같음) · 상황판 «들어온 문의» 0건 올림(200)
+- 인쇄 지킴이(마지막 15:07 UTC success): 새 2 · 계속 5 · 풀림 1
+  - 새: 29 print_failures warn(12-15 12:07 · PRINTER_NOT_FOUND «기본 프린터» 2건 · 앱 성공 64 · 마지막 성공 12:42 UTC) · 28 multi_auto_print(12-15 14:07 다시 열림 · 앱 0.3.4 + 브라우저 RawBT)
+  - 풀림: 28 multi_auto_print(12-14 13:07 → 12-15 13:07 — 한 시간 뒤 다시 열림)
+  - 계속: 28 print_failures warn→critical(PRINTER_NOT_FOUND 9건 · 주문 22 · 앱 성공 86 · 마지막 성공 12:12 UTC) · 28·29 old_app 0.3.4 · 29 multi_auto_print(기기 3) · 8 multi_auto_print(오탐 후보)
+  - unprinted_orders 없음 → 손님 주문 누락 근거 없음
+- 개발시작 분기 A: 진행 중 = 메뉴 할인 POS(ffd7a7b8) · 매장 메뉴 발주 빼기(8d9b6959) · 앱 알림(폰 확인 → 배포 뒤 Data safety) · 답 기다림 = print-guard --bless 승인(75cdb2f5) · 배포 막음 = health 실패 11(cc9b277d) · 다음 확정 작업 = 배포 준비 방 운영 읽기 2건 · 매니저 «수정» 길이 초과 500 → 400
 ### ✅ 완료 (2026-12-15 00:00 점검 · 실행 2026-12-14 16:00 UTC) — 정기 점검 12/15 /개발시작 (개발완료 건너뜀) [Claude Code · 백그라운드 작업방 c8c1afbe]
 - 개발완료 건너뜀: 같은 폴더에서 «할일목록 실질 업무 정리» 방(b8d2fd1e · pid 살아 있음)이 일하는 중 · 미커밋 10파일 = 그 방 일(할 일 목록 줄이기)
 - 운영 문의(확인 2026-12-14 16:01 UTC · 읽기만): 열린 시스템 문의 0(closed 13 · resolved 12) · 14일 새 문의·후속 글 0 · 랜딩 미처리 0 · 매장↔브랜드 운영 문의 in-progress 1·closed 4(같음) · 상황판 «들어온 문의» 빈 목록(200)
