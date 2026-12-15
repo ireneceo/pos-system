@@ -1,0 +1,49 @@
+{
+  "tag": "company-manager",
+  "sw_version": "6.39-company-manager-20261215",
+  "date": "2026-12-15",
+  "in_progress": [
+    "브랜드 매니저 메뉴 권한 «보기만 / 수정까지»(cbb2a649) · 매장 메뉴는 발주·재고 대상 아님(8d9b6959) · 메뉴 할인 POS(ffd7a7b8) · 스탭밀 통계·요금 빼기(9d9a0723) — 모두 미커밋이라 이번 배포에서 빠짐"
+  ],
+  "completed": [
+    "기존 아이디로 연결한 브랜드 매니저 = «회사 매니저» 한 장 — 선택 화면 회사 카드 1장 · 초대 묶음 수락/거절 · 매니저 화면 사람당 한 줄·맡을 브랜드 체크 (12-14)",
+    "외부 공급업체 상품에 «온라인 주문 링크» — 발주 화면·발주 상세·공급업체 화면에서 바로 열기 (12-14)",
+    "자동 인쇄 실패 안내는 프린터 설정 탭에서만 보임 (12-14)",
+    "설정 › Mobile Order 카드 정리 (12-14)",
+    "«할 일» 목록 = 처리할 업무만 — 공지·문의·받을 배송 뺌 · 판매자 «배송 시작» 은 안 보낸 물건이 남은 주문만 (12-14)",
+    "새 주문 소리 끄기 = 이 기기 스위치 하나 — Live Orders·Floor Plan·알림 설정 어디서 꺼도 같이 꺼짐 (12-15)",
+    "상황판 «들어온 문의» 목록 스크립트(내부 도구) (12-15)"
+  ],
+  "issues": [
+    "한 회사의 여러 브랜드에 연결된 매니저가 브랜드마다 카드·권한이 따로 생기던 문제",
+    "Live Orders 에서 소리를 꺼도 다른 화면에서 새 주문 소리가 계속 나던 문제",
+    "배송을 다 했는데도 할 일에 «배송 시작» 이 남던 문제"
+  ],
+  "upcoming": [
+    "브랜드 매니저 메뉴 «보기만 / 수정까지»",
+    "매장 발주·재고 목록에서 메뉴 빼기",
+    "상위 역할 통계·요금 스탭밀 제외"
+  ],
+  "behavior_changes": [
+    "새 칸 supplier_products.order_url — migrate-supplier-product-order-url.js (registry deploy · 멱등)",
+    "새 API PUT /api/brands/linked-managers/:userId/brands · 초대 accept-group/decline-group",
+    "새 주문 소리 스위치 하나(sound_enabled) — 옛 Live Orders 끔 설정은 이어받음",
+    "새 화면 버전 6.39 — 운영 첫 접속 때 새로고침 두 번 될 수 있음"
+  ],
+  "check_areas": [
+    "선택 화면(/pos/select-context) — 연결 매니저 회사 카드 · 초대 수락",
+    "브랜드 › Staff — 매니저 사람당 한 줄 · 맡을 브랜드 체크",
+    "외부 공급업체 상품 «주문 링크» 넣기 → 발주 화면에서 열기",
+    "Live Orders·Floor Plan 소리 끄기 → 다른 화면도 조용",
+    "할 일 목록 · 프린터 탭 인쇄 실패 안내 · Mobile Order 설정 카드"
+  ],
+  "verification": {
+    "sw_version": "6.39-company-manager-20261215",
+    "api": "각 방: 회사 매니저 jest 12/12·회귀 111/111·고장주입 4/4·security 134/134 · 주문 링크 마이그 멱등 · 할 일 jest · 문의 목록 jest 16/16·고장주입 3/3 · 배포 준비(12-15): 인스펙션 87/105 신규 0(baseline 11) · print-guard HEAD 지문 = 기록 · 작업 폴더 health-check 566/577 — 실패 11 은 모두 다른 방 미커밋 변경 탓(배포 막음 까닭)",
+    "browser": "각 방 verify-all --full · e2e 회사 매니저 3회 4/4 · 새 주문 소리 3/3 · 인쇄 안내 프린터 탭 spec",
+    "fable_note": "회사 매니저 설계+gate PASS(.claude/fable-gate-20261214-linked-manager.md) · 주문 링크 gate PASS(.claude/fable-gate-20261214-supplier-order-url.md) · 소리·할 일·인쇄 안내·Mobile Order 카드·문의 스크립트는 Fable 안 씀(되돌리기 쉬운 화면·내부 도구)"
+  },
+  "notes": "지난 배포 168ac137c 뒤 커밋 23079f30b · 49488ffbf · adf96fd64 · 0e523c812",
+  "irene_actions_after_deploy": [],
+  "resolves": []
+}
