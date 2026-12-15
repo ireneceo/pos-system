@@ -698,6 +698,10 @@ router.get('/:restaurantId/inventory/transactions', async (req, res) => {
       console.error('General stock transactions fetch error (non-critical):', gsError.message);
     }
 
+    // 누가 했는지 — created_by 번호에 이름을 붙인다(2026-12-15 · utils/userDisplayNames · 한 쿼리)
+    const byName = await require('../utils/userDisplayNames').userDisplayNames(
+      [...ingredientTransactions, ...generalStockTransactions].map(t => t.created_by));
+
     // 3. Combine and format transactions
     const formattedIngredientTx = ingredientTransactions.map(t => ({
       id: t.id,
@@ -708,6 +712,7 @@ router.get('/:restaurantId/inventory/transactions', async (req, res) => {
       stock_after: parseFloat(t.stock_after),
       notes: t.notes,
       created_at: t.created_at,
+      created_by_name: byName[t.created_by] || null,
       ingredient: t.ingredient ? {
         id: t.ingredient.id,
         name: t.ingredient.name,
@@ -724,6 +729,7 @@ router.get('/:restaurantId/inventory/transactions', async (req, res) => {
       stock_after: parseFloat(t.stock_after),
       notes: t.notes,
       created_at: t.created_at,
+      created_by_name: byName[t.created_by] || null,
       ingredient: t.generalStock ? {
         id: t.generalStock.id,
         name: `[GS] ${t.generalStock.name}`,

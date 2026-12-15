@@ -397,8 +397,13 @@ router.get('/purchase-orders', async (req, res) => {
 
     // 공유 메시지 맨 위 «주문한 매장» 이름 — 발주 확정(staging)에서 보내는 왓츠앱도 같은 이름(utils/poBuyerName · 2026-12-03)
     const buyerNames = await require('../utils/poBuyerName').resolveBuyerNames(rows);
+    // 만든 사람 이름(2026-12-15 Irene «발주할 때도 스탭들 이름 표시되게») — 목록 한 번에 한 쿼리(행마다 조회 금지)
+    const creatorIds = [...new Set(rows.map(r => r.created_by_user_id).filter(Boolean))];
+    const creatorRows = creatorIds.length ? await require('../models').User.findAll({ where: { id: { [Op.in]: creatorIds } }, attributes: ['id', 'full_name', 'username'], raw: true }) : [];
+    const creatorName = Object.fromEntries(creatorRows.map(u => [u.id, u.full_name || u.username || null]));
     const enriched = rows.map(p => {
       const plain = p.toJSON();
+      plain.created_by_name = creatorName[plain.created_by_user_id] || null;
       plain.buyer_name = require('../utils/poBuyerName').buyerNameOf(buyerNames, plain);
       plain.pay_via_soa = !!payViaSoaByPo[p.id];
       if (req.buyerEntity && req.buyerEntity.type === 'owner') plain.restaurant_name = storeNames[plain.entity_id] || null;
@@ -808,6 +813,12 @@ router.get('/purchase-orders/:id', async (req, res) => {
       const { User } = require('../models');
       const cu = await User.findByPk(plain.direct_claim_by_user_id, { attributes: ['full_name', 'username'] });
       plain.direct_claim_by_name = cu ? (cu.full_name || cu.username || null) : null;
+    }
+    // 만든 사람 이름(2026-12-15 Irene «발주할 때도 스탭들 이름 표시되게») — 상세 단계 표 «Draft» 칸 아래에 보인다
+    if (plain.created_by_user_id) {
+      const { User } = require('../models');
+      const mu = await User.findByPk(plain.created_by_user_id, { attributes: ['full_name', 'username'] });
+      plain.created_by_name = mu ? (mu.full_name || mu.username || null) : null;
     }
 
     res.json({ success: true, data: plain });

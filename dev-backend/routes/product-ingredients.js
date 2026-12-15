@@ -236,9 +236,11 @@ router.get('/transactions', async (req, res) => {
       limit
     });
     // Shape to match TransactionHistorySection (expects `ingredient.name`).
+    // 누가 했는지(2026-12-15 · utils/userDisplayNames · 한 쿼리)
+    const byName = await require('../utils/userDisplayNames').userDisplayNames(rows.map(r => r.created_by));
     const data = rows.map(r => {
       const j = r.toJSON();
-      return { ...j, ingredient: j.productIngredient || null };
+      return { ...j, created_by_name: byName[j.created_by] || null, ingredient: j.productIngredient || null };
     });
     res.json({ success: true, data });
   } catch (error) {

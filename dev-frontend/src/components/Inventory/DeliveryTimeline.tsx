@@ -257,8 +257,10 @@ const DeliveryTimeline: React.FC<DeliveryTimelineProps> = ({
               <span>
                 {e.note || STEP_LABEL[e.status] || e.status}
                 {e.source === 'stock' && Array.isArray(e.lines) && e.lines.length > 0 && (
-                  <> — {e.lines.map(l => `${l.name || '—'} × ${l.qty ?? ''}${l.unit ? ` ${l.unit}` : ''}`).join(', ')}{e.by_name ? ` · ${e.by_name}` : ''}</>
+                  <> — {e.lines.map(l => `${l.name || '—'} × ${l.qty ?? ''}${l.unit ? ` ${l.unit}` : ''}`).join(', ')}</>
                 )}
+                {/* 누가 했는지 — 사람이 누른 기록만 이름이 있다(자동 수령·운송사·정기 발주는 없음 · 2026-12-15) */}
+                {e.by_name ? ` · ${e.by_name}` : ''}
               </span>
             </li>
           ))}

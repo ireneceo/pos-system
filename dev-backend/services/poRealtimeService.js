@@ -43,6 +43,18 @@ function appendTrackingEvent(po, status, note, extra, eventFields) {
 }
 
 /**
+ * 기록 한 건에 «누가 했는지» (2026-12-15 Irene «발주할 때도 스탭들 이름 표시되게 … 히스토리 단계변경 취소 등»)
+ *   사람이 누른 동작만 넘긴다 — 자동 수령·운송사 웹훅·정기 발주·자동 메일은 사람이 없으니 넘기지 않는다(이름 없음이 맞음).
+ *   이름은 그때의 이름을 그대로 적어 둔다(나중에 직원 이름이 바뀌거나 지워져도 기록은 그대로).
+ *   모양은 2026-06 «재고에서 추가» 기록(purchase-orders-crud)이 먼저 쓰던 by_user_id·by_name 과 같다.
+ */
+function actorFields(user) {
+  if (!user || !user.id) return {};
+  // 이메일은 쓰지 않는다 — 기록은 거래 상대(판매자·구매자)도 보므로 이름·아이디만
+  return { by_user_id: user.id, by_name: user.full_name || user.name || user.username || null };
+}
+
+/**
  * Resolve carrier_name + tracking_url from carrier_code (if catalog hit).
  * Falls back to user-provided carrier_name.
  */
@@ -134,4 +146,4 @@ function emitPoEvent(req, po, eventName, opts) {
   }
 }
 
-module.exports = { appendTrackingEvent, decorateCarrier, emitPoEvent, STATUS_NOTE };
+module.exports = { appendTrackingEvent, actorFields, decorateCarrier, emitPoEvent, STATUS_NOTE };

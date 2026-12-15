@@ -369,6 +369,7 @@
     "settings": "설정"
   },
   "history": {
+    "by": "처리 {{name}}",
     "type": {
       "initial": "초기 설정",
       "purchase": "입고",

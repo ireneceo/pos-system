@@ -369,6 +369,7 @@
     "settings": "Tetapan"
   },
   "history": {
+    "by": "oleh {{name}}",
     "type": {
       "initial": "Persediaan Awal",
       "purchase": "Diterima",

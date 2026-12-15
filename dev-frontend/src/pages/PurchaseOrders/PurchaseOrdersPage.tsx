@@ -254,6 +254,7 @@ interface POListRow {
   restaurant_name?: string | null;   // 오너 전체 표 — 어느 매장 발주인지
   po_number: string;
   seller_type: string;
+  created_by_name?: string | null;
   seller_name?: string | null;
   auto_receive_at?: string | null;
   status: POStatus;
@@ -902,6 +903,10 @@ const PurchaseOrdersPage: React.FC = () => {
                       )}
                       {isOwner && ownerRid === OWNER_PO_ALL && row.restaurant_name && (
                         <div style={{ fontSize: 12, color: '#4B5563', marginTop: 2 }}>{row.restaurant_name}</div>
+                      )}
+                      {/* 만든 사람(2026-12-15 Irene «발주할 때도 스탭들 이름 표시되게») */}
+                      {row.created_by_name && (
+                        <div style={{ fontSize: 12, color: '#4B5563', marginTop: 2 }}>{t('list.createdBy', { defaultValue: 'by {{name}}', name: row.created_by_name })}</div>
                       )}
                     </DataTableCell>
                     <DataTableCell data-label={t('list.table.seller') as string}>

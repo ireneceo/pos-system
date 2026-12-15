@@ -192,8 +192,12 @@ async function evaluatePoApproval(po, t) {
  */
 const { expectedDeliveryPatch } = require('./orderSchedule');
 
-async function applySubmitGate(po, t, appendTrackingEvent, actor, opts = {}) {
+async function applySubmitGate(po, t, appendTrackingEventRaw, actor, opts = {}) {
   const Restaurant = require('../models/Restaurant');
+  // 보낸 사람 이름을 이 발주의 모든 기록에 붙인다(2026-12-15 · services/poRealtimeService.actorFields).
+  //   정기 발주처럼 사람이 없으면(actor 없음) 아무것도 안 붙는다. 호출처가 넘긴 값이 있으면 그쪽이 이긴다.
+  const { actorFields } = require('../services/poRealtimeService');
+  const appendTrackingEvent = (p, st, note, x, ev) => appendTrackingEventRaw(p, st, note, x, { ...actorFields(actor), ...(ev || {}) });
 
   let needsApproval = false;
   let byOwner = false;
@@ -309,6 +313,7 @@ async function applyBuyerAmendGate(po, t, appendTrackingEvent, { actor, totalBef
       status_before: po.status,
       total_before: totalBefore,
       total_after: totalAfter,
+      ...require('../services/poRealtimeService').actorFields(actor),
       by_user_id: (actor && actor.id) || null
     }
   );

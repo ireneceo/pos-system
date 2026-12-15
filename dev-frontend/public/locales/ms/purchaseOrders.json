@@ -1,5 +1,6 @@
 {
   "list": {
+    "createdBy": "oleh {{name}}",
     "title": "Pesanan Belian",
     "subtitle": "Buat dan jejak pesanan kepada penjual anda",
     "newOrder": "+ Pesanan Baharu",
@@ -199,6 +200,7 @@
     "back": "Kembali ke Pesanan Belian",
     "loadFailed": "Gagal memuat pesanan belian.",
     "timeline": {
+      "by": "oleh {{name}}",
       "title": "Garis Masa Status",
       "draft": "Draf",
       "submitted": "Dihantar",

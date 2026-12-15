@@ -369,6 +369,7 @@
     "settings": "设置"
   },
   "history": {
+    "by": "操作人：{{name}}",
     "type": {
       "initial": "初始设置",
       "purchase": "入库",

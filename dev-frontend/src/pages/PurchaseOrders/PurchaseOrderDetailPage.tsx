@@ -1076,6 +1076,14 @@ const PurchaseOrderDetailPage: React.FC<PurchaseOrderDetailPageProps> = ({ embed
       received: detail.received_at,
       cancelled: detail.cancelled_at
     };
+    // 단계마다 «누가» (2026-12-15 Irene «발주할 때도 스탭들 이름 표시되게») — 만든 사람은 발주에,
+    // 그 밖의 단계는 기록(tracking_info.events)에서 그 단계의 마지막 사람 이름. 옛 기록·자동 처리는 이름이 없어 비워 둔다.
+    const evs: any[] = Array.isArray((detail as any).tracking_info?.events) ? (detail as any).tracking_info.events : [];
+    const whoAt = (st: string): string | null => {
+      if (st === 'draft') return (detail as any).created_by_name || null;
+      for (let i = evs.length - 1; i >= 0; i--) if (evs[i]?.status === st && evs[i]?.by_name) return evs[i].by_name;
+      return null;
+    };
 
     return (
       <Timeline>
@@ -1088,6 +1096,9 @@ const PurchaseOrderDetailPage: React.FC<PurchaseOrderDetailPageProps> = ({ embed
                 <strong>{t(`detail.timeline.${stage}`)}</strong>
                 {stageMeta[stage] && (
                   <div className="meta">{formatDate(stageMeta[stage]!)}</div>
+                )}
+                {(done || active) && whoAt(stage) && (
+                  <div className="meta">{t('detail.timeline.by', { defaultValue: 'by {{name}}', name: whoAt(stage) })}</div>
                 )}
                 {/* 배송 완료 뒤 안 누르면 서버가 자동 완료 — 시각은 서버 계산(2026-10-30 po-auto-complete) */}
                 {stage === 'received' && status === 'delivered' && !!detail.auto_receive_at && (
@@ -1102,6 +1113,7 @@ const PurchaseOrderDetailPage: React.FC<PurchaseOrderDetailPageProps> = ({ embed
             <TimelineContent>
               <strong>{t('detail.timeline.cancelled')}</strong>
               {detail.cancelled_at && <div className="meta">{formatDate(detail.cancelled_at)}</div>}
+              {whoAt('cancelled') && <div className="meta">{t('detail.timeline.by', { defaultValue: 'by {{name}}', name: whoAt('cancelled') })}</div>}
               {detail.cancellation_reason && <div className="meta">{detail.cancellation_reason}</div>}
             </TimelineContent>
           </TimelineItem>

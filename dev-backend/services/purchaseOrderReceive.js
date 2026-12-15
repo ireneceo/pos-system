@@ -256,7 +256,15 @@ async function markAllReceived(po, { userId, note, trackingSource }, t) {
     if (!r.ok && !r.missingIngredient) return { ok: false, message: r.message };
   }
   const now = new Date();
-  const tracking = appendTrackingEvent(po, 'received', null, { source: trackingSource });
+  // 받은 사람 이름(2026-12-15) — 자동 수령은 사람이 없으니(userId 는 발주 만든 사람이라 그 사람이 받은 게 아님) 붙이지 않는다
+  let who = {};
+  if (userId && trackingSource !== 'auto_receive') {
+    const { User } = require('../models');
+    const { actorFields } = require('./poRealtimeService');
+    const u = await User.findByPk(userId, { attributes: ['id', 'full_name', 'username'], transaction: t });
+    who = actorFields(u);
+  }
+  const tracking = appendTrackingEvent(po, 'received', null, { source: trackingSource }, who);
   await po.update({
     status: 'received', received_at: now, actual_delivery_date: now, tracking_info: tracking
   }, { transaction: t });

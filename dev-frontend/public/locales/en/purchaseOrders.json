@@ -1,5 +1,6 @@
 {
   "list": {
+    "createdBy": "by {{name}}",
     "title": "Purchase Orders",
     "subtitle": "Create and track orders to your sellers",
     "newOrder": "+ New Order",
@@ -199,6 +200,7 @@
     "back": "Back to Purchase Orders",
     "loadFailed": "Failed to load purchase order.",
     "timeline": {
+      "by": "by {{name}}",
       "title": "Status Timeline",
       "draft": "Draft",
       "submitted": "Submitted",

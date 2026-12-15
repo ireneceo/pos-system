@@ -48,18 +48,18 @@ async function addToPending({ po, ret, item, t, actor = {}, initiatedBy = 'buyer
   if (refund) {
     await refund.update({
       amount: round2(num(refund.amount) + amount),
-      history: pushHistory(refund, { event: 'added', return_id: ret.id, amount, by_user_id: actor.id || null })
+      history: pushHistory(refund, { event: 'added', return_id: ret.id, amount, by_user_id: actor.id || null, by_name: actor.name || actor.full_name || null })
     }, { transaction: t });
   } else {
     refund = await PurchaseOrderRefund.create({
       purchase_order_id: po.id, amount, currency: po.currency || null, status: 'pending',
-      history: [{ at: new Date().toISOString(), event: 'added', return_id: ret.id, amount, by_user_id: actor.id || null }]
+      history: [{ at: new Date().toISOString(), event: 'added', return_id: ret.id, amount, by_user_id: actor.id || null, by_name: actor.name || actor.full_name || null }]
     }, { transaction: t });
   }
 
   const tracking = appendTrackingEvent(po, 'returned', `Return R${ret.id}: ${label || 'item'} × ${num(ret.quantity)} — refund due`, null, {
     return_id: ret.id, item_id: ret.purchase_order_item_id, qty: num(ret.quantity), amount,
-    by_user_id: actor.id || null, initiated_by: initiatedBy,
+    by_user_id: actor.id || null, by_name: actor.name || actor.full_name || null, initiated_by: initiatedBy,
     settlement: 'refund', refund_id: refund.id, invoice_id: null
   });
   await po.update({ returned_amount: round2(num(po.returned_amount) + amount), tracking_info: tracking }, { transaction: t });
@@ -75,10 +75,10 @@ async function markSent({ po, refund, method, reference, note, t, actor = {} }) 
   await refund.update({
     status: 'sent', method, reference: reference || null, note: note || null,
     sent_at: now, sent_by_user_id: actor.id || null,
-    history: pushHistory(refund, { event: 'sent', method, reference: reference || null, note: note || null, by_user_id: actor.id || null })
+    history: pushHistory(refund, { event: 'sent', method, reference: reference || null, note: note || null, by_user_id: actor.id || null, by_name: actor.name || actor.full_name || null })
   }, { transaction: t });
   const tracking = appendTrackingEvent(po, 'refund_sent', `Refund sent: ${round2(refund.amount).toFixed(2)} (${method})`, null, {
-    refund_id: refund.id, amount: round2(refund.amount), method, reference: reference || null, by_user_id: actor.id || null
+    refund_id: refund.id, amount: round2(refund.amount), method, reference: reference || null, by_user_id: actor.id || null, by_name: actor.name || actor.full_name || null
   });
   await po.update({ tracking_info: tracking }, { transaction: t });
   return refund;
@@ -122,10 +122,10 @@ async function confirmReceived({ po, refund, receivedMethod, isExternal, t, acto
   await refund.update({
     status: 'confirmed', received_method: receivedMethod, confirmed_at: now, confirmed_by_user_id: actor.id || null,
     cash_movement_id: movement ? movement.id : null,
-    history: pushHistory(refund, { event: 'confirmed', received_method: receivedMethod, drawer_amount: movement ? drawerAmount : 0, drawer_skipped: drawerSkipped, by_user_id: actor.id || null })
+    history: pushHistory(refund, { event: 'confirmed', received_method: receivedMethod, drawer_amount: movement ? drawerAmount : 0, drawer_skipped: drawerSkipped, by_user_id: actor.id || null, by_name: actor.name || actor.full_name || null })
   }, { transaction: t });
   const tracking = appendTrackingEvent(po, 'refund_confirmed', `Refund received by buyer: ${round2(refund.amount).toFixed(2)}`, null, {
-    refund_id: refund.id, amount: round2(refund.amount), received_method: receivedMethod, by_user_id: actor.id || null
+    refund_id: refund.id, amount: round2(refund.amount), received_method: receivedMethod, by_user_id: actor.id || null, by_name: actor.name || actor.full_name || null
   });
   await po.update({ tracking_info: tracking }, { transaction: t });
   return { refund, movement, drawerSkipped, drawerAmount: movement ? drawerAmount : 0 };
@@ -136,10 +136,10 @@ async function dispute({ po, refund, note, t, actor = {} }) {
   if (refund.status !== 'sent') throw fail('BAD_STATUS', `Refund cannot be disputed in status '${refund.status}'`, 409);
   await refund.update({
     status: 'pending',
-    history: pushHistory(refund, { event: 'disputed', note, by_user_id: actor.id || null })
+    history: pushHistory(refund, { event: 'disputed', note, by_user_id: actor.id || null, by_name: actor.name || actor.full_name || null })
   }, { transaction: t });
   const tracking = appendTrackingEvent(po, 'refund_disputed', `Buyer reports refund not received: ${String(note).slice(0, 200)}`, null, {
-    refund_id: refund.id, amount: round2(refund.amount), note, by_user_id: actor.id || null
+    refund_id: refund.id, amount: round2(refund.amount), note, by_user_id: actor.id || null, by_name: actor.name || actor.full_name || null
   });
   await po.update({ tracking_info: tracking }, { transaction: t });
   return refund;

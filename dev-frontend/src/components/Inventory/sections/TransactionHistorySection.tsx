@@ -150,6 +150,12 @@ const TransactionHistorySection: React.FC<Props> = ({ restaurantId, isBrandGener
               <div style={{ color: '#4B5563', fontSize: '13px' }}>
                 {historyNoteLabel(tx.notes, t)}
               </div>
+              {/* 누가 했는지(2026-12-15 Irene «기록들에 스탭들 이름 남기게») — 서버가 created_by 에 이름을 붙여 내려준다 */}
+              {(tx as any).created_by_name && (
+                <div style={{ color: '#4B5563', fontSize: '12px', marginTop: 2 }}>
+                  {t('inventory:history.by', { defaultValue: 'by {{name}}', name: (tx as any).created_by_name }) as string}
+                </div>
+              )}
             </MobileValue>
           </MobileGrid>
         </TableRow>

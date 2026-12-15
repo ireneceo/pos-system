@@ -34,7 +34,7 @@ const {
 const { authenticateToken } = require('../middleware/auth');
 const { requireSellerRole , ownsPurchaseOrder } = require('../middleware/sellerScope');
 const { sanitizeString } = require('../middleware/validation');
-const { appendTrackingEvent, decorateCarrier, emitPoEvent } = require('../services/poRealtimeService');
+const { appendTrackingEvent, actorFields, decorateCarrier, emitPoEvent } = require('../services/poRealtimeService');
 const { sendNotificationBatch, getRestaurantAdminAndOwnerIds, getBrandManagerIds, getFoodcourtManagerIds } = require('../utils/notificationService');
 const { sequelize } = require('../config/database');
 
@@ -634,7 +634,7 @@ router.post('/:id/complete', async (req, res) => {
         e.code = 'BAD_STATUS';
         throw e;
       }
-      const tracking = appendTrackingEvent(locked, 'received', note);
+      const tracking = appendTrackingEvent(locked, 'received', note, null, actorFields(req.user));
       await locked.update({ status: 'received', received_at: new Date(), tracking_info: tracking }, { transaction: t });
       return locked;
     });
@@ -676,7 +676,7 @@ router.post('/:id/confirm', async (req, res) => {
         e.code = 'BAD_STATUS';
         throw e;
       }
-      const newTracking = appendTrackingEvent(locked, 'confirmed');
+      const newTracking = appendTrackingEvent(locked, 'confirmed', null, null, actorFields(req.user));
       await locked.update({ status: 'confirmed', confirmed_at: new Date(), tracking_info: newTracking }, { transaction: t });
       return locked;
     });
@@ -873,6 +873,7 @@ router.post('/:id/ship', async (req, res) => {
         : 'Order out for delivery') + partOf;
       // 이번 발송 건의 품목·운송 정보는 **이벤트 안**에 남긴다(발송마다 따로). 최상위 carrier 는 최근 발송 값.
       const tracking = appendTrackingEvent({ tracking_info: merged }, 'shipped', carrierNote, undefined, {
+        ...actorFields(req.user),
         shipment_no: shipmentNo,
         items: shipLines.map(it => ({ item_id: it.id, description: it.description || null, quantity: parseFloat(it.quantity_ordered) || 0, unit: it.unit || null })),
         carrier_code: merged.carrier_code || null,
@@ -888,7 +889,7 @@ router.post('/:id/ship', async (req, res) => {
       //   shipped = 판매자 할 일이 남은 주문(일부 발송 · 옛 «배송 시작» 주문)만. 수령 이후 상태는 뒤로 돌리지 않는다.
       const becomesDelivered = unshippedAfter === 0 && ['confirmed', 'shipped'].includes(locked.status);
       const finalTracking = becomesDelivered
-        ? appendTrackingEvent({ tracking_info: tracking }, 'delivered', 'Order delivered to buyer')
+        ? appendTrackingEvent({ tracking_info: tracking }, 'delivered', 'Order delivered to buyer', null, actorFields(req.user))
         : tracking;
       await locked.update({
         // 이미 받은 발주를 뒤로 돌리지 않는다 — 수령 이후 상태면 그대로 두고 출고 시각만 남긴다
@@ -1221,7 +1222,7 @@ router.post('/:id/reject', async (req, res) => {
         e.code = 'BAD_STATUS';
         throw e;
       }
-      const tracking = appendTrackingEvent(locked, 'cancelled', `Rejected by seller: ${reason.slice(0, 200)}`);
+      const tracking = appendTrackingEvent(locked, 'cancelled', `Rejected by seller: ${reason.slice(0, 200)}`, null, actorFields(req.user));
       await locked.update({
         status: 'cancelled',
         cancelled_at: new Date(),
@@ -1296,7 +1297,7 @@ router.post('/:id/deliver', async (req, res) => {
         e.code = 'NOT_FULLY_SHIPPED';
         throw e;
       }
-      const tracking = appendTrackingEvent(locked, 'delivered', note);
+      const tracking = appendTrackingEvent(locked, 'delivered', note, null, actorFields(req.user));
       await locked.update({ status: 'delivered', tracking_info: tracking }, { transaction: t });
       return locked;
     });
@@ -1354,7 +1355,7 @@ router.put('/:id/tracking', async (req, res) => {
     const eventNote = trackingPatch.carrier_name
       ? `Tracking updated: ${trackingPatch.carrier_name}${trackingPatch.tracking_number ? ' (' + trackingPatch.tracking_number + ')' : ''}`
       : 'Tracking updated';
-    const newTracking = appendTrackingEvent({ tracking_info: trackingPatch }, po.status, eventNote);
+    const newTracking = appendTrackingEvent({ tracking_info: trackingPatch }, po.status, eventNote, null, actorFields(req.user));
 
     await po.update({ tracking_info: newTracking });
     emitPoEvent(req, po, 'seller-order-updated');
@@ -1532,7 +1533,7 @@ router.post('/', async (req, res) => {
     const po = result.po;
     const created = appendTrackingEvent(po, 'created', 'Added by the seller on your behalf', null, {
       created_by_seller: true,
-      by_user_id: req.user.id,
+      ...actorFields(req.user),
       ...(po.delivery_fee_waived ? { delivery_fee_waived: true } : {})
     });
     await po.update({ tracking_info: created }, { transaction: t });
@@ -1730,6 +1731,7 @@ router.post('/:id/amend', async (req, res) => {
           changes,
           reason: reason || null,
           by_user_id: req.user?.id || req.user?.userId || null,
+          ...actorFields(req.user),
           total_before: totalBefore,
           total_after: totalAfter,
           total_increased: totalIncreased,
@@ -1998,7 +2000,7 @@ router.post('/:id/correct-delivery', async (req, res) => {
       const tracking = appendTrackingEvent(
         po, 'corrected', `Delivered quantities corrected by seller: ${reason.slice(0, 200)}`, null,
         {
-          changes, reason, by_user_id: userId, total_before: totalBefore, total_after: totalAfter,
+          changes, reason, by_user_id: userId, ...actorFields(req.user), total_before: totalBefore, total_after: totalAfter,
           source: 'seller_correction', seller_stock_restored: sellerRestored, buyer_stock_reversed: buyerReversed,
           invoice_id: invOut ? invOut.id : null,
           invoice_total_before: invOut ? invOut.total_before : null,
@@ -2181,7 +2183,7 @@ router.post('/:id/cancel', async (req, res) => {
 
       const fromStatus = po.status;
       const tracking = appendTrackingEvent(po, 'cancelled', `Cancelled by seller: ${reason.slice(0, 200)}`, null, {
-        source: 'seller_cancel', from_status: fromStatus, by_user_id: userId, reason,
+        source: 'seller_cancel', from_status: fromStatus, by_user_id: userId, ...actorFields(req.user), reason,
         seller_stock_restored: sellerRestored, buyer_stock_reversed: buyerReversed,
         invoice_id: invOut ? invOut.id : null, invoice_number: invOut ? invOut.invoice_number : null,
         invoice_total: invOut ? invOut.total : null

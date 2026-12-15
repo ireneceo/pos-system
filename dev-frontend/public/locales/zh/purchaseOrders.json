@@ -1,5 +1,6 @@
 {
   "list": {
+    "createdBy": "创建人：{{name}}",
     "title": "采购订单",
     "subtitle": "向供应商创建并跟踪采购订单",
     "newOrder": "+ 新订单",
@@ -199,6 +200,7 @@
     "back": "返回采购订单",
     "loadFailed": "加载采购订单失败。",
     "timeline": {
+      "by": "操作人：{{name}}",
       "title": "状态时间线",
       "draft": "草稿",
       "submitted": "已提交",

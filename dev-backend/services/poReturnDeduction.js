@@ -73,7 +73,7 @@ async function applyReturnDeduction({ po, ret, item, invoice, t, actor = {}, ini
 
   const tracking = appendTrackingEvent(po, 'returned', `Return R${ret.id}: ${label || 'item'} × ${num(ret.quantity)}`, null, {
     return_id: ret.id, item_id: ret.purchase_order_item_id, qty: num(ret.quantity), amount,
-    by_user_id: actor.id || null, initiated_by: initiatedBy,
+    by_user_id: actor.id || null, by_name: actor.name || actor.full_name || null, initiated_by: initiatedBy,
     invoice_id: invoice ? invoice.id : null, invoice_total_before: before, invoice_total_after: after
   });
   await po.update({

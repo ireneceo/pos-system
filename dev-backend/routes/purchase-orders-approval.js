@@ -21,7 +21,7 @@ const database = require('../config/database');
 const { PurchaseOrder, PurchaseOrderItem, PurchaseOrderSchedule, Restaurant } = require('../models');
 const { authenticateToken, checkRestaurantAccess } = require('../middleware/auth');
 const { sanitizeString } = require('../middleware/validation');
-const { appendTrackingEvent, emitPoEvent } = require('../services/poRealtimeService');
+const { appendTrackingEvent, actorFields, emitPoEvent } = require('../services/poRealtimeService');
 const { resolveOwnerRestaurantIds, canRevokeApproval, isApprovalRequiredForRestaurant, restaurantHasOwner } = require('../utils/poOwnerApproval');
 const { resolveSellers, getSeller, getSellerName, isExternalSeller } = require('../utils/sellerNames');
 const { completeDirectPurchase } = require('../services/poDirectPurchase');
@@ -318,7 +318,7 @@ router.post('/purchase-orders/:id/approve', authenticateToken, requireOwnerScope
       // 직원이 «이미 사 왔고 결제함» 으로 신고한 발주인가 (2026-11-30 Fable 설계 po-approval-paid-flag §2-2)
       isClaim = !!locked.direct_claim_method;
       const tracking = appendTrackingEvent(locked, 'submitted',
-        isClaim ? 'Approved by Owner (already bought and paid)' : 'Approved by Owner', null, { owner_signed: true });
+        isClaim ? 'Approved by Owner (already bought and paid)' : 'Approved by Owner', null, { owner_signed: true, ...actorFields(req.user) });
       await locked.update({
         status: 'submitted',
         submitted_at: now,
@@ -425,7 +425,7 @@ router.post('/purchase-orders/:id/reject', authenticateToken, requireOwnerScope,
       }
       sellerSawBefore = !!require('../utils/sellerVisibility').sellerHoldOf(locked);
       const now = new Date();
-      const tracking = appendTrackingEvent(locked, 'draft', `Rejected by Owner: ${reason}`.slice(0, 240));
+      const tracking = appendTrackingEvent(locked, 'draft', `Rejected by Owner: ${reason}`.slice(0, 240), null, actorFields(req.user));
       await locked.update({
         status: 'draft',
         rejected_by_user_id: req.user.id,
@@ -502,6 +502,7 @@ router.post('/purchase-orders/:id/revoke-approval', authenticateToken, requireOw
       const tracking = appendTrackingEvent(locked, 'pending_approval',
         `Approval revoked by Owner${reason ? ': ' + reason.slice(0, 200) : ''}`, null,
         {
+          ...actorFields(req.user),
           approval_revoked: true,
           status_before: locked.status,
           approved_at_before: locked.approved_at,

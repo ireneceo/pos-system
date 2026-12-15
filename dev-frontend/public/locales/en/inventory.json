@@ -369,6 +369,7 @@
     "settings": "Settings"
   },
   "history": {
+    "by": "by {{name}}",
     "type": {
       "initial": "Initial Setup",
       "purchase": "Received",

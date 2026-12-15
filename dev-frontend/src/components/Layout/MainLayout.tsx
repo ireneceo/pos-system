@@ -1151,22 +1151,32 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
     unreadComments: { notices: 0, systemInquiry: 0, operationInquiry: 0 }
   });
 
+  // «할 일» 메뉴가 처음부터 보이게(2026-12-15 Irene «투두메뉴가 없다가 갑자기 나와») —
+  // 숫자를 받기 전에는 «모름» 으로 보고 보인다. 받은 «할 일 종류 수» 가 0 인 사람(주방 전용 직원 등)만 숨긴다.
+  // 지난번 받은 값을 이 기기에 기억해 두어, 0 인 사람에게 잠깐 보였다 사라지지도 않게 한다.
+  const todoAvailKeyRef = useRef<string | null>(null);
+  todoAvailKeyRef.current = user?.id ? `todo_available_u${user.id}` : null;
   const fetchBadgeCounts = useCallback(async () => {
     try {
       const token = getAuthToken();
       if (!token) return;
-      const res = await fetch('/api/badge-counts', {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
+      // «할 일» 숫자 — 빨간 점과 같은 때(15초·화면 이벤트·주문/판매자 소켓)에 같이 받는다(따로 타이머 없음 · 설계 §6)
+      // 두 요청은 동시에 — 할 일 계산이 느려도 빨간 점을 기다리게 하지 않는다(2026-12-15)
+      const [res, tres] = await Promise.all([
+        fetch('/api/badge-counts', { headers: { 'Authorization': `Bearer ${token}` } }),
+        fetch('/api/todos/count', { headers: { 'Authorization': `Bearer ${token}` } }).catch(() => null),
+      ]);
       if (res.ok) {
         const data = await res.json();
         if (data.success) setBadgeCounts(prev => ({ ...prev, ...data.data }));
       }
-      // «할 일» 숫자 — 빨간 점과 같은 때(15초·화면 이벤트·주문/판매자 소켓)에 같이 받는다(따로 타이머 없음 · 설계 §6)
-      const tres = await fetch('/api/todos/count', { headers: { 'Authorization': `Bearer ${token}` } });
-      if (tres.ok) {
+      if (tres && tres.ok) {
         const tj = await tres.json();
-        if (tj.success) setBadgeCounts(prev => ({ ...prev, todoTotal: Number(tj.data.total) || 0, todoAvailable: Number(tj.data.available) || 0 }));
+        if (tj.success) {
+          const avail = Number(tj.data.available) || 0;
+          setBadgeCounts(prev => ({ ...prev, todoTotal: Number(tj.data.total) || 0, todoAvailable: avail }));
+          try { if (todoAvailKeyRef.current) localStorage.setItem(todoAvailKeyRef.current, String(avail)); } catch { /* 저장 못 해도 화면은 그대로 */ }
+        }
       }
     } catch (e) { /* silent */ }
   }, []);
@@ -1632,7 +1642,13 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
   type AdminSubItem = { path: string; label: string; hasPending?: boolean; visible?: boolean; openInNewTab?: boolean; matchTabs?: string[]; locked?: boolean };
   type AdminCategory = { id: string; label: string; icon: React.ReactNode; path?: string; items?: AdminSubItem[]; hasPending?: boolean; visible?: boolean; openInNewTab?: boolean; mobileOrder?: boolean; kiosk?: boolean; locked?: boolean; count?: number };
   // «할 일» 메뉴 한 줄(모든 역할 · 대시보드 바로 아래) — 할 일 종류가 하나도 안 내려오는 사람(주방 전용 직원 등)에겐 안 보인다
-  const todoItem = (path: string): AdminCategory => ({ id: 'todos', label: t('nav.todos', 'To-Do'), icon: <ListChecks />, path, count: (badgeCounts as any).todoTotal || 0, visible: ((badgeCounts as any).todoAvailable || 0) > 0 });
+  const todoAvailKnown: number | null = (() => {
+    const v = (badgeCounts as any).todoAvailable;
+    if (typeof v === 'number') return v;
+    try { const c = todoAvailKeyRef.current ? localStorage.getItem(todoAvailKeyRef.current) : null; return c == null ? null : Number(c); } catch { return null; }
+  })();
+  const todoHidden = todoAvailKnown === 0;
+  const todoItem = (path: string): AdminCategory => ({ id: 'todos', label: t('nav.todos', 'To-Do'), icon: <ListChecks />, path, count: (badgeCounts as any).todoTotal || 0, visible: !todoHidden });
 
   const adminCategories: AdminCategory[] = useMemo(() => !isSystemAdmin ? [] : [
     {
@@ -1641,7 +1657,7 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
       icon: <LayoutDashboard />,
       path: '/pos/admin/dashboard'
     },
-    ...(((badgeCounts as any).todoAvailable || 0) > 0 ? [todoItem('/pos/admin/todos')] : []),
+    ...(!todoHidden ? [todoItem('/pos/admin/todos')] : []),
     {
       id: 'management',
       label: t('nav.section.management'),

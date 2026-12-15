@@ -25,7 +25,7 @@ const { PurchaseOrder, PurchaseOrderItem, IngredientSellerProduct } = require('.
 const { authenticateToken } = require('../middleware/auth');
 const { requireBuyerRole } = require('../middleware/buyerScope');
 const { sanitizeString } = require('../middleware/validation');
-const { appendTrackingEvent, emitPoEvent } = require('../services/poRealtimeService');
+const { appendTrackingEvent, actorFields, emitPoEvent } = require('../services/poRealtimeService');
 const { resolveSellers, isExternalSeller } = require('../utils/sellerNames');
 const {
   mappingUsableBy, listAmendableProducts, buildAmendedLine, diffLines, buyerAmendBlock
@@ -173,6 +173,7 @@ router.post('/purchase-orders/:id/amend', async (req, res) => {
           changes,
           reason: reason || null,
           by_user_id: userId,
+          ...actorFields(req.user),
           total_before: totalBefore,
           total_after: totalAfter,
           total_increased: totalAfter - totalBefore > 0.005

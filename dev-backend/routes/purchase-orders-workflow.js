@@ -37,7 +37,7 @@ const { stockFor } = require('../utils/brandStockAccess');
 const { authenticateToken } = require('../middleware/auth');
 const { requireBuyerRole } = require('../middleware/buyerScope');
 const { sanitizeString } = require('../middleware/validation');
-const { appendTrackingEvent, emitPoEvent } = require('../services/poRealtimeService');
+const { appendTrackingEvent, actorFields, emitPoEvent } = require('../services/poRealtimeService');
 const { isApprovalRequiredForRestaurant, applySubmitGate } = require('../utils/poOwnerApproval');
 const { MinOrderError, minOrderErrorBody } = require('../utils/poMinOrder');
 const { assertLinesSellerProductActive, InactiveSellerProductError, inactiveSellerProductErrorBody } = require('../utils/poSellerProductActive');
@@ -507,7 +507,7 @@ router.post('/purchase-orders/:id/refresh-prices', async (req, res) => {
     const fresh = await PurchaseOrderItem.findAll({ where: { purchase_order_id: po.id }, transaction: t });
     const totals = await computeTotalsWithDelivery(fresh, po, { orderCurrency: po.currency });
     const tracking = appendTrackingEvent(po, po.status,
-      `Prices refreshed to current seller prices (${changed.length} line(s))`, { source: 'refresh_prices' });
+      `Prices refreshed to current seller prices (${changed.length} line(s))`, { source: 'refresh_prices' }, actorFields(req.user));
     await po.update({
       subtotal: totals.subtotal, tax_amount: totals.tax_amount,
       delivery_fee: totals.delivery_fee, delivery_fee_basis: totals.delivery_fee_basis,
@@ -1075,7 +1075,7 @@ router.post('/purchase-orders/:id/mark-shipped', async (req, res) => {
       });
     }
 
-    const newTracking = appendTrackingEvent(po, 'shipped', 'Marked shipped by buyer');
+    const newTracking = appendTrackingEvent(po, 'shipped', 'Marked shipped by buyer', null, actorFields(req.user));
     const shippedNow = new Date();
     await po.update({ status: 'shipped', shipped_at: shippedNow, tracking_info: newTracking });
     // 품목별 발송 표시(2026-10-08) — 외부 공급업체는 한 번에 전부 보낸 것으로 줄에도 표시(재고 차감 없음, 전과 같음)
@@ -1347,7 +1347,7 @@ router.post('/purchase-orders/:id/receive', async (req, res) => {
 
     const newStatus = allReceived ? 'received' : 'partial_received';
     const newTracking = appendTrackingEvent(po, newStatus,
-      allReceived ? 'Order received in full' : 'Order partially received');
+      allReceived ? 'Order received in full' : 'Order partially received', null, actorFields(req.user));
     const updates = allReceived
       ? { status: 'received', received_at: new Date(), tracking_info: newTracking }
       : { status: 'partial_received', tracking_info: newTracking };
@@ -1500,7 +1500,7 @@ router.post('/purchase-orders/:id/cancel', async (req, res) => {
       }
       // 오너가 소유 매장 전환으로 취소하면 기록에 «Owner» 로 남긴다(2026-10-04 §6) — 누가 취소했는지 추적.
       const who = req.buyerIsOwnerView ? 'Owner' : 'buyer';
-      const tracking = appendTrackingEvent(locked, 'cancelled', reason ? `Cancelled by ${who}: ${reason.slice(0, 200)}` : `Cancelled by ${who}`);
+      const tracking = appendTrackingEvent(locked, 'cancelled', reason ? `Cancelled by ${who}: ${reason.slice(0, 200)}` : `Cancelled by ${who}`, null, actorFields(req.user));
       await locked.update({
         status: 'cancelled',
         cancelled_at: new Date(),
