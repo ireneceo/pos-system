@@ -1,5 +1,92 @@
 ## 현재 작업 상태
 
+### ✅ 완료(개발서버): 상황판 «들어온 문의» 20분 자동 새로 고침용 목록 스크립트 (작업방 48fd6dfd · 2026-12-15 · Server 방 넘김) [Claude Code]
+- 새 파일: dev-backend/scripts/inquiry-board.js(--build [표준입력] · --build --read [운영 claude_ro 읽기 · --source=dev 시험] · --post --file · --fail) · scripts/inquiry-board.sql(읽기 한 문장 · 이름·메일 안 고름 · 고객 글은 앞 40자만 «베끼기 검사» 용) · services/inquiryBoard.js(판정 한 곳 — 기계는 «누가 기다리나» 만: 고객 하루 넘게 기다림·회신 안 한 랜딩 = Irene 필요) · tests/inquiry-board.test.js 16/16 · 고장주입 3/3(24시간 규칙·원문 베끼기 검사·SQL 에 메일 칸 → 잡힘 → 원복)
+- 운영 실행(읽기만): --build --read 0.5초 · 열린 문의 0건 · --post 로 상황판 PurpleHere 목록 0건 올림(HTTP 200) · 뼈대 파일은 git 밖(작업방 tmp)
+- 개발시작 0-B «상황판에 같은 표 올리기» 를 curl 손수 → 이 스크립트(--build --read → 채우기 → --post)로 바꿈
+- 상황판 계약에 read 모드 추가 필요(Server 방 몫): 지금 계약은 sql 을 prodSsh + 운영 .env DB 값으로 돌리는데 PurpleHere 는 claude_ro 길만 씀 → 넣을 값 `"inquiryRefresh":{"everyMin":20,"sql":"dev-backend/scripts/inquiry-board.sql","build":"dev-backend/scripts/inquiry-board.js","read":"--build --read"}` · Fable 안 씀 — 읽기 전용 내부 도구 · 운영 반영 필요 없음(개발서버에서 도는 스크립트)
+
+### ✅ 완료(개발서버): 프랜차이즈 지도 «Sales (30d)» 금액 확인·고침 (작업방 7ee18701 · 2026-12-15) [Claude Code]
+- Irene: «프랜차이즈맵에 나오는 매출금액이 안맞는 것 같은데 확인해줘» — K-DINE IOI(운영 매장 29) RM 1,420.9
+- 운영 실측(읽기만 · 최근 30일): 완료 74건 1,420.90(지도 값과 같음) · 그중 스탭밀 회사 부담 94.40 · 결제됐는데 «대기»로 남은 주문 30건 610.60(스탭밀 빼면 459.10 · 12/8·10·12·13 몰림, 서빙 안 눌림) · 취소 8건 144.10
+- 원인 ① 지도(브랜드·푸드코트)만 12-12 스탭밀 제외 규칙에서 빠져 있었음 → routes/brands-core.js·foodcourts-core.js 매출 쿼리를 REVENUE_SQL/FULL_STAFF_MEAL_SQL 로(다른 방 미커밋 brands-core 변경과 다른 줄) — 고친 뒤 매장 29 는 RM 1,326.50 로 보일 것(대시보드·Reports 와 같음)
+- 원인 ② «대기»로 남은 결제 주문은 지도뿐 아니라 대시보드·Reports 등 모든 매출 화면에서 빠짐(매출 = 완료 주문 정의) — 코드 결함 아님, 안 고침. 몰 매출 보고만 결제 기준이라 포함
+- 검사: 개발 API 실호출 — 데모 매장 38 지도 1,825.40 = SQL 스탭밀 뺀 값(옛 식 1,872.40) · 39 513.66 같음 · 푸드코트 44 지도 같은 값 · jest staff-meal-revenue-sql 2/2 · print-guard 8/8 · health-check 572/573(✗ BM POST /restaurants = 다른 방 cbb2a649 몫)
+- 문서 docs/STAFF_MEAL_ALLOWANCE_DESIGN.md §4-4 표에 지도 두 곳 추가 · Fable 안 씀 — 이미 정해진 스탭밀 규칙을 빠진 곳에 맞춤 · 운영 반영: 다음 배포 때
+
+### ✅ 완료: 상황판 «정찰 방» 막는 장치(scout-guard) PurpleHere 에 넣음 (작업방 227462da · 2026-12-15 · Server 방 61aaf881 요청) [Claude Code]
+- 새 파일: .claude/hooks/scout-detect.sh(첫 사용자 메시지 첫 줄이 정확히 «[상황판 정찰 방 — 읽기 전용]» 인 방만 정찰) · scout-guard.sh · scout-guard.js(PlanQ 본보기 그대로 + PurpleHere 경로·명령: plans=/var/www/.claude/plans · deploy-to-production/rollback/purplehere.com API · build:dev·jest·playwright·mem-slot 거절 · check-print-guard 등 읽기 검사기는 --bless 없이만 허용)
+- .claude/settings.json 에 PreToolUse 훅 등록 · fable-gate.sh(Stop)는 정찰 방이면 바로 통과(남의 방 diff 로 막지 않음) · .gitignore 에 .claude/plans/q*.md
+- 시험(~/.claude/jobs/227462da/tmp/scout-test.sh) 30/30: 정찰 방 소스 Edit·npm run build:dev·git commit·pm2 restart·배포·ssh·DB 쓰기·sed -i·health-check·--bless·curl POST·MCP 쓰기 거절 / plans 쓰기·git status·grep·print-guard·pm2 list·상황판 POST 허용 / 보통 방·문구 인용 방·기록 없는 방 영향 0 · 반증: 판정을 «항상 보통» 으로 깬 사본 → 14건 실패(잡힘)
+- 남은 일: 상황판 projects.json purplehere «scout» 값은 Server 방이 켬 · Fable 안 씀 — 본보기 이식(내부 도구)
+
+### ✅ 완료(개발서버): 문의 끝까지 자동 처리 연결 — PurpleHere 쪽 (작업방 9e627e66 · 2026-12-15 · Server 방이 넘김) [Claude Code]
+- Fable 완료 검증 2차 PASS(.claude/fable-gate-20261215-inquiry-reply-path.md 맨 위) · fable-gate 마커는 Fable 이 직접 찍음(지문 abb0737c5435 · note «이 방 diff 만 · cbb2a649 변경은 미검토») — 다른 방이 파일을 고치면 죽음 · 운영 반영: 다음 배포 때
+- 남은 빨강(이 일 아님): health «BM POST /restaurants → 403» = cbb2a649 미커밋 managerWriteGate 문구(MANAGER_VIEW_ONLY) — 배포 게이트가 이걸로 막히니 그 방이 검사 문구를 맞춰야 함 · 인스펙션 R-SC-011 = 12-14 health 시험 상품 54082 · deploy-ready = 배포 준비 방
+- 다음에 이 파일 만질 때(Fable 작은 것): 자리 줄 __apply_lock__ 이 지워지면 다시 넣기(지금은 서버 재시작 때만 다시 넣음)
+- Irene 12-15 «문의가 들어오면 일단 고객에게 답변 … 완료하면 고객에게 답변. 완료처리» · «알아서 승인하고 위 요청대로 해줘»
+- ① dev-backend/scripts/inquiry-probe.js 만듦(읽기 전용 · claude_ro · 번호·시각·해시 who 만) — 운영 실행 0.6초 `{"ok":true,"items":[]}`(열린 문의 0) · 넓힌 필터로 운영 28건 모양 확인(메일 글자 0) · jest tests/inquiry-probe.test.js 7/7 · 고장주입 2/2(staff 판정·고객 제목 싣기 → 잡힘 → 원복)
+- ③ 개발시작.md 0-B 12-15 지시로 고침(예민 목록 · 상황판이 맡은 번호는 다시 시작 안 함)
+- ② 답글·닫기·진행중 길 — Irene «권고대로 진행» → Fable 설계(DESIGN-READY · .claude/fable-design-20261215-inquiry-reply-path.md)대로 개발서버 구현:
+  - services/inquiryReply.js(관리자 답글·상태 함수 한 곳) ← comments.js support_ticket 갈래 · support-tickets.js PUT · public.js reply/PATCH 가 부름
+  - routes/inquiry-automation.js(/api/inquiry-automation/ping·act · X-Inquiry-Key 만 · 허용 주소 · 멱등 · stale · 돈/영업 needs_owner · 하루 상한 · closed 안 씀) · server.js 는 열쇠 있을 때만 붙이고 없으면 404
+  - 새 표 inquiry_automation_actions(모델 + migrate-create-inquiry-automation-actions.js · 레지스트리 deploy) · scripts/inquiry-act.js(시험 실행/--apply/--ping · 끝 코드 3 = 길 없음) · scripts/inquiry-key-install.sh(운영 열쇠 — 배포 뒤 Irene)
+  - sendNotification 이 {sent, reason} 돌려줌(조건 무변경) · 기존 결함 고침: 관리자 «내부 메모» 가 고객 메일로 나가던 것
+  - 설계와 다른 점: 고객 상한용 customer_key 칸 추가 · 열쇠 없을 때 404 는 server.js 의 404 손잡이로(뒤쪽 로그인 검사 401 로 새던 것)
+  - 검사: scripts/test-inquiry-automation.js 32/32(두 번) · 고장주입 4/4(열쇠·멱등·stale·내부 메모 알림 → 빨강 → 원복 32/32) · 열쇠 없음 404 · 허용 주소 밖 403 · jest probe 8/8 · print-guard 8/8 · health-check security 135/136(✗ «BM POST /restaurants» = 다른 방 cbb2a649 미커밋 managerWriteGate 쪽 · 이 방 범위 밖)
+  - 운영 사실: 이 백그라운드 방에서 운영 https(가짜 열쇠 ping · 읽기만) 허락 창 없이 닿음 → 옛 코드라 401 → inquiry-act 가 «길 없음» 3 으로 읽음
+- Fable 완료 검증 1차 FAIL(6건 · .claude/fable-gate-20261215-inquiry-reply-path.md) → 고침:
+  ① 검사가 127.0.0.1 틀린 열쇠 잠금을 쌓던 것 → health-check·시험 묶음이 실행마다 무작위 X-Real-IP · 틀린 열쇠 잠금을 직접 셈(express-rate-limit skipSuccessful 이 동시 맞는 열쇠도 잠깐 «locked» 내던 것)
+  ② status 동작 상한 없음 → 고객 메일 가는 동작(답글 + 시스템 문의 상태)을 고객 5·전체 20 에 같이 셈
+  ③ 동시 요청이 상한 넘음 → 거래 안에서 상한·같은 본문 다시 셈 + 자리 줄(idem_key '__apply_lock__', action 'lock') FOR UPDATE 로 적용 구간 한 줄(GET_LOCK 은 commit 전에 풀려 실패했음)
+  ④ 자동 답글(author_id NULL)이 고객 «안 읽은 글» 0 → comments.js unread-counts · badgeCounts.js 에 «작성자 없음 + 공개 글» 추가
+  ⑤ expectLast 날짜 아님 500 → 400 ⑥ 내부 메모 머리말 두 번 → 서버만 붙임(방이 붙여 보내도 떼어 냄) · 0-B·inquiry-act 예시 고침
+  - 권고도 반영: 허용 주소 밖 403 에 서버가 본 주소 · inquiry-key-install.sh «넣음» 뒤 개발 .env 먼저 기록·재시작 결과 따로
+  - 다른 방(cbb2a649) 미커밋 파일 utils/managerRouteMap.js 에 한 줄 얹음: '/api/inquiry-automation' 을 «매니저 일 아님(pass)» 목록에(그 방 시험이 모든 쓰기 주소 분류를 요구)
+  - 다시 검사: 시험 묶음 39/39 × 3번 연속 · 고장주입(거래 안 상한 빼기 → 8개 동시 8개 적용 빨강 · 멱등 빼기 → 2 빨강 → 원복 39/39) · health security 5번 연속 새 검사 초록(남은 ✗ 1 = BM POST /restaurants) · print-guard 8/8 · jest 33/33
+
+### 나중에 — 답글 길 운영 열쇠 놓기: 다음 배포로 코드가 운영에 나가면 · 그때 할 일
+- ① 방이 act 질문: Irene 가 방 입력칸에 `! bash dev-backend/scripts/inquiry-key-install.sh` (운영 .env 열쇠 + 허용 주소 + 재시작) ② `node scripts/inquiry-act.js --ping` 200 확인 ③ 첫 사람 문의는 시험 실행 결과를 보고에 붙인 뒤 적용. 그 전엔 처리 방이 no-path(초안만)
+
+### 답 기다림 (이전): 문의 답글 길 설계를 이어서 할지 (작업방 9e627e66 · 2026-12-15) → Irene «권고대로»
+- 무엇을: 고객 답글·닫기·«진행 중+AI 메모» 길(운영 전용 키 관리자 API 안 — 관리자 답글과 같은 함수 · 시험 실행/적용 · 멱등) 설계를 Fable 에 다시 맡기고 개발서버에 구현
+- 왜: 새 외부 발송 통로라 Fable 설계 필수 — 설계 방이 허락 창에서 90초 넘게 멈춤(실행 안 됨)
+- 갱신(05:08): Fable 설계 도착 — DESIGN-READY · .claude/fable-design-20261215-inquiry-reply-path.md (전용 열쇠 주소 /api/inquiry-automation/act · services/inquiryReply.js 로 관리자 답글 함수 한 곳 · 새 표 inquiry_automation_actions · scripts/inquiry-act.js 시험 실행/--apply · 프론트 변경 없음)
+- 설계 중 찾은 기존 결함: 관리자가 시스템 문의에 «내부 메모» 로 쓴 글도 고객에게 메일로 나감(routes/comments.js 213~223 is_internal 검사 없음) — 구현 때 같이 고침
+- 답이 오면: «예» → 설계 §구현 순서 1~6(개발서버만) → Fable 완료 검증 → 보고. 운영 배포·운영 열쇠(`! bash dev-backend/scripts/inquiry-key-install.sh`)는 다음 배포 뒤
+- 사실: 랜딩 문의는 답 칸이 하나(덮어씀)·답하면 바로 resolved 라 «고치는 중 → 완료» 두 번 답이 지금 구조로 안 됨 — 설계가 다룰 것
+- inquiry-probe 는 이미 준비됨(상황판이 돌려도 됨)
+
+### ✅ 완료: 모바일 주문 설정·«테이블 & QR» 탭 남은 영어 (작업방 1635a6c5 · 2026-12-15 · AI 테스트 523c456f) [Claude Code]
+- ko settings.json mobileOrder.requirePaymentDescOff/On «OFF:/ON (권장):» → «끔:/켬 (권장):» (다른 방 미커밋 문구 위에 이어서)
+- «테이블 & QR» 탭: 페이지 제목 'Store Settings' → common:nav.storeSettings(매장 설정) · «Quick-entry QR codes» → operations.quickEntryQrTitle(ko «바로 주문 QR 코드») · «External QR» → 새 키 operations.externalQrTitle 4언어
+- 검사: i18n:verify 통과 · 빌드 1회 · 실브라우저(restaurant store 38 · 한국어) 끔/켬 보임 · 제목 «매장 설정 / 바로 주문 QR 코드 / 외부 QR» · 가로 넘침 0 · print-guard 8/8 · design-guard 신규 0
+- 남은 영어(지목 밖 · 안 고침): 외부 QR 카드 본문 안내·«Add Custom QR»·Add 버튼 · 다른 탭 제목(Payment Methods·Printer 등) · zh/ms 의 OFF/ON·"Outstanding"
+- Fable 안 씀 — 문구 번역 · 운영 반영: 다음 배포 때
+
+### ✅ 완료: «할 일» 0건 갈래 탭 숨김 (작업방 490864e5 · 2026-12-15 · 원래 b8d2fd1e · AI 테스트 ebac86a9) [Claude Code]
+- AI 테스트 지적: 공급업체 할 일 화면에 «Money»·«People» 탭이 0건인데 숫자 없이 남음
+- 원인: TodosPage shownTabs 가 «그 역할에 해당 종류가 있으면» 탭을 보였음(공급업체 = 받을 돈 연체·계약 요청 종류가 0건으로 옴 — API 실측)
+- 고친 것: TodosPage.tsx shownTabs 한 곳 — 건수 > 0 이거나 불러오기 실패 종류가 있는 갈래만 · 주소로 연 탭(?tab=money)은 남겨 빈 안내 보임
+- 검사: typecheck 신규 0 · 빌드 1회 · 실브라우저(공급업체 · 1280·390) 탭 = All 12 · Orders 8 · Purchasing 4 (Money·People 없음) · 화면 오류 0 · 가로 넘침 0 · ?tab=money → 빈 안내 · print-guard 8/8 · design-guard 신규 0 · health-check pos 84/84 · 반증 = 고치기 전 AI 테스트 사진(같은 데이터에서 Money·People 보임)
+- Fable 안 씀 — 탭 표시 한 줄(되돌리기 쉬움). fable-gate 훅 정지는 다른 방(cbb2a649) 미커밋 auth.js 등 때문 — 이 방은 마커·우회 안 함
+- /개발완료 안 함 — 미커밋 파일 대부분이 cbb2a649 진행 중 작업(Fable 게이트 전)이라 같이 커밋하면 안 됨
+- 운영 반영: 다음 배포 때
+
+### ✅ 완료: 외부 공급업체 상품 «온라인 주문 링크» 잘못된 주소 안내 보이게 + 4언어 (작업방 634898bc · 2026-12-15 · 원래 3480e58b · AI 테스트 eb21733d) [Claude Code]
+- AI 테스트 지적: 잘못된 링크(javascript:alert(1)·notaurl) 저장 시 오류 칸이 창 맨 위라 저장 버튼 쪽에선 안 보임 + 서버 영어 문구 «order_url must …»
+- 고친 것(화면만 · 서버 utils/orderUrl.js 그대로): ExternalSupplierProductFields 에 서버와 같은 규칙 isInvalidOrderUrl → 저장 전 화면에서 막음(서버로 안 보냄) · 링크 칸을 떠나면 칸 빨간 테두리 + 바로 아래 안내 · 세 창(공급업체 상세·All Products·재고에서 등록)의 맨 위 오류 칸은 뜰 때 그 칸으로 스크롤(이름 빠짐 등 다른 오류도) · supplierDirectory extProduct.orderUrlInvalid 4언어
+- 검사: typecheck 4파일 신규 0 · i18n:verify 통과 · 빌드 1회 · 실브라우저(레스토랑 관리자 store 38 · 1280·아이폰 흉내) notaurl/javascript: → 한글 안내 화면 안에 보임 · «order_url» 글자 0 · 상품 저장 요청 0건 · 고치면 안내 사라짐 · 화면 오류 0 · 가로 넘침 0 · print-guard 8/8 · design-guard 신규 0
+- Fable 안 씀 — 입력 안내 문구·스크롤(정해진 지시 구현, 되돌리기 쉬움)
+- 운영 반영: 다음 배포 때
+
+### ✅ 완료: 외부 공급업체 주문 링크 AI 테스트 보완 — 확인 주소 정정 + 링크 있는 발주 대기 줄 만듦 (작업방 5ed7790e · 2026-12-15 · 원래 3480e58b · AI 테스트 e035070f) [Claude Code]
+- AI 테스트 지적: 보고 주소 /purchase-orders/staging 은 없는 화면(실제 /pos/purchase-orders/staging) · 발주 대기에 링크 있는 줄이 없어 «온라인 주문 ↗» 확인 못 함
+- 원인: 코드 아님 — 원래 보고의 주소 오기 + 시험 데이터 없음
+- 한 것(개발 DB · 데모 매장 38 만 · 실제 API 로): 외부 업체 Fresh Farms KL(4019) 상품 4337 에 주문 링크 https://www.example.com/shop/kimchi-10kg (PUT /external-suppliers/4019/products/4337 200) · 발주 대기에 담음(POST /purchase-orders/bulk 201 → PO-R38-20261215-001 id 120168 · 초안)
+- 확인: 실브라우저(레스토랑 관리자 · 1280·390 폭) 발주 대기에 «온라인 주문 ↗» 1줄 · 새 탭 · noopener · 화면 오류 0. 데모 초기화는 발주 초안을 안 지움(demoResetScheduler 에 발주 없음)
+- 고친 코드 없음 · 운영 반영 없음
+
 ### ✅ 완료: «할 일» 목록을 처리할 업무만으로 줄임 · 배송했으면 끝 (작업방 b8d2fd1e · 2026-12-14 · 개발서버·미배포) [Claude Code]
 - Irene «할일목록에 지금 중요하고 할일 기준으로 최소화해서 일이 되게 해. 공지문의가 그냥 온게 죄다 나와서 이상하잖아. 그리고 우리가 배송을 했으면 완료라고, 고객이 받고 안받고는 우리랑 상관없어.»
 - 뺀 종류: 안 읽은 공지(notices_unread) · 문의·답변(inquiries) · 시스템 관리자 지원 문의(support_open) · 받을 배송(po_arriving — 오는 중·도착 = 기다림, 할 일 아님). 공지·문의는 각 메뉴 빨간 점이 그대로 알림.
@@ -29,7 +116,15 @@
 - 설계 요지: 메뉴마다 끔/보기만/수정까지 · 저장 = 같은 배열에 'products'(수정까지·옛 뜻 그대로) / 'products:view'(보기만) · 마이그 없음 · 서버가 매니저의 쓰기를 authenticateToken 한 곳 + 경로 표로 막음 · 화면 공용 고르기 부품 3곳 · 푸드코트 매니저·꺼진 메뉴 읽기 막기는 다음 건
 - 고친 코드 없음(작업기록만)
 
-### 답 기다림: 운영 매니저 권한 값 읽기(읽기 전용) 허락 (작업방 cbb2a649 · 2026-12-14)
+### 운영 실측 결과 (설계 §6-0 · 2026-12-15 Irene 실행 · 읽기만)
+- users BM 5행(활성 5 · 시험 4): 빈 배열 3 · [communication,dashboard,operations] 1 · 7키 전부 1 / user_contexts BM 1행: 7키 전부 / **7키 밖 값 0** → 설계 가정 유지, §6 1~ 구현 시작 (작업방 471d2de9)
+
+### 답 기다림 (이전): 운영 매니저 권한 값 읽기 — 이 방(471d2de9)에 명령 한 줄 붙여 넣기 (작업방 471d2de9 · 2026-12-14) → Irene 실행함
+- Irene «뭐야. 이건?» → 쉬운 설명으로 다시 안내(상황판 act 카드). 지난 안내 명령은 방이 바뀌어 파일 경로가 틀어져 있었음 → 스크립트를 이 방으로 옮기고 절대 경로로 고침
+- 명령: `! scp -q /home/irene/.claude/jobs/471d2de9/tmp/bm-perms.js irene@87.106.78.146:/tmp/bm-perms-cbb2.js && ssh irene@87.106.78.146 'cd /var/www/production-backend && timeout 60 node /tmp/bm-perms-cbb2.js; rm -f /tmp/bm-perms-cbb2.js'` (터미널 `claude attach 471d2de9` 로 연 방 입력칸에)
+- 결과가 들어오면: 7키 밖 값 있으면 Fable 에 전달 · 없으면 설계 §6 1~6단계 구현
+
+### 답 기다림 (이전): 운영 매니저 권한 값 읽기(읽기 전용) 허락 (작업방 cbb2a649 · 2026-12-14) → Irene «뭐야. 이건?»
 - 무엇을: 설계 0단계 — 운영 DB 에서 Brand Manager 의 users.permissions · user_contexts.permissions 값 분포와 7키 밖 값이 있는지 읽기만(쓰기 없음). 스크립트 $CLAUDE_JOB_DIR/tmp/bm-perms.js
 - 왜: 운영 접속 허락 창에서 3분 넘게 멈춰 상황판이 창을 닫음(실행 안 됨 — 운영 /tmp 에 파일이 올라갔는지는 확인 못 함 · 올라갔어도 읽기 스크립트, 다음 실행 때 rm 함)
 - 답이 오면: 결과 확인 → 7키 밖 값이 있으면 Fable 에 전달 · 없으면 설계 §6 1~6단계 구현(서버 판정·경로 표·전수 검사·게이트·health-check·화면·빌드 1회·verify-all --full·Fable 게이트)
@@ -66,7 +161,11 @@
 
 ### ✅ 완료: 설정 › Mobile Order 카드 정리 (작업방 372ed788 · 2026-12-14 · 개발서버·미배포)
 - 결과: 1440폭 페이지 길이 3681→2953px · 큰 빈칸 없어짐 · 링크 칸이 반폭이라 잘리던 주소 → 줄바꿈 상자 · 폰(390)은 한 줄로 쌓임 · 화면 오류 0
-- 검사: 빌드 2회(주소 잘림 발견 후 1회 더) · verify-all --full 24/25(✗ deploy-ready = SW 버전·배포 기록 — 배포 준비 방 몫) · mount sweep 크래시 0 · health-check 통과 · print-guard 8/8 · design-guard 신규 0 · i18n 통과 · 민감 diff 비대상 · Fable 안 씀(설정 화면 배치·문구, 동작 무변경)
+- 2차(AI 테스트 e035070f 지적 2건): 시간 제한 카드 2장을 각각 한 줄 전체로 + 안 일정 상자는 격자(칸 최소 360px · 폰 한 줄) → 카테고리 카드 아래 빈칸 없어짐 · 안내문 영어(Store Settings→Quick-entry QR codes · Floor Plan · zone · Outstanding/Pending · 페이지 제목 Mobile Order) 한국어로 · 링크 안내가 가리키던 곳도 실제 위치 «테이블 & QR» 탭으로 바로잡고 «QR 관리 페이지로» 단추도 그 탭으로(전엔 매장 정보 탭으로 감)
+- 3차 확인(작업방 2ee1ce35 · 2026-12-15 · AI 테스트 지적 재접수): 사진(12-14 13:48)이 2차 빌드(16:50) 전 것 — 새 코드 고칠 것 없음. 실브라우저(데모 38·레스토랑 관리자·한국어) 1440: 카테고리 카드 2037~2244 → 바로 아래 아이템 카드 2268(간격 24px · 둘 다 폭 1016) · 영어 4낱말(Store Settings·Quick-entry·Floor Plan·Outstanding) 0 · 화면 오류 0 · 390 폭 한 줄 쌓임. print-guard 8/8 · design-guard 신규 0 · i18n 통과. 미커밋(설정 화면·4언어) — 다음 /개발완료 때 커밋
+- 2차 검사: verify-all --full 22/25 — ✗ deploy-ready(배포 준비 방 몫) · inspection R-SC-011 products 재고추적 꺼진 행 1건(데이터 · 이 방 무관) · mount 1건 RA /restaurant/5/settings?tab=operations 20초 초과(메모리 대기 중 · 따로 열면 9초·오류 0 · mount 단독 재실행 → 통과 · 크래시 0)
+- fable-gate 정지: 걸린 파일(auth·SupplierProduct·마이그·health-check)은 다른 방 커밋 23079f30b 몫 — 이 방 변경은 설정 화면·번역뿐. skip 기록은 권한 거부로 안 함
+- 검사(1차): 빌드 2회(주소 잘림 발견 후 1회 더) · verify-all --full 24/25(✗ deploy-ready = SW 버전·배포 기록 — 배포 준비 방 몫) · mount sweep 크래시 0 · health-check 통과 · print-guard 8/8 · design-guard 신규 0 · i18n 통과 · 민감 diff 비대상 · Fable 안 씀(설정 화면 배치·문구, 동작 무변경)
 - Irene: «https://purplehere.com/restaurant/29/settings?tab=mobileOrder 여기 카드들 정리 좀 해줘. 엉망이야» — 아래 4c6c58dd «어느 카드» 질문의 답(C 앱 화면)과 같은 일로 봄
 - 실측(데모 38, 1440폭): 높이 제각각 카드가 줄 맞춤 격자라 «표시 옵션» 옆 847px·«카테고리 시간 제한» 아래 큰 빈칸 · 주문 유형과 유형별 설정이 흩어짐 · 한국어 화면에 영어 문구 17곳
 - 바꾼 것: SettingsPage.tsx Mobile Order 탭만 — 링크 카드 2장 나란히 · 일시 중단 한 줄 · 두 기둥(왼쪽 주문 유형→픽업/포장/배달 설정→주문 처리→빠른 주문 · 오른쪽 표시 옵션→애드온 추천→알림) · 시간 제한 2장 그대로 · 문구 t() + 4언어 settings.json(settingsPage.mobileCards.*) · 설정 동작·저장 무변경
