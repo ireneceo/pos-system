@@ -155,6 +155,7 @@ id · restaurant_id · label VARCHAR(60) · ip VARCHAR(45) · source ENUM('manua
 Summary(월별 직원 근무시간)는 Records 탭 상단 집계 줄 — 급여 전 단계라 CSV 내보내기 1개만.
 
 ### 4-2. 직원 «My Attendance» — `/restaurant/:id/my-attendance` (Staff 사이드바 항상 보임; `staffHomePath` 는 바꾸지 않음)
+> 2026-12-15 Irene «Clock in 메뉴가 레스토랑관리자에게 보이고 스탭들에게 안보여» — 직원 사이드바에서는 **맨 위 단독 칸 «Clock In / Out»**(`nav.clockIn`)으로 연다(예전 «Team & Marketing» 묶음 안에 숨어 있었음). 관리자 본인용 «My Attendance» 는 Team & Marketing 그대로. 공용 태블릿 «Time Clock» 은 그대로 RA·access_pos 만. 시험 `dev-frontend/e2e/staff-sidebar.spec.js`.
 위: 큰 버튼 하나 «출근» ↔ «퇴근»(현재 상태로 전환, 누르면 시각·결과 토스트; 네트워크 불일치면 «매장 네트워크가 아닙니다 — 관리자에게 확인 요청» + 관리자 PIN 입력 칸). 아래: 오늘 기록 · 이번 달 기록 · 휴가(잔여 + 신청 버튼 → 모달: 종류·기간·반차·사유) · 내 신청 목록(대기 중 취소 가능).
 
 ### 4-3. «Time Clock» — `/restaurant/:id/time-clock` (POS 팔레트 전체화면, 터치 숫자패드)

@@ -3063,4 +3063,15 @@ Irene 「Submit 한 순서대로 나와야해. 생성일이 발주일이여야�
 - 검증: jest `tests/seller-stock-pool.test.js`(A~G) · health-check inventory «재고 전망 2단계» ⑦(가용량=배지=안내=약속한 양) · ⑧⑩(설정·막기·403/404·다른 칸 보존) · ⑨(아침 알림 하루 1번·꺼짐·이른 시각) · 고장주입 3/3.
 - 남은 손질: brand_id 가 비어 있는 «소유만 한» BG 계정은 재고 설정 버튼이 안 보인다(라우트 `applies_to` 로 고칠 수 있음).
 
+## 발주 기록에 «누가» — by_user_id · by_name (2026-12-15 · [Claude Code] · 개발서버 · Fable gate PASS)
+Irene «발주할 때도 스탭들 이름 표시되게 해줘 … 히스토리 단계변경 취소 등 다 찾아줘».
+- **한 곳**: `services/poRealtimeService.actorFields(user)` → `{ by_user_id, by_name }`(이름 = full_name → username · **이메일 안 씀** — 기록을 거래 상대도 본다). `appendTrackingEvent` 의 5번째 인자(eventFields)로 넘긴다.
+- **사람이 누른 동작만**: 보내기(`applySubmitGate` 가 actor 로 감쌈 — submit·mark-sent-external·직접 구매·bulk) · 구매자 취소·받기(`markAllReceived` — `auto_receive` 제외)·배송 표시·가격 새로고침·수정(+`applyBuyerAmendGate`) · 오너 승인·반려·승인 취소 · 판매자 확인·출고·배송·거절·취소·수정·정정·대신 주문·추적 수정 · 반품·환불(`poRefund`·`poReturnDeduction` history 포함).
+- **넣지 않음**: 운송사 웹훅 · 자동 수령 · 정기 발주 · 자동 메일 — 사람이 없으니 이름 없음이 맞다. 옛 기록 백필 없음(저장 안 됨).
+- API: `GET /purchase-orders`(목록 · 한 쿼리)·`/:id` 에 `created_by_name`. 화면: 목록 발주번호 아래 «by 이름» · 상세 단계 표 «by 이름»(그 단계의 **마지막** 사람 — 오너 승인 발주는 Submitted 칸에 오너) · 기록 목록(`DeliveryTimeline`) 모든 줄 « · 이름».
+- 재고 입출고 이력(`GET /restaurants/:id/inventory/transactions` · `/product-ingredients/transactions`)에 `created_by_name`(`utils/userDisplayNames` 한 쿼리) · 이력 화면 «by 이름».
+- 한계: full_name 이 빈 계정은 번호만 남음(`req.user` 에 username 이 없음 · auth.js 는 이번에 안 건드림).
+- 남은 것(따로 한 건 · 🔒 orders-crud.js): 매장 주문 할인 적용·주문 합치기에 주문 동작 기록(`logOrderAction`) 없음.
+- 검증: 실호출 13/13(만들기·보내기·취소·판매자 확인·취소·목록·재고 이력) · 고장주입(actorFields 비움 → 4건 실패) · e2e `po-actor-names.spec.js` 3회 연속.
+
 > ✅ **2026-11-17 반품 개편(Fable 설계+게이트 PASS · 개발)**: 반품 승인 = 거래 청구서에서 금액을 바로 뺀다(음수 요금 줄 · Credit Note 안 만듦) · 발주 «낼 금액» = 발주액(또는 대조 청구액) − `returned_amount` · 결제된 주문은 반품 신청·승인 불가(`utils/poAmend.returnMoneyBlock`) · 판매자가 직접 반품(줄·주문 전체)도 넣는다. 상세 `SELLER_ORDER_MANAGEMENT_SYSTEM.md` «반품 — 판매자 직접 반품 · 금액 차감 · 결제 막기».

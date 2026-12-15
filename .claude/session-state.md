@@ -1,5 +1,43 @@
 ## 현재 작업 상태
 
+### ⏸ 답 기다림: MainLayout·POSTerminal 인쇄 보호파일 지문 새로 등록(--bless) 승인 (작업방 75cdb2f5 · 2026-12-15) [Claude Code]
+- 무엇: print-guard 가 MainLayout.tsx(이 방 사이드바)·POSTerminalPage.tsx(작업방 ffd7a7b8 POS 할인) 변경을 띄움 → 배포 게이트가 막음. --bless 는 전체 일괄
+- 왜: 인쇄 보호파일 지문 등록은 Irene 승인 사항 · Fable 권고: 두 파일 모두 인쇄 블록 무접촉(ffd7a7b8 는 14:49 UTC Fable PASS, 그 뒤 파일 안 바뀜) → 한 번에 등록 · 종이 확인 불필요
+- 답이 오면(«예»): `node dev-backend/scripts/check-print-guard.js` 변경 목록이 정확히 2건인지·두 파일 수정 시각 그대로인지 확인 → `--bless` → 다시 돌려 8/8. 3건 이상이거나 시각이 바뀌었으면 멈추고 Fable 재판정
+
+### ✅ 완료(개발서버): 스탭 Clock in 메뉴 정리 + 스탭 이름 기록 보강 + «할 일» 메뉴 처음부터 (작업방 75cdb2f5 · 2026-12-15) [Claude Code]
+- 커밋 706b33fa8(메뉴) · afe730776(기록 이름·할 일) · Fable gate PASS(메뉴·발주 기록) · 목록 «by 이름»·재고 이력 이름은 Fable 권고로 추가 = 자체 검증(실호출 13/13 · e2e 3회 연속)
+- 다음 할 일(따로 한 건 · Fable 권고 «다음 건»): 매장 주문 할인 적용(PATCH /:id/apply-discount)·주문 합치기(POST /merge · /:id/merge-items)에 logOrderAction 기록 — 🔒 orders-crud.js 라 Irene 승인 + 별도 설계·게이트
+- 알림: full_name 비어 있는 계정은 기록에 번호만 · 직원 Reports 묶음은 reports 권한 없으면 사라짐(URL 직접은 열림) · 단계 표 이름 = 그 단계의 마지막 사람(오너 승인 발주는 Submitted 칸에 오너)
+- Irene «Clock in 메뉴가 레스토랑관리자에게 보이고 스탭들에게 안보여 … 스탭 메뉴 좀 재정리해줘» / «발주할 때도 스탭들 이름 표시되게 … 히스토리 단계변경 취소 등 다 찾아줘 … 투두메뉴가 없다가 갑자기 나와»
+- 메뉴(MainLayout.tsx 사이드바만 · 인쇄 블록 무접촉): 직원 맨 위 «Clock In / Out»(= my-attendance · nav.clockIn 4언어) · Team & Marketing 의 My Attendance 는 관리자만 · 직원 Reports 는 reports 권한 있을 때만 · Operations 묶음 조건에서 reports 뺌 · 빈 묶음 숨김 · Time Clock(공용 태블릿)은 그대로 access_pos·관리자
+- «할 일» 메뉴: 숫자 받기 전엔 보임(받은 종류 수 0 인 사람만 숨김 · 이 기기에 마지막 값 기억) · badge-counts 와 todos/count 동시 요청
+- 발주 기록 이름: services/poRealtimeService.actorFields(by_user_id·by_name, 이메일 안 씀) → 판매자 확인·출고·배송·거절·취소·수정·정정·대신 주문·추적 수정 / 구매자 보내기(applySubmitGate 한 곳)·취소·받기(markAllReceived — 자동 수령 제외)·배송 표시·가격 새로고침·수정 / 오너 승인·반려·승인 취소 / 반품·환불 기록. GET /purchase-orders/:id created_by_name. 화면: DeliveryTimeline 모든 기록 « · 이름» · 발주 상세 단계 표 «by 이름»(purchaseOrders detail.timeline.by 4언어)
+- 실호출 tmp/po-actor-test.js 13/13(만들기·보내기·취소 이름 · 판매자 확인·취소 by_user_id(데모 공급업체 full_name 비어 이름 null = 설계대로) · 목록 created_by_name · 재고 이력 50줄 중 48 이름) · 시험 발주 지움 · 고장주입 actorFields 비움 → 4건 실패 → 원복
+- 빌드 2회(Fable 뒤 목록·재고 이력 추가로 1회 더) · e2e staff-sidebar 2 + po-actor-names 1 = 3회 연속 통과 · design-guard 신규 0 · i18n 통과 · health 566/577(실패 11 = 작업 전과 같은 목록, 다른 방 몫)
+
+### ⏸ 배포 막음(rcc9b277d): 배포 준비 — 개발서버 health-check 실패 11 (작업방 cc9b277d · 2026-12-15) [Claude Code]
+- 준비한 것: 배포 기록 `dev-backend/releases/2026-12-15-company-manager.json` · 화면 버전 6.39 — 커밋 1a750d36f (나갈 범위 168ac137c..: 회사 매니저 · 주문 링크 마이그 · 인쇄 안내 프린터 탭 · Mobile Order 카드 · 할 일 · 새 주문 소리 · 문의 스크립트)
+- 배포 전 검사: 인스펙션 신규 0(baseline 11) · print-guard HEAD 지문 = 기록(작업 폴더 POSTerminal 다름 = ffd7a7b8 미커밋) · **health-check 566/577 실패 11**
+- 실패 원인 = 다른 방 미커밋 변경(나갈 커밋 아님): cbb2a649 managerWriteGate → security «Brand Manager POST /restaurants → 403» · 8d9b6959 MENU_NOT_STOCK_ITEM → cash 8건(PO not found · «Named replacement :p») + pos «오너 승인 예외»
+- 풀리는 조건: 그 두 일이 health-check 를 새 동작에 맞춰 통과하거나 커밋까지 끝나 `node scripts/health-check.js --quiet` 실패 0 → 상황판이 고치는 방·다시 준비 방을 잇는다
+
+### 🔧 진행 중: 메뉴 할인 POS 까지 — Irene 승인 «설정을 다 제대로 되게 해. 선택하고 말고에 따라. 그리고 fable이 검토하고 시켜» (작업방 ffd7a7b8 · 2026-12-15) [Claude Code]
+- Fable 검토·지시 받음(.claude/fable-design-20261215-menu-discount.md §13) → R1~R6 · POS P1~P7(🔒 POSTerminalPage.tsx 그 자리만) · OrderContext · Floor Plan·Live Orders(+OrderDetailModal) 구현 · 빌드 1회
+- 실브라우저 POS: pos·both = 타일 취소선·10.32·−20% · 저장 줄 10.32·original 12.9·규칙 · 소계 20.64 / mobile·none = 12.90·키 없음 · 화면 오류 0
+- 실브라우저 Live Orders 추가 항목: pos = 10.32·두 키·소계 21.64(기본 1+20.64) / mobile = 12.90·키 없음
+- 따로 발견(이 일 아님 · 🔒 orders-crud 쪽): 추가 주문(merge-items)에 옵션 추가금이 합계에 안 들어감 — 10.00+옵션 2.00 → 저장 합계 11.00(기본 1 + 10)
+- 남은 것: verify-all --full 결과 → Fable 완료 검증 → 통과 시 print-guard --bless(POSTerminalPage.tsx)
+
+#### (이전) ⏸ 답 기다림: 메뉴 할인을 POS 에도 걸지 — POS 화면 파일(🔒 POSTerminalPage.tsx) 4곳 수정 승인
+- Irene «레스토랑 메뉴 가격 수정하면 카테고리가 날라가버려 … 전체 설정에서도 메뉴별 설정에서도 가격을 바꿀지 할인율을 정할지 … 할인되는 표시를 제대로 … 메뉴 자체에서도 할인가격이 없네»
+- ① 카테고리 사라짐 고침: contexts/MenuContext.tsx — 저장 뒤 서버가 카테고리 «이름»을 돌려주는데 화면은 «번호»로 묶어서 사라졌음 → 번호로 되돌림(수정·새 메뉴 둘 다)
+- ② 할인(Fable 설계 .claude/fable-design-20261215-menu-discount.md · §12 정정 포함) 개발서버 구현: products.price_rule(마이그 migrate-product-price-rule.js · 레지스트리 deploy) · mobile_settings.category_price_rules(할인율만) · 계산 한 곳 utils/menuPricing.js + .ts(같은 사례표 33건) · routes/menu.js 저장·검증·브랜드 가격 잠금 · restaurants-crud 카테고리 할인 검증 · mobile-public 목록·상세·인기·추천 = price/original_price/discount · **손님 주문 서버 재계산(utils/guestOrderPricing.priceGuestLine)도 같은 함수 — 보인 값 = 청구 값** · 메뉴 폼 3벌 «Discount / event price» · 메뉴 목록 «−20%» / «Discount scheduled» · 설정 › Mobile Order «Category Discounts»·«Item Discounts / Event Prices» · 모바일·키오스크 취소선+할인가+−% · 장바구니 원래 금액 취소선 · 번역 4언어
+- 검사: jest 백 menu-pricing 37 · guest-order-pricing(+할인) 62 · 화면 33 · 고장주입(할인 계산 뺌 → 12건 실패 → 원복) · 실호출 15/15 + 손님 주문 2길(/orders · /mobile/order) 할인가 청구 확인(시험 주문 지움) · health mobile 신규 2건 통과 · typecheck 신규 0 · design-guard 0 · print-guard 8/8 · i18n 통과
+- 답 기다림: POS 에도 할인을 걸지(🔒 POSTerminalPage.tsx 4곳 추가만 — 담는 순간 할인가·타일 표시) · 왜: 인쇄 보호 파일 · Fable 권고: 승인 · 답이 오면: hooks/usePosPricing.ts + 4곳 → 빌드 → print-guard --bless(승인 뒤) → 개발서버 빌 1장으로 금액 확인 → Fable 완료 검증
+- 빌드 1회(성공) · verify-all --full: 26 중 23 통과(화면 열기 sweep 8역할 크래시 0 · typecheck · i18n · 인쇄 루트) · 걸린 3 = ①deploy-ready(배포 기록·SW 버전 — 배포 준비 방 몫) ②inspection R-SC-011 1건(12/14 health 잔재 ZZ-HC-Q6 · 이 일과 무관) ③health 11건 = 작업방 8d9b6959 미커밋 «메뉴는 발주 대상 아님»(product_id 발주 400 · poApprovalExemptions) 에 옛 시험이 걸림 + brand-manager 쓰기 막기 문구 — 이 일 파일 무관 · 새 할인 계약 2건 통과
+- 남은 것(답과 무관): Fable 완료 검증(gate) — POS 까지 끝난 뒤 한 번에(설계·§12 로 이미 2번 씀 → 묶음) · 영수증 «원래 가격/할인액» 줄은 범위 밖(billPrint 🔒) · /개발완료 안 함(같은 폴더 8d9b6959 진행 중)
+
 ### ✅ 완료(개발서버): 새 주문 소리 끄기 — 이 기기의 스위치 하나로 묶음 (작업방 e4e4ce32 · 2026-12-15) [Claude Code]
 - Irene «라이브오더나 포스에서 사운드 끄면 같이 꺼지게 해. 쓰는 곳 아이디에서. 주문을 받는 알림은 연결해서 꺼야지. 꺼도 왜 나와?»
 - 원인(실측): 같은 기기 안에 새 주문 소리 스위치가 셋(Live Orders `liveorders_sound_enabled` · Floor Plan `fp_ready_audio` · 그 밖 화면 전역 3초 반복 `sound_enabled` = 알림 설정 «Live Order Alert»). 한 곳에서 꺼도 다른 화면에선 울림. (정찰 계획의 «POS Terminal 에서 울림» 은 틀림 — POS Terminal 은 MainLayout 밖 전체 화면이라 새 주문 소리 자체가 없음)
@@ -9,7 +47,14 @@
 - 운영 반영: 다음 배포 때 · Fable 안 씀 — 기기 화면 스위치 묶기(되돌리기 쉬움, 돈·보안·보호영역 아님)
 
 
-### ⏸ 답 기다림: 매장 발주·재고 목록에서 메뉴(레시피 없는 메뉴)를 뺄지 (작업방 8d9b6959 · 2026-12-15) [Claude Code]
+### 🔧 진행 중: 매장 «메뉴» 이름 + 매장 발주·재고 목록에서 메뉴 빼기 (작업방 8d9b6959 · 2026-12-15) [Claude Code]
+- Irene 답 2026-12-15: 빼기 «권고대로 진행» · 연결 3건 끄기 «권고대로 진행»
+- 구현 끝(개발서버): 서버 발주 줄 product_id → 400 MENU_NOT_STOCK_ITEM(purchase-orders-crud) · 카탈로그 existing_product_id → 400(restaurantCatalogLink 맨 앞) · GET /restaurants/:id/stock-products 와 stockProductWhere 삭제 · 오너 승인 예외 product 후보 제거 · catalogLink «이미 연결됨» 이 매장 메뉴 연결 안 읽음 · 발주 화면(매장 stock-products 안 부름·저장된 장바구니 메뉴 줄 버림·product 갈래 정리)·ConnectSellerModal·OwnerApprovalRulesPanel · 메뉴 폼 «Stock for this item» 숨김(SHOW_MENU_SELF_STOCK=false) · 문서 TRADE_STRUCTURE §5-7·PURCHASE_ORDER_SYSTEM §5-1
+- 연결 끄기: scripts/migrate-deactivate-menu-supplier-links.js(레지스트리 deploy · 멱등 · 끄기만) — 개발 실행 4건 끔(시험 데이터) → 두 번째 0건 · 운영은 다음 배포 때 3건
+- 검사: health inventory 142 중 새 계약 통과(①발주 400·줄 0 ②연결 400·연결 0 ③목록 404) · 고장주입(서버 차단 뺌 → 201 줄 1 → 실패로 잡힘 → 원복) · typecheck 신규 0 · 빌드 1회 성공 · print-guard 8/8(MainLayout 사이드바 이름 2줄만 → Irene 가 직접 --bless) · design-guard 신규 0 · i18n 통과 · 남은 것: verify-all --full 결과 · Fable 완료 검증
+- RegisterExternalSupplierModal 은 다른 방 미커밋 파일이라 'product' 타입 갈래를 손대지 않음(부르는 곳이 없어 동작 영향 없음)
+
+#### (이전) ⏸ 답 기다림: 매장 발주·재고 목록에서 메뉴(레시피 없는 메뉴)를 뺄지
 - Irene «레스토랑 좌측 메뉴를 프로덕트 말고 메뉴라고 해 … 레스토랑관리자는 프로덕트(메뉴)가 발주대상·재고대상이 될 수 없는데 왜 나와? … fable이 정확히 검토해»
 - ① 좌측 메뉴 이름: 개발서버 코드 고침(빌드 전) — locales 4언어 common.json `nav.section.menu`(Menu/메뉴/菜单/Menu) 추가 · MainLayout.tsx 매장 섹션 2곳(레일 items·옛 NavSection)만 `nav.section.menu` 로. 브랜드·푸드코트 «Products» 그대로
 - ② 원인(실측): 발주 화면 NewPurchaseOrderPage.tsx fetchMine 이 매장이면 `/api/restaurants/:id/stock-products`(utils/restaurantStockScopes.stockProductWhere = 레시피·재료 연결 없는 활성 메뉴 전부)를 «My Stock Items» 에 섞음. 출처 = docs/PURCHASE_ORDER_SYSTEM.md §5 Q1(2026-09-01 Fable·Irene 승인 «레시피 없는 메뉴는 그 자체가 재고아이템») — TRADE_STRUCTURE §2-1(메뉴는 재고아이템을 가리킴)·§5-7(메뉴 자체 재고는 정석 밖)과 두 길
