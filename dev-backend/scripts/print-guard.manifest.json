@@ -1,12 +1,12 @@
 {
   "note": "🔒 PRINT GUARD baseline — 인쇄/주문 생명선 파일 지문. 변경 승인 시에만 갱신.",
-  "blessed_at": "2026-12-14T10:05:06.367Z",
+  "blessed_at": "2026-12-15T17:40:00.000Z",
   "files": {
     "dev-frontend/src/utils/billPrint.js": "89d5a84329140a508b9d3bda990a8c996b29ace2c5ff9413c2fbbbd79ef63199",
     "dev-frontend/src/hooks/useAutoPrintPoller.ts": "c1f003e3697e8e1033af59a791997aefe903bf7c5f923733eeb51845ee6ada73",
     "dev-backend/utils/stationEnrichment.js": "61258349a4a1a660cf8f85f5fde8071996cc2448bd318650166edaeadaaaab0c",
     "dev-backend/utils/orderTotals.js": "9ce18fea0ba1c3f5a6bcb967110f55af832d6d8983be00f928bd672ff4faa1e3",
-    "dev-frontend/src/components/Layout/MainLayout.tsx": "e3a936dce91ac422fef7515acfdd609861096c3f5c7edcffbcf18859d5d8404d",
+    "dev-frontend/src/components/Layout/MainLayout.tsx": "f63bff30b025b889438064238100e2597f7f7db401e1c47d048da1e78ea5cd15",
     "dev-frontend/src/pages/KitchenDisplay/KitchenDisplayPage.tsx": "fc3d4b837543ba2f334a619ef1290e9a9aa6534a4c5b11a01a3fa95773237c06",
     "dev-frontend/src/pages/POSTerminal/POSTerminalPage.tsx": "f88f89e18b213888de7ef5e3f2b84d94841b42272ad2bd982fa7844054300f20",
     "dev-backend/routes/orders-crud.js": "e92b545c9e7e9c3fe4bd9d8ddcb80d596ac67d45ad2255fcc43860b59f4aec94"
