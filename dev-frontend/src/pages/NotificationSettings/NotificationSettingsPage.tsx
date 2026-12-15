@@ -14,6 +14,7 @@ import EmailVerificationNotice from '../../components/Common/EmailVerificationNo
 import { useTranslation } from 'react-i18next';
 
 import { getAuthToken } from '../../utils/auth';
+import { useOrderSoundOn } from '../../utils/orderSoundMute';
 const SettingsContainer = styled.div`
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   background-color: #F9FAFB;
@@ -371,21 +372,9 @@ const NotificationSettingsPage: React.FC = () => {
 
   // Live Order audio alert (browser-local; Restaurant Admin / Staff only)
   const isOrderRole = user?.role === 'Restaurant Admin' || user?.role === 'Staff';
-  const [audioEnabled, setAudioEnabled] = useState<boolean>(
-    () => typeof window !== 'undefined' && localStorage.getItem('sound_enabled') !== 'false'
-  );
-  const handleAudioToggle = useCallback(() => {
-    setAudioEnabled(prev => {
-      const next = !prev;
-      try { localStorage.setItem('sound_enabled', String(next)); } catch { /* private mode */ }
-      if (!next) {
-        import('../../utils/notificationSound')
-          .then(({ stopRepeatingSound }) => stopRepeatingSound())
-          .catch(() => { /* ignore */ });
-      }
-      return next;
-    });
-  }, []);
+  // 새 주문 소리 공용 스위치(Live Orders·Floor Plan 스피커와 같은 값 — utils/orderSoundMute, 2026-12-15).
+  const [audioEnabled, setAudioEnabled] = useOrderSoundOn();
+  const handleAudioToggle = useCallback(() => { setAudioEnabled(!audioEnabled); }, [audioEnabled, setAudioEnabled]);
 
   const [loading, setLoading] = useState(false);
 

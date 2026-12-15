@@ -42,6 +42,7 @@ import { openCustomerDisplay, isAutoOpenEnabled } from '../../utils/customerDisp
 import { useOffline } from '../../contexts/OfflineContext';
 import { isOfflineMainPos } from '../../utils/offlineMainPos';
 import { getPendingServerOps, overlayTableStatuses } from '../../utils/offlineOverlay';
+import { isOrderSoundOn, useOrderSoundOn } from '../../utils/orderSoundMute';
 
 // Prefetch POS Terminal chunk on Floor Plan mount — clicking a table to start
 // a new order triggers an immediate navigate to /pos-terminal. Pulling the chunk
@@ -637,6 +638,9 @@ const FloorPlanPage: React.FC = () => {
   const [membershipSettings, setMembershipSettings] = useState<any>(null);
   // 서빙 ready 알림음 on/off (기기별 기억, 기본 ON). ItemListView 가 이 값으로 게이트.
   const [readyAudio, setReadyAudio] = useState<boolean>(() => { try { return localStorage.getItem('fp_ready_audio') !== '0'; } catch { return true; } });
+  // 새 주문 소리 = 기기 공용 스위치(Live Orders·POS·알림설정과 같은 값, 2026-12-15). 스피커 한 번에 둘 다 끄고 켠다.
+  const [orderSoundOn, setOrderSoundOn] = useOrderSoundOn();
+  const fpSoundOn = orderSoundOn && readyAudio;
   // Floor Plan 알림음 설정(Settings) — 소켓 핸들러 closure 가 stale 안 되게 ref 로 최신 유지.
   const floorSoundRef = useRef<{ enabled?: boolean; type?: string } | undefined>(undefined);
   // 통합 새 주문음(newOrder), 레거시 floorPlan 폴백.
@@ -876,10 +880,10 @@ const FloorPlanPage: React.FC = () => {
     const offCreated = subscribeOrders('order-created', (order: any) => {
       const ot = (order?.order_type || order?.orderType || '').toString().replace(/[_\s]/g, '').toLowerCase();
       // 새 주문 도착 알림음 — 2026-06-23 (Irene): 라이브오더처럼 "모든" 새 주문(테이블/오프테이블)에 울린다.
-      // (이전엔 off-table 분기 안에만 있어 dine-in 테이블 주문엔 소리가 안 났음.) Settings on/off + 종류 + 기기 mute(fp_ready_audio).
+      // (이전엔 off-table 분기 안에만 있어 dine-in 테이블 주문엔 소리가 안 났음.) Settings on/off + 종류 + 기기 mute(새 주문 공용 스위치 sound_enabled — 2026-12-15).
       try {
         const cfg = floorSoundRef.current;
-        let localOn = true; try { localOn = localStorage.getItem('fp_ready_audio') !== '0'; } catch { /* ignore */ }
+        const localOn = isOrderSoundOn();
         if ((cfg?.enabled !== false) && localOn) {
           import('../../utils/notificationSound').then(({ playPresetSound }) => playPresetSound((cfg?.type || 'bell') as any, 0.85)).catch(() => {});
         }
@@ -2108,16 +2112,16 @@ const FloorPlanPage: React.FC = () => {
             })}
           </div>
 
-          {/* 서빙 ready 알림음 토글(스피커) — 설정 기어 앞. 서빙(홀) 직원이 음식 준비완료를
-              소리로 인지. 실제 소리는 아이템보기에서 access_serving 직원에게만 울린다(ItemListView). */}
+          {/* 알림음 토글(스피커) — 설정 기어 앞. 새 주문 소리(기기 공용 스위치 — Live Orders·POS·알림설정과 같은 값)와
+              서빙 ready 소리(아이템보기 access_serving 직원, ItemListView)를 한 번에 끄고 켠다 (2026-12-15). */}
           <button
             type="button"
-            onClick={() => setReadyAudio(v => { const n = !v; try { localStorage.setItem('fp_ready_audio', n ? '1' : '0'); } catch {} return n; })}
-            title={readyAudio ? 'Ready alert sound: ON' : 'Ready alert sound: OFF'}
-            aria-label="Toggle ready alert sound"
-            style={{ width: 38, height: 38, borderRadius: 8, border: '1px solid var(--pos-border, #C7CED6)', background: 'var(--pos-surface, #fff)', color: readyAudio ? 'var(--pos-brand, #635BFF)' : 'var(--pos-text-muted, #8898AA)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0 }}
+            onClick={() => { const n = !fpSoundOn; setOrderSoundOn(n); setReadyAudio(n); try { localStorage.setItem('fp_ready_audio', n ? '1' : '0'); } catch {} }}
+            title={fpSoundOn ? 'Order alert sound: ON' : 'Order alert sound: OFF'}
+            aria-label="Toggle order alert sound"
+            style={{ width: 38, height: 38, borderRadius: 8, border: '1px solid var(--pos-border, #C7CED6)', background: 'var(--pos-surface, #fff)', color: fpSoundOn ? 'var(--pos-brand, #635BFF)' : 'var(--pos-text-muted, #8898AA)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0 }}
           >
-            {readyAudio ? (
+            {fpSoundOn ? (
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
             ) : (
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M11 5L6 9H2v6h4l5 4V5z"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
@@ -2339,7 +2343,7 @@ const FloorPlanPage: React.FC = () => {
               prepTracking={!!operationSettings?.prepTimeTracking}
               prepPerItem={Number(operationSettings?.defaultPreparationTimePerItem) || 10}
               prepThreshold={Number(operationSettings?.prepUrgentThreshold) || 80}
-              audioEnabled={(((operationSettings as any)?.orderSounds?.itemReady?.enabled ?? (operationSettings as any)?.orderSounds?.floorPlanReady?.enabled) !== false) && readyAudio}
+              audioEnabled={(((operationSettings as any)?.orderSounds?.itemReady?.enabled ?? (operationSettings as any)?.orderSounds?.floorPlanReady?.enabled) !== false) && fpSoundOn}
               soundType={(operationSettings as any)?.orderSounds?.itemReady?.type || (operationSettings as any)?.orderSounds?.floorPlanReady?.type || 'triple'}
               onServe={handleServeItem}
               onOpenDineIn={handleOpenDineInFromItems}

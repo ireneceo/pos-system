@@ -21,7 +21,14 @@ orderSounds: {
 - SoundPreset = bell|beep|triple|urgent|melody|deep (utils/notificationSound).
 - settingsGuard.js OPERATION_SETTINGS_ALLOWED_KEYS 에 `orderSounds` 추가(저장 보장).
 
-### 2.2 기기별 음소거 = 화면별 분리된 localStorage 키 (공유 제거)
+### 2.2-A (2026-12-15 Irene 지시로 바뀜 — 이 절이 현재 진실) 새 주문 소리 = 기기 스위치 하나
+> Irene «라이브오더나 포스에서 사운드 끄면 같이 꺼지게 해 … 주문을 받는 알림은 연결해서 꺼야지. 꺼도 왜 나와?»
+- 실제 키는 아래 2.2 표와 달랐다: Live Orders `liveorders_sound_enabled` · Floor Plan `fp_ready_audio` · 그 밖 화면(POS Terminal 등, MainLayout 전역 3초 반복) `sound_enabled`. Live Orders/Floor Plan 에서 꺼도 POS Terminal 에선 계속 울렸다.
+- 이제 **`sound_enabled` 하나** — 공용 `dev-frontend/src/utils/orderSoundMute.ts`(`isOrderSoundOn`·`setOrderSoundOn`·`useOrderSoundOn`). 옛 `liveorders_sound_enabled=false` 는 꺼짐으로 이어받는다. 끌 때 반복 소리도 바로 멈춘다.
+- 스위치 있는 곳: Live Orders 스피커 · Floor Plan 스피커(서빙 ready 소리 `fp_ready_audio` 도 같이 끄고 켬) · 알림 설정 «Live Order Alert». POS Terminal 은 버튼 없음(🔒 보호파일) — 위 셋 중 아무 데서나 끄면 POS Terminal 도 꺼짐. MainLayout(🔒) 은 원래부터 매 알림마다 `sound_enabled` 를 읽으므로 무수정.
+- 따로 남김: KDS 주방 소리(`kds_sound_enabled`) · 공급업체 받은 발주 소리(`seller_sound_enabled`) · 웹 푸시(OS 알림음 — 알림 설정의 개인 order_new 토글).
+
+### 2.2 (옛 설계 — 2.2-A 로 대체) 기기별 음소거 = 화면별 분리된 localStorage 키 (공유 제거)
 | 화면 | mute 키 |
 |---|---|
 | Live Orders | `sound_mute_liveorders` |

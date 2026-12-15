@@ -1,5 +1,42 @@
 ## 현재 작업 상태
 
+### ✅ 완료(개발서버): 새 주문 소리 끄기 — 이 기기의 스위치 하나로 묶음 (작업방 e4e4ce32 · 2026-12-15) [Claude Code]
+- Irene «라이브오더나 포스에서 사운드 끄면 같이 꺼지게 해. 쓰는 곳 아이디에서. 주문을 받는 알림은 연결해서 꺼야지. 꺼도 왜 나와?»
+- 원인(실측): 같은 기기 안에 새 주문 소리 스위치가 셋(Live Orders `liveorders_sound_enabled` · Floor Plan `fp_ready_audio` · 그 밖 화면 전역 3초 반복 `sound_enabled` = 알림 설정 «Live Order Alert»). 한 곳에서 꺼도 다른 화면에선 울림. (정찰 계획의 «POS Terminal 에서 울림» 은 틀림 — POS Terminal 은 MainLayout 밖 전체 화면이라 새 주문 소리 자체가 없음)
+- 고침(개발서버 · 빌드 반영됨): 새 공용 dev-frontend/src/utils/orderSoundMute.ts(스위치 = `sound_enabled` 하나 · 옛 Live Orders 끔 이어받음 · 끌 때 반복 소리 즉시 멈춤 · 다른 화면/탭 즉시 반영) ← LiveOrdersPage 스피커 · FloorPlanPage 스피커(서빙 ready 소리도 같이 끄고 켬 · 이름 «Order alert sound») · NotificationSettingsPage 토글. 🔒 MainLayout·POSTerminal 무접촉. KDS·공급업체 소리는 따로 그대로
+- 검사: e2e/order-sound-mute.spec.js 3/3 연속 통과(Live Orders 끔 → Floor Plan 꺼짐 표시 · Floor Plan·대시보드 새 주문 소리 0 / Floor Plan 켬 → Live Orders 켜짐 · 소리 남 = 스파이 반증 · 시험 주문 지움) · typecheck 신규 0 · design-guard 신규 0 · print-guard: MainLayout 지문 다름 = 다른 방 미커밋 변경(이 일 무접촉) · 문서 docs/ORDER_SOUND_SYSTEM.md §2.2-A
+- Irene 답 2026-12-15 «권고대로 진행해 줘» → «이 기기만» 확정(아이디 전체로 넓히지 않음). 옛 질문: «쓰는 곳 아이디에서» 가 «같은 아이디로 로그인한 모든 기기» 뜻이면 서버 저장 + MainLayout(🔒 인쇄 보호파일) 수정이 필요 · Opus 의견: 지금처럼 이 기기만(카운터·홀 태블릿이 한 아이디를 쓰면 한쪽 끄면 다 꺼져 주문을 놓침) · 답이 «아이디 전체» 면: 사용자 설정 칸 + MainLayout 소리 읽기 1줄 승인·--bless
+- 운영 반영: 다음 배포 때 · Fable 안 씀 — 기기 화면 스위치 묶기(되돌리기 쉬움, 돈·보안·보호영역 아님)
+
+
+### ⏸ 답 기다림: 매장 발주·재고 목록에서 메뉴(레시피 없는 메뉴)를 뺄지 (작업방 8d9b6959 · 2026-12-15) [Claude Code]
+- Irene «레스토랑 좌측 메뉴를 프로덕트 말고 메뉴라고 해 … 레스토랑관리자는 프로덕트(메뉴)가 발주대상·재고대상이 될 수 없는데 왜 나와? … fable이 정확히 검토해»
+- ① 좌측 메뉴 이름: 개발서버 코드 고침(빌드 전) — locales 4언어 common.json `nav.section.menu`(Menu/메뉴/菜单/Menu) 추가 · MainLayout.tsx 매장 섹션 2곳(레일 items·옛 NavSection)만 `nav.section.menu` 로. 브랜드·푸드코트 «Products» 그대로
+- ② 원인(실측): 발주 화면 NewPurchaseOrderPage.tsx fetchMine 이 매장이면 `/api/restaurants/:id/stock-products`(utils/restaurantStockScopes.stockProductWhere = 레시피·재료 연결 없는 활성 메뉴 전부)를 «My Stock Items» 에 섞음. 출처 = docs/PURCHASE_ORDER_SYSTEM.md §5 Q1(2026-09-01 Fable·Irene 승인 «레시피 없는 메뉴는 그 자체가 재고아이템») — TRADE_STRUCTURE §2-1(메뉴는 재고아이템을 가리킴)·§5-7(메뉴 자체 재고는 정석 밖)과 두 길
+- 운영 실측(읽기): 해당 메뉴 710개 · 메뉴 자체 재고 ≠0 0건 · 재고 거래 0건 · 메뉴에 붙은 공급처 연결 3건(매장10 Hotteok·Yakgwa, 매장8 K-DINE IPC «ADD Slice CHEESE» — IPC 메뉴 무접촉) · 메뉴 발주 줄 2건(둘 다 취소)
+- **Fable 판정 도착**(.claude/fable-design-20261215-ra-menu-not-stock.md): Irene 말이 맞음 — 매장에서 «메뉴 자체가 재고» 길을 닫는다(D1) · 브랜드는 그대로(D2) · 지난 기록·DB 칸 그대로(D3) · 판매 차감 코드 무접촉(D5). 코드 변경은 묻지 않고 진행 · 운영 데이터 3줄(D4)만 Irene 에게
+- 답 기다림: 운영 메뉴 공급처 연결 3건(#2077 Hotteok·#2078 Yakgwa 매장10 · #1418 ADD Slice CHEESE 매장8 IPC)을 다음 배포 때 «끔»(is_active=0)으로 할지 · 왜: 운영 데이터 쓰기 · Fable 권고: 끈다(같은 물건이 재고아이템으로 따로 있음 · 들어온 재고 0 · 되돌릴 수 있음)
+- 다음 할 일(방이 대기열 비우느라 멈춤 · 답과 무관하게 이어서): 판정 §5 구현 1~9(서버 MENU_NOT_STOCK_ITEM 400 · restaurantCatalogLink · stock-products 라우트·stockProductWhere 삭제 · poApprovalExemptions product 범위 · catalogLink «이미 연결됨» · 발주 화면·연결 모달·메뉴 폼 «Stock for this item» 숨김 · 문서) → §6 검증(health inventory 계약 ①~⑤ · 고장주입 2 · 실브라우저 · 빌드 1회 + verify-all --full 1회 — ① 이름 변경 같이) → Fable 완료 검증 1회 · D4 는 «예» 면 배포용 manual 마이그(끄기만)로 · 운영 반영: 다음 배포 때
+
+### ✅ 완료(개발서버): 비율 요금·급여 Shop Sales 에서도 스탭밀 빼기 (작업방 9d9a0723 · 2026-12-15) [Claude Code]
+- Irene «권고대로 진행해 줘»(Fable 권고 A·B 바꿈 · C 식재료비 %·D IOI 몰 보고 그대로)
+- A: brands-plans·foodcourts-plans /revenue·invoice-preview·generate-invoices·/subscriptions · invoiceScheduler · contracts billing-preview revenue30d → REVENUE_SQL 합(건수 FULL_STAFF_MEAL_SQL 빼고) · 상태·기간 조건 그대로 · 발행된 청구서 재계산 없음
+- B: payrollFacts shopSalesCents → REVENUE_SQL 합 · 마감 달 snapshot 그대로(Fable 실행 확인: 매장 38 2026-11 14,187.01 = snapshot)
+- 검사: tmp/test-staffmeal-billing.js 4/4(+17, 옛 식 +62) · 고장주입 2건 잡힘→원복 · 푸드코트 invoice-preview·subscriptions 200 · 계약 30일 식 1872.40→1825.40 · jest SQL 2/2 + payroll-calc 19/19 · print-guard 8/8 · health 572/573(✗ cbb2a649 몫)
+- **Fable 완료 검증 PASS**(gate·calc) — fable-gate 마커는 안 찍음: 작업 폴더에 다른 방 cbb2a649 미검증 변경이 섞여 지문이 함께 잡힘
+- 다음 할 일(Fable 지적 · 이번 범위 밖): 청구서 미리보기·발행·스케줄러는 completed 만, /revenue·/subscriptions·contracts 는 완료+서빙 — 예상 요금과 실제 청구가 다를 수 있음 / 각 줄 인라인 require 는 다음에 그 파일 만질 때 상단으로
+- 브랜드 invoice-preview 실호출은 데모 브랜드에 플랜 없어 미확인(같은 식) · 운영 반영: 다음 배포 때
+
+### ✅ 완료(개발서버): 모든 역할 통계에서 스탭밀 빼기 (작업방 9d9a0723 · 2026-12-15) [Claude Code]
+- Irene «어디에 스탭밀 섞이는 거 아니야? 모든 역할 모든 통계 체크해줘» (브랜드 Performance 매장 29 Revenue 211.70 > Order Value 193.80)
+- 운영 실측(읽기): 매장 29 오늘 완료 8건 211.70 중 전부 스탭밀 1건 + 섞인 주문 → 스탭밀 뺀 값 193.80(= Order Value). 최근 30일 스탭밀 있는 매장은 29 하나(112.30 · 7건)
+- 화면 공용 utils/orderRevenue.ts 에 orderRevenueShare·orderRevenueAmount·isSalesOrder(서버 revenuePart 와 같은 식) → 브랜드 Performance(Revenue·Avg·Max·Growth·Orders·Customers·Fulfillment) · Brand/Foodcourt/Owner ReportsPage(총매출·평균·품목·분류·순위·시간대 매출) · OwnerPerformance · 브랜드/푸드코트 매니저 대시보드 오늘·이달 매출
+- 서버: restaurants-crud 매장 목록 «오늘 매출» 2곳 · owner.js /dashboard·/statistics/compare·/restaurants/:id/stats · brands-plans/foodcourts-plans /sales-trend
+- 같이 고친 잘못된 숫자: 푸드코트·오너 리포트 평균이 전체 주문 수(취소·대기 포함)로 나눔 · OwnerPerformance·매니저 대시보드가 주문 기본 50건만 받음 · OwnerPerformance 가 이전 기간을 안 받아 Growth 가 늘 0 기준
+- 안 고침(화면에서 안 씀): admin-analytics · orders-views /analytics/sales · DashboardContent.tsx
+- 검사: jest 화면 16/16(서버 함수와 대조 포함) · 고장주입 5건 잡힘 · 서버 실호출 7/7(시험 주문 [확인용] 넣고 지움) · 고장주입(owner 비교 +52) 잡힘 · jest SQL 2/2 · typecheck 신규 0 · 빌드 1회 · print-guard 8/8 · design-guard 신규 0 · health 572/573(✗ BM POST /restaurants = cbb2a649 몫)
+- Fable 안 씀(구현) — 12-12 Fable 이 정한 규칙·«orderRevenue.ts 한 곳» 방침 그대로 · 운영 반영: 다음 배포 때
+
 ### ✅ 완료(개발서버): 상황판 «들어온 문의» 20분 자동 새로 고침용 목록 스크립트 (작업방 48fd6dfd · 2026-12-15 · Server 방 넘김) [Claude Code]
 - 새 파일: dev-backend/scripts/inquiry-board.js(--build [표준입력] · --build --read [운영 claude_ro 읽기 · --source=dev 시험] · --post --file · --fail) · scripts/inquiry-board.sql(읽기 한 문장 · 이름·메일 안 고름 · 고객 글은 앞 40자만 «베끼기 검사» 용) · services/inquiryBoard.js(판정 한 곳 — 기계는 «누가 기다리나» 만: 고객 하루 넘게 기다림·회신 안 한 랜딩 = Irene 필요) · tests/inquiry-board.test.js 16/16 · 고장주입 3/3(24시간 규칙·원문 베끼기 검사·SQL 에 메일 칸 → 잡힘 → 원복)
 - 운영 실행(읽기만): --build --read 0.5초 · 열린 문의 0건 · --post 로 상황판 PurpleHere 목록 0건 올림(HTTP 200) · 뼈대 파일은 git 밖(작업방 tmp)

@@ -59,6 +59,7 @@ import { useOffline } from '../../contexts/OfflineContext';
 import { isOfflineMainPos } from '../../utils/offlineMainPos';
 // 타임아웃 있는 fetch(기존 유틸 재사용) — 무한대기로 버튼이 영구 잠기는 것 방지. 신규 유틸 만들지 않음.
 import { fetchWithTimeout } from '../../utils/offlineOrderQueue';
+import { useOrderSoundOn } from '../../utils/orderSoundMute';
 
 // PeriodType imported from DatePeriodFilter component
 
@@ -129,8 +130,8 @@ const LiveOrdersPage: React.FC = () => {
   const [timeDisplayKey, setTimeDisplayKey] = useState(0); // Time display update key
   // 사운드: 기기별 mute 키는 Live Orders 전용(KDS 와 분리 — 더 이상 공유 안 함).
   // 종류·매장단위 on/off 는 Settings(operation_settings.orderSounds.newOrder — 통합 새 주문음).
-  // 레거시(liveOrders) 폴백 유지. 기기별 mute 는 liveorders_sound_enabled.
-  const [localSoundOn, setLocalSoundOn] = useState(() => localStorage.getItem('liveorders_sound_enabled') !== 'false');
+  // 레거시(liveOrders) 폴백 유지. 기기별 mute 는 새 주문 소리 공용 스위치(utils/orderSoundMute — Floor Plan·POS·알림설정과 같은 값, 2026-12-15).
+  const [localSoundOn, setLocalSoundOn] = useOrderSoundOn();
   const _newOrderSound = operationSettings?.orderSounds?.newOrder || operationSettings?.orderSounds?.liveOrders;
   const liveSoundType = (_newOrderSound?.type || 'bell') as any;
   const audioEnabled = (_newOrderSound?.enabled !== false) && localSoundOn;
@@ -1925,7 +1926,7 @@ const LiveOrdersPage: React.FC = () => {
           )}
           <AudioToggleButton
             enabled={audioEnabled}
-            onClick={() => { setLocalSoundOn(prev => { const next = !prev; localStorage.setItem('liveorders_sound_enabled', String(next)); return next; }); }}
+            onClick={() => { setLocalSoundOn(!localSoundOn); }}
             title={audioEnabled ? 'Sound ON' : 'Sound OFF'}
           >
             <img src={audioEnabled ? '/speaker-on.svg' : '/speaker-off.svg'} alt={audioEnabled ? 'Sound ON' : 'Sound OFF'} />
