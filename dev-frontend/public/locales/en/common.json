@@ -352,6 +352,7 @@
     "purchaseOrder": "Purchase Order",
     "kiosk": "Kiosk",
     "attendance": "Attendance",
+    "clockIn": "Clock In / Out",
     "myAttendance": "My Attendance",
     "timeClock": "Time Clock",
     "carrierWebhooks": "Carrier Webhooks",

@@ -2085,6 +2085,10 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
     const items: AdminCategory[] = [
       { id: 'dashboard', label: t('nav.dashboard'), icon: <LayoutDashboard />, path: `/restaurant/${rid}/dashboard`, visible: canOpenStaffRoute(`/restaurant/${rid}/dashboard`) },
       todoItem(`/restaurant/${rid}/todos`),
+      // 직원 본인 출퇴근(2026-12-15 Irene «Clock in 메뉴가 레스토랑관리자에게 보이고 스탭들에게 안보여 … 스탭들에게 꼭 보여야지»)
+      //   — 직원은 주방·홀 상관없이 자기 폰/PC 에서 출근·퇴근을 찍는다(My Attendance · method self). 맨 위 단독 칸.
+      //   «Time Clock»(아래)은 POS 위 공용 태블릿 PIN 화면이라 그대로 POS 권한자·관리자만(서버 pos_pin 판정과 같음).
+      { id: 'clock-in', label: t('nav.clockIn', 'Clock In / Out'), icon: <Clock />, path: `/restaurant/${rid}/my-attendance`, visible: user?.role === 'Staff' && isRouteAllowed(`/restaurant/${rid}/my-attendance`) },
       { id: 'live-orders', label: t('nav.liveOrders'), icon: <Activity />, path: `/restaurant/${rid}/live-orders`, hasPending: badgeCounts.pendingOrders > 0, visible: canOpenStaffRoute(`/restaurant/${rid}/live-orders`) },
       // Reservations is a base feature — sidebar always visible for RA/Staff.
       // Mobile customer-facing visibility is controlled by reservation_settings.enabled.
@@ -2131,7 +2135,7 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
           { path: `/restaurant/${rid}/inventory`, label: t('nav.inventory'), visible: hasMenuPermission('inventory') && isRouteAllowed(`/restaurant/${rid}/inventory`), locked: !routesLoading && !hasModule('inventory_management') },
           { path: '/pos/suppliers', label: t('nav.suppliers'), visible: hasMenuPermission('inventory') && isRouteAllowed('/pos/suppliers') }
         ].filter(i => i.visible !== false),
-        visible: hasMenuPermission('support') || hasMenuPermission('reports') || hasMenuPermission('inventory') || hasMenuPermission('purchasing')
+        visible: hasMenuPermission('support') || hasMenuPermission('inventory') || hasMenuPermission('purchasing')
       },
       {
         id: 'reports', label: t('nav.reports', 'Reports'), icon: <TrendingUp />,
@@ -2145,7 +2149,8 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
           // 삭제/취소 감사 — 손실방지 감시. Owner/Admin 만 노출 (직원이 자기 삭제 이력 못 가리게).
           { path: `/restaurant/${rid}/reports?tab=void-log`, label: t('reports:voidLog.tab', 'Void & Cancel Log'), visible: user?.role === 'Restaurant Admin' || user?.role === 'Restaurant Owner' }
         ].filter(i => i.visible !== false),
-        visible: isRouteAllowed(`/restaurant/${rid}/reports`)
+        // 직원은 «Analytics (Reports / Activity History)» 권한이 있을 때만(직원 권한 표와 같게 · 2026-12-15)
+        visible: isRouteAllowed(`/restaurant/${rid}/reports`) && hasMenuPermission('reports')
       },
       {
         // 수익성 분석(2026-10-29 · 설계 §6-2) — 원가·운영비는 관리 정보라 매장 관리자만(직원 X)
@@ -2163,11 +2168,12 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
         items: [
           { path: `/restaurant/${rid}/staff`, label: t('nav.staff'), visible: user?.role === 'Restaurant Admin' && isRouteAllowed(`/restaurant/${rid}/staff`) },
           { path: `/restaurant/${rid}/attendance`, label: t('nav.attendance', 'Attendance'), visible: user?.role === 'Restaurant Admin' && isRouteAllowed(`/restaurant/${rid}/attendance`) },
-          { path: `/restaurant/${rid}/my-attendance`, label: t('nav.myAttendance', 'My Attendance'), visible: isRouteAllowed(`/restaurant/${rid}/my-attendance`) },
+          // 직원은 맨 위 «Clock In / Out» 칸으로 간다 — 여기는 관리자 본인 출퇴근만
+          { path: `/restaurant/${rid}/my-attendance`, label: t('nav.myAttendance', 'My Attendance'), visible: user?.role === 'Restaurant Admin' && isRouteAllowed(`/restaurant/${rid}/my-attendance`) },
           { path: `/restaurant/${rid}/customers`, label: t('nav.customers'), visible: hasMenuPermission('marketing') && isRouteAllowed(`/restaurant/${rid}/customers`) },
           { path: `/restaurant/${rid}/coupons`, label: t('nav.coupons'), visible: hasMenuPermission('marketing') && isRouteAllowed(`/restaurant/${rid}/coupons`) }
         ].filter(i => i.visible !== false),
-        visible: user?.role === 'Restaurant Admin' || hasMenuPermission('marketing') || isRouteAllowed(`/restaurant/${rid}/my-attendance`)
+        visible: user?.role === 'Restaurant Admin' || hasMenuPermission('marketing')
       },
       {
         id: 'communication', label: t('nav.section.communication'), icon: <MessageSquare />,
@@ -2212,7 +2218,9 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
         visible: true
       }
     ];
-    return items.filter(c => c.visible !== false).map(c => ({ ...c, items: c.items?.filter(i => i.visible !== false) }));
+    // 묶음 안 칸이 하나도 안 남은 묶음은 숨긴다(직원에게 빈 묶음이 보이지 않게 · 2026-12-15)
+    return items.filter(c => c.visible !== false).map(c => ({ ...c, items: c.items?.filter(i => i.visible !== false) }))
+      .filter(c => !c.items || c.path || c.items.length > 0);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isRestaurantUser, restaurantId, user?.role, t, badgeCounts, isRouteAllowed, hasMenuPermission, hasModule, routesLoading]);
 

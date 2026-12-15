@@ -352,6 +352,7 @@
     "purchaseOrder": "발주",
     "kiosk": "키오스크",
     "attendance": "출퇴근",
+    "clockIn": "출퇴근 찍기",
     "myAttendance": "내 출퇴근",
     "timeClock": "타임클락",
     "carrierWebhooks": "운송사 웹훅",

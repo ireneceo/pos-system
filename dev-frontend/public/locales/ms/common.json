@@ -352,6 +352,7 @@
     "purchaseOrder": "Pesanan Belian",
     "kiosk": "Kiosk",
     "attendance": "Kehadiran",
+    "clockIn": "Masuk / Keluar Kerja",
     "myAttendance": "Kehadiran Saya",
     "timeClock": "Jam Kehadiran",
     "carrierWebhooks": "Webhook Syarikat Penghantaran",
