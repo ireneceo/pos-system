@@ -50,6 +50,12 @@ async function fireNewOrderNotification(order) {
     if (order.status === 'cancelled') return;
 
     const label = describeOrder(order);
+    // 스탭밀이면 제목을 «Staff meal» 로 — 손님 주문이 온 줄 알지 않게 (2026-12-16 Irene
+    // «스탭밀은 주문알림 안오게 하던가 스탭밀이라고 표시해줘야지. 주문온걸로 알잖아.»).
+    // 생성 시점엔 staff_meal_amount 가 비워져 있어 payment_method 로만 갈린다(hasStaffMeal 이 둘 다 봄).
+    let isStaffMeal = false;
+    try { isStaffMeal = require('../utils/staffMealAllowance').hasStaffMeal(order); } catch (_) { /* 일반 주문으로 */ }
+    const kind = isStaffMeal ? 'Staff meal' : 'New order';
     // 제목에 매장 이름 — 여러 매장을 보는 사람이 «어느 매장 주문인지» 알게 (2026-10-22 notification-addressee §5-5)
     let storeName = '';
     try {
@@ -58,8 +64,8 @@ async function fireNewOrderNotification(order) {
       storeName = (r && r.name) || '';
     } catch (_) { /* 이름 없이 보낸다 */ }
     await pushService.sendPushToRestaurant(order.restaurant_id, {
-      title: storeName ? `New order · ${storeName}` : 'New order',
-      body: [order.order_number ? `#${order.order_number}` : null, label].filter(Boolean).join(' · ') || 'New order received',
+      title: storeName ? `${kind} · ${storeName}` : kind,
+      body: [order.order_number ? `#${order.order_number}` : null, label].filter(Boolean).join(' · ') || (isStaffMeal ? 'Staff meal order' : 'New order received'),
       category: 'order_new',
       data: { type: 'order_new', order_id: order.id, url: `/restaurant/${order.restaurant_id}/live-orders` },
       entity: { type: 'restaurant', id: order.restaurant_id, name: storeName }
