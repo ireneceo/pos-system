@@ -383,6 +383,8 @@ const QRContainer = styled.div`
   justify-content: center;
 `;
 
+// 2026-12-16 단추 4개(복사·SVG·PNG·인쇄)가 180px 카드 밖으로 나가고 «인쇄» 가 세로로 꺾였음 —
+// 줄바꿈 허용 + 단추 글자는 꺾지 않음.
 const TableActions = styled.div`
   display: flex;
   flex-wrap: wrap;
@@ -394,13 +396,12 @@ const TableActions = styled.div`
 const ActionButton = styled.button`
   padding: 4px 10px;
   font-size: 12px;
+  white-space: nowrap;
   border: 1px solid #C7CED6;
   background: white;
   border-radius: 4px;
   cursor: pointer;
   transition: all 0.15s;
-// 2026-12-16 단추 4개(복사·SVG·PNG·인쇄)가 180px 카드 밖으로 나가고 «인쇄» 가 세로로 꺾였음 —
-// 줄바꿈 허용 + 단추 글자는 꺾지 않음.
   color: #4B5563;
 
   &:hover {
@@ -411,7 +412,6 @@ const ActionButton = styled.button`
 
 // 타입 정의
 type TabType = 'store' | 'operations' | 'tablesQr' | 'payment' | 'printer' | 'kitchenStations' | 'mobileOrder' | 'reservation' | 'company' | 'brands' | 'billing' | 'managers' | 'membership' | 'salesReporting' | 'kiosk';
-  white-space: nowrap;
 
 interface Table {
   id: string;
