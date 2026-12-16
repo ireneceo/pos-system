@@ -1,0 +1,96 @@
+# 정책 결정 목록 — PurpleHere (COLLAB_GUARD_PLAN.md 4단계 · 2026-12-16 시작)
+
+> 갈림길에서 **고른 것만** 적는다(살아 있는 것 50개 안쪽 · 모든 고침을 적지 않음). 근거(날짜·원문)가 작업기록·git log·규칙 문서·메모리에 있는 것만.
+> 새 지시가 아래 «살아 있음» 항목과 반대이면 **고치기 전에 먼저 짚는다** — «N번 결정(날짜·정한 사람)과 반대입니다».
+>   옛 결정을 알고 바꾸는 지시가 분명하면 그대로 진행하고, 같은 커밋에서 옛 항목 상태를 «바뀜→새 번호» 로 고친다. 모르고 한 지시 같으면 ⏸ 질문 하나.
+> 형식: 번호 · 날짜 · 정한 사람 · 결정 · 까닭 · 지키는 곳 · 상태 · 출처. 새 항목은 맨 아래에 다음 번호로.
+> 출처의 «메모리» = `~/.claude/projects/-var-www/memory/<이름>.md`.
+
+## 일하는 방식
+
+| # | 날짜 | 정한 사람 | 결정 | 까닭 | 지키는 곳 | 상태 | 출처 |
+|---|---|---|---|---|---|---|---|
+| D1 | 2026-08-20 | Irene | Fable = 리더(설계·판정·제안), Opus = 팀원(구현·실측) · 보고 라인 Fable → Irene · 팀원은 Fable 에 사실만 넘김 | «너가 뭔데 fable에게 지시를 하는 거야?» · «넌 리더가 아니야» | CLAUDE.md §0 | 살아 있음 | CLAUDE.md §0 · 메모리 feedback_fable_leads_opus_executes |
+| D2 | 2026-10-08 | Irene | Fable 은 공용 기준(되돌리기 어렵거나 기계로 못 가르는 판단)에만 · Irene 질문엔 필요한 곳만 «Fable 권고», 나머지는 «Opus 의견» | «fable 쓸데없이 쓰지 마»(09-11) · «필요없는 곳은 괜찮아. 오퍼스 의견이라고 붙이고» | CLAUDE.md «🎯 Fable 언제 부르나» · ~/dev-server/FABLE.md | 살아 있음 | CLAUDE.md §0 · 메모리 feedback_fable_call_criteria |
+| D3 | 2026-08-20 | Irene | 민감 변경(돈·보안·운영 DB 마이그·🔒 보호파일·새 구조)은 Fable 통과 마커 없이 완료로 끝나지 못하게 정지 훅이 막는다 | 무검증 완료 선언 반복 | `.claude/hooks/fable-gate.sh` · `dev-backend/scripts/fable-gate.js` · `check-sensitive-diff.js` | 살아 있음 | CLAUDE.md «🚧 Fable 게이트 정지 훅» |
+| D4 | 2026-04-15 | Irene | 운영 배포는 Irene 지시(상황판 배포 버튼·/배포·정기 점검)로만 · 일하는 방은 배포를 묻지 않고 «다음 배포 때» 한 줄 | «배포는 나만이야»(04-15) · «자꾸 배포하는 거 묻게 하지 마»(10-11) | CLAUDE.md «배포 규칙» · ~/.claude/CLAUDE.md 4 | 살아 있음 | 메모리 feedback_deploy_only_irene · feedback_morning_check_auto_deploy |
+| D5 | 2026-09-06 | Irene | 프론트가 걸린 일은 코드 확정 → 빌드 1회 → verify-all --full 1회 · SW 버전은 마지막에 | «왜 이렇게 오래 걸려? 문제 해결해» — 빌드 5번·검증 2번으로 30분+ | CLAUDE.md «⏱️ 빌드 1회 · sweep 1회» | 살아 있음 | 메모리 feedback_frontend_build_once |
+| D6 | 2026-06-02 | Irene | 지목한 것만 최소 범위로 고친다 — 인접·전체 쓸어 바꾸기 금지 | «다크에서만 활성 글자 흰색» 요청에 전 모드를 바꿔 디자인을 망침 | 규칙(기계 장치 없음) | 살아 있음 | 메모리 feedback_minimal_scoped_change · feedback_change_only_what_was_asked |
+| D7 | 2026-07-01 | Irene | 새 요청은 이미 구현됐는지 코드로 먼저 확인하고 갭만 고친다 | «전에 너가 한거야. 한거 체크 안하고 또하진 마» | 규칙 | 살아 있음 | 메모리 feedback_check_existing_before_redo |
+| D8 | 2026-12-05 | Irene | 통계·화면 «어떻게 보일지» 선택지를 Irene 에게 A/B/C 로 묻지 않는다 — 뻔하면 하고, 판단이 필요하면 Fable | 브랜드 매출 «카테고리별» 표시를 A/B/C 로 물었다가 지적 | 규칙 | 살아 있음 | 메모리 feedback_report_display_choice_goes_to_fable |
+
+## 🔒 인쇄 · KDS
+
+| # | 날짜 | 정한 사람 | 결정 | 까닭 | 지키는 곳 | 상태 | 출처 |
+|---|---|---|---|---|---|---|---|
+| D9 | 2026-06-30 | Irene(운영 확정 SW4.50) | 주방 인쇄 = POS1 폴러 단일 경로 · 주문 1개 = 주인 1명 · 하이브리드 다이렉트·capped 히트비트·통합 claim 재도입 금지 | 다이렉트 vs 폴러 다툼이 이중·3장·누락의 뿌리 | `dev-frontend/src/utils/hybridKitchenPrint.ts`(`__ENABLE_HYBRID_DIRECT`) · `hooks/useAutoPrintPoller.ts` · `check-print-guard.js` | 살아 있음 | CLAUDE.md «🔒🔒 주방인쇄 구조» · 메모리 reference_print_single_poller_architecture |
+| D10 | 2026-05-29 | Irene | 인쇄 보호파일 8개는 인쇄 무관 작업에서 열지도 않는다 · 인쇄 동작 변경은 Irene 승인 + 실프린터 확인 뒤에만(`--bless`) | 매장 인쇄 = 영업 생명선 · 4일치 장애 악화 | `dev-backend/scripts/check-print-guard.js` · `print-guard.manifest.json` · 배포 게이트 | 살아 있음 | CLAUDE.md «🔒🔒 인쇄 코드 보호» |
+| D11 | 2026-05-29 | Irene | KDS = 표시 전용(자동 인쇄 안 함) | KDS 도 인쇄하면 티켓 2장 | `KitchenDisplayPage.tsx`(보호파일) | 살아 있음 | CLAUDE.md 인쇄 절대규칙 5 |
+| D12 | 2026-06-25 | Irene | 소켓은 폴링 위 가속으로만 — 소켓으로 폴링을 대체·제거 금지 | 매장에서 소켓이 자주 끊겨 소켓만 믿으면 티켓 분실 | `useAutoPrintPoller.ts` · `MainLayout.tsx _printPollFn` | 살아 있음 | CLAUDE.md «확정된 인쇄 구조 (2026-06-25)» 2 |
+| D13 | 2026-06-25 | Irene | 프린터 설정은 레스토랑 관리자·System Admin 만 바꾼다(비상모드만 직원 예외) · 설정 wipe 자물쇠 3개 유지 | thefire 설정 미로드 자동저장이 주방 프린터 마스터를 끔 | 프론트 로드가드 · settingsGuard · store.js RA 게이트 | 살아 있음 | CLAUDE.md 같은 절 4 · 메모리 project_printer_settings_wipe_locks |
+| D14 | 2026-06-25 | Irene | 인쇄 변경은 관련 수정을 묶어 매장 실프린터 시험을 1회로 끝낸다 | «한 번에 하나» 를 빌미로 매장 왕복 반복 | 규칙 | 살아 있음 | CLAUDE.md 같은 절 5 |
+| D15 | 2026-05-29 | Irene | `printer-availability` 게이트(qzHasPrinter) 재도입 금지 | 수동 인쇄까지 막은 사고 | `billPrint.js`(보호파일) | 살아 있음 | CLAUDE.md 인쇄 절대규칙 5 |
+| D16 | 2026-06-24 | Irene(재확인) | KDS All 탭 Ready = 주문 전체 완료분만 · 주방 탭 Ready = 그 주방 몫 — 정상 설계 · 이 범위 요청은 실측·설명·Irene 재확인 뒤에만 고친다 | «All Ready 비었다» 를 바로 고쳤으면 정상 동작을 망칠 뻔 | `KitchenDisplayPage.tsx`(보호파일 지문) · docs/KITCHEN_DISPLAY_RULES.md | 살아 있음 | CLAUDE.md «🔒🔒 KDS 단계» · 메모리 feedback_kds_stage_logic_caution |
+
+## 디자인 · 화면
+
+| # | 날짜 | 정한 사람 | 결정 | 까닭 | 지키는 곳 | 상태 | 출처 |
+|---|---|---|---|---|---|---|---|
+| D17 | 2026-06-21 | Irene | RA(레스토랑 관리자) 화면 = 디자인 기준 · 공용 컴포넌트 의무 · danger 빨강 #EF4444(#FF6B6B 는 LiveOrders 단계 버튼 전용) · 대시보드 아이콘 = 기하 글리프(이모지·lucide 아님) | 가이드가 애매해 안 지켜짐 · danger 빨강 오변경 | `dev-backend/scripts/check-design-guard.js`(배포 게이트) | 살아 있음 | CLAUDE.md «🎨 디자인 단일 기준» · 메모리 reference_ra_design_standard |
+| D18 | 2026-05-17 | Irene | 모달·팝업은 표준 컴포넌트(`components/UI/Modal`·`ConfirmModal`)만 — 자체 styled overlay 금지 | AllSuppliersView 에서 4번 반복 | check-design-guard · 규칙 | 살아 있음 | 메모리 feedback_standard_modal_components |
+| D19 | 2026-07-01 | Irene | POS 컨트롤은 늘 같은 자리 — 0 이어도 자리 지키고 숫자·비활성만 바뀜 | «있다 없다 하면 헷갈려» | 규칙 | 살아 있음 | 메모리 feedback_pos_ui_persistent_controls |
+| D20 | 2026-10-23 | Irene | 화면에 그대로 보이는 시험 이름(직원·휴일 등)엔 한글 «[확인용]» 을 달지 않는다 — «[확인용]» 은 주문·청구서만 | 영어 화면에 한글이 뜸 | `utils/checkDataTag.js` · 규칙 | 살아 있음 | 메모리 feedback_check_tag_english_screens |
+| D21 | 2026-10-01 | Irene | 기계가 바뀌는 값(단말기 IP 등)은 시스템이 자동으로 찾는다 — 매장에 «고정하세요» 금지 | «기계는 자동으로 바뀐다는데? 왜 너는 이렇게 말하는 거야?» | 규칙 | 살아 있음 | 메모리 feedback_auto_over_manual_setup |
+
+## DB · 구조
+
+| # | 날짜 | 정한 사람 | 결정 | 까닭 | 지키는 곳 | 상태 | 출처 |
+|---|---|---|---|---|---|---|---|
+| D22 | 2026-08-30 | Irene(원인 확정 뒤 규칙화) | ENUM 마이그는 expand-only — 현재 정의를 읽어 부족한 값만 더한다 · dev 값이 운영에 없으면 배포 차단 | sprint6 하드코딩 목록이 `pending_approval` 을 3배포 연속 지움 | `dev-backend/scripts/lib/enumExpand.js` · `check-enum-parity.js` | 살아 있음 | CLAUDE.md «DB 스키마 변경» · 메모리 reference_enum_expand_only |
+| D23 | 2026-09-04 | Irene | 재료·상품·가격에 새 목록·테이블·자동 복제 경로를 만들지 않는다 — 필요하면 docs/TRADE_STRUCTURE.md 먼저 고치고 Fable 판정 | «재료» 를 네 번 새로 지어 레시피와 발주·재고가 갈라짐 | docs/TRADE_STRUCTURE.md · 인스펙션 `ingredient-unification`(배포 게이트) | 살아 있음 | CLAUDE.md «🔴 기존 개념에 새 목록·경로» |
+| D24 | 2026-12-15 | Irene(Fable 판정) | 매장(RA)에서 «메뉴 자체가 재고» 길을 닫는다 — 매장 메뉴는 발주·재고 대상 아님(브랜드는 그대로) | «레스토랑관리자는 프로덕트(메뉴)가 발주대상·재고대상이 될 수 없는데 왜 나와?» | `routes/purchase-orders-crud.js`(400 MENU_NOT_STOCK_ITEM) · `services/restaurantCatalogLink.js` · health inventory | 살아 있음 · D25 를 바꿈 | session-state 작업방 8d9b6959 · `.claude/fable-design-20261215-ra-menu-not-stock.md` |
+| D25 | 2026-09-01 | Irene·Fable | 레시피 없는 메뉴는 그 자체가 재고아이템 | 발주 화면에 메뉴를 섞어 보여 줌 | docs/PURCHASE_ORDER_SYSTEM.md §5 Q1 | 바뀜→D24(매장 쪽만) | session-state 작업방 8d9b6959 |
+| D26 | 2026-12-12 | Irene(Fable 설계) | 재고 g · 공급업체 kg 은 정상 구조 — 공급업체 1곳이면 화면만 공급업체 기준으로 보이고 저장값은 백필하지 않는다 | 재고 단위를 kg 로 바꾸면 레시피 차감이 1000배 틀림 | `dev-frontend/src/utils/unitConversion.ts buyBasisOf` · docs/TRADE_STRUCTURE.md §2-2 | 살아 있음 | 메모리 reference_supplier_basis_display |
+
+## 발주 · 청구
+
+| # | 날짜 | 정한 사람 | 결정 | 까닭 | 지키는 곳 | 상태 | 출처 |
+|---|---|---|---|---|---|---|---|
+| D27 | 2026-09-18 | Irene | 발주 대기(staging) = 아직 안 보낸 초안만 · «받을 게 N건» 목록 다시 두지 않음 | «이게 왜 여기 남아? … 그냥 오더히스토리에 들어가면 되는 건데» | 발주 대기 화면 · 초안을 `RECEIVABLE_STATUSES` 에 넣지 않음 | 살아 있음 | 메모리 reference_po_staging_is_unsent_only |
+| D28 | 2026-11-10 | Irene | 재고 화면 발주는 발주 대기 초안에만 담는다(바로 보내지 않음) | 판매자에게 나가는 곳은 발주 대기 Submit 하나 | components/Inventory · health «재고 화면 발주 K1~K3» | 살아 있음 | 메모리 reference_stock_order_goes_to_staging |
+| D29 | 2026-10-01 | Irene | 수령 처리는 매장(고객)이 할 일 · 판매자가 배송 완료했으면 실무상 끝 — Irene 할 일·«할 일» 목록에 두지 않음 | «수령처리를 내가 어떻게 해? 고객이 하는 거지» | 규칙 · D30 | 살아 있음 | 메모리 feedback_receive_is_customer_action |
+| D30 | 2026-12-14 | Irene(Fable gate) | «할 일» 목록 = 처리할 업무만 — 공지·문의·받을 배송 빼고, 다 보낸 주문은 판매자 할 일에서 빠짐 | «우리가 배송을 했으면 완료라고, 고객이 받고 안받고는 우리랑 상관없어» | `services/todos/kinds.js` · `utils/sellerVisibility.sellerShipTodoConds` | 살아 있음 | session-state 작업방 b8d2fd1e |
+| D31 | 2026-09-30 | Irene | 월 정산서(SOA)엔 판매자가 확정한 주문이 전부 들어간다(입고·배송 단계로 빼지 않음) | 확정 주문이 정산서에서 빠짐 | `services/soaScheduler.js issueMissingTradeInvoices` | 살아 있음 | 메모리 feedback_soa_includes_all_confirmed_orders |
+| D32 | 2026-11-29 | Irene | 정산서 묶음 = 거래 청구서 + 브랜드·푸드코트 손 청구서(manual) | «별도로 넣은 인보이스도 SOA로 묶여야 하는데 왜 안되는 거야?» | `dev-backend/utils/payViaSoa.js` | 살아 있음 | 메모리 reference_soa_bundle_kinds |
+| D33 | 2026-11-02 | Irene·Fable | 직영점 «결제 필요 없음» = 결제조건 `terms:'INTERNAL'` — 새 매장 플래그·청구서 상태를 만들지 않음 | 새 상태는 10곳+ 파급 | `dev-backend/utils/paymentTerms.js isInternalSettlement` | 살아 있음 | 메모리 reference_direct_store_internal_settlement |
+| D34 | 2026-10-22 | Irene | 정기 발주는 외부 구독 업체에 아무것도 보내지 않는다(기록만) · 이메일 자동 발송 재제안 금지 | 외부 업체 발송 위험 | createPurchaseOrderCore + submitDraftInTx 한 길 | 살아 있음 | 메모리 reference_standing_order_recurring_po |
+
+## 매출 · 메뉴 · POS
+
+| # | 날짜 | 정한 사람 | 결정 | 까닭 | 지키는 곳 | 상태 | 출처 |
+|---|---|---|---|---|---|---|---|
+| D35 | 2026-12-15 | Irene(«권고대로») | 매출에서 스탭밀을 뺀다 — 모든 역할 통계·비율 요금·급여 Shop Sales · 식재료비 % 분모·IOI 몰 매출 보고는 일부러 포함 | «모든 역할 모든 통계 체크» · 몰 보고는 임대 계약 정의 | `dev-backend/utils/staffMealAllowance.js revenuePart/REVENUE_SQL` · `dev-frontend/src/utils/orderRevenue.ts` | 살아 있음 | 메모리 reference_staff_meal_revenue_rule · session-state 작업방 9d9a0723 |
+| D36 | 2026-12-16 | Irene → Opus 의견 | 스탭밀 주문 푸시는 끄지 않고 제목을 «Staff meal · 매장» 으로 | «알림 안오게 하던가 스탭밀이라고 표시해줘야지» — 주방은 만들어야 하고 한도 넘은 금액은 실제 받는 돈 | `services/orderNotificationService.js` | 살아 있음 | session-state 작업방 dfeff8d2 · 커밋 8ab3236a4 |
+| D37 | 2026-12-14 | Irene(Fable 설계) | 메뉴 시간 스케줄은 «모바일/계산대/둘 다» 고르기 · 칸 없음 = 모바일만(백필 금지) · 서버 주문 차단·매니저 PIN 예외는 일부러 없음 | 배포해도 POS 변화 0 · 담긴 줄·오프라인 주문 유실 위험 | `dev-backend/utils/availabilitySchedule.js` + 프론트 같은 이름 `.ts`(같은 사례표) | 살아 있음 | 메모리 reference_menu_schedule_channel |
+| D38 | 2026-12-15 | Irene(«설정을 다 제대로 되게 해 … fable이 검토하고 시켜») | 메뉴 할인은 설정 선택(모바일·POS·둘 다)에 따라 POS 까지 건다 | 할인 표시·가격이 채널마다 달랐음 | `dev-backend/utils/menuPricing.js` + `.ts` · `hooks/usePosPricing.ts` | 살아 있음 | session-state 작업방 ffd7a7b8 · `.claude/fable-design-20261215-menu-discount.md` |
+| D39 | 2026-12-15 | Irene(«권고대로») | 새 주문 소리 끄기는 «이 기기만» 한 스위치 — 아이디 전체로 넓히지 않음 | 카운터·홀 태블릿이 한 아이디를 쓰면 한 곳 끔이 다른 곳 소리까지 끔 | `dev-frontend/src/utils/orderSoundMute.ts` | 살아 있음 | session-state 작업방 e4e4ce32 |
+| D40 | 2026-11-10 | Irene(Fable 판단) | «Different store on this device» 계산대 입구 차단 제거 — 다시 넣자는 제안 금지 | «업무처리는 온갖 디바이스에서 하는데 … 막아야 하는 이유가 있어?» · 차단이 서버 권한·인쇄를 지키지 않았음 | ProtectedRoute(가드 없음) · docs/MULTI_CONTEXT_LOGIN_DESIGN.md §6.3 | 살아 있음 | 메모리 reference_pos_device_anchor |
+| D41 | 2026-10-09 | Irene | K-DINE IPC(운영 매장 8) 메뉴는 절대 무접촉 — 연결 칸·잠금 스냅샷도 안 됨 | «절대 K-DINE IPC 메뉴를 건드리면 안돼» | 규칙 | 살아 있음 | 메모리 feedback_kdine_ipc_menu_untouchable |
+| D42 | 2026-05-29 | Irene | 모바일 QR → 메뉴 로딩 흐름은 리팩토링 금지 — 안정성 최우선 | «여러 번 하다가 문제 많았어 … 문제 절대 만들지 마» | 규칙 · health mobile | 살아 있음 | 메모리 feedback_mobile_load_fragile |
+| D43 | 2026-11-18 | Irene(Fable 설계+gate) | 안드로이드(Play) 앱 안에서는 구독·플랜 결제 길과 그리로 이끄는 글을 숨긴다 — 웹·윈도우 앱은 그대로 | Google Play 결제 정책 | `dev-frontend/src/utils/playApp.ts`(PLAY_BLOCKED_ROUTES·canPayInvoiceHere) | 살아 있음 | 메모리 reference_play_app_billing_hide |
+
+## 매니저 · 직원
+
+| # | 날짜 | 정한 사람 | 결정 | 까닭 | 지키는 곳 | 상태 | 출처 |
+|---|---|---|---|---|---|---|---|
+| D44 | 2026-12-14 | Irene(Fable 설계·gate) | 기존 아이디로 연결한 매니저 = 같은 주인 브랜드 묶음의 «회사 매니저» 한 장(브랜드마다 한 장 아님) | «브랜드 선택한게 다같이 보여야 하는데 주문이 위드민만보이고» | `dev-backend/utils/managerBrandScope.js` · `services/userContexts.js` | 살아 있음 | session-state 작업방 cdc3d1e5 |
+| D45 | 2026-11-28 | Irene(Fable 설계) | 근무 하루의 답은 `resolveDay` 한 곳 · 지각은 출근 찍는 순간 박아 근무표를 나중에 바꿔도 불변 | 쉬는 날·시간이 두 목록으로 갈릴 위험 | `dev-backend/utils/workSchedule.js` · docs/STAFF_ATTENDANCE_DESIGN.md §12 | 살아 있음 | 메모리 reference_work_schedule_single_source |
+| D46 | 2026-12-05 | Irene(Fable 설계) | 급여 금액은 서버 한 곳 · 마감 달은 사람마다 고정 · 가불·지급은 고치지 않고 취소 후 다시 · 공용 Time Clock 엔 돈을 보이지 않음 | 마감 뒤 출퇴근 수정이 급여를 흔듦 | `dev-backend/utils/payrollCalc.js` · `payrollFacts.js` | 살아 있음 | 메모리 reference_payroll_single_source · `.claude/fable-design-20261205-payroll.md` |
+
+## 운영 지원
+
+| # | 날짜 | 정한 사람 | 결정 | 까닭 | 지키는 곳 | 상태 | 출처 |
+|---|---|---|---|---|---|---|---|
+| D47 | 2026-11-15 | Irene(«권고대로» · Fable 권고 ①) | 자동 오류 신고(`[auto]`)만 — 고친 커밋 운영 배포 + 재신고 0 이면 방이 resolved 로 닫는다 · 사람이 쓴 문의는 자동으로 닫지 않음 | 닫는 사람이 없어 40일 남음 | `dev-backend/scripts/close-auto-reports.js` | 살아 있음 | 메모리 reference_auto_report_close |
+| D48 | 2026-11-15 | Irene | 매장·브랜드 관리자가 자기 화면에서 할 데이터 정리는 Irene 할 일·추적 대상이 아님 — 설명만 하고 넘긴다 | «이거 그냥 넘겨. 알아서 관리자가 할 일이야» | 규칙 | 살아 있음 | 메모리 feedback_store_admin_data_not_ours |
+| D49 | 2026-09-21 | Irene | SEO 는 운영 검사 → 분석 → 개발 수정 → 검증 → /배포 → 운영 재검사 순서 · 개발 사이트 noindex 는 정상(제거 금지) | 검사·수정 순서가 섞임 | docs/SEO_OPERATIONS.md · `/SEO점검` | 살아 있음 | CLAUDE.md «🔎 SEO 작업 규칙» |
