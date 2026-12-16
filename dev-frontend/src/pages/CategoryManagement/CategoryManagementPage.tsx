@@ -407,7 +407,7 @@ const CategoryManagementPage: React.FC = () => {
     emoji: '🍽️',
     is_recommendation_source: null,
     parent_id: '',
-    move_menus: true
+    move_menus: false
   });
   const [recSaving, setRecSaving] = useState(false);
 
@@ -442,6 +442,11 @@ const CategoryManagementPage: React.FC = () => {
   const chosenParent = formData.parent_id ? withCount.find(c => c.id === formData.parent_id) : undefined;
   const parentChanged = (formData.parent_id || '') !== (editingCategory?.parent_id || '');
   const parentMenuCount = chosenParent && parentChanged ? chosenParent.itemCount : 0;
+  // 상위에 메뉴가 있으면 «옮기기» 를 직접 체크해야 저장된다 — 미리 체크해 두면 메뉴가 조용히 옮겨진다(2026-12-16 매장 29 세트 2개 사고).
+  const moveConsentMissing = parentMenuCount > 0 && !formData.move_menus;
+  // 상위를 «없음» 으로 되돌릴 때: 이 분류의 메뉴는 원래 분류로 돌아가지 않는다는 안내용.
+  const editingItemCount = editingCategory ? (withCount.find(c => c.id === editingCategory.id)?.itemCount || 0) : 0;
+  const parentCleared = !!editingCategory?.parent_id && !formData.parent_id && editingItemCount > 0;
 
   const handleOpenModal = (category?: Category) => {
     if (category) {
@@ -451,7 +456,7 @@ const CategoryManagementPage: React.FC = () => {
         emoji: category.emoji,
         is_recommendation_source: category.is_recommendation_source ?? null,
         parent_id: category.parent_id || '',
-        move_menus: true
+        move_menus: false
       });
     } else {
       setEditingCategory(null);
@@ -460,7 +465,7 @@ const CategoryManagementPage: React.FC = () => {
         emoji: '🍽️',
         is_recommendation_source: null,
         parent_id: '',
-        move_menus: true
+        move_menus: false
       });
     }
     setIsModalOpen(true);
@@ -474,7 +479,7 @@ const CategoryManagementPage: React.FC = () => {
       emoji: '🍽️',
       is_recommendation_source: null,
       parent_id: '',
-      move_menus: true
+      move_menus: false
     });
   };
 
@@ -711,7 +716,7 @@ const CategoryManagementPage: React.FC = () => {
             <ModalButton variant="secondary" onClick={handleCloseModal}>
               Cancel
             </ModalButton>
-            <ModalButton variant="primary" onClick={handleSave} disabled={!formData.name.trim()}>
+            <ModalButton variant="primary" onClick={handleSave} disabled={!formData.name.trim() || moveConsentMissing}>
               {editingCategory ? 'Update' : 'Create'}
             </ModalButton>
           </>
@@ -732,7 +737,7 @@ const CategoryManagementPage: React.FC = () => {
           <Label>{t('menu:categoryManagementPage.parentCategory', 'Parent category')}</Label>
           <Select
             value={formData.parent_id}
-            onChange={(e) => setFormData({ ...formData, parent_id: e.target.value, move_menus: true })}
+            onChange={(e) => setFormData({ ...formData, parent_id: e.target.value, move_menus: false })}
             disabled={editingHasChildren}
           >
             <option value="">{t('menu:categoryManagementPage.noParent', 'None — top-level category')}</option>
@@ -755,6 +760,16 @@ const CategoryManagementPage: React.FC = () => {
               />
               <span>{t('menu:categoryManagementPage.moveMenus', { n: parentMenuCount, parent: chosenParent.name, defaultValue: 'Move the menu items in "{{parent}}" ({{n}}) into this subcategory' })}</span>
             </label>
+          )}
+          {parentMenuCount > 0 && chosenParent && (
+            <Hint style={{ color: moveConsentMissing ? '#B91C1C' : undefined }}>
+              {t('menu:categoryManagementPage.moveMenusWarn', { n: parentMenuCount, parent: chosenParent.name, defaultValue: '"{{parent}}" becomes a group and holds no items itself. All {{n}} items in it will move into this subcategory. Tick the box to continue.' })}
+            </Hint>
+          )}
+          {parentCleared && (
+            <Hint>
+              {t('menu:categoryManagementPage.parentClearedStay', { n: editingItemCount, defaultValue: 'The {{n}} items in this category stay here. They do not go back to the category they came from.' })}
+            </Hint>
           )}
         </FormGroup>
 

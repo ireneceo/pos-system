@@ -219,6 +219,8 @@
   "categoryManagementPage.parentLockedHint": "This category has its own subcategories, so it stays top-level. Only two levels are allowed.",
   "categoryManagementPage.parentHint": "Optional. Use subcategories when a category has too many items to scan. A category with subcategories holds no items itself — items go in its subcategories.",
   "categoryManagementPage.moveMenus": "Move the menu items in \"{{parent}}\" ({{n}}) into this subcategory",
+  "categoryManagementPage.moveMenusWarn": "\"{{parent}}\" becomes a group and holds no items itself. All {{n}} items in it will move into this subcategory. Tick the box to continue.",
+  "categoryManagementPage.parentClearedStay": "The {{n}} items in this category stay here. They do not go back to the category they came from.",
   "menuManagementPage.featuredCardHint": "Shows a \"Recommended\" mark on the menu card. Pick 1–3 per category — if everything is recommended, nothing stands out.",
   "menuManagementPage.tagline": "One-line pitch",
   "menuManagementPage.taglinePlaceholder": "e.g. Slow-cooked 12 hours, our best seller",

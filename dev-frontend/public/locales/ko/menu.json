@@ -219,6 +219,8 @@
   "categoryManagementPage.parentLockedHint": "이 카테고리에는 하위 카테고리가 있어 1단으로 유지됩니다. 2단까지만 만들 수 있습니다.",
   "categoryManagementPage.parentHint": "선택 사항입니다. 한 카테고리에 메뉴가 너무 많아 찾기 어려울 때 하위 카테고리를 쓰세요. 하위 카테고리가 있는 카테고리에는 메뉴를 직접 담지 않고, 메뉴는 하위 카테고리에 둡니다.",
   "categoryManagementPage.moveMenus": "\"{{parent}}\"의 메뉴 {{n}}개를 이 하위 카테고리로 옮기기",
+  "categoryManagementPage.moveMenusWarn": "\"{{parent}}\"은(는) 묶음 칸이 되어 메뉴를 직접 담지 않습니다. 그 안의 메뉴 {{n}}개가 모두 이 하위 카테고리로 옮겨집니다. 계속하려면 위 칸을 체크하세요.",
+  "categoryManagementPage.parentClearedStay": "이 카테고리의 메뉴 {{n}}개는 여기에 그대로 남습니다. 원래 있던 카테고리로 돌아가지 않습니다.",
   "menuManagementPage.featuredCardHint": "메뉴 카드에 «추천» 표시가 붙습니다. 카테고리마다 1~3개만 고르세요 — 전부 추천이면 아무것도 눈에 띄지 않습니다.",
   "menuManagementPage.tagline": "한 줄 소개",
   "menuManagementPage.taglinePlaceholder": "예: 12시간 저온 조리, 가장 많이 팔리는 메뉴",

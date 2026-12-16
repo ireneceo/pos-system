@@ -219,6 +219,8 @@
   "categoryManagementPage.parentLockedHint": "Kategori ini mempunyai subkategori sendiri, jadi ia kekal di peringkat atas. Hanya dua peringkat dibenarkan.",
   "categoryManagementPage.parentHint": "Pilihan. Gunakan subkategori apabila satu kategori mempunyai terlalu banyak item untuk dicari. Kategori yang mempunyai subkategori tidak memegang item sendiri — item diletakkan dalam subkategorinya.",
   "categoryManagementPage.moveMenus": "Alihkan item menu dalam \"{{parent}}\" ({{n}}) ke subkategori ini",
+  "categoryManagementPage.moveMenusWarn": "\"{{parent}}\" akan menjadi kumpulan dan tidak memegang item sendiri. Kesemua {{n}} item di dalamnya akan dialihkan ke subkategori ini. Tandakan kotak untuk teruskan.",
+  "categoryManagementPage.parentClearedStay": "{{n}} item dalam kategori ini kekal di sini. Item tidak kembali ke kategori asalnya.",
   "menuManagementPage.featuredCardHint": "Menunjukkan tanda \"Disyorkan\" pada kad menu. Pilih 1–3 bagi setiap kategori — jika semuanya disyorkan, tiada yang menonjol.",
   "menuManagementPage.tagline": "Ringkasan satu baris",
   "menuManagementPage.taglinePlaceholder": "cth. Dimasak perlahan 12 jam, paling laris kami",

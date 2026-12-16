@@ -168,7 +168,9 @@ router.put('/id/:categoryId', async (req, res) => {
     // 상위 메뉴를 이 하위로 옮기기(사용자가 «옮기기» 를 고른 경우만) — 이름 바꾸기와 같은 일괄 변경.
     // 카테고리 행을 먼저 저장한 뒤에 옮긴다(products.category → categories.name 참조)
     let movedCount = 0;
+    let movedIds = [];
     if (parentToEmpty) {
+      movedIds = (await Product.findAll({ where: { category: parentToEmpty.name, restaurant_id: restaurantId }, attributes: ['id'] })).map(p => p.id);
       const [n] = await Product.update(
         { category: updateData.name || oldName },
         { where: { category: parentToEmpty.name, restaurant_id: restaurantId } }
@@ -181,8 +183,12 @@ router.put('/id/:categoryId', async (req, res) => {
       entity_type: 'category',
       entity_id: categoryId,
       entity_name: updateData.name || oldName,
-      changes: { before: { name: oldName }, after: updateData },
-      description: `Updated category "${oldName}"${updateData.name ? ` → "${updateData.name}"` : ''}`,
+      changes: {
+        before: { name: oldName, parent_id: category.parent_id ?? null },
+        after: updateData,
+        ...(movedCount ? { moved_from: parentToEmpty.name, moved_count: movedCount, moved_product_ids: movedIds } : {})
+      },
+      description: `Updated category "${oldName}"${updateData.name ? ` → "${updateData.name}"` : ''}${movedCount ? ` — moved ${movedCount} items from "${parentToEmpty.name}"` : ''}`,
       restaurant_id: restaurantId
     });
 
@@ -390,7 +396,10 @@ router.post('/', async (req, res) => {
     });
 
     let movedCount = 0;
+    let movedIds = [];
     if (chk.parent && chk.parentMenuCount > 0) {
+      // 옮긴 메뉴를 기록에 남긴다(누가 어느 메뉴를 어디서 옮겼는지 — 2026-12-16 매장 29 추적 사고)
+      movedIds = (await Product.findAll({ where: { category: chk.parent.name, restaurant_id: restaurantId }, attributes: ['id'] })).map(p => p.id);
       const [n] = await Product.update(
         { category: category.name },
         { where: { category: chk.parent.name, restaurant_id: restaurantId } }
@@ -403,7 +412,8 @@ router.post('/', async (req, res) => {
       entity_type: 'category',
       entity_id: category.id,
       entity_name: category.name,
-      description: `Created category "${category.name}"`,
+      changes: chk.parent ? { after: { parent_id: chk.parent.id, parent_name: chk.parent.name }, moved_from: movedCount ? chk.parent.name : undefined, moved_count: movedCount, moved_product_ids: movedIds } : undefined,
+      description: `Created category "${category.name}"${chk.parent ? ` under "${chk.parent.name}"` : ''}${movedCount ? ` — moved ${movedCount} items from "${chk.parent.name}"` : ''}`,
       restaurant_id: restaurantId
     });
 
