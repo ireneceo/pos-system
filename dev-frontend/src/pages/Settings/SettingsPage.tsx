@@ -385,7 +385,8 @@ const QRContainer = styled.div`
 
 const TableActions = styled.div`
   display: flex;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px;
   justify-content: center;
   margin-top: 8px;
 `;
@@ -398,6 +399,8 @@ const ActionButton = styled.button`
   border-radius: 4px;
   cursor: pointer;
   transition: all 0.15s;
+// 2026-12-16 단추 4개(복사·SVG·PNG·인쇄)가 180px 카드 밖으로 나가고 «인쇄» 가 세로로 꺾였음 —
+// 줄바꿈 허용 + 단추 글자는 꺾지 않음.
   color: #4B5563;
 
   &:hover {
@@ -408,6 +411,7 @@ const ActionButton = styled.button`
 
 // 타입 정의
 type TabType = 'store' | 'operations' | 'tablesQr' | 'payment' | 'printer' | 'kitchenStations' | 'mobileOrder' | 'reservation' | 'company' | 'brands' | 'billing' | 'managers' | 'membership' | 'salesReporting' | 'kiosk';
+  white-space: nowrap;
 
 interface Table {
   id: string;
@@ -4707,7 +4711,7 @@ const SettingsPage: React.FC = () => {
               <SettingsCard style={{ gridColumn: '1 / -1' }}>
                 <CardTitle>{t('settings:settingsPage.tableManagement')}</CardTitle>
                 <p style={{ color: '#4B5563', marginBottom: '20px', fontSize: '14px' }}>
-                  Configure table numbers, QR codes, and customer seating options for your restaurant.
+                  {t('settings:tablesQr.tableManagementDesc')}
                 </p>
                 <SettingsGrid>
                   <div>
@@ -4810,13 +4814,13 @@ const SettingsPage: React.FC = () => {
                 )}
                 {tableSettings.qrMode === 'session' && (
                   <div style={{ marginTop: '24px', padding: '16px', background: '#F0F0FF', borderRadius: '8px', color: '#635BFF', fontSize: '14px' }}>
-                    Session mode is active. QR codes are generated per visit from the <strong>{t('settings:settingsPage.floorPlan')}</strong> page.
-                    Static QR codes per table are shown in the <strong>Zones &amp; Table Groups</strong> card above.
+                    {t('settings:tablesQr.sessionModePrefix')}<strong>{t('settings:settingsPage.floorPlan')}</strong>{t('settings:tablesQr.sessionModeSuffix')}{' '}
+                    {t('settings:tablesQr.staticHintPrefix')}<strong>{t('settings:zonesGroups.title')}</strong>{t('settings:tablesQr.staticHintSuffix')}
                   </div>
                 )}
                 {tableSettings.qrMode === 'static' && (
                   <div style={{ marginTop: '16px', padding: '12px 14px', background: '#F9FAFB', border: '1px solid #C7CED6', borderRadius: '6px', fontSize: '13px', color: '#4B5563' }}>
-                    Static QR codes per table are shown in the <strong>Zones &amp; Table Groups</strong> card above.
+                    {t('settings:tablesQr.staticHintPrefix')}<strong>{t('settings:zonesGroups.title')}</strong>{t('settings:tablesQr.staticHintSuffix')}
                   </div>
                 )}
               </SettingsCard>
@@ -4828,7 +4832,8 @@ const SettingsPage: React.FC = () => {
                   - Reservation: direct entry to the booking flow (no menu)
                   Each card auto-hides when its prerequisite setting is off. Empty grid → whole card hidden. */}
               {(() => {
-                type EntryCard = { key: string; label: string; description: string; url: string };
+                // label = QR 인쇄 종이에 찍히는 이름(그대로 영어 — 인쇄 내용 무접촉) · displayLabel = 화면 표시용 번역
+                type EntryCard = { key: string; label: string; displayLabel: string; description: string; url: string };
                 const cards: EntryCard[] = [];
                 const baseUrl = `${tableSettings.qrCodeBaseUrl}/mobile/${restaurantSlug}`;
 
@@ -4840,7 +4845,8 @@ const SettingsPage: React.FC = () => {
                   cards.push({
                     key: 'dine-in',
                     label: 'Dine-in QR',
-                    description: 'Walk-in customers — no specific table.',
+                    displayLabel: t('settings:tablesQr.dineInLabel'),
+                    description: t('settings:tablesQr.dineInDesc'),
                     url: `${baseUrl}?order_type=dine-in`
                   });
                 }
@@ -4848,7 +4854,8 @@ const SettingsPage: React.FC = () => {
                   cards.push({
                     key: 'takeaway',
                     label: 'Takeaway QR',
-                    description: 'Display at the takeaway counter.',
+                    displayLabel: t('settings:tablesQr.takeawayLabel'),
+                    description: t('settings:tablesQr.takeawayDesc'),
                     url: `${baseUrl}?order_type=takeaway`
                   });
                 }
@@ -4856,7 +4863,8 @@ const SettingsPage: React.FC = () => {
                   cards.push({
                     key: 'pickup',
                     label: 'Pickup QR',
-                    description: 'Display at the pickup shelf.',
+                    displayLabel: t('settings:tablesQr.pickupLabel'),
+                    description: t('settings:tablesQr.pickupDesc'),
                     url: `${baseUrl}?order_type=pickup`
                   });
                 }
@@ -4864,7 +4872,8 @@ const SettingsPage: React.FC = () => {
                   cards.push({
                     key: 'delivery',
                     label: 'Delivery QR',
-                    description: 'Print on flyers or delivery slips.',
+                    displayLabel: t('settings:tablesQr.deliveryLabel'),
+                    description: t('settings:tablesQr.deliveryDesc'),
                     url: `${baseUrl}?order_type=delivery`
                   });
                 }
@@ -4872,7 +4881,8 @@ const SettingsPage: React.FC = () => {
                   cards.push({
                     key: 'reservation',
                     label: 'Reservation QR',
-                    description: 'Direct entry to the booking flow.',
+                    displayLabel: t('settings:tablesQr.reservationLabel'),
+                    description: t('settings:tablesQr.reservationDesc'),
                     url: `${baseUrl}/reservation`
                   });
                 }
@@ -4890,14 +4900,14 @@ const SettingsPage: React.FC = () => {
                         const idSafe = `qe-${card.key}`;
                         return (
                           <TableItem key={idSafe}>
-                            <TableNumber>{card.label}</TableNumber>
+                            <TableNumber>{card.displayLabel}</TableNumber>
                             <div style={{ fontSize: '11px', color: '#6B7280', textAlign: 'center', marginBottom: '6px' }}>{card.description}</div>
                             <QRContainer>
                               <QRCodeCanvas id={`qr-${idSafe}`} value={card.url} size={100} level="H" includeMargin={true} style={{ display: 'none' }} />
                               <QRCodeSVG id={`qr-svg-${idSafe}`} value={card.url} size={100} level="H" includeMargin={true} />
                             </QRContainer>
                             <TableActions>
-                              <ActionButton onClick={() => { navigator.clipboard?.writeText(card.url).catch(() => {}); }} title="Copy URL">Copy</ActionButton>
+                              <ActionButton onClick={() => { navigator.clipboard?.writeText(card.url).catch(() => {}); }} title={t('settings:zonesGroups.copyTitle')}>{t('settings:zonesGroups.copy')}</ActionButton>
                               <ActionButton
                                 onClick={() => {
                                   const svg = document.getElementById(`qr-svg-${idSafe}`);
@@ -4910,7 +4920,7 @@ const SettingsPage: React.FC = () => {
                                   a.click();
                                   URL.revokeObjectURL(a.href);
                                 }}
-                                title="Download SVG"
+                                title={t('settings:tablesQr.downloadSvg')}
                               >SVG</ActionButton>
                               <ActionButton
                                 onClick={() => {
@@ -4921,7 +4931,7 @@ const SettingsPage: React.FC = () => {
                                   a.download = `${card.key}-qr.png`;
                                   a.click();
                                 }}
-                                title="Download PNG"
+                                title={t('settings:tablesQr.downloadPng')}
                               >PNG</ActionButton>
                               {/* 고정 QR 영수증 프린터 인쇄 — 테이블 QR 과 동일한 printTableQR (이 단말 활성 빌 프린터). */}
                               <ActionButton
@@ -4945,17 +4955,15 @@ const SettingsPage: React.FC = () => {
               <SettingsCard style={{ gridColumn: '1 / -1' }}>
                 <CardTitle>External QR</CardTitle>
                 <p style={{ color: '#4B5563', marginBottom: '16px', fontSize: '14px' }}>
-                  Create QR codes with custom names (e.g. "Cafe Maru", "Lobby") for partner locations.
-                  Orders will be recorded with this name in place of a table number.
+                  {t('settings:tablesQr.externalDesc')}
                   <br />
                   <span style={{ color: '#6B7280' }}>
-                    Optional <strong>order type pin</strong> and <strong>partner discount</strong> are set per row below.
-                    Payment methods available follow the pinned order type's settings on the Payment tab — no separate config.
+                    {t('settings:tablesQr.externalDescHint')}
                   </span>
                 </p>
 
                 <FormGroup>
-                  <Label>Add Custom QR</Label>
+                  <Label>{t('settings:tablesQr.addCustomQr')}</Label>
                   <div style={{ display: 'flex', gap: '8px', alignItems: 'stretch' }}>
                     <AutoSaveField ref={externalQRRef} onSave={handleSave} style={{ flex: 1 }}>
                       <Input
@@ -4963,7 +4971,7 @@ const SettingsPage: React.FC = () => {
                         value={newExternalQR}
                         onChange={(e) => setNewExternalQR(e.target.value)}
                         onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAddExternalQR(); } }}
-                        placeholder="e.g., Cafe Maru"
+                        placeholder={t('settings:tablesQr.customQrPlaceholder')}
                         maxLength={20}
                       />
                     </AutoSaveField>
@@ -4972,11 +4980,11 @@ const SettingsPage: React.FC = () => {
                       onClick={handleAddExternalQR}
                       style={{ padding: '10px 20px', background: '#635BFF', color: 'white', border: 'none', borderRadius: '6px', fontSize: '14px', fontWeight: 500, cursor: 'pointer', whiteSpace: 'nowrap' }}
                     >
-                      Add
+                      {t('settings:tablesQr.add')}
                     </button>
                   </div>
                   <HelpText>
-                    Up to 20 characters. After adding, link a partner discount coupon from the list below.
+                    {t('settings:tablesQr.customQrHelp')}
                   </HelpText>
                 </FormGroup>
 
@@ -4985,7 +4993,7 @@ const SettingsPage: React.FC = () => {
                     <Divider />
                     <div style={{ marginTop: '24px' }}>
                       <h4 style={{ fontSize: '16px', fontWeight: 600, color: '#0A2540', marginBottom: '16px' }}>
-                        External QR Codes ({normalizeQREntries(tableSettings.externalQRs).length})
+                        {t('settings:tablesQr.externalListTitle', { count: normalizeQREntries(tableSettings.externalQRs).length })}
                       </h4>
                       <TablesGrid>
                         {normalizeQREntries(tableSettings.externalQRs).map((entry, idx) => {
@@ -5007,7 +5015,7 @@ const SettingsPage: React.FC = () => {
                               <button type="button"
                                 type="button"
                                 onClick={() => handleRemoveExternalQR(name)}
-                                title="Delete"
+                                title={t('settings:zonesGroups.delete')}
                                 style={{
                                   position: 'absolute', top: '8px', right: '8px',
                                   width: '24px', height: '24px',
@@ -5036,9 +5044,9 @@ const SettingsPage: React.FC = () => {
                                     background: hasCoupon ? '#FFFBEB' : '#fff',
                                     borderRadius: '4px', fontSize: '12px'
                                   }}
-                                  title="Optional partner discount auto-applied when this QR is scanned"
+                                  title={t('settings:tablesQr.couponSelectTitle')}
                                 >
-                                  <option value="">No discount</option>
+                                  <option value="">{t('settings:tablesQr.noDiscount')}</option>
                                   {activeCoupons.map(c => (
                                     <option key={c.id} value={c.id}>
                                       {c.code} ({c.type === 'percentage' ? `${c.value}%` : c.value})
@@ -5046,7 +5054,7 @@ const SettingsPage: React.FC = () => {
                                   ))}
                                   {entry.coupon_id && !optionExists && (
                                     <option value={entry.coupon_id} disabled>
-                                      Linked coupon (inactive)
+                                      {t('settings:tablesQr.linkedCouponInactive')}
                                     </option>
                                   )}
                                 </select>
@@ -5062,20 +5070,20 @@ const SettingsPage: React.FC = () => {
                                     borderRadius: '4px', fontSize: '12px',
                                     marginTop: '6px'
                                   }}
-                                  title="When set, scanning this QR pins the order type — the customer skips the order-type picker."
+                                  title={t('settings:tablesQr.orderTypeSelectTitle')}
                                 >
-                                  <option value="">Customer picks (no pin)</option>
-                                  <option value="dine-in" disabled={!operationSettings.orderTypes?.dineIn}>Dine In</option>
-                                  <option value="takeaway" disabled={!operationSettings.orderTypes?.takeaway}>Takeaway</option>
-                                  <option value="pickup" disabled={!operationSettings.orderTypes?.pickup}>Pickup</option>
-                                  <option value="delivery" disabled={!operationSettings.orderTypes?.delivery}>Delivery</option>
-                                  <option value="reservation" disabled={!reservationEnabled}>Reservation (booking)</option>
+                                  <option value="">{t('settings:tablesQr.customerPicks')}</option>
+                                  <option value="dine-in" disabled={!operationSettings.orderTypes?.dineIn}>{t('settings:tablesQr.optDineIn')}</option>
+                                  <option value="takeaway" disabled={!operationSettings.orderTypes?.takeaway}>{t('settings:tablesQr.optTakeaway')}</option>
+                                  <option value="pickup" disabled={!operationSettings.orderTypes?.pickup}>{t('settings:tablesQr.optPickup')}</option>
+                                  <option value="delivery" disabled={!operationSettings.orderTypes?.delivery}>{t('settings:tablesQr.optDelivery')}</option>
+                                  <option value="reservation" disabled={!reservationEnabled}>{t('settings:tablesQr.optReservation')}</option>
                                 </select>
                               </AutoSaveField>
                               <TableActions style={{ marginTop: '12px' }}>
-                                <ActionButton onClick={() => handleDownloadExternalSVG(name, idx)} title="Download SVG">SVG</ActionButton>
-                                <ActionButton onClick={() => handleDownloadExternalPNG(name, idx)} title="Download PNG">PNG</ActionButton>
-                                <ActionButton onClick={() => handlePrintExternalQR(name, idx)}>Print</ActionButton>
+                                <ActionButton onClick={() => handleDownloadExternalSVG(name, idx)} title={t('settings:tablesQr.downloadSvg')}>SVG</ActionButton>
+                                <ActionButton onClick={() => handleDownloadExternalPNG(name, idx)} title={t('settings:tablesQr.downloadPng')}>PNG</ActionButton>
+                                <ActionButton onClick={() => handlePrintExternalQR(name, idx)} title={t('settings:zonesGroups.printTitle')}>{t('settings:zonesGroups.print')}</ActionButton>
                               </TableActions>
                             </TableItem>
                           );

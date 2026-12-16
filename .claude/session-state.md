@@ -1,6 +1,36 @@
 ## 현재 작업 상태
 
-### ⏸ 답 기다림: 운영 배포 밀림 — 상황판 «배포» 버튼을 누를지, 막힘(개발서버 검사 실패 11)부터 풀지 (작업방 c2fa86b1 · 2026-12-15) [Claude Code]
+### ✅ 완료(개발서버): 매장 설정 «테이블 & QR» 탭 — 단추 배치 + 영어 문구 번역 (작업방 3866e225 · 2026-12-16) [Claude Code]
+- 출처: AI 테스트 묶음(0e67afc5) 문제 · Irene «응. 인쇄 방식이나 출력 문제될 여지 없는 거면 해»
+- 배치: SettingsPage.tsx TableActions 줄바꿈 허용(gap 6) · ActionButton 글자 안 꺾임 → 바로 주문 QR 카드 단추 4개가 카드 안 2줄(위 테이블 QR 카드와 같은 모양)
+- 번역: settings.json 4언어에 `tablesQr.*` 34키(테이블 관리 설명 · 세션/고정 안내 · 바로 주문 카드 이름·설명 5종 · 복사/SVG/PNG 제목 · 외부 QR 본문·추가칸·도움말·목록 제목·쿠폰/주문유형 고르기·인쇄 단추)
+- 인쇄 무접촉: printTableQR 에는 여전히 영어 card.label(종이에 찍히는 이름 그대로) — 화면만 displayLabel · handlePrintExternalQR 안 건드림 · print-guard 8/8
+- 검증: 빌드 1회 · browse PC(1280)·폰(아이폰 흉내) — 단추 카드 밖 0 · 영어 문구 0 · 화면 오류 0 · i18n:verify 통과 · design-guard 신규 0
+- 확인 못 함: 외부 QR «목록» 칸(데모 38 에 외부 QR 0개라 화면에 안 나옴 — 코드만 번역) · verify-all --full 안 돌림(화면 문구·배치만)
+
+### ✅ 끝남: AI 테스트 묶음(3개) — 기능 모두 동작 · 보고 링크 2개 틀림은 고치지 않음 (작업방 21b39887 · 2026-12-16) [Claude Code]
+- Irene «권고대로»(A — 주소만 알고 끝냄 · 코드 변경 없음 · 대기열 안 올림)
+#### (이전) 답 기다림 내용
+- 무엇: 기능은 3개 모두 설명대로 동작(지도 38 = 1,825.4 · Performance 38 Revenue 1,730.74 = DB 스탭밀 47 뺀 값과 같음 · 스피커 세 곳 같이 꺼짐/켜짐). 틀린 건 보고 주소: /brand/franchise-map → 없는 페이지(실제 /pos/brand/franchise-map) · /pos/brand/general/reports → 브랜드 납품 매출 화면(매장 매출 보고는 /pos/brand/general/performance/stores?tab=sales)
+- 왜: 고칠지 Irene 결정 · 이 방은 확인만(코드 안 고침)
+- 답이 오면: «고쳐» → /api/rooms queue 로 «옛 주소 /brand/franchise-map 넘겨주기» 새 일 / «두자» → 끝
+- 사진: 상황판 이 방 카드 ai-test-shots.zip
+
+### ✅ 끝남: AI 테스트 묶음(5개) — 문제 1개는 고치는 일로 대기열에 올림 (작업방 0e67afc5 · 2026-12-16) [Claude Code]
+- Irene «응. 인쇄 방식이나 출력 문제될 여지 없는 거면 해» → 고칠 곳 SettingsPage.tsx(인쇄 보호파일 아님) · 배치·문구만, QR 인쇄 동작 무접촉 조건으로 /api/rooms queue 등록
+#### (이전) 답 기다림: AI 테스트 묶음(5개) — 문제 1개 고칠지
+- 무엇: 6줄 중 5줄 통과 · 문제 = 매장 설정 «테이블 & QR» 탭 바로 주문 QR 카드 단추가 카드 밖으로 나감 + 같은 탭 본문 영어 남음(테이블 관리 설명·외부 QR·Dine-in/Takeaway 설명)
+- 왜: 고칠지 Irene 결정 · 이 방은 확인만(코드 안 고침)
+- 답이 오면: «고쳐» → 상황판 /api/rooms queue 로 새 일(사진 shots/5-2-d.png·5-2-m.png) / «두자» → 끝
+- 사진: 상황판 이 방 카드 ai-test-shots.zip
+
+### ✅ 끝남(개발서버): 운영 배포 막힘 풀기 — health 577/577 · 배포 사본 print-guard 8/8 (작업방 c2fa86b1 · 2026-12-15) [Claude Code]
+- Irene «권고대로»(A 막힘 먼저)
+- health-check 기대값만 새 동작에 맞춤(scripts/health-check.js · 미커밋 — 다른 방 변경과 같은 파일): ① cash 픽스처 makeCashPo 줄을 매장 메뉴 → 재고아이템(ingredients)으로 · 재고 확인 SQL 3곳 ingredients · 정리도 ingredients(매장 메뉴 발주 400 = 8d9b6959) → cash 19/19 ② 오너 승인 예외 4단계: 메뉴 규칙 400 · 재료 규칙 줄만 예외 · 옛 메뉴 줄 섞이면 승인(막은 줄 2) ③ BM POST /restaurants 403 문구에 MANAGER_VIEW_ONLY 도 허용(cbb2a649 쓰기 막기가 먼저 거절 · 실호출 403 확인)
+- 전체 health 577/577(전: 567/577)
+- 추가로 찾은 막힘: 배포는 커밋 사본의 print-guard 를 보는데, 커밋된 manifest 의 MainLayout 지문이 12/14 값 → 커밋된 사이드바(706b33fa8·afe730776, 인쇄 블록 무접촉 확인)와 달라 게이트 1에서 막혔을 것. 커밋 a2cd9dad3 = manifest 만(MainLayout HEAD 지문 f63bff30…) — 작업 폴더 manifest 는 그대로(미커밋 변경까지 등록된 값). HEAD 사본 print-guard 8/8 · 작업 폴더 8/8
+- 배포 막음 rcc9b277d 는 이 방이 풀지 않음 — 상황판이 새 배포 준비 방으로 다시 확인 후 푼다 · Fable 안 씀 — 승인된 설계 동작에 검사 기대값을 맞춘 것(정답 대조)
+#### (이전) ⏸ 답 기다림: 운영 배포 밀림 — 상황판 «배포» 버튼을 누를지, 막힘(개발서버 검사 실패 11)부터 풀지 → Irene «권고대로»(A)
 - (이전) 상황판 질문 «지금 «배포» 버튼으로 내보낼까요?» → Irene «권고대로 진행해 줘»
 - 실측: 운영 = 2026-12-14 10:40 UTC 배포 그대로 · 안 나간 커밋 8 · 상황판 배포 막음 rcc9b277d(배포 준비 방 cc9b277d) 살아 있음 — 개발서버 health-check 실패 11 = 다른 방 미커밋 변경(cbb2a649 매니저 쓰기 막기 · 8d9b6959 매장 메뉴 발주 빼기) 탓. 세 방(ffd7a7b8·8d9b6959·cbb2a649) 모두 멈춤
 - 왜 이 방이 못 함: 배포 버튼·막음 풀기는 상황판 주인(Irene)만 · 막음이 살아 있으면 버튼도 배포 전 검사에서 다시 막힐 가능성 큼(이 방 health-check 재실행은 끝나기 전에 끊겨 지금 실패 수는 확인 못 함)
@@ -24,7 +54,10 @@
 - 실호출 tmp/po-actor-test.js 13/13(만들기·보내기·취소 이름 · 판매자 확인·취소 by_user_id(데모 공급업체 full_name 비어 이름 null = 설계대로) · 목록 created_by_name · 재고 이력 50줄 중 48 이름) · 시험 발주 지움 · 고장주입 actorFields 비움 → 4건 실패 → 원복
 - 빌드 2회(Fable 뒤 목록·재고 이력 추가로 1회 더) · e2e staff-sidebar 2 + po-actor-names 1 = 3회 연속 통과 · design-guard 신규 0 · i18n 통과 · health 566/577(실패 11 = 작업 전과 같은 목록, 다른 방 몫)
 
-### ⏸ 배포 막음(rcc9b277d): 배포 준비 — 개발서버 health-check 실패 11 (작업방 cc9b277d · 2026-12-15) [Claude Code]
+### ✅ 배포 준비 끝 — 막음 rcc9b277d 해소 (작업방 cc9b277d · 2026-12-15) [Claude Code]
+- Irene «해결 해» → 다시 검사: health-check 577/577 통과(다른 방들이 검사를 새 동작에 맞춤 · 이 방은 코드 안 고침) · 인스펙션 신규 0 · 배포 기록 OK → 상황판이 막음을 풀고 배포 이어감
+
+#### (이전) ⏸ 배포 막음(rcc9b277d): 배포 준비 — 개발서버 health-check 실패 11
 - 준비한 것: 배포 기록 `dev-backend/releases/2026-12-15-company-manager.json` · 화면 버전 6.39 — 커밋 1a750d36f (나갈 범위 168ac137c..: 회사 매니저 · 주문 링크 마이그 · 인쇄 안내 프린터 탭 · Mobile Order 카드 · 할 일 · 새 주문 소리 · 문의 스크립트)
 - 배포 전 검사: 인스펙션 신규 0(baseline 11) · print-guard HEAD 지문 = 기록(작업 폴더 POSTerminal 다름 = ffd7a7b8 미커밋) · **health-check 566/577 실패 11**
 - 실패 원인 = 다른 방 미커밋 변경(나갈 커밋 아님): cbb2a649 managerWriteGate → security «Brand Manager POST /restaurants → 403» · 8d9b6959 MENU_NOT_STOCK_ITEM → cash 8건(PO not found · «Named replacement :p») + pos «오너 승인 예외»
