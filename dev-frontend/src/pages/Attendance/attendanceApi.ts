@@ -262,6 +262,8 @@ export interface ScheduleStaff {
   role: string;
   rest_days: number[];
   shift_times: ShiftTimes;
+  /** 주간 근무지(요일 → 매장 id · 2026-12-19) — 없으면 집 매장 */
+  shift_places?: Record<string, number>;
   days: ScheduleDay[];
   week?: WeekTotals;
 }

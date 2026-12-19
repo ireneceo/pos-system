@@ -138,6 +138,7 @@
     "migrate-attendance-roster.js",
     "migrate-attendance-support.js",
     "migrate-attendance-correction-requests.js",
+    "migrate-attendance-weekly-place.js",
     "migrate-create-payroll.js",
     "migrate-create-profitability.js",
     "migrate-po-schedules-20261022.js",

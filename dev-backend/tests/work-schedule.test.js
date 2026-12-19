@@ -204,3 +204,32 @@ describe('근무표 보드 — 계획 시간(식사 뺀 것) · .claude/fable-de
     }
   });
 });
+
+describe('주간 근무지 shift_places (2026-12-19 · fable-design-20261219-ioi-roster-load §3 수정 B)', () => {
+  const cafe = { start: '11:00', end: '21:30' };
+  const weekly = { restDays: [6], shiftTimes: { 2: [cafe], 0: [{ start: '09:30', end: '20:30' }] }, shiftPlaces: { 2: 10 } };
+  test('주간 근무 요일에 place 가 나옴 · 다른 요일은 null', () => {
+    expect(W.resolveDay({ date: '2027-01-05', ...weekly })).toMatchObject({ kind: 'work', source: 'weekly', place: 10 }); // 화
+    expect(W.resolveDay({ date: '2027-01-03', ...weekly }).place).toBeNull(); // 일
+  });
+  test('«이 날만» 줄이 이김 — 근무지 없는 줄이면 집 매장', () => {
+    const d = W.resolveDay({ date: '2027-01-05', ...weekly, override: { is_off: false, segments: [cafe], work_restaurant_id: null } });
+    expect(d.source).toBe('override'); expect(d.place).toBeNull();
+    expect(W.resolveDay({ date: '2027-01-05', ...weekly, override: { is_off: false, segments: [cafe], work_restaurant_id: 7 } }).place).toBe(7);
+  });
+  test('쉬는 요일·휴일·휴가는 place 없음', () => {
+    expect(W.resolveDay({ date: '2027-01-09', ...weekly, shiftPlaces: { 6: 10 } }).place).toBeNull(); // 토 = 쉼
+    expect(W.resolveDay({ date: '2027-01-05', ...weekly, isHoliday: true }).place).toBeNull();
+    expect(W.resolveDay({ date: '2027-01-05', ...weekly, leave: { id: 1 } }).place).toBeNull();
+  });
+  test('buildWeekly — place 받음 · 쉬는 날 place 버림 · 시간 없이 근무지만 · 잘못된 값 거부', () => {
+    const w = W.buildWeekly({ 2: { segments: [cafe], place: 10 }, 3: { place: 10 }, 6: { off: true, place: 10 } });
+    expect(w).toEqual({ rest_days: [6], shift_times: { 2: [cafe] }, shift_places: { 2: 10, 3: 10 } });
+    expect(W.buildWeekly({ 2: { segments: [cafe], place: 'x' } }).error).toBe('INVALID_PLACE');
+    expect(W.buildWeekly({ 2: {} }).error).toBe('INVALID_DAY');
+    expect(W.buildWeekly({ 2: { segments: [cafe] } }).shift_places).toEqual({});
+  });
+  test('cleanShiftPlaces — 쉬는 요일 근무지 지움', () => {
+    expect(W.cleanShiftPlaces([3], { 2: 10, 3: 10, 4: 'x' })).toEqual({ 2: 10 });
+  });
+});

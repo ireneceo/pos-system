@@ -9,7 +9,7 @@ const crypto = require('crypto');
 const { Op } = require('sequelize');
 const {
   User, AttendanceRecord, LeaveRequest, LeaveType, Order, AttendanceCorrectionRequest,
-  StaffPaySetting, PayrollMonth, PayrollLine, PayrollItem,
+  StaffPaySetting, PayrollMonth, PayrollLine, PayrollItem, StaffWorkProfile,
 } = require('../models');
 const { loadStore, loadDayContext, localDate, STAFF_ROLES, isActiveUser } = require('../routes/attendance-shared');
 const { revenueOrderWhere } = require('./revenueOrders');
@@ -78,7 +78,7 @@ async function loadFacts(restaurantId, userIds, month, store) {
   const pr = store.settings.payroll;
   const breaks = store.settings.meal_breaks || [];
   const today = localDate(new Date(), tz);
-  const [ctx, recs, leaves] = await Promise.all([
+  const [ctx, recs, leaves, profiles] = await Promise.all([
     loadDayContext(restaurantId, ids, from, to),
     AttendanceRecord.findAll({
       where: { restaurant_id: restaurantId, user_id: ids, work_date: { [Op.between]: [from, to] } },
@@ -90,7 +90,15 @@ async function loadFacts(restaurantId, userIds, month, store) {
       include: [{ model: LeaveType, as: 'leaveType', attributes: ['id', 'name', 'is_paid'] }],
       attributes: ['id', 'user_id', 'half_day'],
     }),
+    StaffWorkProfile.findAll({ where: { user_id: ids }, attributes: ['user_id', 'created_at', 'joined_at'] }),
   ]);
+  // 결근은 근무표를 넣은 날(프로필 created_at 의 매장 날짜)·입사일 이후만 — 근무표를 처음 넣으면 그 전 날짜가 전부 결근이 되던 문제
+  // (2026-12-19 IOI몰 근무표 입력 · .claude/fable-design-20261219-ioi-roster-load.md §3 수정 A). 프로필이 없으면 경계 없음(예전과 같음).
+  const absentFrom = new Map(profiles.map(p => {
+    const made = p.created_at ? localDate(new Date(p.created_at), tz) : null;
+    const joined = p.joined_at || null;
+    return [Number(p.user_id), [made, joined].filter(Boolean).sort().pop() || null];
+  }));
   const paidById = new Map(leaves.map(l => [l.id, l.leaveType ? l.leaveType.is_paid !== false && l.leaveType.is_paid !== 0 : true]));
   for (const uid of ids) {
     const u = ctx.byUser.get(uid);
@@ -132,7 +140,7 @@ async function loadFacts(restaurantId, userIds, month, store) {
           }
         }
         row.flags.push(row.leave.paid ? 'paid_leave' : 'unpaid_leave');
-      } else if (hasPlan && date < today && dayRecs.length === 0) {
+      } else if (hasPlan && date < today && dayRecs.length === 0 && !(absentFrom.get(uid) && date < absentFrom.get(uid))) {
         f.absent_days++; f.absent_dates.push(date); row.flags.push('absent');
       }
       if (planned != null && dw.open === 0 && dw.net - planned >= OT_MIN_DAY) { f.ot_minutes += dw.net - planned; f.ot_days++; row.flags.push('overtime'); }

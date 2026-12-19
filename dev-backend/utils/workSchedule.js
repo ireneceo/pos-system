@@ -59,10 +59,19 @@ function buildWeekly(days) {
   if (!days || typeof days !== 'object' || Array.isArray(days)) return { error: 'DAYS_REQUIRED' };
   const rest = [];
   const shift = {};
+  // 주간 근무지(2026-12-19 · .claude/fable-design-20261219-ioi-roster-load.md §3 수정 B) — 날 값의 선택 칸 place(매장 id).
+  // 쉬는 날이면 버림 · 시간 없이 근무지만도 됨. 매장 연결 검사는 라우트(isSupportStore)에서.
+  const places = {};
   for (let d = 0; d <= 6; d++) {
     const v = days[String(d)];
     if (v == null) continue;
     if (v.off === true) { rest.push(d); continue; }
+    if (typeof v !== 'object' || Array.isArray(v)) return { error: 'INVALID_DAY', day: d };
+    if (v.place != null && v.place !== '') {
+      const pid = Number(v.place);
+      if (!Number.isInteger(pid) || pid <= 0) return { error: 'INVALID_PLACE', day: d };
+      places[String(d)] = pid;
+    }
     if (Array.isArray(v.segments)) {
       if (!v.segments.length) continue;
       const n = normalizeSegments(v.segments);
@@ -70,10 +79,22 @@ function buildWeekly(days) {
       shift[String(d)] = n.segments;
       continue;
     }
+    if (v.segments == null && places[String(d)]) continue;
     return { error: 'INVALID_DAY', day: d };
   }
   if (rest.length > 6) return { error: 'TOO_MANY_REST_DAYS' };
-  return { rest_days: rest, shift_times: shift };
+  return { rest_days: rest, shift_times: shift, shift_places: places };
+}
+
+/** 쉬는 요일의 근무지를 지운다(cleanShiftTimes 와 같은 규칙) */
+function cleanShiftPlaces(restDays, shiftPlaces) {
+  const rest = new Set((restDays || []).map(Number));
+  const out = {};
+  for (const [k, v] of Object.entries(shiftPlaces || {})) {
+    const pid = Number(v);
+    if (!rest.has(Number(k)) && Number.isInteger(pid) && pid > 0) out[k] = pid;
+  }
+  return out;
 }
 
 /** 쉬는 요일로 바뀐 요일의 시간을 지운다(기존 rest_days 저장 경로도 이것을 거친다) */
@@ -87,7 +108,7 @@ function cleanShiftTimes(restDays, shiftTimes) {
 }
 
 /** 휴가·주간·이 날만·휴일로 하루를 정한다(휴가 제외) */
-function baseDay({ date, restDays = [], shiftTimes = {}, override = null, isHoliday = false }) {
+function baseDay({ date, restDays = [], shiftTimes = {}, shiftPlaces = {}, override = null, isHoliday = false }) {
   // place = 그 날 일하는 매장(근무지원 · 2026-11-29 · .claude/fable-design-20261129-attendance-support.md §3-2) — null = 집 매장
   if (override) {
     if (override.is_off) return { kind: 'rest', segments: [], source: 'override', place: null };
@@ -97,7 +118,7 @@ function baseDay({ date, restDays = [], shiftTimes = {}, override = null, isHoli
   const wd = weekdayOf(date);
   if ((restDays || []).map(Number).includes(wd)) return { kind: 'rest', segments: [], source: 'weekly', place: null };
   const segs = (shiftTimes || {})[String(wd)];
-  return { kind: 'work', segments: Array.isArray(segs) ? segs : [], source: 'weekly', place: null };
+  return { kind: 'work', segments: Array.isArray(segs) ? segs : [], source: 'weekly', place: Number((shiftPlaces || {})[String(wd)]) || null };
 }
 
 /** 승인 휴가가 있으면 그것이 먼저(근무지도 없음) */
@@ -237,7 +258,7 @@ function weekTotals(days, breaks) {
 
 module.exports = {
   plannedMinutes, weekTotals, SHIFT_ID_RE,
-  normalizeSegments, buildWeekly, cleanShiftTimes, baseDay, resolveDay, segmentInstants, matchSegment,
+  normalizeSegments, buildWeekly, cleanShiftTimes, cleanShiftPlaces, baseDay, resolveDay, segmentInstants, matchSegment,
   weekStart, addDays, shiftView, liveState, lateFrom, isValidDate,
   EARLY_MATCH_MIN, LATE_REASONS, TIME_RE,
 };

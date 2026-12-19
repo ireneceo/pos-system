@@ -334,7 +334,7 @@ const ScheduleTab: React.FC<{ restaurantId: string; timeZone: string }> = ({ res
         />
       )}
       {weekly && (
-        <WeeklyHoursModal restaurantId={restaurantId} staff={weekly} presets={data?.presets || []} onClose={() => setWeekly(null)} onSaved={() => { setWeekly(null); load(); }} />
+        <WeeklyHoursModal restaurantId={restaurantId} staff={weekly} presets={data?.presets || []} supportStores={supportStores} onClose={() => setWeekly(null)} onSaved={() => { setWeekly(null); load(); }} />
       )}
       {dayEdit && (
         <DayShiftModal

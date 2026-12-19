@@ -2,13 +2,15 @@
  * «Weekly hours» — 직원 한 명의 요일별 기본 근무(근무표 설계 §4-1).
  * 요일마다 Work / Rest, 시간 1–2구간(«+ Split shift»). 시간 칸이 비면 «근무 · 시간 미정»(지각 판정 안 함).
  * 쉬는 날은 서버의 rest_days 한 곳에만 저장된다(설정 탭의 쉬는 요일과 같은 값).
+ * 주간 근무지(2026-12-19 · .claude/fable-design-20261219-ioi-roster-load.md §3 수정 B): 요일마다 Work location
+ * (지원 매장이 있거나 이미 값이 있을 때만 보임 · «이 날만» 창의 칸·번역 키 재사용). 매주 그 요일은 그 매장에서 일함.
  */
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Modal } from '../../components/UI/Modal';
 import { Button } from '../../components/UI/Button';
-import { attendanceApi, ScheduleStaff, Segment, ShiftPreset, WEEKDAY_KEYS } from './attendanceApi';
-import { ErrorBox, Muted, Row, TextInput } from './attendanceStyles';
+import { attendanceApi, ScheduleStaff, Segment, ShiftPreset, StoreRef, WEEKDAY_KEYS } from './attendanceApi';
+import { ErrorBox, Muted, Row, Select, TextInput } from './attendanceStyles';
 
 /**
  * 시간 구간 1–2개 입력 줄 — 주간 창·«이 날만» 창 공용.
@@ -63,7 +65,7 @@ export const hasHalfFilled = (segs: Segment[]) => segs.some(s => (!!s.start) !==
 
 const ORDER = [1, 2, 3, 4, 5, 6, 0]; // 월 → 일
 
-interface DayDraft { rest: boolean; segs: Segment[]; }
+interface DayDraft { rest: boolean; segs: Segment[]; place: string; }
 
 interface Props {
   restaurantId: string;
@@ -71,16 +73,23 @@ interface Props {
   onClose: () => void;
   onSaved: () => void;
   presets?: ShiftPreset[];
+  /** 직원을 보낼 수 있는 매장(같은 브랜드·같은 오너) — 비어 있고 저장된 근무지도 없으면 근무지 칸을 그리지 않는다 */
+  supportStores?: StoreRef[];
 }
 
-const WeeklyHoursModal: React.FC<Props> = ({ restaurantId, staff, onClose, onSaved, presets = [] }) => {
+const WeeklyHoursModal: React.FC<Props> = ({ restaurantId, staff, onClose, onSaved, presets = [], supportStores = [] }) => {
   const { t } = useTranslation('attendance');
   const [days, setDays] = useState<Record<number, DayDraft>>(() => Object.fromEntries(
     [0, 1, 2, 3, 4, 5, 6].map(d => [d, {
       rest: staff.rest_days.includes(d),
       segs: (staff.shift_times[String(d)] || []).map(s => (s.shift ? { start: s.start, end: s.end, shift: s.shift } : { start: s.start, end: s.end })),
+      place: staff.shift_places?.[String(d)] ? String(staff.shift_places[String(d)]) : '',
     }])
   ));
+  // 저장된 근무지인데 지금 지원 매장 목록에 없는 것(연결이 끊겼거나 목록을 못 읽음) — 이름은 그 주 칸에서
+  const savedPlaces = Object.values(staff.shift_places || {}).map(Number).filter((id, i, a) => a.indexOf(id) === i && !supportStores.some(s => s.id === id));
+  const placeName = (id: number) => staff.days.find(x => x.place?.id === id)?.place?.name || `#${id}`;
+  const canPlace = supportStores.length > 0 || savedPlaces.length > 0;
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -98,12 +107,16 @@ const WeeklyHoursModal: React.FC<Props> = ({ restaurantId, staff, onClose, onSav
     const body: Record<string, unknown> = {};
     for (const d of ORDER) {
       const f = filledSegments(days[d].segs);
-      body[String(d)] = days[d].rest ? { off: true } : f.length ? { segments: f } : null;
+      const place = days[d].place ? { place: Number(days[d].place) } : {};
+      body[String(d)] = days[d].rest ? { off: true } : f.length ? { segments: f, ...place } : days[d].place ? place : null;
     }
     setBusy(true);
     const r = await attendanceApi(restaurantId, `/schedule/weekly/${staff.user_id}`, { method: 'PUT', body: { days: body } });
     setBusy(false);
-    if (!r.ok) { setError(r.message || t('errors.save', 'Could not save')); return; }
+    if (!r.ok) {
+      setError(r.code === 'NOT_SUPPORT_STORE' ? t('support.errNotLinked', 'That store is not linked to this store (same brand or same owner).') : (r.message || t('errors.save', 'Could not save')));
+      return;
+    }
     onSaved();
   };
 
@@ -136,6 +149,16 @@ const WeeklyHoursModal: React.FC<Props> = ({ restaurantId, staff, onClose, onSav
               {days[d].rest
                 ? <Muted style={{ paddingTop: 8 }}>{t('schedule.restDay', 'Rest day')}</Muted>
                 : <SegmentsEditor value={days[d].segs} onChange={v => setDay(d, { segs: v })} testId={`weekly-${d}`} presets={presets} />}
+              {!days[d].rest && canPlace && (
+                <Row gap={6} style={{ marginTop: 6, flexWrap: 'nowrap' }}>
+                  <Muted>{t('support.workLocation', 'Work location')}</Muted>
+                  <Select value={days[d].place} onChange={e => setDay(d, { place: e.target.value })} data-testid={`weekly-place-${d}`} aria-label={t('support.workLocation', 'Work location')}>
+                    <option value="">{t('support.thisStore', 'This store')}</option>
+                    {savedPlaces.map(id => <option key={id} value={String(id)}>{placeName(id)}</option>)}
+                    {supportStores.map(s => <option key={s.id} value={String(s.id)}>{s.name || `#${s.id}`}</option>)}
+                  </Select>
+                </Row>
+              )}
             </div>
           </div>
         ))}

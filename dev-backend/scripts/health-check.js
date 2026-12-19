@@ -16760,6 +16760,30 @@ function definePayrollTests() {
     } finally { await restore(s); }
   });
 
+  // 근무표를 넣기 전 날짜는 결근이 아님(2026-12-19 · .claude/fable-design-20261219-ioi-roster-load.md §3 수정 A)
+  //   시험 직원 r38:chk-roster-s(주간 근무표 있음 · 2020-01 기록 0) — 프로필 created_at 만 잠깐 옮기고 되돌린다.
+  test('payment', '급여 — 근무표 넣기 전 날짜 결근 0 · 넣은 뒤 날짜만 결근', async () => {
+    const { m } = await who();
+    const { sequelize } = require('../config/database');
+    const [[s]] = await sequelize.query("SELECT u.id, p.created_at FROM users u JOIN staff_work_profiles p ON p.user_id = u.id WHERE u.username = 'r38:chk-roster-s'");
+    if (!m || !s) return false;
+    const setMade = (v) => sequelize.query('UPDATE staff_work_profiles SET created_at = :v WHERE user_id = :u', { replacements: { v, u: s.id } });
+    const absent = async () => {
+      const r = await request('GET', `${P}/months/${M}`, null, auth(m));
+      return r.status === 200 ? (r.body?.data?.people || []).find(p => p.user_id === s.id)?.facts?.absent_days : undefined;
+    };
+    try {
+      await setMade('2020-01-16 04:00:00'); // 매장 날짜 2020-01-16 부터 근무표
+      const mid = await absent();
+      await setMade('2019-12-01 04:00:00');
+      const before = await absent();
+      await setMade('2020-02-01 04:00:00');
+      const after = await absent();
+      // 2020-01: 월 쉼 → 16~31일 근무일 14 · 한 달 27 · 근무표가 2월부터면 0
+      return mid === 14 && before === 27 && after === 0;
+    } finally { await setMade(s.created_at); }
+  });
+
   test('payment', '급여 — 매출 1% 인센티브 2,341.87 · 마감 고정(항목 409 · 지급 201) · 잔액 −500 · 동시 마감 1번 · 다시 열기 사유 · 출퇴근 설정 저장이 급여 설정 안 지움', async () => {
     const { a, m } = await who();
     if (!a || !m) return false;
@@ -17175,6 +17199,55 @@ function defineAttendanceTests() {
         && patch.status === 404
         && other.status === 200 && (other.body?.data?.records || []).length === 0;
     } finally { await cleanup(); }
+  });
+
+  // ── 주간 근무지 (2026-12-19 · .claude/fable-design-20261219-ioi-roster-load.md §3 수정 B) ──
+  //   같은 오너 데모 쌍 2↔3 · 연결 없는 38. 위 근무지원 시험 계정(r2:chk-sup-c · PIN 7203) 의 주간 근무표만 잠깐 바꾸고 되돌린다.
+  test('security', '주간 근무지 — 그 요일엔 매장 3 태블릿 PIN 통함·근무표/Today 에 보임 · 다른 요일 INVALID_PIN · 연결 없는 매장 400', async () => {
+    const { User } = require('../models');
+    const { sequelize } = require('../config/database');
+    const sc = (await User.findOne({ where: { username: 'r2:chk-sup-c' } }))?.id;
+    const m2 = (await User.findOne({ where: { username: 'r2:chk-sup-m' } }))?.id;
+    const m3 = (await User.findOne({ where: { username: 'r3:chk-sup-m' } }))?.id;
+    if (!sc || !m2 || !m3) return false;
+    const { m: m38 } = await ensure();
+    const n = await storeNow(m38);
+    const D = n.today;
+    const wd = new Date(`${D}T00:00:00Z`).getUTCDay();
+    const far = (wd + 3) % 7; // 오늘·어제가 아닌 요일
+    const [[prof]] = await sequelize.query('SELECT * FROM staff_work_profiles WHERE user_id = :u', { replacements: { u: sc } });
+    const [ovs] = await sequelize.query('SELECT id FROM staff_shift_overrides WHERE user_id = :u AND date BETWEEN DATE_SUB(:d, INTERVAL 1 DAY) AND :d', { replacements: { u: sc, d: D } });
+    if (ovs.length) return false; // 오늘·어제 «이 날만» 줄이 있으면 이 시나리오가 성립 안 함 — 남은 줄 먼저 확인
+    const restore = async () => {
+      await sequelize.query("DELETE FROM attendance_records WHERE user_id = :u AND work_restaurant_id = 3 AND work_date >= DATE_SUB(:d, INTERVAL 1 DAY) AND restaurant_id = 2", { replacements: { u: sc, d: D } });
+      if (prof) await sequelize.query('UPDATE staff_work_profiles SET rest_days = :r, shift_times = :s, shift_places = :p, updated_at = updated_at WHERE user_id = :u', { replacements: { r: prof.rest_days, s: prof.shift_times, p: prof.shift_places, u: sc } });
+      else await sequelize.query('DELETE FROM staff_work_profiles WHERE user_id = :u', { replacements: { u: sc } });
+    };
+    try {
+      const day = (place) => ({ segments: [{ start: '08:00', end: '23:30' }], place });
+      // ① 다른 요일에만 근무지 3 → 오늘 매장 3 태블릿 PIN 거부
+      const w1 = await request('PUT', `/restaurants/2/attendance/schedule/weekly/${sc}`, { days: { [far]: day(3) } }, auth(m2));
+      const pinNo = await request('POST', `/restaurants/3/attendance/clock`, { action: 'in', method: 'pos_pin', pin_code: '7203' }, auth(m3));
+      // ② 연결 없는 매장(38)을 주간 근무지로 → 400
+      const bad = await request('PUT', `/restaurants/2/attendance/schedule/weekly/${sc}`, { days: { [wd]: day(38) } }, auth(m2));
+      // ③ 오늘 요일 근무지 3 → 매장 3 근무표·Today 에 보이고 PIN 통함
+      const w2 = await request('PUT', `/restaurants/2/attendance/schedule/weekly/${sc}`, { days: { [wd]: day(3) } }, auth(m2));
+      const sch3 = await request('GET', `/restaurants/3/attendance/schedule?week=${D}`, null, auth(m3));
+      const live3 = await request('GET', `/restaurants/3/attendance/live`, null, auth(m3));
+      const sch2 = await request('GET', `/restaurants/2/attendance/schedule?week=${D}`, null, auth(m2));
+      const mine2 = (sch2.body?.data?.staff || []).find(s => s.user_id === sc);
+      const pinYes = await request('POST', `/restaurants/3/attendance/clock`, { action: 'in', method: 'pos_pin', pin_code: '7203' }, auth(m3));
+      const [[rec]] = await sequelize.query('SELECT restaurant_id, work_restaurant_id FROM attendance_records WHERE user_id = :u AND work_date = :d ORDER BY id DESC LIMIT 1', { replacements: { u: sc, d: D } });
+      return w1.status === 200 && w1.body?.data?.shift_places?.[String(far)] === 3
+        && pinNo.status === 400 && pinNo.body?.code === 'INVALID_PIN'
+        && bad.status === 400 && bad.body?.code === 'NOT_SUPPORT_STORE'
+        && w2.status === 200
+        && (sch3.body?.data?.support_in || []).some(s => s.user_id === sc && s.days.some(x => x && x.date === D))
+        && (live3.body?.data?.support_in || []).some(s => s.user_id === sc)
+        && mine2?.shift_places?.[String(wd)] === 3 && mine2.days.some(x => x.date === D && x.place?.id === 3)
+        && pinYes.status >= 200 && pinYes.status < 300
+        && Number(rec?.restaurant_id) === 2 && Number(rec?.work_restaurant_id) === 3;
+    } finally { await restore(); }
   });
 
   // ── 근무표 보드 «Shift rules» · 계획 시간 (2026-11-29 · .claude/fable-design-20261129-roster-board.md §6-2) ──

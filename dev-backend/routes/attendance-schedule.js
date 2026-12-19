@@ -17,7 +17,7 @@ const { localClockToUTC } = require('../utils/dateTimeHelper');
 const {
   STAFF_ROLES, common, admin, rid, fail, isActiveUser, serverError,
   loadStore, localDate, findStoreStaff, requireOwnStaff, graceOf, loadDayContext, saveWeekly, shiftFor, noticeView, dateRange,
-  placeNames,
+  placeNames, weeklyGuests,
 } = require('./attendance-shared');
 const { listSupportStores, isSupportStore } = require('../utils/supportStores');
 const RR = require('../utils/rosterRules');
@@ -27,7 +27,7 @@ const SEG_ERRORS = {
   INVALID_TIME: 'Times must be HH:MM', SEGMENT_LENGTH: 'Each time block must be 30 minutes to 16 hours',
   ONLY_LAST_OVERNIGHT: 'Only the last block can go past midnight', SEGMENTS_OVERLAP: 'Time blocks overlap',
   DAY_TOO_LONG: 'More than 20 hours in a day', TOO_MANY_REST_DAYS: 'At least one working day is needed',
-  INVALID_DAY: 'Invalid day', DAYS_REQUIRED: 'days is required',
+  INVALID_DAY: 'Invalid day', DAYS_REQUIRED: 'days is required', INVALID_PLACE: 'Invalid work location',
 };
 
 /** 직원 한 명의 날짜 목록 → 화면 모양 (names = 근무지 이름 Map · 근무지원 2026-11-29) */
@@ -61,13 +61,22 @@ router.get('/schedule', ...admin, async (req, res) => {
       where: { work_restaurant_id: rid(req), restaurant_id: { [Op.ne]: rid(req) }, date: { [Op.between]: [dates[0], dates[6]] }, is_off: false },
       include: [{ model: User, as: 'user', attributes: ['id', 'full_name', 'username', 'restaurant_id', 'is_active'], required: false }],
     });
-    const homeNames = await placeNames(ins.map(o => o.restaurant_id));
+    // 주간 근무지로 오는 날도 더한다(2026-12-19 수정 B) — weeklyGuests 가 활성·소속을 이미 확인함
+    const wk = await weeklyGuests(rid(req), dates[0], dates[6]);
+    const wkUsers = wk.length ? await User.findAll({ where: { id: [...new Set(wk.map(g => g.user_id))] }, attributes: ['id', 'full_name', 'username'] }) : [];
+    const wkName = new Map(wkUsers.map(u => [u.id, u.full_name || u.username]));
+    const homeNames = await placeNames([...ins.map(o => o.restaurant_id), ...wk.map(g => g.restaurant_id)]);
     const supportIn = new Map();
     for (const o of ins) {
       const u = o.user;
       if (!u || !isActiveUser(u) || Number(u.restaurant_id) !== Number(o.restaurant_id)) continue;
       if (!supportIn.has(u.id)) supportIn.set(u.id, { user_id: u.id, name: u.full_name || u.username, home_store: homeNames.get(Number(o.restaurant_id)) || null, days: dates.map(() => null) });
       supportIn.get(u.id).days[dates.indexOf(o.date)] = { date: o.date, segments: o.segments, note: o.note };
+    }
+    for (const g of wk) {
+      if (!supportIn.has(g.user_id)) supportIn.set(g.user_id, { user_id: g.user_id, name: wkName.get(g.user_id) || null, home_store: homeNames.get(Number(g.restaurant_id)) || null, days: dates.map(() => null) });
+      const i = dates.indexOf(g.date);
+      if (i >= 0 && !supportIn.get(g.user_id).days[i]) supportIn.get(g.user_id).days[i] = { date: g.date, segments: g.segments, note: null };
     }
     // 근무표 보드(fable-design-20261129-roster-board §3-3) — 매장 규칙 · 영업시간(읽기만) · 사람마다 계획 시간
     const presets = store.settings.shift_presets || [];
@@ -94,7 +103,7 @@ router.get('/schedule', ...admin, async (req, res) => {
         const x = ctx.byUser.get(u.id);
         return {
           user_id: u.id, name: u.full_name || u.username, role: u.role,
-          rest_days: x.rest_days, shift_times: x.shift_times,
+          rest_days: x.rest_days, shift_times: x.shift_times, shift_places: x.shift_places || {},
           days: dates.map(d => dayView(d, x.days.get(d), names, presets)),
           week: W.weekTotals(dates.map(d => x.days.get(d)), breaks),
         };
@@ -113,8 +122,15 @@ router.put('/schedule/weekly/:userId', ...admin, async (req, res) => {
     // 그 매장 근무 이름에 없는 shift id 는 조용히 뗀다(보드 §2-2)
     const presets = (await loadStore(rid(req))).settings.shift_presets || [];
     for (const k of Object.keys(w.shift_times)) w.shift_times[k] = RR.stripUnknownShift(w.shift_times[k], presets);
-    const data = await saveWeekly(rid(req), target.id, { rest_days: w.rest_days, shift_times: w.shift_times });
-    return res.json({ success: true, data: { user_id: target.id, rest_days: data.rest_days, shift_times: data.shift_times } });
+    // 주간 근무지(2026-12-19 수정 B) — 자기 매장 id 는 없음(집 매장)으로 · 연결 안 된 매장이면 400
+    const places = {};
+    for (const [k, pid] of Object.entries(w.shift_places || {})) {
+      if (Number(pid) === rid(req)) continue;
+      if (!(await isSupportStore(rid(req), pid))) return fail(res, 400, 'NOT_SUPPORT_STORE', 'That store is not linked to this store (same brand or owner)');
+      places[k] = Number(pid);
+    }
+    const data = await saveWeekly(rid(req), target.id, { rest_days: w.rest_days, shift_times: w.shift_times, shift_places: places });
+    return res.json({ success: true, data: { user_id: target.id, rest_days: data.rest_days, shift_times: data.shift_times, shift_places: data.shift_places } });
   } catch (e) { return serverError(res, e, 'schedule weekly'); }
 });
 

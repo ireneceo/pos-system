@@ -27,7 +27,7 @@ const W = require('../utils/workSchedule');
 const {
   STAFF_ROLES, common, admin, rid, fail, isAdmin, belongs, isActiveUser, serverError,
   loadStore, localDate, findStoreStaff, requireOwnStaff, graceOf, loadDayContext, loadTodayShifts, attachLateNotices, saveWeekly, shiftFor, noticeView, dateRange,
-  resolvePlace, placeNames, findClockTarget,
+  resolvePlace, placeNames, findClockTarget, weeklyGuests,
 } = require('./attendance-shared');
 const { isSupportStore } = require('../utils/supportStores');
 const RR = require('../utils/rosterRules');
@@ -400,13 +400,14 @@ router.get(['/me', '/me/today'], ...common, requireOwnStaff, async (req, res) =>
  */
 async function liveSupportIn(restaurantId, store, today) {
   const yesterday = W.addDays(today, -1);
-  const [ovs, opens] = await Promise.all([
+  const [ovs, opens, weekly] = await Promise.all([
     StaffShiftOverride.findAll({ where: { work_restaurant_id: restaurantId, date: [yesterday, today], is_off: false }, attributes: ['user_id', 'restaurant_id'] }),
     // 자리 잡은(열린) 기록만 — 놓아 준 기록(left_open_at)은 지원 매장에 «Working» 으로 남지 않게(§2-1)
     AttendanceRecord.findAll({ where: { work_restaurant_id: restaurantId, open_user_id: { [Op.ne]: null }, restaurant_id: { [Op.ne]: restaurantId } } }),
+    weeklyGuests(restaurantId, yesterday, today), // 주간 근무지로 오는 날(2026-12-19 수정 B)
   ]);
   const byHome = new Map();
-  for (const r of [...ovs, ...opens]) {
+  for (const r of [...ovs, ...opens, ...weekly]) {
     const h = Number(r.restaurant_id);
     if (h === restaurantId) continue;
     if (!byHome.has(h)) byHome.set(h, new Set());

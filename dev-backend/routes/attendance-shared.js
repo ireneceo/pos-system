@@ -85,12 +85,13 @@ async function loadDayContext(restaurantId, userIds, from, to, transaction) {
     const p = pm.get(uid);
     const restDays = p?.rest_days || [];
     const shiftTimes = p?.shift_times || {};
+    const shiftPlaces = p?.shift_places || {}; // 주간 근무지(2026-12-19 · fable-design-20261219-ioi-roster-load §3 수정 B)
     const days = new Map();
     for (const date of dates) {
       const o = om.get(`${uid}|${date}`);
       const lv = leaves.find(l => l.user_id === uid && l.start_date <= date && l.end_date >= date);
       const day = W.resolveDay({
-        date, restDays, shiftTimes,
+        date, restDays, shiftTimes, shiftPlaces,
         override: o ? { is_off: !!o.is_off, segments: o.segments, work_restaurant_id: o.work_restaurant_id || null } : null,
         isHoliday: hm.has(date),
         leave: lv ? { id: lv.id, type: lv.leaveType?.name || null, color: lv.leaveType?.color || null, half_day: lv.half_day } : null,
@@ -100,7 +101,7 @@ async function loadDayContext(restaurantId, userIds, from, to, transaction) {
       if (hm.has(date)) day.holiday = { name: hm.get(date).name, kind: hm.get(date).kind };
       days.set(date, day);
     }
-    byUser.set(uid, { rest_days: restDays, shift_times: shiftTimes, days });
+    byUser.set(uid, { rest_days: restDays, shift_times: shiftTimes, shift_places: shiftPlaces, days });
   }
   return { byUser, holidays, overrides, placeIds };
 }
@@ -162,13 +163,15 @@ module.exports = {
  * 주간 기본 저장 한 곳(설계 §2-2 saveWeekly) — 쉬는 요일로 바뀐 요일의 시간을 같이 지운다.
  * 근무표 화면(PUT /schedule/weekly)과 기존 쉬는 요일 저장(PUT /profiles)이 둘 다 이것을 거친다.
  */
-async function saveWeekly(restaurantId, userId, { rest_days, shift_times, joined_at }, transaction) {
+async function saveWeekly(restaurantId, userId, { rest_days, shift_times, shift_places, joined_at }, transaction) {
   const existing = await StaffWorkProfile.findByPk(userId, { transaction });
   const rest = rest_days !== undefined ? [...new Set(rest_days.map(Number))].sort() : (existing?.rest_days || []);
   const data = {
     user_id: userId, restaurant_id: restaurantId,
     rest_days: rest,
     shift_times: W.cleanShiftTimes(rest, shift_times !== undefined ? shift_times : (existing?.shift_times || {})),
+    // 주간 근무지 — 쉬는 요일의 근무지는 같이 지운다(쉬는 요일만 저장하는 PUT /profiles 길도 같은 정리)
+    shift_places: W.cleanShiftPlaces(rest, shift_places !== undefined ? shift_places : (existing?.shift_places || {})),
     joined_at: joined_at !== undefined ? (joined_at || null) : (existing?.joined_at || null),
   };
   if (existing) await existing.update(data, { transaction }); else await StaffWorkProfile.create(data, { transaction });
@@ -248,12 +251,13 @@ const PIN_ATTRS = ['id', 'full_name', 'username', 'role', 'restaurant_id', 'perm
 async function findClockTarget(tabletStoreId, pin, today, yesterday, transaction) {
   const tid = Number(tabletStoreId);
   const own = await User.findAll({ where: { restaurant_id: tid, role: STAFF_ROLES, pin_code: String(pin) }, attributes: PIN_ATTRS, transaction });
-  const [ov, open] = await Promise.all([
+  const [ov, open, weekly] = await Promise.all([
     StaffShiftOverride.findAll({ where: { work_restaurant_id: tid, date: [yesterday, today], is_off: false }, attributes: ['user_id', 'restaurant_id'], transaction }),
     AttendanceRecord.findAll({ where: { work_restaurant_id: tid, open_user_id: { [Op.ne]: null } }, attributes: ['user_id', 'restaurant_id'], transaction }),
+    weeklyGuests(tid, yesterday, today, transaction), // 주간 근무지로 이 매장에 오는 날(수정 B)
   ]);
   // 지원 직원은 «그 줄의 집 매장 = 지금 소속» 일 때만(소속을 옮긴 뒤 남은 배정 줄로 PIN 이 열리지 않게)
-  const pairs = [...ov, ...open].map(r => ({ user_id: r.user_id, home: r.restaurant_id }));
+  const pairs = [...ov, ...open, ...weekly].map(r => ({ user_id: r.user_id, home: r.restaurant_id }));
   const ids = [...new Set(pairs.map(p => p.user_id))];
   const guests = ids.length ? await User.findAll({ where: { id: ids, role: STAFF_ROLES, pin_code: String(pin) }, attributes: PIN_ATTRS, transaction }) : [];
   const okGuests = guests.filter(u => pairs.some(p => p.user_id === u.id && Number(p.home) === Number(u.restaurant_id)) && Number(u.restaurant_id) !== tid);
@@ -261,6 +265,41 @@ async function findClockTarget(tabletStoreId, pin, today, yesterday, transaction
   return [...own, ...okGuests].filter(u => isActiveUser(u) && !seen.has(u.id) && seen.add(u.id));
 }
 
+/**
+ * 주간 근무지로 storeB 에 오는 날(2026-12-19 · .claude/fable-design-20261219-ioi-roster-load.md §3 수정 B).
+ * shift_places 에 storeB 가 든 다른 매장 프로필 → 집 매장 근무표(loadDayContext)로 하루의 답을 내고
+ * kind=work · source=weekly · place=storeB 인 날만. («이 날만» 줄이 이긴 날은 그 줄 길이 따로 센다 — 여기서는 안 셈)
+ * 소속 확인: 활성 · 지금 소속 = 그 집 매장(기존 «이 날만» 줄과 같은 조건).
+ * → [{ user_id, restaurant_id(집 매장), date, segments }]
+ */
+async function weeklyGuests(storeB, from, to, transaction) {
+  const bid = Number(storeB);
+  const profiles = await StaffWorkProfile.findAll({
+    where: { shift_places: { [Op.ne]: null }, restaurant_id: { [Op.ne]: bid } },
+    attributes: ['user_id', 'restaurant_id', 'shift_places'], transaction,
+  });
+  const byHome = new Map();
+  for (const p of profiles) {
+    if (!Object.values(p.shift_places || {}).some(v => Number(v) === bid)) continue;
+    const h = Number(p.restaurant_id);
+    if (!byHome.has(h)) byHome.set(h, []);
+    byHome.get(h).push(Number(p.user_id));
+  }
+  const out = [];
+  for (const [home, ids] of byHome) {
+    const users = (await User.findAll({ where: { id: ids, restaurant_id: home, role: STAFF_ROLES }, attributes: ['id', 'is_active'], transaction })).filter(isActiveUser);
+    if (!users.length) continue;
+    const ctx = await loadDayContext(home, users.map(u => u.id), from, to, transaction);
+    for (const [uid, x] of ctx.byUser) {
+      for (const [date, day] of x.days) {
+        if (day.kind === 'work' && day.source === 'weekly' && Number(day.place) === bid) out.push({ user_id: uid, restaurant_id: home, date, segments: day.segments || [] });
+      }
+    }
+  }
+  return out;
+}
+
+module.exports.weeklyGuests = weeklyGuests;
 module.exports.resolvePlace = resolvePlace;
 module.exports.placeNames = placeNames;
 module.exports.findClockTarget = findClockTarget;

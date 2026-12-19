@@ -1,5 +1,19 @@
 ## 현재 작업 상태
 
+### ✅ 완료: IOI몰(운영 매장 29) 근무표 운영 입력 — 12월 따로 · 1월부터 정규 + 안 맞는 곳 2건 수정(개발서버) (작업방 47011240 · 2026-12-19) [Claude Code]
+- Irene «이거 운영에 IOI몰 근무스케줄이야. 이대로 12월만 별도, 그리고 1월부터는 다른 탭에 표시된 근무일정으로 제대로 넣어줘. 이름에 맞게. 그리고 넣기에 안맞는 개발된 곳이 있으면 수정해줘. 관리에 중요하니까 fable 검토 꼭 하고» (artifact 8NgMQUqVZavg6hcbcQGs7R #ioi-mall)
+- Fable 설계 .claude/fable-design-20261219-ioi-roster-load.md (Irene 질문 0) · 사실 .claude/fable-facts-20261219-ioi-roster-load.md · 게이트 사실 .claude/fable-gate-facts-20261219-ioi-roster.md
+- 운영 입력(Irene 직접 지시 · scripts/oneoff-ioi-roster-load.js · 개발 예행 → 운영 시험 실행 → --apply): 매장 29 규칙(Open 09:30–20:30 · Close 10:30–21:30 · Full day · 식사 40/20분 · 메모 608자 — Aiden Cover 는 직원 계정이 없어 메모) · 주간 기본 3명 = 1월부터 정규(Nayem 87 · Shakil 81 · Yuki 82) · 이 날만 274줄(12월 Full day Nayem 27 · Shakil 27 · Yuki 화~금 with MIN Cafe(매장 10) 2026-12-01~2027-12-17 220) · 기대 숫자 전부 일치 · 다른 설정 sha 같음 · 출퇴근 기록 17 그대로 · Sam·공용 계정 무접촉
+- 코드(개발서버 · 운영 반영 다음 배포 때): A 결근은 근무표 넣은 날 이후만(utils/payrollFacts loadFacts) · B 주간 기본 근무지 shift_places(마이그 migrate-attendance-weekly-place.js registry deploy · workSchedule/attendance-shared weeklyGuests/attendance/attendance-schedule · 화면 WeeklyHoursModal Work location · ScheduleTab) · docs/STAFF_ATTENDANCE_DESIGN.md §17
+- 검증: jest work-schedule 47/47 · health-check payment 30/30 · security 137/137 · 고장주입 A(29/30)·B(136/137) → 원복 통과 · e2e attendance-weekly-place 3/3 ×3 · print-guard 8/8 · design-guard 신규 0 · i18n 0 · typecheck 신규 0 · verify-all --full 26/26(1차) · 2차 25/26 = reports?tab=details 시간초과(무관) → mount 다시 1/1
+- Fable gate: 1차 조건부(ScheduleTab 한 줄 빠짐 — 훅에 막힌 명령 안에 있어 실행 안 됐었음) → 조건 충족 PASS(마커 075628781ff4)
+- 확인 못 함: 운영 화면 눈 확인(운영 로그인 없음) · 화면 고장주입(prop 빼고 빌드) 안 함 · 12월 Yuki 화~금 실제 근무지(기록은 12-15~18 저녁 매장 29 로 찍힘 — 원본대로 카페로 넣음)
+- 알아 둘 것: 수정 A 운영 반영 전까지 급여 화면 12월에 기록 없는 지난 근무일 «결근» 노랑(제안만 · 매장 29 급여 미설정) · 넣은 날 하루 Today 에 «늦음/안 옴» 처럼 보일 수 있음 · 이름은 계정대로 Shakil
+
+#### 다음 할 일
+- 수정 B 운영 반영 뒤 Yuki 화~금을 주간 근무지 {"2":10,"3":10,"4":10,"5":10} 로 옮기고 그 뒤 날짜 «with MIN Cafe» 줄 지우기(운영 쓰기 · Irene 지시로 · 안 해도 2027-12-17 까지 맞음)
+- mount sweep «/restaurant/5/reports?tab=details» 시간초과 — 반복되면 따로 추적
+
 ### ✅ 완료(개발서버): 스탭밀 주문자 이름 필수 + 주문 화면마다 «Staff Meal · 이름» (작업방 51de33de · 2026-12-19) [Claude Code]
 - Irene «스탭밀 누구건지 이름 안나와 … 필수로 해. 스탭 이름 등록된 거 선택 … 다른 사람이면 other 선택해서 입력 … 무조건 이름 나오게 해. 주문에도» + «live-orders 여기 저기 주문관련에 스탭밀 옆에 이름 다 붙여»
 - 원인(운영 읽기 · 매장 29): 이름은 품목 staff_names 에 대부분 저장돼 있었지만 화면이 안 보여 줬고, 빈 칸도 허용(261219-012 = [["Aidan",""]] · 이름 없는 주문 2건)

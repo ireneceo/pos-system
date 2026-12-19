@@ -29,6 +29,18 @@ const StaffWorkProfile = sequelize.define('StaffWorkProfile', {
     },
     set(v) { this.setDataValue('shift_times', v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length ? JSON.stringify(v) : null); },
   },
+  // 요일별 근무지(2026-12-19 · .claude/fable-design-20261219-ioi-roster-load.md §3 수정 B) — {"2":10}(요일 → 매장 id). NULL/없음 = 집 매장.
+  // «이 날만» 줄이 있으면 그 줄의 근무지가 이긴다. 쓰기는 saveWeekly 한 곳(쉬는 요일의 근무지를 같이 지움).
+  shift_places: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+    get() {
+      const raw = this.getDataValue('shift_places');
+      if (!raw) return {};
+      try { const v = JSON.parse(raw); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch { return {}; }
+    },
+    set(v) { this.setDataValue('shift_places', v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length ? JSON.stringify(v) : null); },
+  },
   joined_at: { type: DataTypes.DATEONLY, allowNull: true, get() { const v = this.getDataValue('joined_at'); return v instanceof Date ? v.toISOString().slice(0, 10) : v; } },
 }, {
   tableName: 'staff_work_profiles',

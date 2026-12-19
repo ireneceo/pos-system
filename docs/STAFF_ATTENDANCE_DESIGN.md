@@ -312,3 +312,12 @@ PIN 4자리 → 직원 이름·현재 상태 확인 → «출근»/«퇴근» �
 - **퇴근 안 찍은 기록**: `open_session_flag_hours`(기본 16) 넘게 열린 기록은 다음 «퇴근» 으로 닫지 않음 → 409 STALE_OPEN(«Still on that shift» = confirm_long) · 출근하면 옛 기록에 `left_open_at` 찍고 놓아 줌(No clock-out 빨강 · 관리자 Correct 가 근무표 끝으로 미리 채움)
 - **급여**: «확인할 것» PENDING_CORRECTIONS(빨강)·LONG_RECORDS(노랑) — 계산·지문 무변경
 - **How 배지**(`HowBadges.tsx`): Tablet PIN·Phone 파랑 · 관리자 회색 · Wi-Fi 검사 꺼진 매장(`clock_in_network='off'`)은 아무것도 안 보임(옛 «No check» 회색 = 직원이 뭘 안 한 것처럼 보였음) · 통과 «Store Wi-Fi» 초록 · 관리자 예외 주황
+
+## 17. IOI몰 근무표 운영 입력 + 결근 시작 경계 + 주간 기본 근무지 (2026-12-19 · [Claude Code] 작업방 47011240)
+> 원본 설계 `.claude/fable-design-20261219-ioi-roster-load.md`(Fable · Irene 질문 0) · 사실 `.claude/fable-facts-20261219-ioi-roster-load.md`.
+- Irene 원문: «이거 운영에 IOI몰 근무스케줄이야. 이대로 12월만 별도, 그리고 1월부터는 다른 탭에 표시된 근무일정으로 제대로 넣어줘. 이름에 맞게. 그리고 넣기에 안맞는 개발된 곳이 있으면 수정해줘. 관리에 중요하니까 fable 검토 꼭 하고»
+- 운영 입력(매장 29 · 일회성 `scripts/oneoff-ioi-roster-load.js` · 기본 시험 실행 · `--apply` 만 COMMIT): 주간 기본 = 1월부터 정규(Open 09:30–20:30 · Close 10:30–21:30) · 12월은 «이 날만» 줄(Full day 09:30–21:30)로 12-01~12-31 덮음 → 1월 1일부터 저절로 정규 · Yuki 화~금 = with MIN Cafe(매장 10) «이 날만» 줄 2026-12-01~2027-12-17 · Aiden Cover 는 직원 계정이 없어 매장 메모 · Sam·공용 계정 무접촉.
+- **수정 A — 결근 시작 경계** (`utils/payrollFacts.loadFacts`): 결근은 `date >= max(프로필 created_at 의 매장 날짜, joined_at)` 일 때만(프로필 없으면 예전과 같음). 근무표를 처음 넣으면 그 전 날짜가 전부 결근으로 잡히던 문제. 초과근무·쉬는날 근무·지문·payrollCalc 무변경. health-check `payment` 1건(14/27/0) · 고장주입 확인.
+- **수정 B — 주간 기본 근무지** (§14 «2단계» `shift_places`): `staff_work_profiles.shift_places` TEXT NULL(요일 → 매장 id · 마이그 `migrate-attendance-weekly-place.js` registry deploy) · `W.baseDay` 주간 근무 날 `place` · «이 날만» 줄이 이김 · `buildWeekly` 날 값 선택 칸 `place`(쉬는 날 버림 · 시간 없이 근무지만 가능) · `saveWeekly`/`cleanShiftPlaces` 쉬는 요일 근무지 지움 · `PUT /schedule/weekly` 연결 안 된 매장 400 `NOT_SUPPORT_STORE` · 받는 매장 읽기 3곳(`GET /schedule` support_in · `findClockTarget` · `liveSupportIn`)에 `weeklyGuests` 더하기만 · 화면 `WeeklyHoursModal` 요일마다 Work location(지원 매장 있거나 저장값 있을 때만 · 번역 키 재사용). jest 5 · health-check `security` 1건 · 고장주입 확인.
+- 고치지 않음(판단): 주간 기본 «언제부터» 칸 · 1시간 Cover 의 식사 20분 계산 · 공용 계정·Sam 근무표 숨기기.
+- 다음: 수정 B 운영 반영 뒤 Yuki 화~금을 주간 근무지로 옮기고 그 뒤 날짜 «with MIN Cafe» 줄 지우기(운영 쓰기 · Irene 지시로 · 안 해도 2027-12-17 까지 맞음).
