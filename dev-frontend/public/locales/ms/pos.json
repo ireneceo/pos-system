@@ -288,5 +288,10 @@
   "staffMealLimit.blockedPartial": "Pesanan ini sudah dibayar sebahagian. Makanan staf berhad tidak tersedia.",
   "staffMealLimit.loading": "Memuatkan senarai staf...",
   "staffMealLimit.loadFailed": "Tidak dapat memuatkan senarai staf. Semak sambungan dan cuba lagi.",
-  "staffMealLimit.retry": "Cuba lagi"
+  "staffMealLimit.retry": "Cuba lagi",
+  "staffMealNames.label": "Siapa yang makan? (wajib)",
+  "staffMealNames.other": "Lain-lain",
+  "staffMealNames.typeName": "Taip nama",
+  "staffMealNames.required": "Pilih nama untuk setiap hidangan untuk teruskan.",
+  "staffMealNames.saveFailed": "Tidak dapat menyimpan nama staf. Semak sambungan dan cuba lagi."
 }

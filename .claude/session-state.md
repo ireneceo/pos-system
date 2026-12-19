@@ -1,5 +1,20 @@
 ## 현재 작업 상태
 
+### ✅ 완료(개발서버): 스탭밀 주문자 이름 필수 + 주문 화면마다 «Staff Meal · 이름» (작업방 51de33de · 2026-12-19) [Claude Code]
+- Irene «스탭밀 누구건지 이름 안나와 … 필수로 해. 스탭 이름 등록된 거 선택 … 다른 사람이면 other 선택해서 입력 … 무조건 이름 나오게 해. 주문에도» + «live-orders 여기 저기 주문관련에 스탭밀 옆에 이름 다 붙여»
+- 원인(운영 읽기 · 매장 29): 이름은 품목 staff_names 에 대부분 저장돼 있었지만 화면이 안 보여 줬고, 빈 칸도 허용(261219-012 = [["Aidan",""]] · 이름 없는 주문 2건)
+- 고침: 결제 창(한도 끈 매장) 1인분마다 등록 직원 고르기 + «Other» 직접 쓰기(새 StaffMealNamePicker) · 빈 칸이면 Confirm 잠김 · 이름 저장 실패면 결제 안 함 · 분할 결제 스탭밀도 체크한 품목 이름 먼저 저장 / 표시(새 utils/staffMealNames.ts): 라이브 오더 손님 줄·결제수단 칸 · 주문 상세 Name·Payment Method·품목마다 · 대시보드 최근 주문 · 매출 화면 · 결제 완료 창(화면 줄만) · 평면도 테이블·상세 / 4언어 5키 · 한도 켠 매장·서버·인쇄 무변경
+- 검증: API(데모 38 이름 저장·다시 읽기·일부 저장 시 기존 이름 유지) · e2e staff-meal-names-required C·D + staff-meal-limit A·B 4/4 ×3 · 고장주입(이름 잠금 뺌 → C·D 2/2 실패 → 원복) · print-guard 8/8 · design-guard 신규 0 · i18n 오류 0 · 타입 신규 0 · verify-all --full 25/26(mount sweep: 무관한 화면 시간초과 — 실행마다 다른 화면 · 크래시 0 · Fable «이 변경 탓 아님»)
+- Fable gate: 1차 조건부 PASS(조건 ① verify-all ② 메뉴 할인 방 변경과 커밋 분리) → 조건 충족 PASS(마커 d3f0686a9a49)
+- 확인 못 함: 평면도·대시보드·매출 화면 이름 표시는 코드로만 · 분할 결제 스탭밀 이름 저장 화면 시험 없음 · 스탭밀+다른 수단 섞인 주문의 이름 표시 · 오프라인
+- 동작 변화: 오프라인에서 이미 있는 주문을 스탭밀로 결제하면 이름 저장 실패로 막힘(Fable «그대로 둠») · 서버는 이름을 강제하지 않음(화면만)
+- 시험 주문: 데모 38 261220-001 «[확인용] staff meal names»(이름 Ali·Siti·Bob · 결제 전)
+- /개발완료: 이 방 줄만 커밋(LiveOrdersPage·OrderDetailModal·TableDetailPanel·pos.json 4개는 다른 방 미커밋 변경이 섞여 HEAD + 이 방 줄만 올림)
+
+#### 다음 할 일 (이 방 밖 · 확정 아님)
+- 출퇴근 «records» 탭(/attendance?tab=records)이 «네트워크 조용해짐» 기다림에서 시간초과를 두 번 냄(매장 5 sweep · 매장 38) — 화면이 계속 요청을 보내는지 살펴볼 것 (Fable 메모)
+- Fable 권고(통과 조건 아님): 일부 결제된 주문에서 분할을 끄고 스탭밀을 고르면 이미 낸 품목까지 이름을 요구 — 이미 낸 품목은 빼기 · 직원 목록 읽는 동안 이름 칸이 잠깐 보였다 바뀜 → «불러오는 중»만
+
 ### ✅ 완료(개발서버): 0원 청구서 «Confirm» 이 안 눌리는 것처럼 보임 — 오너·매장 청구서 화면 (작업방 ebb5fd83 · 2026-12-19) [Claude Code]
 - Irene «이거 컨펌버튼이 안돼» (TRD-SUP13-20261212-001 · /pos/owner/invoices?tab=to_pay)
 - 원인(운영 읽기): 청구서 1006 은 15:28:02 UTC 에 paid 로 **저장돼 있었음** — 화면이 «All» 목록만 다시 읽어 «Invoices to Pay» 줄이 그대로 남아 «안 됨» 으로 보임. 브랜드·푸드코트는 09-28 F5 에 고쳤는데 오너(Owner/OwnerInvoicesPage.tsx)·매장(Restaurant/InvoicesPage.tsx)엔 안 옮겨졌음
@@ -8,6 +23,82 @@
 - 시험 청구서(확인용): 데모 2 TRD-SUP20-20261219-CHK2 · 데모 38 CHK3·CHK4 (pending · 눌러 볼 것)
 - Fable 안 씀 — 화면 목록 다시 읽기 버그(돈 계산·서버 무변경) · 운영 반영: 다음 배포 때
 - /개발완료: 이 방 파일만 커밋(다른 방 미커밋 변경 그대로)
+
+### ✅ 완료(개발서버): 배포 막음 rb40ea226 풀 준비 — 분류 옮기기 고장주입 + POS 화면 파일 지문 등록 (작업방 de2396cd · 2026-12-17) [Claude Code]
+- ① 628edd406 화면 고장주입: 상위 고를 때 «옮기기» 미리 체크로 되돌려 빌드 → e2e category-move-menus-consent ① 실패(44줄 Received: checked) → 원복(파일 = 커밋본) → 깨끗한 빌드 → 같은 시험 통과
+- ② verify-all --full: 24/26 · 실패 2 = 둘 다 POSTerminalPage 지문 1건 · mount sweep 크래시 0 (Fable 조건 충족)
+- ③ Irene «권고대로»(bless 허락) → check-print-guard --bless → 8/8 · health --category=print 17/17 · bless-log 항목 추가
+- 커밋 없음: manifest·bless-log 작업본만(작업본 manifest 엔 다른 방 미커밋 지문이 섞여 커밋하면 커밋 사본 게이트가 깨짐) · 70b8e14a 기능 커밋·/개발완료는 그 방 몫(남은 것: Fable 판정문 «다음 할 일» 2건 + [최종 확인 필요] 좁은 화면 머리줄)
+- 배포 막음은 이 방이 풀지 않음 — 상황판이 새 배포 준비 방으로 다시 확인
+
+### ✅ 배포 막힘 질문 답 처리 — Irene «권고대로» (작업방 27649413 · 2026-12-17) [Claude Code]
+- 질문: «고치는 방이 ✅ 아닌 보고로 끝남: Waiting for the build + verify-all --full to finish» → 권고 «까닭을 보고 «배포» 를 다시 누르세요» → Irene «권고대로»
+- 이 방은 배포 명령 실행 안 함(배포는 상황판 단추) · 읽기 확인(12-17): print-guard 아직 POSTerminalPage.tsx 지문 1건 남음(manifest 12-15 16:58 그대로) — 다시 눌러도 준비 방이 같은 까닭으로 막을 수 있음. 풀리는 길 = 위 de2396cd «print-guard --bless 허락» 답
+
+#### (이전) ⏸ 배포 준비 — 막음 rb40ea226 (작업방 b40ea226 · 2026-12-17) [Claude Code] → Irene «권고대로»(배포 다시 누르기)
+- 옛 막음 rcc9b277d(health-check 11건: 브랜드 매니저 403 문구 · 발주 cash 8건) → 다시 돌려 그 11건 사라짐(576/577)
+- 남은 실패 1: 인쇄 보호파일 POSTerminalPage.tsx — 70b8e14a «고객 화면 자동 열기» 미커밋(Fable 조건부 PASS · verify-all --full·bless·커밋 안 끝남). 게이트 7 은 작업 폴더를 봐서 배포가 막힘. 커밋 사본은 보호파일 8/8 = 기준 지문
+- 628edd406(분류 옮기기) Fable 권고 «운영 배포 전» 화면 고장주입 + verify-all --full 미완
+- 한 것: 배포 기록 2026-12-15-company-manager.json 에 12-16 커밋 3건 추가(커밋 8fb6267cb) · 화면 버전 6.39 그대로(운영 6.38) · 인스펙션 87/105 신규 0
+- 풀리려면: 70b8e14a 일 마무리(verify-all --full → bless → 커밋) + 분류 옮기기 고장주입·verify-all --full — 같은 빌드 1회에 묶기
+
+### ✅ 완료: AI 테스트(방 28ba1a2f «테이블 관리 카드 영문 문구 한글화») — 통과 1 (작업방 2a0b4d49 · 2026-12-17) [Claude Code]
+- 설정 «테이블 & QR» 탭 «결제 완료 시 테이블 비우기» 설명 = «…평면도에서 해당 테이블을 비웁니다…» PC·폰(크롬 아이폰 흉내) 둘 다 확인 · 오류 0 · 넘침 0 · 코드 변경 없음
+
+### ✅ 완료: «결제 완료 시 테이블 비우기» 설명 «Floor Plan에서» → «평면도에서» (작업방 28ba1a2f · 2026-12-16 · AI 테스트 81470be9 «권고대로») [Claude Code]
+- 고친 것: dev-frontend/public/locales/ko/settings.json 751행 한 줄만 · 개발서버 dev-frontend-build/locales/ko/settings.json 에 같은 파일 복사(차이가 이 한 줄뿐이라 빌드 안 함)
+- 검증: JSON 파싱 OK · i18n:verify 통과(오류 0) · 개발서버 주소에서 새 문구 받아짐
+- 남은 것(이번 범위 밖): ko 에 «Floor Plan» 이 settings.json 2곳 더 · menu.json 1 · walkthrough.json 2
+- Fable 안 씀 — 문구 한 줄
+
+### ✅ 완료: AI 테스트(방 3866e225 «매장 설정 QR 탭») — 문제 1개(«Floor Plan» 영어) Irene «권고대로» → 대기열에 새 일로 넣음 (작업방 81470be9 · 2026-12-16) [Claude Code]
+- 결과: 단추 카드 안 PC·폰 통과 · 외부 QR 저장·새로고침·중복 안내·지우기 정상([확인용-AI] QR 만들고 지움) · 문제 1: ko settings.json `settingsPage.clearTableOnPaymentHelp` 에 «Floor Plan에서»(메뉴는 «평면도»)
+- 고칠 곳: ko settings.json 751행 한 줄만(en·zh·ms 는 이미 메뉴 이름과 같음) · 이 방은 코드 안 고침
+
+### ✅ 완료: SettingsPage.tsx 커밋본 문법 오류 고침 — 커밋 2baf8701f (작업방 cc68b4fe · AI 테스트 0d126101 · 원래 방 3866e225 · 2026-12-16) [Claude Code]
+- 원인: c289ffe6e 에 커밋된 사본만 QR 단추 CSS 세 줄(`white-space: nowrap;`·주석 2줄)이 엉뚱한 자리(타입 정의 뒤·ActionButton 안)에 들어가 파서 414행 오류. 작업 사본은 이미 올바른 자리라 개발서버 화면은 정상, 운영 배포(커밋 사본 빌드)만 막힐 상태였음.
+- 고침: 커밋 사본에서 그 세 줄만 고쳐 커밋(작업 사본·같은 파일의 다른 방 미커밋 변경 무접촉). Babel 파서: 고치기 전 FAIL(414:13) → 뒤 OK. 최근 커밋 36개 코드 파일·json 전부 파싱 검사 → 이 파일 1개만 문제였음.
+- Fable 안 씀 — 단순 문법 오류, 기계로 갈림.
+
+### ✅ 완료: 정책 결정 목록 docs/DECISIONS.md + CLAUDE.md «먼저 짚기» 한 줄 (작업방 a62ad635 · 2026-12-16 · Server 방 COLLAB_GUARD_PLAN 4단계) [Claude Code]
+- 49항목(D1~D49 · 살아 있음 48 · 바뀜 1 = D25→D24 «메뉴 자체가 재고» 매장 쪽 닫힘) — CLAUDE.md·메모리·작업기록에 날짜·원문 있는 것만
+- CLAUDE.md «작업 워크플로우» 머리에 «🧭 먼저 짚기» 한 줄 · 문서만(코드·빌드·배포 없음) · Fable 안 씀(문서 정리)
+- /개발완료: 커밋 ed4483299(이 방 파일만 — CLAUDE.md 다른 방 «문의» 4줄은 커밋에서 뺌) · deploy-isolation 푸시 · 백업 backups/dev-daily/20261216 · 다른 방 미커밋 130여 파일은 그 방 몫이라 그대로 둠
+
+### ✅ 완료(개발서버): 스탭밀 주문 푸시 알림 제목 «Staff meal · 매장» (작업방 dfeff8d2 · 2026-12-16) [Claude Code]
+- Irene «스탭밀은 주문알림 안오게 하던가 스탭밀이라고 표시해줘야지. 주문온걸로 알잖아.» → 두 방법 중 «표시» 를 고름(Opus 의견 — 스탭밀도 주방이 만들고, 한도를 넘은 금액은 실제로 받는 돈이라 알림을 아예 끄면 놓칠 수 있음 · Fable 안 씀: 되돌리기 쉬운 문구 변경)
+- 고친 것: dev-backend/services/orderNotificationService.js — utils/staffMealAllowance.hasStaffMeal(주문) 이면 제목 «Staff meal · 매장»(본문 번호·테이블·금액, 링크, 알림 종류 order_new 는 그대로) · 시험 tests/order-notification-staff-meal.test.js 3건
+- 검증: jest 3/3 · 고장주입(분기 끔 → 1건 실패) · 실데이터 확인(데모 38 스탭밀 주문 → «Staff meal · FOODCOURT CENTRAL», 현금 → «New order ·», 실제 발송은 가짜로 막음) · check-notification-links 0건 · print-guard 8/8 · health 577/577
+- 한계: 결제 없이 주문만 넣고 나중에 Staff Meal 로 결제하면 주문 생길 때 결제수단이 없어 «New order» 로 나감 · 화면 안 «띵» 소리는 그대로(POS 쪽 소리는 🔒 MainLayout)
+- 확인 못 함: 실제 폰 알림 화면(구독 기기 필요)
+- /개발완료: 커밋 8ab3236a4(이 방 파일만 · deploy-isolation 푸시) · 백업 backups/dev-daily/20261216 · 운영 반영: 다음 배포 때
+
+### 진행 중: POS 터미널 고객 화면 자동 열기 켜기/끄기 — Irene «권고대로»(A) 받고 구현 · 빌드 · e2e 끝 · verify-all --full·Fable gate 진행 중 (작업방 70b8e14a · 2026-12-16) [Claude Code]
+- 구현: customerDisplay.ts(처리기) · POSTerminalPage.tsx 35·1461~1462·3377~3425(머리줄 단추만) · pos.json 4언어 3키 · e2e pos-customer-display-toggle.spec.js(3회 2/2)
+- 남은 것: Fable gate 판정 → PASS 면 print-guard --bless(Irene 승인 = 위 A 답) + bless-log 기록 · verify-all 결과
+#### (이전) 답 기다림 내용
+- Irene «포스터미널에서 고객디스플레이 쓸지 말지 선택하게 하자. 너무 불편해 자꾸 뜨고 수정하려면 설정 찾아가야 하고.»
+- 무엇: POS 화면 머리줄 «Customer Display» 단추 옆에 ▾ 메뉴(지금 열기 · POS 켤 때 자동으로 열기 켜기/끄기)를 붙이려면 POSTerminalPage.tsx(🔒 인쇄 보호파일 8개 중 하나)를 고쳐야 함
+- 왜: 인쇄 보호파일 접촉·지문 새 등록(--bless)은 Irene 승인 사항(CLAUDE.md 🔒). 인쇄 블록은 안 건드리고 머리줄 단추 칸만 고침
+- 선택지: A) 고쳐도 됨 → 아래 이어갈 지점 1~3 → Fable 검증 1회 → 지문 등록 / B) 보호파일 안 건드림 → customerDisplay.ts 에서 자동 열기 기본값을 «꺼짐»으로만 바꿈(켜려면 설정 화면) — 단추 옆 선택은 없음
+- Opus 의견: A (Irene 가 원한 «POS 에서 바로 고르기» 는 A 만 됨 · 고칠 곳이 인쇄와 떨어진 머리줄 단추라 위험 낮음)
+- 답이 오면: A → 이어갈 지점 1부터 / B → customerDisplay.ts isAutoOpenEnabled 를 «'1' 일 때만 켜짐»으로 + 설정 화면 문구 확인 → 빌드·검증
+- 한 것(미커밋 · 빌드 안 함): `dev-frontend/src/utils/customerDisplay.ts` tryAutoReopen 의 handler — ① `[data-cd-control]` 안을 누른 것은 자동 열기로 안 침 ② 기다리는 사이 자동 열기를 껐으면 안 엶. 혼자서도 깨지지 않는 상태(호출하는 곳 변경 없음)
+- 이어갈 지점(설계 — Opus 의견, Fable 안 씀: 화면 작은 변경):
+  1. POSTerminalPage.tsx(🔒 인쇄 보호파일 — 헤더 단추 칸만, 인쇄 블록 무접촉) 1460줄 근처에 `const [cdAuto, setCdAuto] = useState(isAutoOpenEnabled())` · 3374~3390 고객 화면 단추를 `<span data-cd-control style={{display:'inline-flex',gap:4}}>` 로 감싸고 점 표시는 cdAuto 로 · 바로 옆에 공용 `OverflowMenu`(triggerSize 38, ▾) 항목: «Open now»(openCustomerDisplay) · «✓ Open automatically when POS starts»(켜짐일 때 ✓ 아이콘·indicator, 누르면 setAutoOpenEnabled(!cdAuto)+setCdAuto)
+  2. pos.json 4언어 키: terminal.customerDisplayOptions / customerDisplayOpenNow / customerDisplayAutoOpen (en·ko·zh·ms)
+  3. 검증: 빌드 1회 → POS 화면에서 끄기 누를 때 창 안 뜸 · 다시 켜면 다음 진입 때 뜸 · 설정 화면 체크와 같은 값 · print-guard 는 POSTerminalPage 1건 뜸 → 인쇄 블록 무접촉 diff 로 Fable gate 1회 → Irene 에게 지문 등록 승인 질문(Fable 권고 붙여) · design-guard · i18n:verify
+- FloorPlan 쪽 같은 단추는 건드리지 않음(지목된 POS 터미널만)
+
+### ✅ 완료(개발서버): K-DINE IOI(운영 매장 29) 세트 SET1·SET2 «50%⬇» 로 옮겨짐 — Fable 원인 판정 + 재발 방지 (작업방 f0f882c1 · 2026-12-16) [Claude Code]
+- 결과: Fable 완료 검증 조건부 PASS(개발서버 범위) · e2e 3회 연속 2/2 · 운영 매장 29 는 05:22 UTC 매장 화면에서 974·975 → Combo SET 로 되돌려짐(운영 읽기 확인) · 50%⬇ 시간 제한은 apply_to mobile 로 바뀜
+- 다음 할 일(운영 배포 전 · Fable 권고): ① 마지막 프론트 빌드에 묶어 화면 고장주입 1회(move_menus 기본 true 로 → e2e category-move-menus-consent ① 실패 확인 → 원복) ② verify-all --full
+- 확인 못 함: Irene «편집 들어가도 카테고리 없고» — 개발에서 재현 안 됨(세트 편집 창 Category 칸은 그 분류를 보여 줌) · 운영 이름 바이트 일치 확인 · 원인 미확정 → 다시 보이면 메뉴 이름·시각 받아 추적
+- Irene «내가 콤보 설정 뺐어. 50% 카테고리를 설정했었는데 왜 이렇게 되었어? … 편집 들어가도 카테고리 없고. 다 오류 투성이야. 제대로 fable 검토 해»
+- Fable 판정(원인 확정): 12-14 11:14:22 «50%⬇» 를 상위 «Combo SET» 밑에 만들 때 «상위 메뉴 옮기기» 가 미리 체크돼 있어 세트 2개 일괄 이동(categories.js POST · 메뉴 기록 없음) → 8초 뒤 상위 «없음» 으로 바꿔도 메뉴는 안 돌아옴 → 그 분류 시간 제한(20:27~22:00 both)이 세트까지 끔. 근거: activity_logs 38919 changes.after.parent_id=null · 974 updatedAt 같은 초 · 개발 38 재현
+- 운영 지금: 시간 제한 [] (Irene 05:14 UTC 뺌) → 세트 팔림, 위치만 «50%⬇». 되돌리기 = 메뉴 관리에서 SET1·SET2 Category «Combo SET» (Irene/매장) · 운영 쓰기 안 함
+- 개발 수정(Fable 최소안): CategoryManagementPage.tsx move_menus 기본 false + 상위에 메뉴 있으면 체크 전 Create/Update 잠김 + 경고 문구 + 상위 «없음» 시 «메뉴는 그대로 남음» 안내 · menu.json 4언어 2키 · categories.js POST/PUT 기록에 moved_from·moved_count·moved_product_ids·before.parent_id
+- 검증: API 실호출(체크 없이 400 · 체크 201 moved 2 · 기록 ids 일치 · 원복) · i18n 통과 · print-guard 8/8 · design-guard 신규 0 · 빌드는 메모리 자리 대기 → e2e/category-move-menus-consent.spec.js(편집 창 분류 칸 «50%⬇» 표시 확인 포함) → $CLAUDE_JOB_DIR/tmp/restore.js 로 데모 38 원복
 
 ### ✅ 완료(개발서버): 매장 설정 «테이블 & QR» 탭 — 단추 배치 + 영어 문구 번역 (작업방 3866e225 · 2026-12-16) [Claude Code]
 - 출처: AI 테스트 묶음(0e67afc5) 문제 · Irene «응. 인쇄 방식이나 출력 문제될 여지 없는 거면 해»
@@ -339,6 +430,7 @@
 - ✅ 안드로이드 앱 알림(FCM) — Play 내부 테스트 0.5.0 출시(12-13) · 운영 FCM 열쇠·.env 2줄 들어감(12-13 Irene 명령 · isConfigured true · 운영 /api/health 200) · 남은 것: 폰 확인(Irene 판단) → 다음 배포(방침 알림 토큰 문장) 뒤 Data safety 제출 → 프로덕션 트랙 · google-services.json 은 /개발완료 때 커밋 (작업방 bcb7da43)
 
 ### 다음 확정 작업
+- 배포 전 마지막 프론트 빌드에 묶어: 분류 옮기기 화면 고장주입 1회(CategoryManagementPage move_menus 기본 true 로 → e2e category-move-menus-consent ① 실패 확인 → 원복) + verify-all --full [f0f882c1 Fable 지시]
 - 배포 준비 방: 운영 읽기 — status=shipped · 안 보낸 물건 줄 0 건수·청구서 유무(0 아니면 Fable 판정) [b8d2fd1e Fable 지시]
 - 배포 준비 방: 운영 읽기 1회 — 브랜드 1·2·13 owner_id 같은지 · withmin1 모자·대기 초대(다르면 Irene 보고에 «카드가 회사별로 갈림») [cdc3d1e5 Fable 지시]
 - 매니저 «수정»(PUT /api/brands/:id/staff/:userId) 길이 초과 시 4칸 모두 500 «Data too long» — POST 와 같은 검사를 공용 함수로 묶어 PUT 에도(Fable 권고 · 작은 수정이라 Fable 재호출 불필요) [eb65eabd 실측]
@@ -353,6 +445,39 @@
 - 알림 health-check 2건이 시작 때 데모 기기 알림 스위치를 켰다 되돌리게(85fcc822)
 
 ### 작업방별 기록
+### ✅ 완료 (2026-12-20 00:00 점검 · 실행 2026-12-19 16:00 UTC) — 정기 점검 12/20 /개발시작 (개발완료 건너뜀) [Claude Code · 백그라운드 작업방 e7f11233]
+- 개발완료 건너뜀: 같은 폴더에서 일하는 방 있음 — 51de33de «스탭밀 주문자 이름 필수화»(pid 2847014 · working) · 어제 점검 뒤 새 커밋 1(5066531fe 0원 청구서 Confirm — ebb5fd83 가 /개발완료로 이미 커밋)
+- 운영 문의(확인 2026-12-19 16:00 UTC · 읽기만): inquiry-probe 0건 · 14일 새 시스템 문의·후속 글 0(전체 25 · 열린 것 0) · 랜딩 미처리·14일 새 것 0 · 매장↔브랜드 운영 문의 in-progress 1·closed 4(같음) · 상황판 «들어온 문의» 0건 올림(200)
+- 인쇄 지킴이(마지막 15:07 UTC success): 새 2 · 계속 5 · 풀림 0
+  - 새: 29 print_failures critical(12-19 08:07 · LAN 192.168.0.160 «failed» 5 · 기본 프린터 없음 1 · 시험 인쇄 1 · 주문 13 · 확인 15 · 앱 성공 50 · 마지막 성공 13:38 UTC · 밀린 것 0) · 28 multi_auto_print(12-19 14:07 다시 열림 · 앱 0.3.4 + 브라우저 RawBT)
+  - 계속: 28 print_failures critical(PRINTER_NOT_FOUND «기본 프린터» 7 · 주문 11 전부 확인 · 마지막 성공 12:04 UTC) · 28·29 old_app 0.3.4 · 29 multi_auto_print(기기 3) · 8 multi_auto_print(오탐 후보)
+  - unprinted_orders 없음 · still_waiting 0 → 손님 주문 누락 근거 없음
+- 개발시작 분기 A: 진행 중 = POS 고객 화면 자동 열기(70b8e14a — 기능 커밋·/개발완료 남음) · 매장 메뉴 발주 빼기(8d9b6959) · 매니저 보기만/수정까지(cbb2a649) · 앱 알림(폰 확인 → 배포 뒤 Data safety) · 다음 확정 작업 = 배포 준비 방 운영 읽기 2건 · 매니저 «수정» 길이 초과 500 → 400
+### ✅ 완료 (2026-12-19 00:00 점검 · 실행 2026-12-18 16:00 UTC) — 정기 점검 12/19 /개발시작 (개발완료 건너뜀) [Claude Code · 백그라운드 작업방 e6526369]
+- 개발완료 안 함 — 미완 변경 있음: 같은 폴더 일하는 방 없음(pid 있는 working 은 이 방뿐) · 마지막 커밋 8fb6267cb(12-17 06:44 UTC) 뒤 새 커밋 0 · 미커밋 141줄 = 작업기록 «진행 중» 일들(70b8e14a POS 고객 화면 자동 열기 — 기능 커밋·/개발완료 남음 · 8d9b6959 매장 메뉴 발주 빼기 · cbb2a649 매니저 보기만/수정까지) · 어제 점검 뒤 바뀐 것은 print-guard manifest·bless-log(de2396cd)와 작업기록뿐
+- 운영 문의(확인 2026-12-18 16:00 UTC · 읽기만): inquiry-probe 0건 · 14일 새 시스템 문의·후속 글 0(마지막 문의 09-17 · 열린 것 0) · 랜딩 미처리·14일 새 것 0 · 매장↔브랜드 운영 문의 in-progress 1·closed 4(같음) · 상황판 «들어온 문의» 0건 올림(200)
+- 인쇄 지킴이(마지막 15:07 UTC success): 새 0 · 계속 5 · 풀림 1
+  - 풀림: 28 multi_auto_print(12-17 04:07 → 12-18 04:07)
+  - 계속: 28 print_failures critical(PRINTER_NOT_FOUND «기본 프린터» 19건 · 주문 36 · 확인 37 · 앱 성공 147 · 마지막 성공 12-18 11:48 UTC · 밀린 것 0) · 28·29 old_app 0.3.4 · 29 multi_auto_print(기기 4) · 8 multi_auto_print(오탐 후보)
+  - unprinted_orders 없음 → 손님 주문 누락 근거 없음
+- 개발시작 분기 A: 진행 중 = POS 고객 화면 자동 열기(70b8e14a — bless 끝, 기능 커밋·/개발완료 남음) · 매장 메뉴 발주 빼기(8d9b6959) · 매니저 보기만/수정까지(cbb2a649) · 앱 알림(폰 확인 → 배포 뒤 Data safety) · 다음 확정 작업 = 배포 준비 방 운영 읽기 2건 · 매니저 «수정» 길이 초과 500 → 400
+### ✅ 완료 (2026-12-18 00:00 점검 · 실행 2026-12-17 16:00 UTC) — 정기 점검 12/18 /개발시작 (개발완료 건너뜀) [Claude Code · 백그라운드 작업방 ffa8ffb9]
+- 개발완료 건너뜀: 같은 폴더에서 일하는 방 있음 — de2396cd «배포 막힘 풀기»(pid 1289745 · print-guard --bless 이어가기) · 미커밋 140줄은 그 방·진행 중 일 몫
+- 운영 문의(확인 2026-12-17 16:01 UTC · 읽기만): inquiry-probe 0건 · 14일 새 시스템 문의·후속 글 0(마지막 문의 09-17 · 열린 것 0) · 랜딩 미처리 0 · 매장↔브랜드 운영 문의 in-progress 1·closed 4(같음) · 상황판 «들어온 문의» 0건 올림(200)
+- 인쇄 지킴이(마지막 15:07 UTC success): 새 1 · 계속 5 · 풀림 1
+  - 새: 28 multi_auto_print(12-17 04:07 다시 열림 · 앱 0.3.4 + 브라우저 RawBT)
+  - 풀림: 29 print_failures(12-17 07:07 · diag_test_print 뿐이었음)
+  - 계속: 28 print_failures critical(PRINTER_NOT_FOUND «기본 프린터» 6건 · 주문 32 전부 확인됨 · 앱 성공 127 · 마지막 성공 12-17 11:52 UTC) · 28·29 old_app 0.3.4 · 29 multi_auto_print(기기 3) · 8 multi_auto_print(오탐 후보)
+  - unprinted_orders 없음 → 손님 주문 누락 근거 없음
+- 개발시작 분기 A: 진행 중 = POS 고객 화면 자동 열기(70b8e14a — bless 는 de2396cd 가 이어감) · 앱 알림(폰 확인 → 배포 뒤 Data safety) · 다음 확정 작업 = 분류 옮기기 화면 고장주입+verify-all --full(de2396cd 가 끝냄 — 기록상 통과) · 배포 준비 방 운영 읽기 2건 · 매니저 «수정» 길이 초과 500 → 400
+### ✅ 완료 (2026-12-17 00:00 점검 · 실행 2026-12-16 16:00 UTC) — 정기 점검 12/17 /개발시작 (개발완료 건너뜀) [Claude Code · 백그라운드 작업방 2d53ca6b]
+- 개발완료 건너뜀: 같은 폴더에서 일하는 방 있음 — 81470be9(AI 테스트 QR 탭 · pid 539239) · 2a0b4d49(AI 자동 테스트 · pid 618432) · 미커밋 140줄은 그 방들·진행 중 일 몫
+- 운영 문의(확인 2026-12-16 16:00 UTC · 읽기만): inquiry-probe 0건 · 14일 새 시스템 문의·후속 글 0(마지막 문의 09-17) · 랜딩 미처리 0(마지막 03-11) · 매장↔브랜드 운영 문의 in-progress 1·closed 4(같음) · 상황판 «들어온 문의» 0건 올림(200)
+- 인쇄 지킴이(마지막 15:07 UTC success): 새 0 · 계속 6 · 풀림 1
+  - 풀림: 28 multi_auto_print(12-15 14:07 → 12-16 14:07)
+  - 계속: 28 print_failures critical(PRINTER_NOT_FOUND «기본 프린터» 10건 · 주문 38 · 앱 성공 151 · 마지막 성공 12-16 12:20 UTC) · 29 print_failures warn(이제 diag_test_print 2건 · 앱 실패 0) · 28·29 old_app 0.3.4 · 29 multi_auto_print(기기 4) · 8 multi_auto_print(오탐 후보)
+  - unprinted_orders 없음 → 손님 주문 누락 근거 없음
+- 개발시작 분기 A: 진행 중 = POS 고객 화면 자동 열기 켜기/끄기(70b8e14a · verify-all --full·Fable gate 남음) · 매장 메뉴 발주 빼기(8d9b6959) · 매니저 보기만/수정까지(cbb2a649) · 앱 알림(폰 확인 → 배포 뒤 Data safety) · 다음 확정 작업 = 분류 옮기기 화면 고장주입+verify-all --full(f0f882c1) · 배포 준비 방 운영 읽기 2건 · 매니저 «수정» 길이 초과 500 → 400
 ### ✅ 완료 (2026-12-16 00:00 점검 · 실행 2026-12-15 16:00 UTC) — 정기 점검 12/16 /개발시작 (개발완료 건너뜀) [Claude Code · 백그라운드 작업방 92fcc1fe]
 - 개발완료 안 함 — 미완 변경 있음: 같은 폴더 일하는 방 없음(working 은 이 방뿐) · 마지막 개발완료 f39a4121b 뒤 미커밋 93파일 = 작업기록 «진행 중» 일들(ffd7a7b8 메뉴 할인 POS · 8d9b6959 매장 메뉴 발주 빼기 — verify-all --full·Fable 완료 검증 남음 · cbb2a649 매니저 쓰기 막기) + «답 기다림» print-guard --bless(75cdb2f5)
 - 운영 문의(확인 2026-12-15 16:00 UTC · 읽기만): inquiry-probe 0건 · 14일 새 시스템 문의·후속 글 0 · 랜딩 미처리 0 · 매장↔브랜드 운영 문의 in-progress 1·closed 4(같음) · 상황판 «들어온 문의» 0건 올림(200)

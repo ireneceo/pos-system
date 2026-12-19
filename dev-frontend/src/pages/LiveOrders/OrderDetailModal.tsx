@@ -6,6 +6,7 @@ import TableMoveTrail from './TableMoveTrail';
 import { formatCurrency } from '../../utils/currency';
 import { stripStaffNs } from '../../utils/staffName';
 import { formatPaymentDisplay } from '../../constants';
+import { staffMealNames, withStaffMealNames, itemStaffNames, isStaffMealOrder } from '../../utils/staffMealNames';
 import { formatDateTime as formatDateTimeUtil } from '../../utils/timezone';
 import { generateHTMLBill, generateHTMLKitchenTicket, tagTicketWithStations, getPrinterSettings } from '../../utils/billPrint';
 import { DbOrder } from './types';
@@ -472,7 +473,14 @@ const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
             <SectionTitle>{t('orders:liveOrdersPage.customerInformation')}</SectionTitle>
             <DetailRow>
               <DetailLabel>Name:</DetailLabel>
-              <DetailValue>{selectedOrder.customer_name || 'Guest'}</DetailValue>
+              {/* 2026-12-19 Irene «무조건 이름 나오게 해. 주문에도» — 스탭밀은 먹은 직원 이름(손님 이름이 따로 있으면 같이) */}
+              <DetailValue>{(() => {
+                const names = staffMealNames(selectedOrder);
+                const cust = selectedOrder.customer_name || 'Guest';
+                if (!names.length) return cust;
+                const generic = ['guest', 'walk-in customer', 'mobile guest'].includes(String(cust).trim().toLowerCase());
+                return generic ? names.join(', ') : `${cust} (${names.join(', ')})`;
+              })()}</DetailValue>
             </DetailRow>
             {selectedOrder.customer_phone && (
               <DetailRow>
@@ -574,7 +582,7 @@ const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
             </DetailRow>
             <DetailRow>
               <DetailLabel>Payment Method:</DetailLabel>
-              <DetailValue>{formatPaymentDisplay(selectedOrder.payment_method, (selectedOrder as any).card_type, paymentSettings || undefined)}</DetailValue>
+              <DetailValue>{withStaffMealNames(formatPaymentDisplay(selectedOrder.payment_method, (selectedOrder as any).card_type, paymentSettings || undefined), selectedOrder)}</DetailValue>
             </DetailRow>
             <DetailRow>
               <DetailLabel>Payment Status:</DetailLabel>
@@ -763,6 +771,11 @@ const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                         {item.options && item.options.length > 0 && (
                           <ItemOptions>
                             {Array.isArray(item.options) ? item.options.join(', ') : item.options}
+                          </ItemOptions>
+                        )}
+                        {isStaffMealOrder(selectedOrder) && itemStaffNames(item).length > 0 && (
+                          <ItemOptions style={{ color: '#DC2626', fontWeight: 600 }}>
+                            {t('orders:liveOrdersPage.staffMeal')} · {itemStaffNames(item).join(', ')}
                           </ItemOptions>
                         )}
                         {Array.isArray(item.set_components) && item.set_components.length > 0 && (

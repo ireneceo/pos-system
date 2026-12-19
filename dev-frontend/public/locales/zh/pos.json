@@ -288,5 +288,10 @@
   "staffMealLimit.blockedPartial": "该订单已部分付款，不能使用有限额的员工餐。",
   "staffMealLimit.loading": "正在加载员工列表...",
   "staffMealLimit.loadFailed": "无法加载员工列表。请检查网络后重试。",
-  "staffMealLimit.retry": "重试"
+  "staffMealLimit.retry": "重试",
+  "staffMealNames.label": "谁用餐？（必填）",
+  "staffMealNames.other": "其他",
+  "staffMealNames.typeName": "输入姓名",
+  "staffMealNames.required": "请为每一份选择姓名后再继续。",
+  "staffMealNames.saveFailed": "无法保存员工姓名。请检查连接后重试。"
 }

@@ -145,13 +145,24 @@
 | `routes/manager-sales.js` `/sales-summary`·`/reports-summary` | 전부 스탭밀 주문은 통째로 건너뜀 · 품목 매출 × f · 품목 수량 그대로 |
 | 화면 `pages/FloorPlan/FloorPlanStatsBar.tsx` — 플로어플랜 숫자줄 Sales/Avg/Max | 라이브오더와 같은 서버 값(counts `data.data.statistics`)을 그대로 씀. 건수·«≥RM n %»·서빙 시간은 주문 목록 그대로 |
 | 화면 `utils/brandPerformanceMath.ts` — 브랜드 Performance «Order Value» | `staffMealExcludedAmount`(서버 `revenueShare` 와 같은 식 · 주문 피드에 두 칸 있음). 건수 `orderValueCount` 는 주문 수 그대로(라이브오더 `orderCount` 와 같음) |
+| `routes/brands-core.js` `/franchise-map` · `routes/foodcourts-core.js` `/tenancy-map` — 지도 «Sales (30d)»·색 세기 (2026-12-15 추가 · 12-12 목록에서 빠졌던 곳) | `REVENUE_SQL` 합 · 건수는 `FULL_STAFF_MEAL_SQL` 빼고 |
 | 저장된 일별 통계 과거분 | `scripts/migrate-daily-stats-exclude-staff-meal.js`(registry deploy · 스탭밀 있던 날의 **이미 있는 행만**, 값이 다를 때만 고침 · 멱등) |
+| **화면 공용 `utils/orderRevenue.ts`** (2026-12-15 Irene «모든 역할 모든 통계 체크») | `orderRevenueShare`·`orderRevenueAmount`(서버 `revenuePart` 와 같은 식 — jest `utils/__tests__/orderRevenue.test.ts` 가 서버 함수와 대조) · `isSalesOrder` = `isRevenueOrder` + 전부 스탭밀 아님. 돈 세는 화면은 이것만 쓴다 |
+| 브랜드 Performance Revenue·Avg·Max·Growth·Orders·Customers·Fulfillment (`brandPerformanceMath.ts`) | 매출 주문 = `isSalesOrder` · 금액 = `orderRevenueAmount` (`staffMealExcludedAmount` 는 이제 그 별칭) |
+| `BrandReportsPage`·`FoodcourtReportsPage`·`OwnerReportsPage` | `revenueOrders` = `isSalesOrder` · 총매출/평균 = `orderRevenueAmount` 정확한 합 ÷ 매출 주문 수(푸드코트·오너는 예전에 차트 반올림 합 ÷ 전체 주문 수였음) · 품목·분류 매출 × f · 품목 수량 그대로 · 시간대표 매출 칸도 매출 주문만. 총 주문 수·이행률·시간대 건수는 활동 지표라 그대로 |
+| `OwnerPerformance.tsx` | 같은 정의(예전 `completed` 만 → 완료+서빙) · 주문을 이전 기간부터·전부(`limit=0`) 받음 — 예전엔 기본 50건만 받고 이전 기간을 안 받아 Growth 가 늘 0 기준 |
+| `BrandManagerDashboard`·`FoodcourtManagerDashboard` 오늘·이달 매출 | `isSalesOrder ? orderRevenueAmount : 0` · 주문을 이달 범위로 전부 받음(예전 기본 50건 · 취소 포함 합) |
+| `routes/restaurants-crud.js` GET `/`·`/manager/:id` «오늘 매출» · `routes/owner.js` `/dashboard`·`/statistics/compare`·`/restaurants/:id/stats` · `brands-plans.js`/`foodcourts-plans.js` `/sales-trend` | SQL 은 `REVENUE_SQL` 합 · 건수 `CASE WHEN FULL_STAFF_MEAL_SQL THEN 0 ELSE 1` · JS 는 `revenuePart`(두 칸 attributes 에 넣음). owner·sales-trend 의 상태 기준(취소·환불만 뺌)은 그대로 |
 
-**아직 안 바꾼 곳 (스탭밀 포함 상태 · 다음 작업):** 브랜드 Performance 의 Revenue·Avg·Max·Growth · `BrandReportsPage` · `FoodcourtReportsPage` · `OwnerReportsPage` — `isRevenueOrder`(`utils/orderRevenue.ts`)로 고른 주문의 `total_amount` 를 화면에서 그대로 더함. 네 화면을 한 번에(`orderRevenue.ts` 에 금액 함수 하나) 고쳐야 서로 안 어긋남. 그때까지 브랜드 Performance 의 Revenue 가 Order Value 보다 스탭밀만큼 크게 보일 수 있음(Fable 재판정 2026-12-12).
+**화면에서 안 쓰는 곳(안 고침 · 2026-12-15 확인):** `routes/admin-analytics.js`(프론트 호출 없음) · `routes/orders-views.js` `/analytics/sales`(호출 없음) · `pages/Dashboard/DashboardContent.tsx`(어디서도 안 불림). 쓰게 되면 같은 함수로.
 
 이번에 일부러 안 바꾼 것(사실만): 대시보드·일별 통계는 `completed` 만 세고 Reports·매니저는 `completed+served` — 상태 기준 차이는 그대로. 스케줄러·`/sales-chart` 는 삭제 주문(`is_deleted`)을 안 거름 — 그대로. 라이브오더 «≥RM n %» 칸(화면 계산)은 주문 금액 그대로.
 
-**이 작업에서 정의를 바꾸지 않는 곳(기존 사실 — 확인만):** 급여용 매장 매출(`utils/payrollFacts.js`) · 브랜드/푸드코트 요금 계산(`brands-plans.js`·`foodcourts-plans.js`) · 식재료비 보고(`services/foodCostReport.js`) · 몰 매출 보고는 코드에 스탭밀 제외 조건이 보이지 않는다(검색 기준 — 깊이 확인 못 함). 섞인 주문도 지금처럼 전액으로 읽힌다. 바꾸려면 별도 결정.
+**돈 계산 기준 (2026-12-15 Irene «권고대로 진행해 줘» · Fable 권고 A·B 바꿈 · C·D 그대로):**
+- A **바꿈** — 비율(%) 요금 매출 기준: `brands-plans.js`·`foodcourts-plans.js` `/revenue`·`invoice-preview`·`generate-invoices`·`/subscriptions` · `services/invoiceScheduler.js` · `contracts.js` billing-preview `revenue30d` → `REVENUE_SQL` 합(건수는 `FULL_STAFF_MEAL_SQL` 빼고). 상태·기간 조건은 그대로. 이미 발행된 청구서는 다시 계산하지 않는다.
+- B **바꿈** — 급여 Shop Sales `utils/payrollFacts.js` `shopSalesCents` → `REVENUE_SQL` 합. 마감된 달은 snapshot(`frozen`) 그대로 · 손 덮어쓰기 그대로.
+- C **그대로** — 식재료비 % 분모(`services/foodCostReport.js`): 스탭밀 재료 원가가 원가 쪽에 들어 있어 분모만 빼면 % 가 부풀음. 바꾸려면 스탭밀 원가 분리 설계와 같이.
+- D **그대로** — IOI 몰 매출 보고(`services/mallSalesService.js`): 임대 계약의 매출 정의를 따른다. 계약서에 «직원 식사 제외» 가 확인되면 그때.
 
 ---
 
@@ -215,3 +226,13 @@
 - 있는 주문에서 이름을 먼저 저장한 뒤 결제가 실패(단말기 거절 등)하고, 캐셔가 Staff Meal 을 떠나 일반 수단으로 전액 받으면: 서버는 남은 이름을 보고 회사 부담을 쪼갬 → 매출이 회사 부담만큼 적게 잡히고 현금이면 마감 때 초과로 보임(§4-2 조건 그대로의 귀결).
 - 결제 설정 저장은 `staffMeal` 객체를 통째로 바꾼다(guard 는 수단 단위 보존) — 옛 번들 화면이 `limit` 없이 저장하면 한도가 꺼질 수 있음(실측 안 함).
 
+
+---
+
+## 9. 이름 필수 + 주문 화면 이름 표시 (2026-12-19 · 작업방 51de33de · Fable gate 조건부 PASS)
+- Irene «스탭밀 누구건지 이름 안나와 … 필수로 해. 스탭 이름 등록된 거 선택하게 해줘. 그리고 다른 사람이면 other 선택해서 입력하게 해주고. 그리고 무조건 이름 나오게 해. 주문에도» · «여기 저기 주문관련에 스탭밀 옆에 이름 다 붙여»
+- **한도 끈 매장**도 1인분마다 이름 필수: `StaffMealNamePicker` — 등록 직원(`GET /api/orders/staff-meal/staff`, 한도 켠 매장과 같은 목록) + «Other» 직접 쓰기. 목록을 못 읽으면 이름 칸만. 빈 칸이 있으면 Confirm 잠김(`staffMealNamesComplete`). 이미 있는 주문은 이름 저장 실패 = 결제 안 함. 분할 결제로 스탭밀을 낼 때는 체크한 품목 이름을 먼저 저장.
+- **한도 켠 매장**은 그대로(D5 — 목록에서만, Other 없음).
+- 이름 읽기 단일 소스: 화면 `utils/staffMealNames.ts`(`staffMealNames`·`withStaffMealNames` — 스탭밀 주문일 때만 · 품목 `staff_names`, 옛 `staff_name`).
+- 서버는 이름을 강제하지 않는다(화면만 막음) — 서버 강제는 결제 길 변경이라 따로.
+- 영수증·빌·주방 티켓 인쇄 무변경(🔒).

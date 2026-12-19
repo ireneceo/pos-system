@@ -16,6 +16,7 @@ import { useSetupStatus } from '../../hooks/useSetupStatus';
 import { formatCurrency } from '../../utils/currency';
 import { formatDateTime } from '../../utils/timezone';
 import { formatPaymentDisplay } from '../../constants';
+import { withStaffMealNames } from '../../utils/staffMealNames';
 import { useTranslation } from 'react-i18next';
 import { statusLabel } from '../../utils/statusLabel';
 import { useRoleDisplayName } from '../../utils/roleDisplay';
@@ -1050,7 +1051,7 @@ const RestaurantDashboard: React.FC = () => {
                       <DataTableCell align="right" data-label={t('settings:restaurantDashboard.amount')}>
                         <Amount>{formatCurrency(parseFloat(order.total_amount || 0), selectedCurrency)}</Amount>
                         <PaymentMethod isPending={order.payment_status === 'pending'}>
-                          {order.payment_status === 'pending' ? statusLabel(t, 'pending') : formatPaymentDisplay(order.payment_method, (order as any).card_type, paymentSettings || undefined)}
+                          {order.payment_status === 'pending' ? statusLabel(t, 'pending') : withStaffMealNames(formatPaymentDisplay(order.payment_method, (order as any).card_type, paymentSettings || undefined), order)}
                         </PaymentMethod>
                       </DataTableCell>
                     </DataTableRow>

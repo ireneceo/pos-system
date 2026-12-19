@@ -14,6 +14,7 @@ import { printBillViaRawBT, printKitchenTicketViaRawBT } from '../../utils/billP
 import { formatDateTime as formatDateTimeUtil } from '../../utils/timezone';
 import { formatCurrency } from '../../utils/currency';
 import { formatPaymentDisplay } from '../../constants';
+import { withStaffMealNames } from '../../utils/staffMealNames';
 
 // Global print styles
 const PrintStyles = createGlobalStyle`
@@ -402,7 +403,7 @@ const OrderCompleteModal: React.FC<OrderCompleteModalProps> = ({
           )}
           <DetailRow>
             <DetailLabel>{t('pos:orderComplete.paymentMethod', 'Payment Method')}</DetailLabel>
-            <DetailValue>{formatPaymentDisplay(orderData.paymentMethod, orderData.cardType, paymentSettings || undefined)}</DetailValue>
+            <DetailValue>{withStaffMealNames(formatPaymentDisplay(orderData.paymentMethod, orderData.cardType, paymentSettings || undefined), { payment_method: orderData.paymentMethod, items: orderData.items })}</DetailValue>
           </DetailRow>
           {orderData.paymentMethod === 'cash' && (
             <>

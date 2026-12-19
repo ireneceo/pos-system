@@ -8,6 +8,7 @@ import { useOrders } from '../../contexts/OrderContext';
 import { useStore } from '../../contexts/StoreContext';
 import { formatCurrency } from '../../utils/currency';
 import { formatPaymentDisplay } from '../../constants';
+import { staffMealNames } from '../../utils/staffMealNames';
 import { getTodayInTimezone, getDateInTimezone, formatDateTime } from '../../utils/timezone';
 import { Tabs, Tab } from '../../components/Common/TabComponents';
 import DateRangeField from '../../components/Common/DateRangeField';
@@ -638,6 +639,8 @@ const SalesPage: React.FC = () => {
           total: order.total || 0,
           paymentMethod: (order.paymentMethod as SalesTransaction['paymentMethod']) || 'cash',
           cardType: (order as any).card_type || (order as any).cardType || null,
+          // 2026-12-19 Irene «스탭밀 옆에 이름 다 붙여»
+          staffMealNames: staffMealNames({ payment_method: order.paymentMethod, staff_meal_amount: (order as any).staff_meal_amount, items: order.items }),
           status: 'completed' as const
         };
       })
@@ -1560,6 +1563,7 @@ const SalesPage: React.FC = () => {
 
                     <PaymentBadge method={transaction.paymentMethod}>
                       {formatPaymentDisplay(transaction.paymentMethod, transaction.cardType, paymentSettings || undefined)}
+                      {(transaction as any).staffMealNames?.length ? ` · ${(transaction as any).staffMealNames.join(', ')}` : ''}
                     </PaymentBadge>
                     
                     <StatusBadge status={transaction.status}>

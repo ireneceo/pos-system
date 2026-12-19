@@ -29,6 +29,7 @@ import { isOfflineMainPos } from '../../utils/offlineMainPos';
 import { voidTerminalForOrder, getTerminalApprovals, approvalsTotal } from '../../utils/terminalVoid';
 // 타임아웃 있는 fetch(기존 유틸 재사용) — 무한대기로 버튼이 영구 잠기는 것 방지. 신규 유틸 만들지 않음.
 import { fetchWithTimeout } from '../../utils/offlineOrderQueue';
+import { withStaffMealNames } from '../../utils/staffMealNames';
 // Helper: payment_proof 호환 — { current, history } 구조 또는 기존 단일 객체 모두 지원
 const getProofCurrent = (proof: any): any => {
   if (!proof) return null;
@@ -1583,7 +1584,7 @@ const TableDetailPanel: React.FC<TableDetailPanelProps> = ({
         <div style={{ marginBottom: '16px' }}>
           <div style={{ fontSize: '14px', color: 'var(--pos-text-muted, #4B5563)', marginBottom: '6px' }}>Order: <strong style={{ color: 'var(--pos-text, #0A2540)' }}>#{statusInfo?.orderNumber}</strong></div>
           <div style={{ fontSize: '14px', color: 'var(--pos-text-muted, #4B5563)', marginBottom: '6px' }}>Amount: <strong style={{ color: 'var(--pos-text, #0A2540)' }}>{getCurrencySymbol(currency)} {statusInfo?.totalAmount?.toFixed(2)}</strong></div>
-          <div style={{ fontSize: '14px', color: 'var(--pos-text-muted, #4B5563)' }}>Method: <strong style={{ color: 'var(--pos-text, #0A2540)' }}>{statusInfo?.paymentMethod}</strong></div>
+          <div style={{ fontSize: '14px', color: 'var(--pos-text-muted, #4B5563)' }}>Method: <strong style={{ color: 'var(--pos-text, #0A2540)' }}>{withStaffMealNames(String(statusInfo?.paymentMethod || ''), { payment_method: statusInfo?.paymentMethod, items: statusInfo?.orderItems })}</strong></div>
         </div>
 
         <div style={{ borderTop: '1px solid var(--pos-border, #C7CED6)', paddingTop: '16px' }}>

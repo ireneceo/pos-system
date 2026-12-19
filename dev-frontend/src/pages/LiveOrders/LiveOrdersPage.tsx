@@ -12,6 +12,7 @@ import { OrdersRealtimeProvider, useOrdersRealtime } from '../../contexts/Orders
 import { formatCurrency } from '../../utils/currency';
 import { stripStaffNs } from '../../utils/staffName';
 import { formatPaymentDisplay } from '../../constants';
+import { withStaffMealNames, staffMealNames } from '../../utils/staffMealNames';
 import {
   DataTable,
   DataTableHead,
@@ -2073,6 +2074,10 @@ const LiveOrdersPage: React.FC = () => {
                         {(order.payment_method === 'staffMeal' || Number((order as any).staff_meal_amount) > 0) && (<OrderTypeBadge style={{ background: '#FEE2E2', color: '#DC2626' }}>{t('orders:liveOrdersPage.staffMeal')}</OrderTypeBadge>)}
                       </OrderNumber>
                       <CustomerInfo>
+                        {/* 2026-12-19 Irene «스탭밀 옆에 이름 다 붙여» — 스탭밀은 먹은 직원 이름을 손님 이름 자리에(배지는 좁아 잘림) */}
+                        {staffMealNames(order).length > 0 && (
+                          <><span style={{ color: '#DC2626', fontWeight: 600 }}>{t('orders:liveOrdersPage.staffMeal')} · {staffMealNames(order).join(', ')}</span><br /></>
+                        )}
                         {(!order.customer_name || order.customer_name === 'Guest') ? t('orders:ui.liveOrders.guest') : order.customer_name}
                         {order.customer_phone && <><br />{order.customer_phone}</>}
                         {order.table_number && (<><br /><span style={{ color: '#635BFF', fontWeight: 500 }}>Table: {getTableLabel(order.table_number, floorPlan).display}{order.guest_count ? ` (${order.guest_count}p)` : ''}</span></>)}
@@ -2131,7 +2136,7 @@ const LiveOrdersPage: React.FC = () => {
                           <div style={{ fontSize: '11px', color: '#F59E0B' }}>({statusLabel(t, 'coupon')})</div>
                         )}
                         <PaymentMethod isPending={order.payment_status === 'pending' || order.payment_status === 'partial'} isVerificationPending={order.payment_status === 'payment_verification_pending'}>
-                          {formatPaymentDisplay(order.payment_method, (order as any).card_type, paymentSettings || undefined)}
+                          {withStaffMealNames(formatPaymentDisplay(order.payment_method, (order as any).card_type, paymentSettings || undefined), order)}
                           {order.payment_status === 'pending' && ` (${statusLabel(t, 'pending')})`}
                           {order.payment_status === 'partial' && ` (${statusLabel(t, 'partial')} ${Number((order as any).amount_paid || 0).toFixed(2)} / ${Number(order.total_amount || 0).toFixed(2)})`}
                           {order.payment_status === 'payment_verification_pending' && ` (${statusLabel(t, 'verifying')})`}

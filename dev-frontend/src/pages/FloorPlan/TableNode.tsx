@@ -1,6 +1,7 @@
 import React from 'react';
 import styled from 'styled-components';
 import { FloorTable, FixtureType, TableStatus, TableStatusInfo, STATUS_COLORS, ORDER_STATUS_COLORS, getTableNodeStatusColors } from './types';
+import { withStaffMealNames } from '../../utils/staffMealNames';
 
 interface TableNodeProps {
   table: FloorTable;
@@ -267,7 +268,7 @@ const TableNode: React.FC<TableNodeProps> = React.memo(({
             <StatusInfo $textColor={colors.text}>
               {status === 'reserved'
                 ? (statusInfo.reservedTimeLabel || statusInfo.reservedLabel || 'Reserved')
-                : isStaffMeal ? 'Staff Meal' : ({
+                : isStaffMeal ? withStaffMealNames('Staff Meal', { payment_method: statusInfo.paymentMethod, items: statusInfo.orderItems }) : ({
                   pending: 'Pending',
                   preparing: 'Preparing',
                   ready: 'Ready',

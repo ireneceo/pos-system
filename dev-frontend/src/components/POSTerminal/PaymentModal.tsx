@@ -23,6 +23,7 @@ import { runTerminalSale, recordTerminalManually, saveTerminalHost, voidTerminal
 import { setPendingTerminalLink } from '../../utils/terminalPaymentLink';
 import TerminalPanel from './TerminalPanel';
 import StaffMealLimitPanel, { useStaffMealInfo, limitOnFromSettings, StaffMealQuote, StaffMealTender } from './StaffMealLimitPanel';
+import StaffMealNamePicker, { staffMealNamesComplete } from './StaffMealNamePicker';
 const OrderSummary = styled.div`
   background: linear-gradient(to bottom, #F1F4F8, #F1F5F9);
   border-radius: 12px;
@@ -430,6 +431,8 @@ const PaymentModal: React.FC<PaymentModalProps> = ({
   // unitNames[itemIdx] = [unit0 이름, unit1 이름, ...]. 이미 쓴 이름은 datalist 로 추천.
   const [unitNames, setUnitNames] = useState<Record<number, string[]>>({});
   const [staffNameOptions, setStaffNameOptions] = useState<string[]>([]);
+  // 2026-12-19 Irene «필수로 해 … 다른 사람이면 other 선택해서 입력» — «Other» 를 고른 칸(`${idx}:${u}`)
+  const [otherUnits, setOtherUnits] = useState<Record<string, boolean>>({});
   const [savingStaffNames, setSavingStaffNames] = useState(false);
   // 스탭밀 한도(2026-12-11 · docs/STAFF_MEAL_ALLOWANCE_DESIGN.md §5-1) — 한도 켠 매장에서만 쓰인다.
   const [smQuote, setSmQuote] = useState<StaffMealQuote | null>(null);
@@ -595,6 +598,10 @@ const PaymentModal: React.FC<PaymentModalProps> = ({
   };
   // 체크된 아이템 인덱스 (orderItems 기준)
   const [splitSelected, setSplitSelected] = useState<Set<number>>(new Set());
+  /** 스탭밀 이름을 받을 품목 — 분할 결제면 체크한 품목만 */
+  const staffMealIdxs: number[] = splitMode
+    ? Array.from(splitSelected).sort((a, b) => a - b)
+    : orderItems.map((_, i) => i);
   const [splitSubmitting, setSplitSubmitting] = useState(false);
   const [splitError, setSplitError] = useState<string | null>(null);
   // 부분 결제 후 모달 안 닫음 → 누적 결제 표시
@@ -747,6 +754,7 @@ const PaymentModal: React.FC<PaymentModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       setUnitNames({});
+      setOtherUnits({});
       setSmQuote(null);
       setSmTender({ method: '', cash: '', cardType: '', ewalletType: '' });
     }
@@ -792,9 +800,22 @@ const PaymentModal: React.FC<PaymentModalProps> = ({
         return;
       }
     }
+    if (paymentMethod === 'staffMeal' && !staffMealNamesComplete(orderItems, unitNames, staffMealIdxs)) return;
     setSplitSubmitting(true);
     setSplitError(null);
     try {
+      // 2026-12-19 Irene «무조건 이름 나오게» — 분할로 스탭밀을 낼 때도 체크한 품목의 이름을 먼저 저장(안 되면 결제 안 함)
+      if (paymentMethod === 'staffMeal') {
+        const names = orderItems.map((it, idx) => splitSelected.has(idx)
+          ? Array.from({ length: Math.max(1, it.quantity || 1) }, (_, u) => (unitNames[idx]?.[u] || '').trim())
+          : []);
+        const r = await fetch(`/api/orders/${orderId}/staff-meal-names`, {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${getAuthToken()}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ staff_names: names })
+        }).catch(() => null);
+        if (!r || !r.ok) { setSplitError(tPos('staffMealNames.saveFailed', 'Could not save the staff names. Check the connection and try again.')); return; }
+      }
       // idx 포함 — 다음 split 결제 시 paid items 추적 + disabled UI 용
       const itemsPaid = orderItems
         .map((item, idx) => splitSelected.has(idx) ? { idx, ...item } : null)
@@ -886,20 +907,24 @@ const PaymentModal: React.FC<PaymentModalProps> = ({
     const names = orderItems.map((it, idx) =>
       Array.from({ length: Math.max(1, it.quantity || 1) }, (_, u) => (unitNames[idx]?.[u] || '').trim())
     );
-    const hasAny = names.some(arr => arr.some(n => n.length > 0));
-    if (orderId && hasAny) {
+    // 2026-12-19 Irene «필수로 해 … 무조건 이름 나오게» — 빈 칸이 있으면 진행하지 않는다(Confirm 도 잠김).
+    if (!staffMealNamesComplete(orderItems, unitNames)) return;
+    if (orderId) {
       try {
         setSavingStaffNames(true);
         const tk = getAuthToken();
-        await fetch(`/api/orders/${orderId}/staff-meal-names`, {
+        const r = await fetch(`/api/orders/${orderId}/staff-meal-names`, {
           method: 'POST',
           headers: { 'Authorization': `Bearer ${tk}`, 'Content-Type': 'application/json' },
           body: JSON.stringify({ staff_names: names })
         });
-      } catch { /* 이름 저장 실패는 결제를 막지 않음 (비치명) */ }
-      finally { setSavingStaffNames(false); }
+        if (!r.ok) { alert(tPos('staffMealNames.saveFailed', 'Could not save the staff names. Check the connection and try again.')); return; }
+      } catch {
+        alert(tPos('staffMealNames.saveFailed', 'Could not save the staff names. Check the connection and try again.'));
+        return;
+      } finally { setSavingStaffNames(false); }
     }
-    onConfirmPayment(paymentMethod, undefined, undefined, 0, 0, undefined, hasAny ? names : undefined);
+    onConfirmPayment(paymentMethod, undefined, undefined, 0, 0, undefined, names);
   };
 
   /**
@@ -1087,6 +1112,8 @@ const PaymentModal: React.FC<PaymentModalProps> = ({
     if (terminalBusy) return false;
     if (savingStaffNames) return false;
     if (smActive) return smCanConfirm();
+    // 2026-12-19 Irene «필수로 해» — 한도 끈 매장도 스탭밀은 1인분마다 이름이 있어야 진행
+    if (paymentMethod === 'staffMeal' && !staffMealNamesComplete(orderItems, unitNames, staffMealIdxs)) return false;
     if (splitMode) {
       if (splitSelected.size === 0 || splitTotal <= 0) return false;
       if (paymentMethod === 'cash') {
@@ -1777,49 +1804,16 @@ const PaymentModal: React.FC<PaymentModalProps> = ({
             Staff meal is recorded at full price but excluded from revenue reports.
           </div>
           {orderItems.length > 0 && (
-            <div>
-              <Label>{tPos('pos:paymentModal.staffPerServing', 'Staff name per serving')}</Label>
-              <datalist id="staff-meal-name-options">
-                {staffNameOptions.map((n, i) => <option key={i} value={n} />)}
-              </datalist>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '6px' }}>
-                {orderItems.map((it, idx) => {
-                  const qty = Math.max(1, it.quantity || 1);
-                  return (
-                    <div key={idx} style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                      <div style={{ fontSize: '13px', fontWeight: 600, color: '#0A2540' }}>
-                        {it.quantity} × {it.name}
-                      </div>
-                      {/* 수량만큼 이름칸 — 같은 메뉴 2개면 2명 입력 */}
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', paddingLeft: '8px' }}>
-                        {Array.from({ length: qty }).map((_, u) => (
-                          <input
-                            key={u}
-                            type="text"
-                            list="staff-meal-name-options"
-                            placeholder={qty > 1 ? `#${u + 1} name` : 'Staff name'}
-                            value={unitNames[idx]?.[u] || ''}
-                            onChange={(e) => {
-                              const v = e.target.value;
-                              setUnitNames(prev => {
-                                const arr = [...(prev[idx] || [])];
-                                while (arr.length < qty) arr.push('');
-                                arr[u] = v;
-                                return { ...prev, [idx]: arr };
-                              });
-                            }}
-                            style={{
-                              flex: '0 0 140px', padding: '8px 10px', fontSize: '13px',
-                              border: '1px solid #C7CED6', borderRadius: '6px', background: '#FFFFFF', color: '#0A2540'
-                            }}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+            <StaffMealNamePicker
+              orderItems={orderItems}
+              idxs={staffMealIdxs}
+              unitNames={unitNames}
+              setUnitNames={setUnitNames}
+              otherUnits={otherUnits}
+              setOtherUnits={setOtherUnits}
+              staffLabels={(smInfo?.staff || []).map(s => s.label)}
+              pastNames={staffNameOptions}
+            />
           )}
         </div>
       )}

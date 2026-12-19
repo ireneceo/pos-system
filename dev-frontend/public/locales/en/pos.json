@@ -288,5 +288,10 @@
   "staffMealLimit.blockedPartial": "This order is already partly paid. Staff meal with a limit is not available.",
   "staffMealLimit.loading": "Loading staff list...",
   "staffMealLimit.loadFailed": "Could not load the staff list. Check the connection and try again.",
-  "staffMealLimit.retry": "Try again"
+  "staffMealLimit.retry": "Try again",
+  "staffMealNames.label": "Who is eating? (required)",
+  "staffMealNames.other": "Other",
+  "staffMealNames.typeName": "Type name",
+  "staffMealNames.required": "Choose a name for every serving to continue.",
+  "staffMealNames.saveFailed": "Could not save the staff names. Check the connection and try again."
 }
