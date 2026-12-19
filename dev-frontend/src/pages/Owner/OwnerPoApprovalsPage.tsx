@@ -13,7 +13,9 @@ import {
 } from '../../components/UI';
 import { ThemedButton } from '../../components/Theme/ThemedButton';
 import AlertDialog from '../../components/Common/AlertDialog';
-import { Modal } from '../../components/UI/Modal';
+import { Modal, FormInput, FormSelect } from '../../components/UI/Modal';
+import ConfirmModal from '../../components/ConfirmModal';
+import { METHODS as PAY_METHODS, DEFAULT_METHOD as DEFAULT_PAY_METHOD } from '../../components/PurchaseOrders/ReceivePayModal';
 import { Button } from '../../components/UI/Button';
 import { getAuthToken } from '../../utils/auth';
 import { formatDate, formatDateTime } from '../../utils/timezone';
@@ -63,7 +65,21 @@ interface PendingPO {
   paid_by_name?: string | null;
   receipt_url?: string | null;
   received_at?: string | null;
+  /** 정산 방식(서버 settlementModeForPo · 2026-12-19 po-approve-and-pay) — per_order 일 때만 «지금 결제도 기록» 칸을 보인다.
+   *  null = 판정 실패 → 칸 안 보임(서버도 승인 때 다시 판정한다) */
+  settlement_mode?: 'per_order' | 'monthly_soa' | 'internal' | null;
+  /** 낼 금액 — 서버 payableFrom 그대로(화면에서 다시 계산하지 않는다) */
+  payable_amount?: number | string | null;
 }
+
+/** 오늘(기기 기준) — 결제 창(ReceivePayModal)과 같은 규칙: 기본값·최대값 */
+const payToday = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+/** 승인 창에서 결제를 같이 적을 수 있는 발주인가 — 신고 발주·이미 결제·월결제·직영은 아니다 */
+const canPayOnApprove = (r: PendingPO | null) =>
+  !!r && !r.direct_claim_method && r.payment_status !== 'paid' && r.settlement_mode === 'per_order';
 
 /** 정기 발주 발주의 마지막 «Standing order #N: …» 사유 — 서버 poScheduleService 가 tracking 에 남긴다. */
 function scheduleReason(row: PendingPO): string | null {
@@ -146,6 +162,14 @@ const OwnerPoApprovalsPage: React.FC = () => {
   const [approveTarget, setApproveTarget] = useState<PendingPO | null>(null);
   // 승인 창의 «다음부터 이 공급업체는 묻지 않기» — 켜고 승인하면 공급업체 예외 규칙을 먼저 만든다(§G-7-6 ①)
   const [skipSellerNext, setSkipSellerNext] = useState(false);
+  // 승인하면서 바로 결제 (2026-12-19 Fable 설계 po-approve-and-pay §2) — 기본 꺼짐(실수 결제 방지)
+  const [payNow, setPayNow] = useState(false);
+  const [payMethod, setPayMethod] = useState(DEFAULT_PAY_METHOD);
+  const [payDate, setPayDate] = useState(payToday);
+  const [payNote, setPayNote] = useState('');
+  // 이 화면에서 방금 승인+결제한 줄 — «승인·결제 되돌리기» 단추는 이 줄에만
+  const [paidNow, setPaidNow] = useState<Record<number, boolean>>({});
+  const [undoTarget, setUndoTarget] = useState<PendingPO | null>(null);
   const [rejectTarget, setRejectTarget] = useState<PendingPO | null>(null);
   const [rejectReason, setRejectReason] = useState('');
   const [alert, setAlert] = useState<{ title: string; message: string } | null>(null);
@@ -181,12 +205,27 @@ const OwnerPoApprovalsPage: React.FC = () => {
 
   const itemCount = (r: PendingPO) => r.item_count ?? (Array.isArray(r.items) ? r.items.length : 0);
 
+  const openApprove = (row: PendingPO) => {
+    setPayNow(false); setPayMethod(DEFAULT_PAY_METHOD); setPayDate(payToday()); setPayNote('');
+    setApproveTarget(row);
+  };
+  const closeApprove = () => { setApproveTarget(null); setSkipSellerNext(false); setPayNow(false); };
+
   const doApprove = async () => {
     if (!approveTarget) return;
     const target = approveTarget;
     const addSellerRule = skipSellerNext;
+    // 결제 칸 — 켜져 있고 결제할 수 있는 발주일 때만 보낸다. 오늘이면 날짜는 안 보낸다(서버가 지금 시각을 쓴다).
+    const payment = payNow && canPayOnApprove(target)
+      ? {
+        method: payMethod,
+        ...(payDate && payDate !== payToday() ? { paid_at: payDate } : {}),
+        ...(payNote.trim() ? { reason: payNote.trim() } : {})
+      }
+      : null;
     setApproveTarget(null);
     setSkipSellerNext(false);
+    setPayNow(false);
     setBusyId(target.id);
     try {
       const token = getAuthToken();
@@ -204,7 +243,7 @@ const OwnerPoApprovalsPage: React.FC = () => {
       const res = await fetch(`/api/purchase-orders/${target.id}/approve`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ expected_updated_at: target.updated_at || null })
+        body: JSON.stringify({ expected_updated_at: target.updated_at || null, ...(payment ? { payment } : {}) })
       });
       if (res.status === 409) {
         // 화면을 연 뒤 매장이 고친 발주 — 바뀐 판을 다시 보여 주고 오너가 다시 고르게 한다
@@ -214,10 +253,30 @@ const OwnerPoApprovalsPage: React.FC = () => {
       }
       if (!res.ok) {
         // 신고 발주 승인 때 결제 기록이 거절되면(예: 열린 시프트 2개) 승인 전체가 되돌려진다 — 서버 문구를 그대로 보인다
+        // 승인+결제에서 결제가 거절돼도(열린 시프트 2개·월결제·직영 등) 승인 전체가 되돌려진다 — 줄은 승인 대기 그대로
         let msg: string | null = null;
-        try { const j = await res.json(); msg = j && j.message ? String(j.message) : null; } catch { /* 본문 없음 */ }
+        let code: string | null = null;
+        try { const j = await res.json(); msg = j && j.message ? String(j.message) : null; code = j && j.code ? String(j.code) : null; } catch { /* 본문 없음 */ }
+        if (code === 'MULTIPLE_OPEN_SHIFTS') msg = t('pay.error.multipleShifts') as string;
         setAlert({ title: t('ownerApprovals.approve'), message: msg || (t('ownerApprovals.actionFailed') as string) });
         return;
+      }
+      if (payment) {
+        // 결제까지 기록됨 — 결제 칩을 바로 바꾸고, 시프트가 없어 금고에 안 적혔으면 알린다(결제 창과 같은 문구)
+        let body: any = null;
+        try { body = await res.json(); } catch { /* 본문 없음 */ }
+        const d = body && body.data ? body.data : null;
+        setRows(prev => prev.map(r => r.id === target.id ? {
+          ...r,
+          payment_status: 'paid',
+          payment_method: payment.method,
+          // 누가·언제 줄은 다음 목록 읽기 때 서버 이름으로 — 지금은 칩만(이름 없이 «-» 를 보이지 않게)
+          updated_at: d && d.updated_at ? d.updated_at : r.updated_at
+        } : r));
+        setPaidNow(prev => ({ ...prev, [target.id]: true }));
+        if (body && body.drawerSkipped) {
+          setAlert({ title: t('pay.drawerSkipped.title') as string, message: t('pay.drawerSkipped.desc') as string });
+        }
       }
       // 행을 지우지 않고 «방금 승인» 띠로 남긴다(목록 재조회 안 함 — 재조회하면 승인된 행이 빠진다)
       setApproved(prev => ({ ...prev, [target.id]: null }));
@@ -232,6 +291,43 @@ const OwnerPoApprovalsPage: React.FC = () => {
       } catch { /* 공유 상세를 못 받아도 승인은 끝났다 — 상세 화면에서 보낼 수 있다 */ }
     } catch {
       setAlert({ title: t('ownerApprovals.approve'), message: t('ownerApprovals.actionFailed') });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  // 승인·결제 되돌리기 (§1-4) — 승인 대기로 돌아오고 결제는 되돌려진다(현금이면 열린 시프트 금고에 in)
+  const doUndoPaid = async () => {
+    if (!undoTarget) return;
+    const target = undoTarget;
+    setUndoTarget(null);
+    setBusyId(target.id);
+    try {
+      const res = await fetch(`/api/purchase-orders/${target.id}/revoke-approval`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${getAuthToken()}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reverse_payment: true })
+      });
+      let body: any = null;
+      try { body = await res.json(); } catch { /* 본문 없음 */ }
+      if (!res.ok || !body || !body.success) {
+        const msg = body && body.code === 'MULTIPLE_OPEN_SHIFTS'
+          ? (t('pay.error.multipleShifts') as string)
+          : (body && body.message ? String(body.message) : (t('ownerApprovals.actionFailed') as string));
+        setAlert({ title: t('ownerApprovals.pay.undo') as string, message: msg });
+        return;
+      }
+      const d = body.data || {};
+      setRows(prev => prev.map(r => r.id === target.id ? {
+        ...r,
+        payment_status: d.payment_status || 'refunded',
+        updated_at: d.updated_at || r.updated_at
+      } : r));
+      setApproved(prev => { const n = { ...prev }; delete n[target.id]; return n; });
+      setPaidNow(prev => { const n = { ...prev }; delete n[target.id]; return n; });
+      setAlert({ title: t('ownerApprovals.pay.undo') as string, message: t('ownerApprovals.pay.undone') as string });
+    } catch {
+      setAlert({ title: t('ownerApprovals.pay.undo') as string, message: t('ownerApprovals.actionFailed') as string });
     } finally {
       setBusyId(null);
     }
@@ -536,7 +632,7 @@ const OwnerPoApprovalsPage: React.FC = () => {
                               size="small"
                               variant="primary"
                               disabled={busyId === row.id}
-                              onClick={() => setApproveTarget(row)}
+                              onClick={() => openApprove(row)}
                             >
                               {t('ownerApprovals.approve')}
                             </ThemedButton>
@@ -550,6 +646,16 @@ const OwnerPoApprovalsPage: React.FC = () => {
                             </ThemedButton>
                           </>
                         )}
+                        {isApproved && paidNow[row.id] && (
+                          <ThemedButton
+                            size="small"
+                            variant="outline"
+                            disabled={busyId === row.id}
+                            onClick={() => setUndoTarget(row)}
+                          >
+                            {t('ownerApprovals.pay.undo')}
+                          </ThemedButton>
+                        )}
                       </DataTableActions>
                     </DataTableCell>
                   </DataTableRow>
@@ -557,6 +663,7 @@ const OwnerPoApprovalsPage: React.FC = () => {
                   {isApproved && (
                     <tr>
                       <td colSpan={8} style={{ padding: '8px 16px', background: '#ECFDF5', borderBottom: '1px solid #A7F3D0', fontSize: 13, color: '#065F46' }}>
+                        {paidNow[row.id] && <>{t('ownerApprovals.pay.done')}{' '}</>}
                         {row.direct_claim_method
                           ? t('ownerApprovals.justApprovedClaim')
                           : row.is_external ? t('ownerApprovals.justApprovedExternal') : t('ownerApprovals.justApprovedSystem')}
@@ -575,13 +682,15 @@ const OwnerPoApprovalsPage: React.FC = () => {
       {/* 승인 확인 — «다음부터 이 공급업체는 묻지 않기» 체크(§G-7-6 ①) */}
       <Modal
         isOpen={!!approveTarget}
-        onClose={() => { setApproveTarget(null); setSkipSellerNext(false); }}
+        onClose={closeApprove}
         title={t('ownerApprovals.approveTitle') as string}
         maxWidth="460px"
         footer={
           <>
-            <Button variant="secondary" onClick={() => { setApproveTarget(null); setSkipSellerNext(false); }}>{t('common.cancel')}</Button>
-            <Button variant="primary" onClick={doApprove}>{t('ownerApprovals.approve')}</Button>
+            <Button variant="secondary" onClick={closeApprove}>{t('common.cancel')}</Button>
+            <Button variant="primary" onClick={doApprove}>
+              {payNow && canPayOnApprove(approveTarget) ? t('ownerApprovals.pay.approveAndPay') : t('ownerApprovals.approve')}
+            </Button>
           </>
         }
       >
@@ -604,7 +713,64 @@ const OwnerPoApprovalsPage: React.FC = () => {
             </span>
           </label>
         )}
+        {/* 승인하면서 바로 결제 (2026-12-19 Fable 설계 po-approve-and-pay §2-1) — 신고 발주는 지금 문구 그대로(칸 없음) */}
+        {approveTarget && !approveTarget.direct_claim_method && approveTarget.payment_status !== 'paid' && (
+          approveTarget.settlement_mode === 'monthly_soa' || approveTarget.settlement_mode === 'internal' ? (
+            <div style={{ marginTop: 16, fontSize: 13, color: '#6B7280' }}>
+              {approveTarget.settlement_mode === 'monthly_soa' ? t('ownerApprovals.pay.monthly') : t('ownerApprovals.pay.internal')}
+            </div>
+          ) : canPayOnApprove(approveTarget) ? (
+            <div style={{ marginTop: 16, borderTop: '1px solid #E5E7EB', paddingTop: 14 }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, color: '#0A2540', fontWeight: 600, cursor: 'pointer' }}>
+                <input type="checkbox" checked={payNow} onChange={(e) => setPayNow(e.target.checked)} />
+                <span>{t('ownerApprovals.pay.toggle')}</span>
+              </label>
+              {payNow && (
+                <div style={{ marginTop: 12 }}>
+                  <div style={{ fontSize: 13, color: '#374151', marginBottom: 12 }}>
+                    {t('ownerApprovals.pay.amount', { amount: formatMoney(approveTarget.payable_amount ?? approveTarget.total_amount, approveTarget.currency) }) as string}
+                  </div>
+                  <FormGroup>
+                    <FormLabel>{t('pay.method.label')}</FormLabel>
+                    <FormSelect value={payMethod} onChange={(e) => setPayMethod(e.target.value)}>
+                      {PAY_METHODS.map(m => <option key={m.value} value={m.value}>{t(m.labelKey, m.fallback) as string}</option>)}
+                    </FormSelect>
+                  </FormGroup>
+                  <FormGroup>
+                    <FormLabel>{t('ownerApprovals.pay.date')}</FormLabel>
+                    <FormInput type="date" value={payDate} max={payToday()} onChange={(e) => setPayDate(e.target.value)} />
+                  </FormGroup>
+                  <FormGroup>
+                    <FormLabel>{t('pay.reason')}</FormLabel>
+                    <FormInput type="text" value={payNote} maxLength={255} placeholder={t('pay.reasonPlaceholder') as string}
+                      onChange={(e) => setPayNote(e.target.value)} />
+                  </FormGroup>
+                  {payMethod === 'cash' && (
+                    <div style={{ fontSize: 12.5, color: '#334155' }}>
+                      {t('pay.effects.drawer', { amount: Number(approveTarget.payable_amount ?? approveTarget.total_amount ?? 0).toFixed(2) }) as string}
+                    </div>
+                  )}
+                  {payMethod === 'personal' && (
+                    <div style={{ fontSize: 12.5, color: '#334155' }}>{t('pay.effects.personalNoDrawer') as string}</div>
+                  )}
+                </div>
+              )}
+            </div>
+          ) : null
+        )}
       </Modal>
+
+      {/* 승인·결제 되돌리기 확인 (§2-2) */}
+      <ConfirmModal
+        isOpen={!!undoTarget}
+        title={t('ownerApprovals.pay.undo') as string}
+        message={t('ownerApprovals.pay.undoConfirm', { po: undoTarget?.po_number || '' }) as string}
+        onConfirm={doUndoPaid}
+        onCancel={() => setUndoTarget(null)}
+        confirmText={t('ownerApprovals.pay.undo') as string}
+        cancelText={t('common.cancel') as string}
+        type="warning"
+      />
 
       {/* 반려 사유 입력 */}
       {rejectTarget && (

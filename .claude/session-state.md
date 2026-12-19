@@ -1,5 +1,20 @@
 ## 현재 작업 상태
 
+### ✅ 완료(개발서버): 오너 발주 승인 화면 «승인하면서 바로 결제» (작업방 d27dfcb6 · 2026-12-19) [Claude Code]
+- Irene «승인하고 발주하면서 결제할 때가 있어. 외부공급업체의 경우도, 내부도 바로 결제를 해야 하는 경우들이 있잖아. 처리할 수 있게 기능 추가해줘.» (/pos/owner/po-approvals)
+- 사실 .claude/fable-facts-20261219-po-approve-and-pay.md · Fable 설계 .claude/fable-design-20261219-po-approve-and-pay.md (Irene 질문 0)
+- 구현됨(개발서버): approve `payment{}` · revoke `reverse_payment` · 목록 settlement_mode·payable_amount · settlementModeForPo/tradeIssuerOf · 화면 승인 창 «Record payment now» + 되돌리기 · 4언어 10키 · docs §G-8
+- 검증: health-check «승인결제 ·» 8/8 · 고장주입 7/7 반증 · design 신규 0 · print 8/8 · typecheck 신규 0 · i18n 0 · build:dev · e2e po-approve-and-pay 9/9 · paid-claim 3/3×3 · owner-po-approval-revoke 3/3×3(시험 쪽만 고침: 설치 안내 미리 닫기·개수 비교·폴링·글꼴 잡음) · verify-all --full 25/26(✗ mount sweep 187화면 중 2화면 시간초과 = 매장 5 cash-management·settings?tab=payment — 따로 다시 열어 둘 다 정상·오류 0 · po-approvals·발주내역도 따로 열어 크래시 0·오류 0)
+- Fable gate: 통과(조건 = mount sweep 에서 po-approvals·발주 화면 크래시 0 → 충족) · 판정문 .claude/fable-gate-20261219-po-approve-and-pay.md · 통과 마커는 Fable 실행이 자동 권한 검사에 막혀 못 찍음(우회 안 함)
+- 확인 못 함: 판매자 화면이 «확인 전인데 결제됨» 주문을 어떻게 보이는지 · 직영(INTERNAL) 브랜드 매장 실데이터(개발 DB 에 없음) · 운영 화면
+- 확인용 데이터: 데모 매장 2 승인 대기 발주 notes «Check: approve and pay» (결제 기록은 되돌려진 상태)
+- 운영 반영: 다음 배포 때(DB 변경 0)
+- /개발완료: 이 방 파일만 커밋(health-check.js 는 다른 방 변경이 섞여 HEAD + 이 방 블록만)
+
+#### 후속 후보 (확정 X · Fable 백로그)
+- 되돌리기 응답 drawerSkipped 없음 · payment 가 객체 아니면 결제 없이 승인 · e2e 거름망 font 너무 넓음(글꼴 주소로 좁히기)
+- `/pay` 도 청구서 생기기 전 월결제 차단 안 돎 · `/pay` 가 paid_at 안 받음 · 발주 상세에서 다매장 오너 결제 되돌리기
+
 ### ✅ 완료: IOI몰(운영 매장 29) 근무표 운영 입력 — 12월 따로 · 1월부터 정규 + 안 맞는 곳 2건 수정(개발서버) (작업방 47011240 · 2026-12-19) [Claude Code]
 - Irene «이거 운영에 IOI몰 근무스케줄이야. 이대로 12월만 별도, 그리고 1월부터는 다른 탭에 표시된 근무일정으로 제대로 넣어줘. 이름에 맞게. 그리고 넣기에 안맞는 개발된 곳이 있으면 수정해줘. 관리에 중요하니까 fable 검토 꼭 하고» (artifact 8NgMQUqVZavg6hcbcQGs7R #ioi-mall)
 - Fable 설계 .claude/fable-design-20261219-ioi-roster-load.md (Irene 질문 0) · 사실 .claude/fable-facts-20261219-ioi-roster-load.md · 게이트 사실 .claude/fable-gate-facts-20261219-ioi-roster.md

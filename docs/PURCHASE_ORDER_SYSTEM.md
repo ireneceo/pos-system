@@ -1397,6 +1397,17 @@ health-check `pos`(또는 기존 오너 승인 계약이 있는 카테고리) �
 - 마이그 1개(표 생성 · 멱등 · `deploy`) · ENUM 신규(기존 ENUM 변경 없음) · SW bump 는 프론트 변경 마지막에 1회 · 롤백 = 표를 안 읽으면 규칙 0개와 같아 코드만 되돌리면 된다(데이터 호환).
 - 운영 반영: 다음 배포 때. 배포 전 Fable 게이트(diff 범위 = 이 절 · 위 검증 숫자 · 고장주입 3건).
 
+## §G-8. 오너 승인하면서 바로 결제 (2026-12-19 · Fable 설계 `.claude/fable-design-20261219-po-approve-and-pay.md`)
+
+> Irene «승인하고 발주하면서 결제할 때가 있어. 외부공급업체의 경우도, 내부도 바로 결제를 해야 하는 경우들이 있잖아.»
+
+- **승인 창 «지금 결제도 기록»**(기본 꺼짐) → `POST /purchase-orders/:id/approve` 본문 `payment:{method, paid_at?, reason?}`. 같은 트랜잭션에서 기존 `recordPayment` 한 번(금고·낼 금액·결제일 규칙 그대로). 결과 = `submitted` + `paid`(받음은 평소대로 나중에). 결제가 거절되면 승인도 롤백. `payment` 없으면 예전과 100% 같음. 통지는 일반 승인 묶음 그대로.
+- **막는 경우**(400): 신고 발주 `PAYMENT_NOT_ALLOWED`(승인이 이미 결제를 닫음) · 월결제 `PAY_VIA_SOA` · 직영 `INTERNAL_SETTLEMENT`. 승인 때는 거래 청구서가 없어 `recordPayment` 의 월결제 검사가 돌지 않으므로 `services/purchaseOrderService.settlementModeForPo(po)`(기존 `resolvePaymentTerms`·`resolvePayer`·`payViaSoa.monthlySoaTermsFor` 조합 · 발행자 값은 `tradeIssuerOf` 를 청구서 발행과 같이 씀)로 미리 판정한다.
+- **목록** `GET /pending-approval` 행에 `settlement_mode`(per_order·monthly_soa·internal·null) · `payable_amount`(`payableFrom`). 화면은 per_order 일 때만 칸을, 월결제·직영이면 이유 한 줄을 보인다.
+- **되돌리기** `POST /revoke-approval` 본문 `reverse_payment:true` — 본인이 적은 결제만(아니면 400 PAID) `reversePayment` → 그 뒤 기존 `canRevokeApproval`(거절하면 되돌리기까지 롤백 · 판매자 확인 뒤 400 SELLER_CONFIRMED). 화면은 이번에 승인+결제한 줄에만 «승인·결제 되돌리기».
+- 계약 health-check `--grep="승인결제 ·"` 8건(P1~P14) · 고장주입 7건 반증.
+- 남은 일(범위 밖): `/pay` 도 청구서 생기기 전 월결제 차단이 안 돎 · `/pay` 가 `paid_at` 을 안 받음 · 발주 상세에서 다매장 오너 결제 되돌리기.
+
 ---
 
 ## 장바구니 수량 병합 (2026-08-28 배포 v3.80)
@@ -1967,6 +1978,8 @@ GIT 재고아이템 중 수량이 있는 것은 23종(64 pack 종이밥그릇 ~ 
 > §4-B 의 *"레시피 없음 → 프로덕트 자체 수량에서 차감(현행 유지)"* 는 **그대로 맞다.** 고칠 것은 **입고**와 **스위치** 둘이다.
 
 ### 5-1. 결정 요약
+
+> **2026-12-15: Q1 의 매장(RA) 쪽은 닫음** — 매장 메뉴는 발주·재고 대상이 아니다(Irene · Fable `.claude/fable-design-20261215-ra-menu-not-stock.md` · `docs/TRADE_STRUCTURE.md §5-7`). 브랜드(BG) 쪽 `brand_product_id` 길은 그대로.
 
 | # | 결정 | 근거 |
 |---|---|---|

@@ -197,6 +197,38 @@ function tradeInvoiceLineAttrs(invoiceId, item, poStatus) {
   };
 }
 
+/**
+ * 거래 청구서의 발행자(issuer_type·issuer_id) — createTradeInvoice 와 settlementModeForPo 가 같이 쓴다(값을 두 번 적지 않는다).
+ */
+function tradeIssuerOf(po) {
+  return {
+    issuer_type: po.seller_type === 'system_admin' ? 'system_admin' : po.seller_type,
+    issuer_id: po.seller_entity_id || 1, // SA defaults to 1
+  };
+}
+
+/**
+ * 청구서가 생기기 전 발주의 정산 방식 — 'internal' | 'monthly_soa' | 'per_order'
+ * (2026-12-19 Fable 설계 po-approve-and-pay §1-2).
+ * 승인 순간에는 거래 청구서가 아직 없어 recordPayment 의 월결제 검사(연결 청구서 기준)가 돌지 않는다.
+ * 그래서 청구서가 나중에 받게 될 값과 같은 답을 발주로 미리 낸다 — 기존 함수만 조합한다.
+ *   internal    : createTradeInvoice 의 isInternalSettlement(resolvePaymentTerms) 와 같다
+ *   monthly_soa : utils/payViaSoa.monthlySoaTermsFor 에 청구서가 가질 발행자·낼 쪽을 넣은 결과
+ */
+async function settlementModeForPo(po) {
+  const paymentTerms = await resolvePaymentTerms(po);
+  if (isInternalSettlement(paymentTerms)) return 'internal';
+  const payer = await resolvePayer(po);
+  const { monthlySoaTermsFor } = require('../utils/payViaSoa');
+  const monthly = await monthlySoaTermsFor({
+    invoice_category: 'trade',
+    ...tradeIssuerOf(po),
+    payer_type: payer.payer_type,
+    payer_id: payer.payer_id,
+  });
+  return monthly ? 'monthly_soa' : 'per_order';
+}
+
 async function createTradeInvoice(po) {
   // Reload with items to ensure freshness
   const fullPo = await PurchaseOrder.findByPk(po.id, {
@@ -274,8 +306,7 @@ async function createTradeInvoice(po) {
     type: 'automatic',
     invoice_category: 'trade',
     category_display_name: 'Purchase Order',
-    issuer_type: fullPo.seller_type === 'system_admin' ? 'system_admin' : fullPo.seller_type,
-    issuer_id: fullPo.seller_entity_id || 1, // SA defaults to 1
+    ...tradeIssuerOf(fullPo),
     issued_by: issuedBy,
     issued_at: issuedAt,
     payer_type: payer.payer_type,
@@ -489,6 +520,8 @@ module.exports = {
   invoiceOnConfirm,
   resolvePayer,
   resolvePaymentTerms,
+  settlementModeForPo,
+  tradeIssuerOf,
   isExternalSupplierWithoutTerms,
   computeDueDate,
   generateTradeInvoiceNumber

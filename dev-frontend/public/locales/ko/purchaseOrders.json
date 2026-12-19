@@ -803,7 +803,19 @@
     "notPaidChip": "결제 안 함",
     "receivedChip": "입고됨",
     "notReceivedChip": "입고 전",
-    "goodsInHand": "물건 받음"
+    "goodsInHand": "물건 받음",
+    "pay": {
+      "toggle": "지금 결제도 기록",
+      "amount": "낼 금액: {{amount}}",
+      "date": "결제일",
+      "approveAndPay": "승인 + 결제 기록",
+      "monthly": "월 정산 거래 — 정산서로 결제합니다.",
+      "internal": "직영 매장 — 결제가 필요 없습니다.",
+      "done": "승인하고 결제를 기록했습니다.",
+      "undo": "승인·결제 되돌리기",
+      "undoConfirm": "{{po}} 의 승인과 결제를 되돌릴까요? 발주는 승인 대기로 돌아갑니다. 현금 결제는 열린 시프트 금고로 되돌려 적습니다.",
+      "undone": "승인과 결제를 되돌렸습니다."
+    }
   },
   "newPo.viewMode": "보기 방식",
   "newPo.viewCard": "카드",

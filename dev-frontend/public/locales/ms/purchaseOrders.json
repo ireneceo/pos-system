@@ -803,7 +803,19 @@
     "notPaidChip": "Belum dibayar",
     "receivedChip": "Diterima",
     "notReceivedChip": "Belum diterima",
-    "goodsInHand": "Barang sudah ada"
+    "goodsInHand": "Barang sudah ada",
+    "pay": {
+      "toggle": "Rekod bayaran sekarang",
+      "amount": "Jumlah bayaran: {{amount}}",
+      "date": "Tarikh bayaran",
+      "approveAndPay": "Lulus dan rekod bayaran",
+      "monthly": "Dibil bulanan — dibayar melalui Penyata Akaun.",
+      "internal": "Kedai kendalian jenama — tiada bayaran diperlukan.",
+      "done": "Diluluskan dan bayaran direkodkan.",
+      "undo": "Batal kelulusan dan bayaran",
+      "undoConfirm": "Batalkan kelulusan dan bayaran {{po}}? Pesanan kembali menunggu kelulusan. Bayaran tunai direkod semula ke laci syif terbuka.",
+      "undone": "Kelulusan dan bayaran dibatalkan."
+    }
   },
   "newPo.viewMode": "Mod paparan",
   "newPo.viewCard": "Kad",

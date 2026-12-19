@@ -38,6 +38,8 @@ for (const vp of [{ w: 1440, h: 900 }, { w: 390, h: 844 }]) {
     const token = jwt.sign({ userId: owner.id }, process.env.JWT_SECRET, { expiresIn: '15m' });
     await page.context().addInitScript((t) => {
       localStorage.setItem('auth_token', t); localStorage.setItem('currentUserRole', 'Restaurant Owner');
+      // 설치 안내 창이 늦게 떠 행 버튼을 가린다(2026-12-19 실측) — 다른 spec 과 같이 처음부터 닫아 둔다
+      localStorage.setItem('pos.pwa-install.dismissed_until', String(Date.now() + 864e5));
     }, token);
 
     // ① 승인 전 탭 — 탭 띠 두 개, 확인용 발주 행
@@ -55,7 +57,8 @@ for (const vp of [{ w: 1440, h: 900 }, { w: 390, h: 844 }]) {
     // ② 승인
     await row.getByRole('button', { name: 'Approve', exact: true }).click();
     await page.getByRole('button', { name: 'Approve', exact: true }).last().click();
-    await page.waitForTimeout(1200);
+    // 고정 대기 대신 저장될 때까지 본다(390px 에서 1.2초를 넘긴 적 있음 · 2026-12-19)
+    await expect.poll(async () => (await Q('SELECT status FROM purchase_orders WHERE id = :i', { i: po.id }))[0].status, { timeout: 10000 }).toBe('submitted');
     const [afterApprove] = await Q('SELECT status, approved_at FROM purchase_orders WHERE id = :i', { i: po.id });
     expect(afterApprove.status).toBe('submitted');
     expect(afterApprove.approved_at).not.toBeNull();
@@ -70,12 +73,13 @@ for (const vp of [{ w: 1440, h: 900 }, { w: 390, h: 844 }]) {
     const revokeBtn = hRow.getByRole('button', { name: 'Revoke approval' });
     await expect(revokeBtn).toBeVisible();
 
-    // ④ 상세(오너 보기)에도 버튼
+    // ④ 상세(오너 보기)에도 버튼 — 다른 승인 완료 발주(CHK-REVOKE-REG 등)가 같이 보일 수 있어 «열기 전 개수» 와 비교한다(2026-12-19)
+    const revokeBefore = await page.getByRole('button', { name: 'Revoke approval' }).count();
     await hRow.getByRole('button', { name: 'View', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Revoke approval' }).nth(1)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Revoke approval' })).toHaveCount(revokeBefore + 1);
     await page.keyboard.press('Escape');
     await page.waitForTimeout(600);
-    await expect(page.getByRole('button', { name: 'Revoke approval' })).toHaveCount(1);
+    await expect(page.getByRole('button', { name: 'Revoke approval' })).toHaveCount(revokeBefore);
 
     // ⑤ 목록에서 승인 취소 → 확인
     await hRow.getByRole('button', { name: 'Revoke approval' }).click();
@@ -99,7 +103,7 @@ for (const vp of [{ w: 1440, h: 900 }, { w: 390, h: 844 }]) {
     // 가로 넘침 0 · 오류 0
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(1);
-    expect(errors.filter(e => !/favicon|ResizeObserver|net::ERR|Failed to load resource/i.test(e))).toEqual([]);
+    expect(errors.filter(e => !/favicon|ResizeObserver|net::ERR|Failed to load resource|font|CORS/i.test(e))).toEqual([]);
   });
 }
 

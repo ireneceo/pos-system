@@ -5884,6 +5884,217 @@ function defineInventoryTests({ demoRestId, demoRaToken, demoBgUserId, demoBgTok
       return ok;
     }));
 
+  // ── 오너 «승인하면서 바로 결제» 계약 P1~P14 (2026-12-19 Fable 설계 .claude/fable-design-20261219-po-approve-and-pay.md §4-1)
+  //   같은 준비물(dcWithApprovalStore — 오너 연결 데모 매장·승인 ON·예외 규칙 치움·끝에 dpCleanup).
+  //   금고 시프트·계약 결제조건은 검사가 잠시 만들거나 바꾸고 finally 에서 되돌린다.
+  async function apPending(ctx2, staffAuth, sequelize) {
+    const poId = await dpMakeDraft(ctx2);
+    if (!poId) return null;
+    const s = await request('POST', `/purchase-orders/${poId}/submit`, {}, staffAuth);
+    const [[row]] = await sequelize.query(`SELECT status FROM purchase_orders WHERE id = ${poId}`);
+    if (row.status !== 'pending_approval') { console.log(c.gray(`      (승인 대기 못 만듦 ${s.status} ${row.status})`)); return null; }
+    return poId;
+  }
+  const apRow = async (sequelize, id) => (await sequelize.query(
+    `SELECT status, payment_status, payment_method, paid_at, paid_by_user_id, received_at, cash_movement_id,
+            approved_at, approved_by_user_id, trade_invoice_id
+       FROM purchase_orders WHERE id = ${id}`))[0][0];
+  const apMoves = async (sequelize, id) => (await sequelize.query(
+    `SELECT type, amount FROM cash_movements WHERE purchase_order_id = ${id} ORDER BY id`))[0];
+  async function apWithShift(restaurantId, fn) {
+    const { CashierShift } = require('../models');
+    const open = await CashierShift.findAll({ where: { restaurant_id: restaurantId, status: 'open' } });
+    let made = null;
+    if (open.length === 0) {
+      made = await CashierShift.create({ restaurant_id: restaurantId, status: 'open', opening_float: 0, opened_at: new Date(),
+        business_date: new Date().toISOString().slice(0, 10), notes: 'ZZ-HC-APPAY' });
+    } else if (open.length > 1) { console.log(c.gray('      (열린 시프트 2개 이상 — 데모 매장 정리 필요)')); return false; }
+    try { return await fn(); }
+    finally { if (made) { const { sequelize } = require('../config/database'); await sequelize.query(`DELETE FROM cash_movements WHERE shift_id = ${made.id}`); await made.destroy(); } }
+  }
+  /** 계약 결제조건을 잠시 바꾼다 — 판매자↔매장 계약 행(없으면 실패: 0건 통과 금지) · 끝에 원래 값으로 */
+  async function apWithTerms(ctx2, terms, fn) {
+    const { SupplierContract } = require('../models');
+    const ct = await SupplierContract.findOne({ where: { supplier_company_id: ctx2.seller_entity_id, entity_type: 'restaurant', entity_id: ctx2.restaurant_id, status: 'active' } });
+    if (!ct) { console.log(c.gray('      (준비물 없음 — 판매자↔매장 계약 행 없음 · 실패로 끝냄)')); return false; }
+    const orig = ct.payment_terms;
+    try { await ct.update({ payment_terms: terms }); return await fn(ct); }
+    finally { await ct.update({ payment_terms: orig }); }
+  }
+
+  test('inventory', '승인결제 · 오너 승인 + 결제 없음 = 지금과 같음 · 목록 settlement_mode·payable_amount (P1·P14)', async () =>
+    dcWithApprovalStore(async ({ ctx2, ownerAuth, staffAuth, sequelize }) => {
+      const poId = await apPending(ctx2, staffAuth, sequelize); if (!poId) return false;
+      const l = await request('GET', '/purchase-orders/pending-approval', null, ownerAuth);
+      const rows = l.body?.data || [];
+      const row = rows.find(x => x.id === poId);
+      const [[t]] = await sequelize.query(`SELECT total_amount, COALESCE(returned_amount,0) r FROM purchase_orders WHERE id = ${poId}`);
+      const okP14 = l.status === 200 && rows.length > 0 && rows.every(x => 'settlement_mode' in x && 'payable_amount' in x)
+        && row && row.settlement_mode === 'per_order' && Math.abs(Number(row.payable_amount) - (Number(t.total_amount) - Number(t.r))) < 0.005;
+      if (!okP14) { console.log(c.gray(`      (P14 ${l.status} ${JSON.stringify(row && { m: row.settlement_mode, a: row.payable_amount })})`)); return false; }
+      const a = await request('POST', `/purchase-orders/${poId}/approve`, {}, ownerAuth);
+      const po = await apRow(sequelize, poId);
+      const ok = a.status === 200 && !a.body?.payment_recorded && po.status === 'submitted' && po.payment_status === 'unpaid'
+        && !po.cash_movement_id && (await apMoves(sequelize, poId)).length === 0;
+      if (!ok) console.log(c.gray(`      (P1 ${a.status} ${JSON.stringify(po)})`));
+      return ok;
+    }));
+
+  test('inventory', '승인결제 · 오너 승인 + 은행이체 결제(어제) → submitted·paid·결제자=오너 · 받음·재고·금고 0 (P2)', async () =>
+    dcWithApprovalStore(async ({ ctx2, ownerAuth, staffAuth, sequelize }) => {
+      const poId = await apPending(ctx2, staffAuth, sequelize); if (!poId) return false;
+      const before = await dcStock(sequelize, ctx2.ingredient_id);
+      const y = new Date(Date.now() - 86400000); const ymd = `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, '0')}-${String(y.getDate()).padStart(2, '0')}`;
+      const a = await request('POST', `/purchase-orders/${poId}/approve`, { payment: { method: 'bank_transfer', paid_at: ymd, reason: 'hc approve pay' } }, ownerAuth);
+      const po = await apRow(sequelize, poId);
+      const after = await dcStock(sequelize, ctx2.ingredient_id);
+      const ownerId = Number(jwt.decode(ownerAuth.Authorization.slice(7)).userId);
+      const paidDay = po.paid_at ? new Date(po.paid_at) : null;
+      const ok = a.status === 200 && a.body?.payment_recorded === true && po.status === 'submitted' && po.payment_status === 'paid'
+        && po.payment_method === 'bank_transfer' && Number(po.paid_by_user_id) === ownerId && Number(po.approved_by_user_id) === ownerId
+        && paidDay && Math.abs(paidDay.getTime() - y.getTime()) < 2 * 86400000 && paidDay.getTime() < Date.now() - 3600000
+        && !po.received_at && !po.cash_movement_id && (await apMoves(sequelize, poId)).length === 0 && Math.abs(after - before) < 0.001;
+      if (!ok) console.log(c.gray(`      (P2 ${a.status} ${a.body?.message || ''} ${JSON.stringify(po)})`));
+      return ok;
+    }));
+
+  test('inventory', '승인결제 · 오너 승인 + 현금 결제 → 금고 out 1행(=낼 금액) · 시프트 없으면 drawerSkipped (P3) · 승인·결제 되돌리기 → 대기·refunded·금고 in (P9)', async () =>
+    dcWithApprovalStore(async ({ ctx2, ownerAuth, staffAuth, sequelize }) => {
+      // 시프트 0개 → drawerSkipped
+      const { CashierShift } = require('../models');
+      const openN = await CashierShift.count({ where: { restaurant_id: ctx2.restaurant_id, status: 'open' } });
+      if (openN === 0) {
+        const p0 = await apPending(ctx2, staffAuth, sequelize); if (!p0) return false;
+        const a0 = await request('POST', `/purchase-orders/${p0}/approve`, { payment: { method: 'cash' } }, ownerAuth);
+        const po0 = await apRow(sequelize, p0);
+        if (!(a0.status === 200 && a0.body?.drawerSkipped === true && po0.payment_status === 'paid' && (await apMoves(sequelize, p0)).length === 0)) {
+          console.log(c.gray(`      (P3 시프트 0 ${a0.status} ${JSON.stringify(a0.body && { d: a0.body.drawerSkipped, m: a0.body.message })})`)); return false;
+        }
+      }
+      return apWithShift(ctx2.restaurant_id, async () => {
+        const poId = await apPending(ctx2, staffAuth, sequelize); if (!poId) return false;
+        const l = await request('GET', '/purchase-orders/pending-approval', null, ownerAuth);
+        const payable = Number((l.body?.data || []).find(x => x.id === poId)?.payable_amount);
+        const a = await request('POST', `/purchase-orders/${poId}/approve`, { payment: { method: 'cash' } }, ownerAuth);
+        const po = await apRow(sequelize, poId);
+        const mv = await apMoves(sequelize, poId);
+        const okP3 = a.status === 200 && a.body?.payment_recorded === true && !!a.body?.cash_movement_id && po.payment_status === 'paid'
+          && po.payment_method === 'cash' && mv.length === 1 && mv[0].type === 'out' && Math.abs(Number(mv[0].amount) - payable) < 0.005;
+        if (!okP3) { console.log(c.gray(`      (P3 ${a.status} ${a.body?.message || ''} ${JSON.stringify(mv)} payable=${payable})`)); return false; }
+        const r = await request('POST', `/purchase-orders/${poId}/revoke-approval`, { reverse_payment: true, reason: 'hc undo' }, ownerAuth);
+        const po2 = await apRow(sequelize, poId);
+        const mv2 = await apMoves(sequelize, poId);
+        const okP9 = r.status === 200 && po2.status === 'pending_approval' && po2.payment_status === 'refunded' && po2.approved_at === null
+          && mv2.length === 2 && mv2[1].type === 'in' && Math.abs(Number(mv2[1].amount) - Number(mv2[0].amount)) < 0.005;
+        if (!okP9) console.log(c.gray(`      (P9 ${r.status} ${r.body?.message || ''} ${JSON.stringify(po2)} ${JSON.stringify(mv2)})`));
+        return okP9;
+      });
+    }));
+
+  test('inventory', '승인결제 · 오너 승인 + 잘못된 수단 400 · 미래 결제일 400 + 승인도 롤백 (P4·P5)', async () =>
+    dcWithApprovalStore(async ({ ctx2, ownerAuth, staffAuth, sequelize }) => {
+      const poId = await apPending(ctx2, staffAuth, sequelize); if (!poId) return false;
+      const a = await request('POST', `/purchase-orders/${poId}/approve`, { payment: { method: 'bitcoin' } }, ownerAuth);
+      const po = await apRow(sequelize, poId);
+      const okP4 = a.status === 400 && a.body?.code === 'INVALID_PAYMENT_METHOD' && po.status === 'pending_approval' && po.payment_status === 'unpaid' && po.approved_at === null;
+      if (!okP4) { console.log(c.gray(`      (P4 ${a.status} ${JSON.stringify(po)})`)); return false; }
+      const f = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
+      const b = await request('POST', `/purchase-orders/${poId}/approve`, { payment: { method: 'bank_transfer', paid_at: f } }, ownerAuth);
+      const po2 = await apRow(sequelize, poId);
+      const okP5 = b.status === 400 && po2.status === 'pending_approval' && po2.payment_status === 'unpaid' && po2.approved_at === null
+        && (await apMoves(sequelize, poId)).length === 0;
+      if (!okP5) console.log(c.gray(`      (P5 ${b.status} ${b.body?.code} ${JSON.stringify(po2)})`));
+      return okP5;
+    }));
+
+  test('inventory', '승인결제 · 월결제 거래 + 결제 → 400 PAY_VIA_SOA · 결제 없이 승인은 200 (P6) · 직영 거래 + 결제 → 400 INTERNAL_SETTLEMENT (P7)', async () =>
+    dcWithApprovalStore(async ({ ctx2, ownerAuth, staffAuth, sequelize }) => {
+      const okP6 = await apWithTerms(ctx2, { terms: 'NET_30', invoice_cycle: 'monthly_soa', currency: 'MYR' }, async () => {
+        const poId = await apPending(ctx2, staffAuth, sequelize); if (!poId) return false;
+        const l = await request('GET', '/purchase-orders/pending-approval', null, ownerAuth);
+        const row = (l.body?.data || []).find(x => x.id === poId);
+        const a = await request('POST', `/purchase-orders/${poId}/approve`, { payment: { method: 'bank_transfer' } }, ownerAuth);
+        const po = await apRow(sequelize, poId);
+        const ok1 = row && row.settlement_mode === 'monthly_soa' && a.status === 400 && a.body?.code === 'PAY_VIA_SOA'
+          && po.status === 'pending_approval' && po.payment_status === 'unpaid';
+        const b = await request('POST', `/purchase-orders/${poId}/approve`, {}, ownerAuth);
+        const ok2 = b.status === 200;
+        if (!(ok1 && ok2)) console.log(c.gray(`      (P6 mode=${row && row.settlement_mode} ${a.status} ${a.body?.code} 무결제승인 ${b.status} ${JSON.stringify(po)})`));
+        return ok1 && ok2;
+      });
+      if (!okP6) return false;
+      return apWithTerms(ctx2, { terms: 'INTERNAL', invoice_cycle: 'immediate', currency: 'MYR' }, async (ct) => {
+        const poId = await apPending(ctx2, staffAuth, sequelize); if (!poId) return false;
+        // 결제조건은 발주의 contract_id 로 읽힌다 — 비어 있으면 이 계약으로 묶는다(검사 발주만)
+        await sequelize.query(`UPDATE purchase_orders SET contract_id = ${ct.id} WHERE id = ${poId} AND contract_id IS NULL`);
+        const l = await request('GET', '/purchase-orders/pending-approval', null, ownerAuth);
+        const row = (l.body?.data || []).find(x => x.id === poId);
+        const a = await request('POST', `/purchase-orders/${poId}/approve`, { payment: { method: 'bank_transfer' } }, ownerAuth);
+        const po = await apRow(sequelize, poId);
+        const ok = row && row.settlement_mode === 'internal' && a.status === 400 && a.body?.code === 'INTERNAL_SETTLEMENT'
+          && po.status === 'pending_approval' && po.payment_status === 'unpaid';
+        if (!ok) console.log(c.gray(`      (P7 mode=${row && row.settlement_mode} ${a.status} ${a.body?.code} ${JSON.stringify(po)})`));
+        return ok;
+      });
+    }));
+
+  test('inventory', '승인결제 · «이미 결제함» 신고 발주 + 결제 → 400 PAYMENT_NOT_ALLOWED · 무변경 (P8)', async () =>
+    dcWithApprovalStore(async ({ ctx2, ownerAuth, staffAuth, sequelize }) => {
+      const poId = await dpMakeDraft(ctx2); if (!poId) return false;
+      await request('POST', `/purchase-orders/${poId}/direct-purchase`, { payment_method: 'bank_transfer', send_for_approval: true }, staffAuth);
+      const a = await request('POST', `/purchase-orders/${poId}/approve`, { payment: { method: 'bank_transfer' } }, ownerAuth);
+      const po = await apRow(sequelize, poId);
+      const ok = a.status === 400 && a.body?.code === 'PAYMENT_NOT_ALLOWED' && po.status === 'pending_approval' && po.payment_status === 'unpaid' && !po.received_at;
+      if (!ok) console.log(c.gray(`      (P8 ${a.status} ${a.body?.code} ${JSON.stringify(po)})`));
+      return ok;
+    }));
+
+  test('inventory', '승인결제 · 승인 결제 뒤 판매자 확인 → 되돌리기 400·결제 그대로 · 청구서 paid 로 발행 (P10·P13) · 남이 적은 결제 되돌리기 400 (P11)', async () =>
+    dcWithApprovalStore(async ({ ctx2, ownerAuth, staffAuth, sequelize }) => {
+      const [[sup]] = await sequelize.query(`SELECT u.id FROM users u WHERE u.supplier_company_id = ${ctx2.seller_entity_id} AND u.is_active = 1 ORDER BY u.id LIMIT 1`);
+      if (!sup) { console.log(c.gray('      (판매자 사용자 없음 — 실패로 끝냄)')); return false; }
+      const supAuth = { Authorization: `Bearer ${jwt.sign({ userId: sup.id }, process.env.JWT_SECRET, { expiresIn: '5m' })}` };
+      const poId = await apPending(ctx2, staffAuth, sequelize); if (!poId) return false;
+      const a = await request('POST', `/purchase-orders/${poId}/approve`, { payment: { method: 'bank_transfer' } }, ownerAuth);
+      const cf = await request('POST', `/seller-orders/${poId}/confirm`, {}, supAuth);
+      if (a.status !== 200 || cf.status !== 200) { console.log(c.gray(`      (준비 ${a.status}/${cf.status} ${cf.body?.message || ''})`)); return false; }
+      const r = await request('POST', `/purchase-orders/${poId}/revoke-approval`, { reverse_payment: true }, ownerAuth);
+      const po = await apRow(sequelize, poId);
+      const r2 = await request('POST', `/purchase-orders/${poId}/revoke-approval`, {}, ownerAuth);
+      const okP10 = r.status === 400 && r.body?.code === 'SELLER_CONFIRMED' && po.status === 'confirmed' && po.payment_status === 'paid'
+        && r2.status === 400 && r2.body?.code === 'PAID';
+      if (!okP10) { console.log(c.gray(`      (P10 ${r.status} ${r.body?.code} / ${r2.status} ${r2.body?.code} ${JSON.stringify(po)})`)); return false; }
+      const { createTradeInvoice } = require('../services/purchaseOrderService');
+      const inv = await createTradeInvoice({ id: poId });
+      const okP13 = inv && inv.status === 'paid' && inv.payment_method === 'bank_transfer';
+      if (!okP13) { console.log(c.gray(`      (P13 ${inv && inv.status} ${inv && inv.payment_method})`)); return false; }
+      // P11 — 다른 사람이 적은 결제
+      const p2 = await apPending(ctx2, staffAuth, sequelize); if (!p2) return false;
+      await request('POST', `/purchase-orders/${p2}/approve`, { payment: { method: 'bank_transfer' } }, ownerAuth);
+      const staffId = Number(jwt.decode(staffAuth.Authorization.slice(7)).userId);
+      await sequelize.query(`UPDATE purchase_orders SET paid_by_user_id = ${staffId} WHERE id = ${p2}`);
+      const r3 = await request('POST', `/purchase-orders/${p2}/revoke-approval`, { reverse_payment: true }, ownerAuth);
+      const po3 = await apRow(sequelize, p2);
+      const okP11 = r3.status === 400 && r3.body?.code === 'PAID' && po3.status === 'submitted' && po3.payment_status === 'paid';
+      if (!okP11) console.log(c.gray(`      (P11 ${r3.status} ${r3.body?.code} ${JSON.stringify(po3)})`));
+      return okP11;
+    }));
+
+  test('security', '승인결제 · 승인 + 결제 — 매장 관리자·다른 오너 토큰은 막힘 · 발주 무변경 (P12)', async () =>
+    dcWithApprovalStore(async ({ ctx2, staffAuth, sequelize }) => {
+      const poId = await apPending(ctx2, staffAuth, sequelize); if (!poId) return false;
+      const [[other]] = await sequelize.query(`SELECT manager_id FROM restaurant_managers WHERE relationship_type = 'ownership'
+          AND manager_id NOT IN (SELECT manager_id FROM restaurant_managers WHERE restaurant_id = ${ctx2.restaurant_id}) LIMIT 1`);
+      if (!other) { console.log(c.gray('      (다른 오너 없음 — 실패로 끝냄)')); return false; }
+      const otherAuth = { Authorization: `Bearer ${jwt.sign({ userId: other.manager_id }, process.env.JWT_SECRET, { expiresIn: '5m' })}` };
+      const a = await request('POST', `/purchase-orders/${poId}/approve`, { payment: { method: 'bank_transfer' } }, staffAuth);
+      const b = await request('POST', `/purchase-orders/${poId}/approve`, { payment: { method: 'bank_transfer' } }, otherAuth);
+      const po = await apRow(sequelize, poId);
+      const ok = [403, 404].includes(a.status) && [403, 404].includes(b.status) && po.status === 'pending_approval' && po.payment_status === 'unpaid';
+      if (!ok) console.log(c.gray(`      (P12 ${a.status}/${b.status} ${JSON.stringify(po)})`));
+      return ok;
+    }));
+
 
 
   // ── 정기 발주(Standing order) 계약 7건 (2026-10-22 Fable 설계 recurring-po §9-1) ─────────────────

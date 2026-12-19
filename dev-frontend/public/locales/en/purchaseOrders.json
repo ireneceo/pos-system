@@ -803,7 +803,19 @@
     "notPaidChip": "Not paid",
     "receivedChip": "Received",
     "notReceivedChip": "Not received",
-    "goodsInHand": "Goods in hand"
+    "goodsInHand": "Goods in hand",
+    "pay": {
+      "toggle": "Record payment now",
+      "amount": "Amount to pay: {{amount}}",
+      "date": "Payment date",
+      "approveAndPay": "Approve and record payment",
+      "monthly": "Billed monthly — paid through the Statement of Account.",
+      "internal": "Brand-operated store — no payment needed.",
+      "done": "Approved and payment recorded.",
+      "undo": "Undo approval and payment",
+      "undoConfirm": "Undo the approval and the payment for {{po}}? The order goes back to awaiting approval. A cash payment is put back into the open shift drawer.",
+      "undone": "Approval and payment undone."
+    }
   },
   "newPo.viewMode": "View mode",
   "newPo.viewCard": "Card",

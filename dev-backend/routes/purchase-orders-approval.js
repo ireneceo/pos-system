@@ -25,6 +25,9 @@ const { appendTrackingEvent, actorFields, emitPoEvent } = require('../services/p
 const { resolveOwnerRestaurantIds, canRevokeApproval, isApprovalRequiredForRestaurant, restaurantHasOwner } = require('../utils/poOwnerApproval');
 const { resolveSellers, getSeller, getSellerName, isExternalSeller } = require('../utils/sellerNames');
 const { completeDirectPurchase } = require('../services/poDirectPurchase');
+// 승인하면서 바로 결제 (2026-12-19 Fable 설계 po-approve-and-pay) — 결제·되돌리기는 기존 단일 함수 그대로
+const { recordPayment, reversePayment, payableFrom, PAYMENT_METHODS } = require('../services/purchaseOrderPayment');
+const { settlementModeForPo } = require('../services/purchaseOrderService');
 const {
   fireSellerSubmittedNotification,
   fireBuyerConfirmNotification,
@@ -260,14 +263,33 @@ router.get('/purchase-orders/pending-approval', authenticateToken, requireOwnerS
         .forEach(u => { userNames[u.id] = u.full_name || u.username || null; });
     }
 
+    // 정산 방식 (2026-12-19 po-approve-and-pay §1-3) — 승인 창이 «지금 결제도 기록» 칸을 보일지 가른다.
+    //   판매자↔구매자 쌍마다 한 번만 계산(같은 쌍의 발주는 같은 답).
+    const modeByPair = new Map();
+    for (const p of rows) {
+      const key = `${p.seller_type}:${p.seller_entity_id}:${p.entity_type}:${p.entity_id}:${p.contract_id || ''}`;
+      if (!modeByPair.has(key)) {
+        let mode = 'per_order';
+        try { mode = await settlementModeForPo(p); } catch (e) {
+          console.error('[po-approval] settlementModeForPo error:', e.message);
+          mode = null; // 모르면 화면이 결제 칸을 안 보인다(서버도 approve 때 다시 판정한다)
+        }
+        modeByPair.set(key, mode);
+      }
+      p._settlementKey = key;
+    }
+
     const data = rows.map(p => {
       const o = p.toJSON();
       o.restaurant_name = nameMap[p.entity_id] || null;
+      o.settlement_mode = modeByPair.get(p._settlementKey) ?? null;
       o.direct_claim_by_name = p.direct_claim_by_user_id ? (userNames[p.direct_claim_by_user_id] || null) : null;
       o.paid_by_name = p.paid_by_user_id ? (userNames[p.paid_by_user_id] || null) : null;
       o.seller_name = getSellerName(sellerMap, p.seller_type, p.seller_entity_id);
       // 외부(앱 미사용) 공급업체 여부 — 승인 문구·보내기 버튼을 가른다. 목록·상세와 같은 해석기(2026-10-04 §5).
       o.is_external = isExternalSeller(sellerMap, p.seller_type, p.seller_entity_id);
+      // 낼 금액 — 결제 단일 소스(payableFrom) 그대로. 화면에서 다시 계산하지 않는다.
+      o.payable_amount = payableFrom(p, o.is_external).amount;
       // 발주 마감 (2026-10-27 Fable M-4 ④) — 오너가 늦게 승인하면 마감을 넘긴다. 같은 해석기 값 그대로
       o.seller_order_windows = (getSeller(sellerMap, p.seller_type, p.seller_entity_id) || {}).order_windows || null;
       return o;
@@ -287,9 +309,24 @@ router.post('/purchase-orders/:id/approve', authenticateToken, requireOwnerScope
   let scheduleForDispatch = null;
   let isClaim = false;
   let claimResult = null;
+  let payResult = null;
   try {
     const id = parseInt(req.params.id, 10);
     if (!Number.isFinite(id)) return res.status(404).json({ success: false, message: 'Purchase order not found' });
+
+    // 승인하면서 바로 결제 (2026-12-19 Fable 설계 po-approve-and-pay §1-1) — 칸이 없으면 지금과 100% 같다.
+    const payIn = req.body && req.body.payment && typeof req.body.payment === 'object' ? req.body.payment : null;
+    let payment = null;
+    if (payIn) {
+      if (!PAYMENT_METHODS.includes(payIn.method)) {
+        return res.status(400).json({ success: false, code: 'INVALID_PAYMENT_METHOD', message: `payment_method must be one of: ${PAYMENT_METHODS.join(', ')}` });
+      }
+      payment = {
+        method: payIn.method,
+        paidAt: payIn.paid_at || null,
+        reason: payIn.reason ? sanitizeString(String(payIn.reason)).slice(0, 255) : null,
+      };
+    }
 
     po = await database.sequelize.transaction(async (t) => {
       const locked = await PurchaseOrder.findByPk(id, {
@@ -317,8 +354,27 @@ router.post('/purchase-orders/:id/approve', authenticateToken, requireOwnerScope
       const now = new Date();
       // 직원이 «이미 사 왔고 결제함» 으로 신고한 발주인가 (2026-11-30 Fable 설계 po-approval-paid-flag §2-2)
       isClaim = !!locked.direct_claim_method;
+      if (payment) {
+        // 신고 발주는 승인이 받음+결제를 닫는다 — 여기서 또 적으면 두 번 결제다.
+        if (isClaim) {
+          const e = new Error('This order is already marked as paid by the store — approve it without recording a payment');
+          e.code = 'PAYMENT_NOT_ALLOWED'; e.statusCode = 400; throw e;
+        }
+        // 청구서가 아직 없어 recordPayment 의 월결제 검사가 돌지 않는다 — 발주로 미리 판정(§1-2)
+        const mode = await settlementModeForPo(locked);
+        if (mode === 'internal') {
+          const e = new Error('Brand-operated store — no payment is needed for this order');
+          e.code = 'INTERNAL_SETTLEMENT'; e.statusCode = 400; throw e;
+        }
+        if (mode === 'monthly_soa') {
+          const e = new Error('This order is billed monthly. Pay it through the Statement of Account (SOA).');
+          e.code = 'PAY_VIA_SOA'; e.statusCode = 400; throw e;
+        }
+      }
       const tracking = appendTrackingEvent(locked, 'submitted',
-        isClaim ? 'Approved by Owner (already bought and paid)' : 'Approved by Owner', null, { owner_signed: true, ...actorFields(req.user) });
+        isClaim ? 'Approved by Owner (already bought and paid)'
+          : payment ? `Approved by Owner (paid · ${payment.method})` : 'Approved by Owner',
+        null, { owner_signed: true, ...actorFields(req.user) });
       await locked.update({
         status: 'submitted',
         submitted_at: now,
@@ -350,6 +406,15 @@ router.post('/purchase-orders/:id/approve', authenticateToken, requireOwnerScope
           paidAt: locked.direct_claim_at || null,
           note: `PO ${locked.po_number} direct-purchase (owner approved)`,
           trackingSource: 'direct_purchase',
+        }, t);
+      }
+      if (payment) {
+        // 결제는 기존 단일 함수 그대로(금고·낼 금액·결제일 검사). 던지면 승인 전체가 롤백된다.
+        payResult = await recordPayment(locked, {
+          method: payment.method,
+          userId: req.user.id,
+          reason: payment.reason,
+          paidAt: payment.paidAt,
         }, t);
       }
       return locked;
@@ -384,7 +449,13 @@ router.post('/purchase-orders/:id/approve', authenticateToken, requireOwnerScope
       setImmediate(() => fireOwnerApprovalResultNotification(po, { approved: true }));
     }
 
-    res.json({ success: true, data: po });
+    res.json({
+      success: true,
+      data: po,
+      ...(payResult ? { payment_recorded: true } : {}),
+      ...(payResult && payResult.movement ? { cash_movement_id: payResult.movement.id } : {}),
+      ...(payResult && payResult.drawerSkipped ? { drawerSkipped: true } : {}),
+    });
   } catch (err) {
     if (err.code === 'NOT_FOUND') return res.status(404).json({ success: false, message: 'Purchase order not found' });
     if (err.code === 'BAD_STATUS') return res.status(400).json({ success: false, message: err.message });
@@ -481,6 +552,8 @@ router.post('/purchase-orders/:id/revoke-approval', authenticateToken, requireOw
     if (!Number.isFinite(id)) return res.status(404).json({ success: false, message: 'Purchase order not found' });
 
     const reason = sanitizeString(req.body && req.body.reason ? String(req.body.reason) : '').trim().slice(0, 1000);
+    // 승인·결제 되돌리기 (2026-12-19 po-approve-and-pay §1-4) — 다매장 오너는 구매자 쪽 «결제 되돌리기» 가 403 이라 여기서 같이.
+    const reversePay = !!(req.body && req.body.reverse_payment === true);
 
     po = await database.sequelize.transaction(async (t) => {
       const locked = await PurchaseOrder.findByPk(id, {
@@ -493,6 +566,14 @@ router.post('/purchase-orders/:id/revoke-approval', authenticateToken, requireOw
 
       const sellerMap = await resolveSellers([locked]);
       isExternal = isExternalSeller(sellerMap, locked.seller_type, locked.seller_entity_id);
+      if (reversePay && locked.payment_status === 'paid') {
+        // 본인이 적은 결제만 되돌린다(남이 적은 결제·판매자 확인 결제는 그 흐름으로)
+        if (!req.ownerIsAdmin && locked.paid_by_user_id !== req.user.id) {
+          const e = new Error(REVOKE_MESSAGES.PAID); e.code = 'NOT_REVOKABLE'; e.reasonCode = 'PAID'; throw e;
+        }
+        // 결제 되돌리기 먼저 → 그 다음 승인취소 판정. 판정이 거절하면 되돌리기까지 같이 롤백된다.
+        await reversePayment(locked, { userId: req.user.id, reason: reason ? reason.slice(0, 255) : null }, t);
+      }
       const verdict = canRevokeApproval(locked, isExternal);
       if (!verdict.ok) {
         const e = new Error(REVOKE_MESSAGES[verdict.code] || REVOKE_MESSAGES.BAD_STATUS);
@@ -527,6 +608,7 @@ router.post('/purchase-orders/:id/revoke-approval', authenticateToken, requireOw
   } catch (err) {
     if (err.code === 'NOT_FOUND') return res.status(404).json({ success: false, message: 'Purchase order not found' });
     if (err.code === 'NOT_REVOKABLE') return res.status(400).json({ success: false, code: err.reasonCode, message: err.message });
+    if (err.statusCode) return res.status(err.statusCode).json({ success: false, code: err.code, message: err.message });
     console.error('POST /api/purchase-orders/:id/revoke-approval error:', err);
     res.status(500).json({ success: false, message: 'Failed to revoke approval' });
   }

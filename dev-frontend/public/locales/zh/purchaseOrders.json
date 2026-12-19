@@ -803,7 +803,19 @@
     "notPaidChip": "未付款",
     "receivedChip": "已收货",
     "notReceivedChip": "未收货",
-    "goodsInHand": "已拿到货"
+    "goodsInHand": "已拿到货",
+    "pay": {
+      "toggle": "同时记录付款",
+      "amount": "应付金额：{{amount}}",
+      "date": "付款日期",
+      "approveAndPay": "批准并记录付款",
+      "monthly": "按月结算 — 通过对账单付款。",
+      "internal": "直营门店 — 无需付款。",
+      "done": "已批准并记录付款。",
+      "undo": "撤销批准和付款",
+      "undoConfirm": "撤销 {{po}} 的批准和付款？订单将回到待批准。现金付款会记回当前班次钱箱。",
+      "undone": "已撤销批准和付款。"
+    }
   },
   "newPo.viewMode": "显示方式",
   "newPo.viewCard": "卡片",

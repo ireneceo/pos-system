@@ -51,14 +51,15 @@ interface Props {
 
 // 2026-09-14 (Irene): 「기본적으로 은행송금이 먼저 나오게 해줘」 — 목록 맨 위 + 기본값.
 //   부수 효과(의도한 것): 기본이 현금이 아니게 되어 실수로 시재에서 빠지는 일이 줄어든다.
-const METHODS: Array<{ value: string; labelKey: string; fallback: string }> = [
+// 오너 승인 창(OwnerPoApprovalsPage «지금 결제도 기록»)도 이 목록·기본값을 같이 쓴다 — 복제 금지 (2026-12-19)
+export const METHODS: Array<{ value: string; labelKey: string; fallback: string }> = [
   { value: 'bank_transfer', labelKey: 'pay.method.bank', fallback: 'Bank transfer' },
   { value: 'cash', labelKey: 'pay.method.cash', fallback: 'Cash' },
   { value: 'card', labelKey: 'pay.method.card', fallback: 'Card' },
   // 개인금액 — 개인 돈으로 산 것. 회사 금고는 **갚을 때** 움직인다 (2026-09-18 Irene).
   { value: 'personal', labelKey: 'pay.method.personal', fallback: 'Personal money' },
 ];
-const DEFAULT_METHOD = 'bank_transfer';
+export const DEFAULT_METHOD = 'bank_transfer';
 // 직접 사왔을 때는 현금으로 사 온 경우가 대부분이라 기본을 현금으로 둔다 (2026-09-18 Irene
 //   「POs에서 Receive + pay 이 버튼을 눌렀을 때는 디폴트가 Cash인걸로 해줘」).
 //   다른 모드(보낸 발주 수령·결제)는 계좌이체 기본 그대로.
