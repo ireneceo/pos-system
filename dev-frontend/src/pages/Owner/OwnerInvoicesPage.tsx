@@ -9,6 +9,7 @@ import ExternalSoaReconcilePanel from '../../components/Invoices/ExternalSoaReco
 import styled from 'styled-components';
 import { printHTMLContent } from '../../utils/billPrint';
 import SuspendedBanner from '../../components/Common/SuspendedBanner';
+import AlertDialog from '../../components/Common/AlertDialog';
 import { useAuth } from '../../contexts/AuthContext';
 import { useSearchParams } from 'react-router-dom';
 import { useInvoiceDeepLink } from '../../hooks/useInvoiceDeepLink';
@@ -333,6 +334,7 @@ const OwnerInvoicesPage: React.FC = () => {
   // States
   const [allInvoices, setAllInvoices] = useState<Invoice[]>([]);
   const [invoicesToPay, setInvoicesToPay] = useState<Invoice[]>([]);
+  const [alertDlg, setAlertDlg] = useState<{ title: string; message: string } | null>(null);
   const [restaurants, setRestaurants] = useState<RestaurantOption[]>([]);
   const [selectedRestaurant, setSelectedRestaurant] = useState<string>('');
   const [searchTerm, setSearchTerm] = useState('');
@@ -701,11 +703,26 @@ const OwnerInvoicesPage: React.FC = () => {
           payment_notes: 'Free invoice - confirmed by recipient'
         })
       });
+      // 2026-12-19 (Irene «컨펌버튼이 안돼» · 운영 1006 은 paid 로 저장돼 있었다) — 저장은 됐는데
+      //   «All» 목록만 다시 읽어서 이 버튼이 있는 «Invoices to Pay» 목록에 그대로 남아 «안 눌린다» 로 보였다.
+      //   브랜드·푸드코트 화면(2026-09-28 F5)과 같게: 두 목록 + 사이드바 숫자를 다시 읽고, 실패는 그대로 보여 준다.
       if (response.ok) {
-        fetchAllInvoices();
+        await Promise.all([fetchInvoicesToPay(), fetchAllInvoices()]);
+        window.dispatchEvent(new Event('refreshBadgeCounts'));
+        return;
       }
+      const body = await response.json().catch(() => null);
+      setAlertDlg({
+        title: t('common:error.title', 'Error') as string,
+        message: body?.error?.message || body?.message
+          || (t('invoices.confirmFreeFailed', 'Could not confirm this invoice. Please try again or contact support.') as string),
+      });
     } catch (error) {
       console.error('Failed to confirm free invoice:', error);
+      setAlertDlg({
+        title: t('common:error.title', 'Error') as string,
+        message: (error as Error)?.message || (t('invoices.confirmFreeFailed', 'Could not confirm this invoice. Please try again or contact support.') as string),
+      });
     }
   };
 
@@ -1583,6 +1600,13 @@ const OwnerInvoicesPage: React.FC = () => {
           </CommonModal>
         )}
       </Container>
+      <AlertDialog
+        isOpen={!!alertDlg}
+        onClose={() => setAlertDlg(null)}
+        title={alertDlg?.title || ''}
+        message={alertDlg?.message || ''}
+        variant="error"
+      />
     </>
   );
 };

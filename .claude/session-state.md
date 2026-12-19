@@ -1,5 +1,14 @@
 ## 현재 작업 상태
 
+### ✅ 완료(개발서버): 0원 청구서 «Confirm» 이 안 눌리는 것처럼 보임 — 오너·매장 청구서 화면 (작업방 ebb5fd83 · 2026-12-19) [Claude Code]
+- Irene «이거 컨펌버튼이 안돼» (TRD-SUP13-20261212-001 · /pos/owner/invoices?tab=to_pay)
+- 원인(운영 읽기): 청구서 1006 은 15:28:02 UTC 에 paid 로 **저장돼 있었음** — 화면이 «All» 목록만 다시 읽어 «Invoices to Pay» 줄이 그대로 남아 «안 됨» 으로 보임. 브랜드·푸드코트는 09-28 F5 에 고쳤는데 오너(Owner/OwnerInvoicesPage.tsx)·매장(Restaurant/InvoicesPage.tsx)엔 안 옮겨졌음
+- 고침: 두 화면 — 확인 뒤 두 목록 + 사이드바 숫자 다시 읽기 · 실패는 알림 창으로 보여 줌 · e2e invoice-confirm-free-refresh.spec.js
+- 검증: API 실호출(오너 확인 → to-pay 에서 빠짐·paid) · e2e 2역할 3회 6/6 · 고장주입(옛 to-pay 목록 재생 → 2/2 실패) · 실패 경로(403) 알림 창 2/2 · print-guard 8/8 · design-guard 신규 0 · verify-all --full 26/26(mount sweep 포함)
+- 시험 청구서(확인용): 데모 2 TRD-SUP20-20261219-CHK2 · 데모 38 CHK3·CHK4 (pending · 눌러 볼 것)
+- Fable 안 씀 — 화면 목록 다시 읽기 버그(돈 계산·서버 무변경) · 운영 반영: 다음 배포 때
+- /개발완료: 이 방 파일만 커밋(다른 방 미커밋 변경 그대로)
+
 ### ✅ 완료(개발서버): 매장 설정 «테이블 & QR» 탭 — 단추 배치 + 영어 문구 번역 (작업방 3866e225 · 2026-12-16) [Claude Code]
 - 출처: AI 테스트 묶음(0e67afc5) 문제 · Irene «응. 인쇄 방식이나 출력 문제될 여지 없는 거면 해»
 - 배치: SettingsPage.tsx TableActions 줄바꿈 허용(gap 6) · ActionButton 글자 안 꺾임 → 바로 주문 QR 카드 단추 4개가 카드 안 2줄(위 테이블 QR 카드와 같은 모양)

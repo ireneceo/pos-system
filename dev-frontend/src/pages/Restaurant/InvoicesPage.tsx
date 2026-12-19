@@ -820,12 +820,26 @@ const RestaurantInvoicesPage: React.FC = () => {
           payment_notes: 'Free invoice - confirmed by recipient'
         })
       });
+      // 2026-12-19 (Irene «컨펌버튼이 안돼») — 저장은 됐는데 «All» 목록만 다시 읽어 «To Pay» 목록에 남아 보였다.
+      //   브랜드·푸드코트·오너 화면과 같게 두 목록 + 사이드바 숫자를 다시 읽고, 실패는 그대로 보여 준다.
       if (response.ok) {
-        await fetchAllInvoices();
+        await Promise.all([fetchInvoicesToPay(), fetchAllInvoices()]);
+        window.dispatchEvent(new Event('refreshBadgeCounts'));
         setShowViewModal(false);
+        return;
       }
+      const body = await response.json().catch(() => null);
+      setAlertDlg({
+        title: t('common:error.title', 'Error') as string,
+        message: body?.error?.message || body?.message
+          || (t('invoices.confirmFreeFailed', 'Could not confirm this invoice. Please try again or contact support.') as string),
+      });
     } catch (error) {
       console.error('Failed to confirm free invoice:', error);
+      setAlertDlg({
+        title: t('common:error.title', 'Error') as string,
+        message: (error as Error)?.message || (t('invoices.confirmFreeFailed', 'Could not confirm this invoice. Please try again or contact support.') as string),
+      });
     } finally {
       setConfirmingInvoiceId(null);
     }
