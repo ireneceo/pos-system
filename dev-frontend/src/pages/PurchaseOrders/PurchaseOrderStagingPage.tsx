@@ -1217,6 +1217,8 @@ const PurchaseOrderStagingPage: React.FC = () => {
           fee: `${getCurrencySymbol(pos[0]?.currency || 'MYR')} ${belowMinFeeTotal.toFixed(2)}`,
           defaultValue: 'Below the free-delivery minimum: {{sellers}} — delivery fees {{fee}} are included.'
         })}` : '') + lateCutoffWarning}
+        confirmText={t('common:button.confirm', 'Confirm') as string}
+        cancelText={t('common:button.cancel', 'Cancel') as string}
         onConfirm={submitAll}
         onCancel={() => setConfirmSubmitAll(false)}
       />
@@ -1232,6 +1234,7 @@ const PurchaseOrderStagingPage: React.FC = () => {
           defaultValue: 'Add {{qty}} more of {{item}} (+{{extra}})? Items total becomes {{subtotal}}, so the delivery fee {{fee}} is removed. Only this draft changes — nothing is sent yet.'
         }) as string : ''}
         confirmText={topUpBusy ? (t('staging.topUp.adding', 'Adding…') as string) : (t('staging.topUp.confirm', 'Add') as string)}
+        cancelText={t('common:button.cancel', 'Cancel') as string}
         onConfirm={applyTopUp}
         onCancel={() => { if (!topUpBusy) setTopUpAsk(null); }}
       />

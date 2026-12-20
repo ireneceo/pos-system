@@ -1,5 +1,17 @@
 ## 현재 작업 상태
 
+### ✅ 완료(개발서버): 발주 대기 확인창 «Cancel» 한글화 (작업방 87ae8c8a · 2026-12-20) [Claude Code]
+- AI 테스트 묶음(dbf1c19d) 문제 · Irene «권고대로»
+- 고침: PurchaseOrderStagingPage.tsx — topUp 확인창 cancelText(common:button.cancel) · Submit All 확인창 cancelText + confirmText(common:button.confirm — 기본 'Confirm' 영어였음) · 4언어 키 이미 있음
+- 검증: build:dev · 실브라우저(PC·폰 크롬): 담기 확인창 «취소» · Cancel 0 · Submit All 확인창 «취소/확인» · 영어 0 · 취소로 닫음([확인용] 초안 5 kg 그대로) · print-guard 8/8 · design 신규 0 · i18n 오류 0
+- 운영 반영: 다음 배포 때
+
+### ✅ 완료: AI 테스트 묶음(발주 대기 배송비·수량) — 문제 1개 고칠 일로 넣음(Irene «권고대로») (작업방 dbf1c19d · 2026-12-20) [Claude Code]
+- 무엇: «무료배송 기준까지 담을까요?» 확인창 닫기 단추만 «Cancel» 영어(PurchaseOrderStagingPage.tsx topUp ConfirmModal 에 cancelText 없음 → 기본값 'Cancel')
+- 왜: AI 테스트는 확인만 · 고칠지는 Irene 결정
+- 답이 오면: «고쳐» → /api/rooms 대기열에 새 일로 넣기 · «그대로» → 그대로 둠 보고
+- 그 밖: 미달 요약·담기 줄·수량 −/+·숫자 넣기·합계·배송비 무료 전환(25 kg → RM 300 · 무료) 모두 통과 · [확인용] 초안은 5 kg(RM 75) 로 원복함
+
 ### ✅ 완료(개발서버): 발주 대기(PO's) 품목 줄 수량 −/+ (작업방 ecd79592 · 2026-12-20) [Claude Code]
 - Irene «발주관리에서 PO's에서 수량을 올리고 내릴 수도 있게할 수 있어? 발주금액 맞추려면 여기서 수정할 수 있어야 해» (/pos/purchase-orders/staging)
 - 전엔: 초안 줄은 × 삭제만 · 수량 바꾸는 길 없음(제출 뒤 amend 는 draft 안 받음)
