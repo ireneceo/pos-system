@@ -10800,6 +10800,103 @@ function defineInventoryTests({ demoRestId, demoRaToken, demoBgUserId, demoBgTok
     }
   });
 
+  // 발주 대기 줄 수량 바꾸기 (2026-12-20 Irene «PO's에서 수량을 올리고 내릴 수도 … 발주금액 맞추려면»)
+  //   PATCH /purchase-orders/:id/items/:itemId — Q1 3→5 줄금액·총액 다시 계산 · 단가 그대로 · Q2 0 → 400 · Q3 최소주문 미만 → 400
+  //   Q4 남의 매장(데모 오너 2·3) 403/404 + 수량 그대로 · 익명 401 · Q5 제출된 발주 400
+  test('po', '발주 대기 줄 수량 바꾸기 — 다시 계산·0/최소주문 미만 400·남의 매장 막힘·제출 뒤 400 (Q1~Q5)', async () => {
+    const { sequelize } = require('../config/database');
+    const jwtLib = require('jsonwebtoken');
+    const { BrandProduct, Ingredient, IngredientSellerProduct, PurchaseOrder, PurchaseOrderItem, User } = require('../models');
+    const q = (s, r) => sequelize.query(s, { replacements: r, type: sequelize.QueryTypes.SELECT });
+    const fx = (await q(`SELECT r.id rid, b.id bid, u.id uid FROM restaurants r
+        JOIN brands b ON b.id = r.brand_id JOIN users u ON u.id = b.owner_id
+       WHERE r.is_demo = 1 AND u.email = 'demo-brand@purplehere.com' ORDER BY r.id LIMIT 1`))[0];
+    const ra = fx && await User.findOne({ where: { role: 'Restaurant Admin', restaurant_id: fx.rid } });
+    const other = await User.findOne({ where: { email: 'demo-owner@purplehere.com' } });
+    if (!fx || !ra || !other) { console.log(c.gray('      (건너뜀: 데모 매장/BG/RA/오너 픽스처 불가)')); return true; }
+    const raAuth = { Authorization: `Bearer ${jwtLib.sign({ userId: ra.id }, process.env.JWT_SECRET, { expiresIn: '10m' })}` };
+    const otherAuth = { Authorization: `Bearer ${jwtLib.sign({ userId: other.id }, process.env.JWT_SECRET, { expiresIn: '10m' })}` };
+    const tag = 'ZZ-HC-STGQTY-' + Date.now();
+    const fail = (m) => { console.log(c.gray(`      (${m})`)); return false; };
+    let bp = null, ing = null; const touchedPo = new Set();
+    try {
+      bp = await BrandProduct.create({ owner_user_id: fx.uid, is_active: true, distribution_mode: 'all', product_kind: 'stock',
+        current_stock: 100, order_mode: 'pack', sku: 'ZZQ-' + Math.random().toString(36).slice(2, 9),
+        name: tag, unit: 'pack', base_quantity: 1, unit_price: 2.5, min_order_quantity: 2 });
+      const c1 = await request('POST', `/restaurants/${fx.rid}/ingredients/from-catalog`, { brand_product_id: bp.id }, raAuth);
+      ing = c1.body?.data?.ingredient; const map = c1.body?.data?.mapping;
+      if (c1.status !== 201 || !ing?.id || !map?.id) return fail(`준비 연결 ${c1.status}`);
+      const b1 = await request('POST', '/purchase-orders/bulk', { groups: [{ seller_type: 'brand', seller_entity_id: fx.bid,
+        items: [{ ingredient_id: ing.id, ingredient_seller_product_id: map.id, quantity_ordered: 3, unit_price: 2.5 }] }] }, raAuth);
+      const poId = b1.body?.data?.orders?.[0]?.id;
+      if (poId) touchedPo.add(poId);
+      if (b1.status !== 201 || !poId) return fail(`준비 bulk ${b1.status}`);
+      const line = await PurchaseOrderItem.findOne({ where: { purchase_order_id: poId, ingredient_id: ing.id } });
+      if (!line) return fail('준비 줄 없음');
+      const url = `/purchase-orders/${poId}/items/${line.id}`;
+      const price = Number(line.unit_price);
+      // Q1
+      const p1 = await request('PATCH', url, { quantity_ordered: 5 }, raAuth);
+      await line.reload();
+      const po = await PurchaseOrder.findByPk(poId);
+      const rows = await PurchaseOrderItem.findAll({ where: { purchase_order_id: poId } });
+      const sub = Math.round(rows.reduce((s, r) => s + Math.round(Number(r.quantity_ordered) * Number(r.unit_price) * 100) / 100, 0) * 100) / 100;
+      const want = Math.round((sub + Number(po.tax_amount || 0) + Number(po.delivery_fee || 0)) * 100) / 100;
+      if (p1.status !== 200 || Number(line.quantity_ordered) !== 5 || Number(line.unit_price) !== price
+        || Math.abs(Number(line.line_total) - Math.round(5 * price * 100) / 100) > 0.001
+        || Math.abs(Number(po.subtotal) - sub) > 0.001 || Math.abs(Number(po.total_amount) - want) > 0.001
+        || Math.abs(Number(p1.body?.data?.total_amount) - want) > 0.001) {
+        return fail(`Q1 ${p1.status} qty=${line.quantity_ordered} lt=${line.line_total} sub=${po.subtotal}/${sub} total=${po.total_amount}/${want}`);
+      }
+      // Q2·Q3
+      const p2 = await request('PATCH', url, { quantity_ordered: 0 }, raAuth);
+      const p3 = await request('PATCH', url, { quantity_ordered: 1 }, raAuth);
+      await line.reload();
+      if (p2.status !== 400 || p3.status !== 400 || p3.body?.code !== 'BELOW_MIN_ORDER' || Number(line.quantity_ordered) !== 5) {
+        return fail(`Q2/Q3 ${p2.status}/${p3.status} ${p3.body?.code} qty=${line.quantity_ordered}`);
+      }
+      // Q4
+      const p4 = await request('PATCH', url, { quantity_ordered: 4 }, otherAuth);
+      const p4a = await request('PATCH', url, { quantity_ordered: 4 });
+      await line.reload();
+      if (![403, 404].includes(p4.status) || p4a.status !== 401 || Number(line.quantity_ordered) !== 5) return fail(`Q4 ${p4.status}/${p4a.status} qty=${line.quantity_ordered}`);
+      // Q5
+      await po.update({ status: 'submitted' });
+      const p5 = await request('PATCH', url, { quantity_ordered: 4 }, raAuth);
+      await line.reload();
+      if (p5.status !== 400 || p5.body?.code !== 'BAD_STATUS' || Number(line.quantity_ordered) !== 5) return fail(`Q5 ${p5.status} ${p5.body?.code}`);
+      return true;
+    } catch (e) { return fail(`예외: ${e.message}`); }
+    finally {
+      try {
+        for (const id of touchedPo) {
+          const items = await PurchaseOrderItem.findAll({ where: { purchase_order_id: id } });
+          const others = items.filter(it => !ing || Number(it.ingredient_id) !== Number(ing.id));
+          if (!others.length) { await hcCleanupPurchaseOrders([id]); continue; }
+          // 남의 초안에 합쳐졌으면 내 줄만 지우고 초안으로 되돌린 뒤 총액을 다시 맞춘다
+          if (ing) await PurchaseOrderItem.destroy({ where: { purchase_order_id: id, ingredient_id: ing.id } });
+          const p = await PurchaseOrder.findByPk(id);
+          if (p) {
+            const { computeTotalsWithDelivery } = require('../utils/purchaseOrderTotals');
+            const t2 = await computeTotalsWithDelivery(others, p, { orderCurrency: p.currency });
+            await p.update({ status: 'draft', subtotal: t2.subtotal, tax_amount: t2.tax_amount, delivery_fee: t2.delivery_fee, delivery_fee_basis: t2.delivery_fee_basis, total_amount: t2.total_amount });
+          }
+        }
+      } catch (e) { console.log(c.gray(`      (정리 실패: ${e.message})`)); }
+      try {
+        if (bp) {
+          await IngredientSellerProduct.destroy({ where: { seller_type: 'brand', seller_product_id: bp.id }, force: true });
+          if (ing?.id) {
+            for (const tb of ['restaurant_ingredient_costs', 'stock_alerts', 'inventory_transactions', 'inventory_batches'])
+              try { await sequelize.query(`DELETE FROM ${tb} WHERE ingredient_id = :a`, { replacements: { a: ing.id } }); } catch {}
+            await Ingredient.destroy({ where: { id: ing.id }, force: true });
+          }
+          await BrandProduct.destroy({ where: { id: bp.id }, force: true });
+        }
+      } catch (e) { console.log(c.gray(`      (정리 실패: ${e.message})`)); }
+    }
+  });
+
   // ══════════════════════════════════════════════════════════════════
   // 공급업체 전용 상품(맞춤 제작·견적) — 고른 손님에게만 보이고 주문된다 (2026-11-28 · docs/TRADE_STRUCTURE.md §2-6)
   //   판정 단일 소스 utils/supplierProductAudience.js. E1 대상 아님 → 카탈로그·상세·연결 검색에 없음 · 담기 404 · 공개 링크 판정 닫힘

@@ -762,7 +762,11 @@
       "confirmDesc": "{{item}} 을(를) {{qty}} 더 담을까요? (+{{extra}}) 품목 합계가 {{subtotal}} 이 되어 배송비 {{fee}} 가 빠집니다. 이 초안만 바뀌고 아직 보내지 않습니다.",
       "adding": "담는 중…",
       "confirm": "담기"
-    }
+    },
+    "qtyDecrease": "수량 줄이기",
+    "qtyIncrease": "수량 늘리기",
+    "qtyLabel": "수량",
+    "qtyUpdateFailed": "수량을 바꾸지 못했습니다."
   },
   "unitCompat": {
     "diff": "{{a}} ↔ {{b}}: 수량 단위 차이 — 수동 입력 필요",

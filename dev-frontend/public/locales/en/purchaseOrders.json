@@ -762,7 +762,11 @@
       "confirmDesc": "Add {{qty}} more of {{item}} (+{{extra}})? Items total becomes {{subtotal}}, so the delivery fee {{fee}} is removed. Only this draft changes — nothing is sent yet.",
       "adding": "Adding…",
       "confirm": "Add"
-    }
+    },
+    "qtyDecrease": "Decrease quantity",
+    "qtyIncrease": "Increase quantity",
+    "qtyLabel": "Quantity",
+    "qtyUpdateFailed": "Could not change the quantity."
   },
   "unitCompat": {
     "diff": "{{a}} ↔ {{b}}: unit mismatch — manual entry required",

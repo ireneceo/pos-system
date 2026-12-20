@@ -1161,6 +1161,7 @@ draft ──submit──▶ (오너승인 ON & 오너연결) pending_approval �
 ### H-3. 삭제
 - **PO 폐기**: `DELETE /api/purchase-orders/:id` — draft 전용·owner-scoped·라인아이템 함께 삭제. cancel(기록 남김)과 달리 완전 제거. staging 각 PO "Discard".
 - **아이템별 삭제**: `DELETE /api/purchase-orders/:id/items/:itemId` — draft·owner·총액 재계산. 마지막 품목 삭제 시 PO 도 삭제. staging 각 품목 행 "×".
+- **줄 수량 바꾸기** (2026-12-20 Irene «PO's에서 수량을 올리고 내릴 수도 … 발주금액 맞추려면»): `PATCH /api/purchase-orders/:id/items/:itemId` `{quantity_ordered}` — `routes/purchase-orders-amend.js`(결제 라우트가 든 workflow.js 밖) · draft·owner·행 잠금 · **단가는 저장된 줄 값 그대로**(옵션 포함) · 0 이하 400 `BAD_QUANTITY`(줄 빼기는 ×) · 최소 주문 수량 400 `BELOW_MIN_ORDER`(제출과 같은 `assertLinesMeetMinOrder`) · 제출 뒤 400 `BAD_STATUS`(제출 뒤 수정은 상세 «Edit items» = amend) · 배송비·총액 `computeTotalsWithDelivery` 로 다시 계산 · 이력·판매자 알림·오너 승인 게이트 없음(초안은 아직 아무에게도 안 감 — 제출 때 탄다). staging 각 품목 행 `− [수량] +`(한 번 = 1 · 숫자 칸 Enter/칸 벗어날 때 저장).
 
 ### H-4. 품목 이름 / 외부발송 내용
 - draft 조회(`?status=draft`)가 품목에 `product_name`(description snapshot || ingredient.name) 동봉 — 이전 "Item #id" 대신 실제 이름.

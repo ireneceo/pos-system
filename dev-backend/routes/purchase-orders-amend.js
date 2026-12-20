@@ -227,4 +227,56 @@ router.post('/purchase-orders/:id/amend', async (req, res) => {
   }
 });
 
+// ============================================
+// PATCH /api/purchase-orders/:id/items/:itemId — 발주 대기(draft) 줄 수량 바꾸기. 2026-12-20 (Irene
+// «발주관리에서 PO's에서 수량을 올리고 내릴 수도 있게 … 발주금액 맞추려면 여기서 수정할 수 있어야 해»)
+// DELETE 줄 라우트(purchase-orders-workflow.js)의 짝 — draft 전용 · 소유 확인 · 행 잠금 · 같은 금액식.
+// 단가는 저장된 줄 값 그대로(옵션 포함) · 0 으로 내리기는 × 삭제를 쓴다 · 최소 주문 수량은 제출과 같은 규칙.
+// 초안은 아직 아무에게도 안 간 것이라 이력·판매자 알림·오너 승인 게이트는 걸지 않는다(제출 때 탄다).
+// ============================================
+router.patch('/purchase-orders/:id/items/:itemId', async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    const itemId = parseInt(req.params.itemId, 10);
+    if (!Number.isFinite(id) || !Number.isFinite(itemId)) return res.status(404).json({ success: false, message: 'Not found' });
+    const qty = Math.round((parseFloat(req.body?.quantity_ordered) || 0) * 100) / 100;
+    if (!(qty > 0) || qty > 99999999) {
+      return res.status(400).json({ success: false, code: 'BAD_QUANTITY', message: 'quantity_ordered must be greater than 0 — use remove to delete the line' });
+    }
+    const out = await database.sequelize.transaction(async (t) => {
+      const po = await PurchaseOrder.findByPk(id, { lock: t.LOCK.UPDATE, transaction: t });
+      if (!po || !checkPOOwnership(po, req)) throw fail('NOT_FOUND', 'Not found', 404);
+      if (po.status !== 'draft') throw fail('BAD_STATUS', `Only draft order lines can be changed here (status '${po.status}').`);
+      const item = await PurchaseOrderItem.findOne({ where: { id: itemId, purchase_order_id: id }, transaction: t, lock: t.LOCK.UPDATE });
+      if (!item) throw fail('NOT_FOUND', 'Not found', 404);
+      const unit = parseFloat(item.unit_price) || 0;
+      await assertLinesMeetMinOrder([{
+        id: item.id, description: item.description, unit: item.unit,
+        ingredient_seller_product_id: item.ingredient_seller_product_id, quantity_ordered: qty
+      }], { transaction: t });
+      await item.update({ quantity_ordered: qty, line_total: Math.round(qty * unit * 100) / 100 }, { transaction: t });
+      const rows = await PurchaseOrderItem.findAll({ where: { purchase_order_id: id }, transaction: t });
+      const totals = await computeTotalsWithDelivery(rows, po, { orderCurrency: po.currency });
+      await po.update({
+        subtotal: totals.subtotal,
+        tax_amount: totals.tax_amount,
+        delivery_fee: totals.delivery_fee,
+        delivery_fee_basis: totals.delivery_fee_basis,
+        total_amount: totals.total_amount
+      }, { transaction: t });
+      return {
+        item: { id: item.id, quantity_ordered: item.quantity_ordered, unit_price: item.unit_price, line_total: item.line_total },
+        subtotal: totals.subtotal, total_amount: totals.total_amount,
+        delivery_fee: totals.delivery_fee, delivery_fee_basis: totals.delivery_fee_basis
+      };
+    });
+    res.json({ success: true, data: out });
+  } catch (err) {
+    if (err instanceof MinOrderError) return res.status(400).json(minOrderErrorBody(err));
+    if (err.code && err.http) return res.status(err.http).json({ success: false, code: err.code, message: err.message });
+    console.error('PATCH /api/purchase-orders/:id/items/:itemId error:', err);
+    res.status(500).json({ success: false, message: 'Failed to update item quantity' });
+  }
+});
+
 module.exports = router;

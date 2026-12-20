@@ -762,7 +762,11 @@
       "confirmDesc": "再加 {{qty}} 的 {{item}}（+{{extra}}）？商品合计变为 {{subtotal}}，配送费 {{fee}} 将被免除。只更改此草稿 — 尚未发送。",
       "adding": "加入中…",
       "confirm": "加入"
-    }
+    },
+    "qtyDecrease": "减少数量",
+    "qtyIncrease": "增加数量",
+    "qtyLabel": "数量",
+    "qtyUpdateFailed": "无法更改数量。"
   },
   "unitCompat": {
     "diff": "{{a}} ↔ {{b}}：数量单位不一致 — 需手动输入",

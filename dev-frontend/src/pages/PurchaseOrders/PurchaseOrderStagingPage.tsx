@@ -19,6 +19,7 @@ import { shareTextViaApps } from '../../utils/appShare';
 import { useNavigate } from 'react-router-dom';
 import { Container, Content } from '../../components/UI';
 import { Button } from '../../components/UI/Button';
+import { IconButton } from '../../components/UI/TableComponents';
 import { Modal } from '../../components/UI/Modal';
 import { ThemedButton } from '../../components/Theme/ThemedButton';
 import { getAuthToken } from '../../utils/auth';
@@ -289,6 +290,45 @@ const BelowMinBox: React.FC<{
  *   바가 항상 뷰포트 하단에 오도록 한다(짧을 때는 밀려서 바닥, 길 때는 스티키로 고정).
  * z-index 는 카드 위에 뜨게. 아이폰 홈바 대비 safe-area 패딩.
  */
+/**
+ * 발주 대기 줄 수량 −/+ (2026-12-20 Irene «PO's에서 수량을 올리고 내릴 수도 … 발주금액 맞추려면»).
+ * 한 번 누름 = 1(판매 단위) · 숫자 칸 직접 입력은 Enter/칸 벗어날 때 저장 · 0 으로 내리기는 × 삭제.
+ * 저장은 PATCH /purchase-orders/:id/items/:itemId — 단가·배송비·총액은 서버가 다시 계산한다.
+ */
+const LineQtyStepper: React.FC<{
+  value: number;
+  busy: boolean;
+  onCommit: (next: number) => Promise<boolean>;
+}> = ({ value, busy, onCommit }) => {
+  const { t } = useTranslation('purchaseOrders');
+  const [text, setText] = useState(String(value));
+  useEffect(() => { setText(String(value)); }, [value]);
+  const commitText = () => {
+    const n = Math.round((parseFloat(text) || 0) * 100) / 100;
+    if (!(n > 0) || n === value) { setText(String(value)); return; }
+    onCommit(n).then((ok) => { if (!ok) setText(String(value)); });
+  };
+  const minusTo = Math.round((value - 1) * 100) / 100;
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, flex: '0 0 auto' }}>
+      <IconButton type="button" disabled={busy || !(minusTo > 0)} onClick={() => onCommit(minusTo)}
+        title={t('staging.qtyDecrease', 'Decrease quantity') as string} aria-label={t('staging.qtyDecrease', 'Decrease quantity') as string}
+        style={{ background: '#FFFFFF', border: '1px solid #C7CED6', color: '#0A2540', opacity: busy || !(minusTo > 0) ? 0.45 : 1 }}>−</IconButton>
+      <input
+        type="number" inputMode="decimal" min={0} step="any" value={text} disabled={busy}
+        aria-label={t('staging.qtyLabel', 'Quantity') as string}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={commitText}
+        onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+        style={{ width: 56, height: 32, boxSizing: 'border-box', textAlign: 'center', border: '1px solid #C7CED6', borderRadius: 6, fontSize: 14, color: '#0A2540' }}
+      />
+      <IconButton type="button" disabled={busy} onClick={() => onCommit(Math.round((value + 1) * 100) / 100)}
+        title={t('staging.qtyIncrease', 'Increase quantity') as string} aria-label={t('staging.qtyIncrease', 'Increase quantity') as string}
+        style={{ background: '#FFFFFF', border: '1px solid #C7CED6', color: '#0A2540', opacity: busy ? 0.45 : 1 }}>+</IconButton>
+    </span>
+  );
+};
+
 const SubmitBar = styled.div`
   position: sticky;
   bottom: 0;
@@ -702,6 +742,36 @@ const PurchaseOrderStagingPage: React.FC = () => {
     }
   };
 
+  // 줄 수량 바꾸기 (draft) — 서버가 단가 그대로 줄금액·배송비·총액을 다시 계산한다. 같은 줄 중복 저장 막음.
+  const [qtySavingId, setQtySavingId] = useState<number | null>(null);
+  const changeQty = async (poId: number, itemId: number, qty: number): Promise<boolean> => {
+    if (qtySavingId != null) return false;
+    setQtySavingId(itemId);
+    try {
+      const token = getAuthToken();
+      const res = await fetch(withOwnerPoScope(`/api/purchase-orders/${poId}/items/${itemId}`, user?.role), {
+        method: 'PATCH',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ quantity_ordered: qty })
+      });
+      const j = await res.json().catch(() => null);
+      if (res.ok && j?.success) { await fetchDrafts({ silent: true }); return true; }
+      else {
+        const msg = j?.code === 'BELOW_MIN_ORDER'
+          ? minOrderViolationText(j?.data?.violations, t)
+          : (j?.message || (t('staging.qtyUpdateFailed', 'Could not change the quantity.') as string));
+        setAlertDlg({ title: t('common:error.title', 'Error') as string, message: msg });
+        fetchDrafts({ silent: true });
+        return false;
+      }
+    } catch {
+      setAlertDlg({ title: t('common:error.title', 'Error') as string, message: t('staging.qtyUpdateFailed', 'Could not change the quantity.') as string });
+      return false;
+    } finally {
+      setQtySavingId(null);
+    }
+  };
+
   // 아이템별 삭제 (draft). 마지막 품목이면 서버가 PO 도 함께 삭제 → 목록 갱신.
   const removeItem = async (poId: number, itemId: number) => {
     try {
@@ -788,7 +858,7 @@ const PurchaseOrderStagingPage: React.FC = () => {
       {(po.items || []).length > 0 && (
         <ItemsBlock>
           {(() => { const marks = stockMarksOf(po); return (po.items || []).map(it => { const mk = marks.get(stockKey(it)); return (
-            <div key={it.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+            <div key={it.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
               <span>
                 · <strong>{itemLabel(it)}</strong>
                 {mk && (
@@ -809,8 +879,12 @@ const PurchaseOrderStagingPage: React.FC = () => {
                 {' '}· {lineQtyText(it, it.quantity_ordered)} @ {parseFloat(it.unit_price).toFixed(2)}
                 {' '}= {(it.line_total != null ? Number(it.line_total) : Number(it.quantity_ordered) * Number(it.unit_price)).toFixed(2)}
               </span>
-              <button type="button" onClick={() => removeItem(po.id, it.id)} title={t('staging.removeItem', 'Remove item') as string}
-                style={{ border: 'none', background: 'transparent', color: '#9CA3AF', cursor: 'pointer', fontSize: 14, lineHeight: 1, padding: '0 4px' }}>×</button>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flex: '0 0 auto' }}>
+                <LineQtyStepper value={Number(it.quantity_ordered) || 0} busy={qtySavingId === it.id}
+                  onCommit={(n) => changeQty(po.id, it.id, n)} />
+                <button type="button" onClick={() => removeItem(po.id, it.id)} title={t('staging.removeItem', 'Remove item') as string}
+                  style={{ border: 'none', background: 'transparent', color: '#9CA3AF', cursor: 'pointer', fontSize: 14, lineHeight: 1, padding: '0 4px' }}>×</button>
+              </span>
             </div>
           ); }); })()}
         </ItemsBlock>

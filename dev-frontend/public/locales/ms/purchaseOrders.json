@@ -762,7 +762,11 @@
       "confirmDesc": "Tambah {{qty}} lagi {{item}} (+{{extra}})? Jumlah barang menjadi {{subtotal}}, jadi yuran penghantaran {{fee}} dibuang. Hanya draf ini berubah — belum dihantar.",
       "adding": "Menambah…",
       "confirm": "Tambah"
-    }
+    },
+    "qtyDecrease": "Kurangkan kuantiti",
+    "qtyIncrease": "Tambah kuantiti",
+    "qtyLabel": "Kuantiti",
+    "qtyUpdateFailed": "Tidak dapat menukar kuantiti."
   },
   "unitCompat": {
     "diff": "{{a}} ↔ {{b}}: unit tidak sepadan — kemasukan manual diperlukan",

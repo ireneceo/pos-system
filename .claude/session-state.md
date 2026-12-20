@@ -1,5 +1,15 @@
 ## 현재 작업 상태
 
+### ✅ 완료(개발서버): 발주 대기(PO's) 품목 줄 수량 −/+ (작업방 ecd79592 · 2026-12-20) [Claude Code]
+- Irene «발주관리에서 PO's에서 수량을 올리고 내릴 수도 있게할 수 있어? 발주금액 맞추려면 여기서 수정할 수 있어야 해» (/pos/purchase-orders/staging)
+- 전엔: 초안 줄은 × 삭제만 · 수량 바꾸는 길 없음(제출 뒤 amend 는 draft 안 받음)
+- 고침: 서버 `PATCH /purchase-orders/:id/items/:itemId`(routes/purchase-orders-amend.js · draft·소유·행 잠금 · 단가 그대로 · 0 이하 400 BAD_QUANTITY · 최소주문 400 BELOW_MIN_ORDER · 제출 뒤 400 BAD_STATUS · computeTotalsWithDelivery) · 화면 LineQtyStepper(줄마다 − [수량] + · 한 번 = 1 · Enter/칸 벗어날 때 저장 · 실패면 원래 숫자로) · 4언어 staging.qtyDecrease/qtyIncrease/qtyLabel/qtyUpdateFailed · docs/PURCHASE_ORDER_SYSTEM.md
+- 검증: health-check «발주 대기 줄 수량» Q1~Q5 통과 · 서버 고장주입 2/2(draft 검사 뺌 → Q5 실패 · 최소주문 뺌 → Q3 실패 → 원복 통과) · po 16/16 · e2e po-staging-line-qty 3회×(PC 1440·폰 390) 6/6 · 화면 사진 확인 · print-guard 8/8 · design 신규 0 · i18n 0 · typecheck 신규 0 · build:dev · verify-all --full 26/26(mount sweep 크래시 0)
+- Fable 안 씀 — 기존 금액식·기존 최소주문 규칙 재사용 · 초안(아직 안 보낸 것)만 · check-sensitive-diff 에서 이 방 파일은 민감 아님(뜬 것은 다른 방 파일)
+- 사고·복구: 첫 e2e 실패 실행들이 시험 줄 20개를 데모 38 초안 PO-R38-20261120-004 에 남김(발주 대기 화면이 같은 판매자 초안을 합침) → 그 20줄 지우고 총액 다시 계산(원래 줄 1개 · 51.60) · 시험은 줄 id 로 정리하도록 고침
+- 확인 못 함: 화면 고장주입(빌드 한 번 더 필요해 안 함) · 오너 화면(withOwnerPoScope 같은 경로) · 운영 화면
+- 운영 반영: 다음 배포 때(DB 변경 0)
+
 ### ✅ 완료(개발서버): 발주 대기(PO's) — 업체별 «무료배송 최소주문 미달 배송비» 표시 + 맞추기 도움 (작업방 0b8e3102 · 2026-12-20) [Claude Code]
 - Irene «잘주할 때 PO's에서 미니멈오더 안되서 배송비 나가는 거 업체별로 표시해줘. 명확히 가능하면 맞추게 도와줘.» (/pos/purchase-orders/staging)
 - 전엔: 카드에 «Delivery fee RM 10» 만 · 왜 붙는지·얼마 모자란지 없음(발주 담기 화면 장바구니엔 «더 담으면 무료» 이미 있음)
