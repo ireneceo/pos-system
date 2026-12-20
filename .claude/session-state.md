@@ -1,5 +1,10 @@
 ## 현재 작업 상태
 
+### ✅ 완료(확인만 · 코드 변경 0): AI 테스트 다시 — 직원 퇴사 처리(bb658816) (작업방 3099632a · 2026-12-20) [Claude Code]
+- 확인할 곳 꼬리표 [as=owner store=2] 는 이번에도 대시보드로 감(Owner 는 직원·출퇴근 화면 권한 없음) → 데모 38 RA(as=restaurant store=38)로 같은 화면 확인
+- 시험 직원 2명(«AI Retest Staff D/M (test)» · id 17839·17840 · is_test · 출퇴근 1줄씩) → 확인 창 문구 확인 · 취소하면 남음 · 삭제하면 목록 12→11·새로고침 뒤에도 없음·근무표 줄 1→0 · DB is_active 0·removed_at·Login ID ~x<id>·출퇴근 1줄 그대로. 퇴사 처리된 채로 둠
+- 사진 $CLAUDE_JOB_DIR/shots → 상황판 📥 ai-test-shots.zip
+
 ### ✅ 완료(확인만 · 코드 변경 0): AI 테스트 묶음 2개 — 직원 퇴사 처리(bb658816) · 브랜드 Performance(130d6d85) (작업방 5c584b0d · 2026-12-20) [Claude Code]
 - 서버 크롬(browse)으로 데스크탑·휴대폰(크롬 아이폰 흉내 · 사파리 아님) 확인 · 사진 $CLAUDE_JOB_DIR/shots 14장 → 상황판 📥 ai-test-shots.zip
 - 직원 Remove: 확인할 곳 꼬리표 [as=owner store=2] 는 못 엶 — Owner 는 /restaurant/:id/staff·attendance 권한 없음(App.tsx requiredRole) → 대시보드로 감. 같은 화면을 데모 38 RA(as=restaurant store=38)로 확인
@@ -22,6 +27,10 @@
 - 확인 못 함: 실브라우저 mount sweep — 도중 **서버 디스크 100% 찼음**(232G · 남은 5MB). 우리 것 /tmp/e2e 하루 넘은 시험 기록만 지워 1.1G 확보 · sweep 은 디스크를 또 채울 수 있어 다시 안 돌림 · /개발완료 백업 단계도 같은 이유로 건너뜀
 - Fable 안 씀 — 되돌릴 수 있는 켜고 끄기 · 브랜드 재료 PUT 의 같은 규칙 복사 · check-sensitive-diff 에 이 방 파일 안 뜸
 - 운영 반영: 다음 배포 때(DB 변경 0)
+- 커밋 35d48cc2c(이 방 줄만 · push 됨)
+#### 나중에 — 직접 할 일 «서버 디스크 100% — sudo 로 큰 폴더 목록 뽑기» (todomxvqxoa5)
+- 무엇: 개발서버 디스크 232G 꽉 참(남은 약 1G) · 내가 못 읽는 관리자 폴더 약 130G
+- 그때 할 일: Irene 가 뽑은 목록으로 지워도 되는 것·안 되는 것 나눠 권고(지우기는 Irene 확인 뒤) → 디스크 여유 생기면 mount sweep(verify-all --full) 다시 돌려 이 일 화면 크래시 0 확인
 
 ### ✅ 완료(개발서버): 직원 삭제 500 «Column 'user_id' cannot be null» → «Remove» = 퇴사 처리 (작업방 bb658816 · 2026-12-20) [Claude Code]
 - Irene «운영 PurpleHere 직원 삭제가 안 됩니다 — 고쳐 주세요» (매장 29 Sam · DELETE /api/users/80 → 500)
@@ -35,6 +44,7 @@
 - 배포 때 확인(D1): 운영에 users.removed_at(이번 마이그)·attendance_records.left_open_at(12-14 추가분) 둘 다 있어야 함 — 없으면 직원 목록·Remove 500
 - 권고(막지 않음): SA 화면 삭제 확인 창 «permanently deleted» 문구 → Staff 대상이면 staffPage.removeConfirm (다음 프론트 변경 때)
 - 운영 반영: 다음 배포 때(마이그 1 · users.removed_at 칸 더하기)
+- 커밋 17c1f725c(이 방 줄만 · push 됨 · 디스크 거의 꽉 차 백업 단계 건너뜀)
 - 운영 반영 뒤 할 일: Sam(운영 80) Remove → 읽기 확인(activity_logs 155 · orders 66 · order_payments 67 · order_actions 79 · cashier_shifts 1 · attendance 3 그대로 · 근무표 «Set hours» 줄 사라짐)
 
 ### ✅ 완료(개발서버): 발주 대기 확인창 «Cancel» 한글화 (작업방 87ae8c8a · 2026-12-20) [Claude Code]
@@ -108,6 +118,7 @@
 - Fable gate: 1차 조건부 PASS(조건 ① verify-all ② 메뉴 할인 방 변경과 커밋 분리) → 조건 충족 PASS(마커 d3f0686a9a49)
 - 확인 못 함: 평면도·대시보드·매출 화면 이름 표시는 코드로만 · 분할 결제 스탭밀 이름 저장 화면 시험 없음 · 스탭밀+다른 수단 섞인 주문의 이름 표시 · 오프라인
 - 동작 변화: 오프라인에서 이미 있는 주문을 스탭밀로 결제하면 이름 저장 실패로 막힘(Fable «그대로 둠») · 서버는 이름을 강제하지 않음(화면만)
+- 12-20 Irene 요청 재확인(서버 크롬 · Confirm 안 누름): 261220-001 결제 창 Staff Meal → 이름 빈 칸 = Confirm 잠김·«Choose a name…» 안내 · 2칸만 = 잠김 · 3칸(등록 직원 2 + Other 직접 쓰기) = 열림 · 라이브 오더 줄 «STAFF MEAL · Ali, Siti, Bob» + 결제수단 칸 «Staff Meal · Ali, Siti, Bob (Pending)» · 화면 오류 0 · 주문은 결제 전 그대로(pending). 알게 된 것: 이미 이름이 저장된 주문도 결제 창을 열면 이름 칸이 비어 있어 다시 고름(미리 채우지 않음)
 - 시험 주문: 데모 38 261220-001 «[확인용] staff meal names»(이름 Ali·Siti·Bob · 결제 전)
 - /개발완료: 이 방 줄만 커밋(LiveOrdersPage·OrderDetailModal·TableDetailPanel·pos.json 4개는 다른 방 미커밋 변경이 섞여 HEAD + 이 방 줄만 올림)
 
@@ -545,6 +556,13 @@
 - 알림 health-check 2건이 시작 때 데모 기기 알림 스위치를 켰다 되돌리게(85fcc822)
 
 ### 작업방별 기록
+### ✅ 완료 (2026-12-21 00:00 점검 · 실행 2026-12-20 16:00 UTC) — 정기 점검 12/21 /개발시작 (개발완료 건너뜀) [Claude Code · 백그라운드 작업방 22c6d034]
+- 개발완료 안 함 — 미완 변경 있음: 같은 폴더 일하는 방 없음(pid 있는 working 은 이 방뿐 · 5c584b0d done) · 어제 점검 뒤 새 커밋 11개는 각 방이 /개발완료로 이미 커밋 · 미커밋 140줄 = 작업기록 «진행 중» 일들(70b8e14a POS 고객 화면 자동 열기 · 8d9b6959 매장 메뉴 발주 빼기 · cbb2a649 매니저 보기만/수정까지 · 문의 답글 길 9e627e66) 그대로
+- 운영 문의(확인 2026-12-20 16:00 UTC · 읽기만): inquiry-probe 0건 · 시스템 문의 전체 25 · 열린 것 0 · 14일 새 글 0 · 랜딩 전체 3 · 미처리 0 · 매장↔브랜드 in-progress 1·closed 4(같음) · 상황판 «들어온 문의» 0건 올림(200)
+- 인쇄 지킴이(마지막 15:07 UTC success): 새 0 · 계속 4 · 풀림 3
+  - 풀림: 29 print_failures critical(12-20 08:07 · 마지막 성공 07:04 UTC) · 28 print_failures(06:07) · 28 multi_auto_print(14:07)
+  - 계속: 28·29 old_app 0.3.4 · 29 multi_auto_print(기기 3) · 8 multi_auto_print(오탐 후보)
+- 개발시작 분기 A: 진행 중 = POS 고객 화면 자동 열기(70b8e14a) · 매장 메뉴 발주 빼기(8d9b6959) · 매니저 보기만/수정까지(cbb2a649) · 앱 알림(폰 확인 → 배포 뒤 Data safety) · 다음 확정 작업 = 배포 준비 방 운영 읽기 2건 · 매니저 «수정» 길이 초과 500 → 400
 ### ✅ 완료 (2026-12-20 00:00 점검 · 실행 2026-12-19 16:00 UTC) — 정기 점검 12/20 /개발시작 (개발완료 건너뜀) [Claude Code · 백그라운드 작업방 e7f11233]
 - 개발완료 건너뜀: 같은 폴더에서 일하는 방 있음 — 51de33de «스탭밀 주문자 이름 필수화»(pid 2847014 · working) · 어제 점검 뒤 새 커밋 1(5066531fe 0원 청구서 Confirm — ebb5fd83 가 /개발완료로 이미 커밋)
 - 운영 문의(확인 2026-12-19 16:00 UTC · 읽기만): inquiry-probe 0건 · 14일 새 시스템 문의·후속 글 0(전체 25 · 열린 것 0) · 랜딩 미처리·14일 새 것 0 · 매장↔브랜드 운영 문의 in-progress 1·closed 4(같음) · 상황판 «들어온 문의» 0건 올림(200)
