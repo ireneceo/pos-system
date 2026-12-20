@@ -1,5 +1,13 @@
 ## 현재 작업 상태
 
+### ✅ 완료(확인만 · 코드 변경 0): 브랜드 Performance 숫자 = 스탭밀 섞임 → 개발엔 이미 고쳐져 있음, 운영 미배포 (작업방 130d6d85 · 2026-12-20) [Claude Code]
+- Irene «이거 숫자가 이상해. 제대로 나오는지 스탭밀 빠진 숫자들인지 확인해» (운영 /pos/brand/general/performance · 매장 29 Today)
+- 운영 실측(읽기): 12-20 완료 9건 = 카드 7건 156.50 + 스탭밀 2건 28.80(30739·30748) → 화면 Revenue 185.30·Orders 9·Avg 20.59·Fulfillment 34/70·Growth +70.9%(전날 108.40) 전부 «스탭밀 포함» 옛 계산과 일치. Order Value 156.50 만 스탭밀 빠짐(12-12 배포분)
+- 원인: 12-15 작업방 9d9a0723 «모든 역할 통계에서 스탭밀 빼기»(brandPerformanceMath·orderRevenue isSalesOrder) 가 개발에만 있고 운영은 SW 6.38(12-14)
+- 개발 계산에 같은 운영 주문 넣어 실측: Revenue 156.50(= Order Value) · Orders 7 · Avg 22.36 · Max 53.60 · Fulfillment 41/70 · Growth +72.9%(전날 90.50) · jest brandPerformanceMath 통과
+- Customers 0 = 정상 — 매장 29 최근 주문 전부 customer_id 없음(회원 로그인 없는 POS·QR 주문). 회원 주문만 셈
+- Fable 안 씀 — 확인만(정답과 대조됨) · 운영 반영: 다음 배포 때(12-15 변경 그대로)
+
 ### ✅ 완료(개발서버): 레스토랑 재고아이템 비활성화(끄기·켜기) (작업방 1124acaa · 2026-12-20) [Claude Code]
 - Irene «레스토랑에서 재고아이템 비활성화 기능이 없어. 추가해줘.» (/restaurant/:id/ingredients)
 - 전엔: 칸(ingredients.is_active)·재고 목록 필터는 있는데 매장 PUT 이 is_active 를 안 받고 화면 단추도 없음(꺼진 카드는 흐리게만)
