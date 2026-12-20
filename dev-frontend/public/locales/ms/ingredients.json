@@ -9,6 +9,11 @@
     "alsoSellAsProduct": "Jual juga sebagai produk",
     "alreadyProduct": "Dijual sebagai",
     "addedOn": "Tarikh ditambah",
+    "deactivate": "Nyahaktifkan",
+    "activate": "Aktifkan",
+    "inactiveBadge": "Tidak aktif",
+    "toggleFailedTitle": "Tidak dapat diubah",
+    "inUseByRecipes": "Item stok ini digunakan dalam {{count}} baris resipi. Keluarkan daripada resipi tersebut dahulu, kemudian nyahaktifkan.",
     "afterCreateTitle": "Produk pembekal",
     "afterCreateHint": "Pilih satu — ia dibuka sejurus selepas item stok disimpan."
   }

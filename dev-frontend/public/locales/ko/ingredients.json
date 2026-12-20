@@ -9,6 +9,11 @@
     "alsoSellAsProduct": "프로덕트로도 등록",
     "alreadyProduct": "판매 중",
     "addedOn": "등록일",
+    "deactivate": "비활성화",
+    "activate": "활성화",
+    "inactiveBadge": "비활성",
+    "toggleFailedTitle": "바꿀 수 없어요",
+    "inUseByRecipes": "이 재고아이템은 레시피 {{count}}줄에서 쓰고 있어요. 레시피에서 먼저 빼고 비활성화해 주세요.",
     "afterCreateTitle": "공급업체 상품",
     "afterCreateHint": "하나를 고르면 재고아이템을 저장한 뒤 바로 열립니다."
   }

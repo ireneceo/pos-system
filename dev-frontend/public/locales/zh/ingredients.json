@@ -9,6 +9,11 @@
     "alsoSellAsProduct": "也登记为商品",
     "alreadyProduct": "已作为商品销售",
     "addedOn": "添加日期",
+    "deactivate": "停用",
+    "activate": "启用",
+    "inactiveBadge": "已停用",
+    "toggleFailedTitle": "无法更改",
+    "inUseByRecipes": "此库存项目正在 {{count}} 条配方行中使用。请先从这些配方中移除，再停用。",
     "afterCreateTitle": "供应商商品",
     "afterCreateHint": "选择一项 — 保存库存项目后会立即打开。"
   }

@@ -1315,6 +1315,11 @@ const NewPurchaseOrderPage: React.FC = () => {
         );
         const j = await res.json();
         ingredientRows = res.ok && j.success && Array.isArray(j.data) ? j.data : [];
+        // 매장이 끈(비활성) 재고아이템은 발주 목록에서 뺀다 — 재고 목록(inventory-core)·브랜드 재료(brand-ingredients)와 같은 규칙
+        //   (2026-12-20 Irene «레스토랑에서 재고아이템 비활성화 기능이 없어»). 다시 켜는 곳 = 재고아이템 화면.
+        if (buyerEntity?.type === 'restaurants') {
+          ingredientRows = ingredientRows.filter((r: any) => r.is_active !== false);
+        }
       }
 
       // 매장은 부모 브랜드의 표준 재료도 발주한다 — 브랜드가 정의하고 공급처를 붙여둔 것을

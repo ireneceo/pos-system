@@ -11583,6 +11583,56 @@ function defineInventoryTests({ demoRestId, demoRaToken, demoBgUserId, demoBgTok
     }
   });
 
+  // 매장 재고아이템 켜고 끄기 (2026-12-20 Irene «레스토랑에서 재고아이템 비활성화 기능이 없어»).
+  //   T1 RA 끄기 200 → 재료 목록엔 is_active=false 로 남고 재고 목록(/inventory)에선 빠짐
+  //   T2 문자열 "true" 로 다시 켜기 → 재고 목록에 돌아옴
+  //   T3 살아 있는 레시피가 쓰면 끄기 409 IN_USE_BY_RECIPES(값 그대로) · T4 익명 401
+  test('inventory', '매장 재고아이템 끄기·켜기 — 목록 빠짐·복귀 · 레시피 사용 중 409 · 익명 401', async () => {
+    const { sequelize } = require('../config/database');
+    const jwtLib = require('jsonwebtoken');
+    const { Ingredient, Recipe, RecipeIngredient } = require('../models');
+    const fail = (m) => { console.log(c.gray(`      ${m}`)); return false; };
+    const [[u]] = await sequelize.query("SELECT id FROM users WHERE email = 'demo-restaurant@purplehere.com' LIMIT 1");
+    if (!u) return fail('데모 RA 없음');
+    const H = { Authorization: `Bearer ${jwtLib.sign({ userId: u.id }, process.env.JWT_SECRET, { expiresIn: '5m' })}` };
+    const rid = 38;
+    let ing = null; let recipe = null;
+    try {
+      ing = await Ingredient.create({ owner_type: 'restaurant', restaurant_id: rid, name: 'ZZ-HC-STOCK-TOGGLE', unit: 'kg',
+        base_quantity: 1, unit_cost: 1, category: 'other', min_stock: 0, current_stock: 0, is_active: true });
+      const inInv = async () => {
+        const r = await request('GET', `/restaurants/${rid}/inventory`, null, H);
+        const rows = Array.isArray(r.body?.data) ? r.body.data : (r.body?.data?.items || r.body?.data?.inventory || []);
+        return { status: r.status, has: rows.some((x) => Number(x.id) === ing.id) };
+      };
+      const before = await inInv();
+      if (before.status !== 200 || !before.has) return fail(`T0 재고 목록 ${before.status} has=${before.has}`);
+      const off = await request('PUT', `/restaurants/${rid}/ingredients/${ing.id}`, { is_active: false }, H);
+      if (off.status !== 200) return fail(`T1 끄기 ${off.status} ${JSON.stringify(off.body).slice(0, 160)}`);
+      const list = await request('GET', `/restaurants/${rid}/ingredients`, null, H);
+      const row = (list.body?.data || []).find((x) => Number(x.id) === ing.id);
+      if (!row || row.is_active !== false) return fail(`T1 재료 목록 is_active=${row && row.is_active}`);
+      if ((await inInv()).has) return fail('T1 끈 재료가 재고 목록에 남음');
+      const on = await request('PUT', `/restaurants/${rid}/ingredients/${ing.id}`, { is_active: 'true' }, H);
+      if (on.status !== 200 || !(await inInv()).has) return fail(`T2 켜기 ${on.status}`);
+      recipe = await Recipe.create({ restaurant_id: rid, name: 'ZZ-HC-STOCK-TOGGLE-R', is_active: true });
+      await RecipeIngredient.create({ recipe_id: recipe.id, ingredient_id: ing.id, quantity: 1, unit: 'kg' });
+      const blocked = await request('PUT', `/restaurants/${rid}/ingredients/${ing.id}`, { is_active: 'false' }, H);
+      await ing.reload();
+      if (blocked.status !== 409 || blocked.body?.error?.code !== 'IN_USE_BY_RECIPES' || ing.is_active !== true)
+        return fail(`T3 ${blocked.status} ${blocked.body?.error?.code} is_active=${ing.is_active}`);
+      const anon = await request('PUT', `/restaurants/${rid}/ingredients/${ing.id}`, { is_active: false });
+      if (anon.status !== 401) return fail(`T4 익명 ${anon.status}`);
+      return true;
+    } catch (e) { return fail(`예외: ${e.message}`); }
+    finally {
+      try {
+        if (recipe) { await sequelize.query('DELETE FROM recipe_ingredients WHERE recipe_id = ?', { replacements: [recipe.id] }); await sequelize.query('DELETE FROM recipes WHERE id = ?', { replacements: [recipe.id] }); }
+        if (ing) await sequelize.query('DELETE FROM ingredients WHERE id = ?', { replacements: [ing.id] });
+      } catch (e) { console.log(c.gray(`      (정리 실패: ${e.message})`)); }
+    }
+  });
+
   // P3 입구 ③ 의 **끝까지**: 재고아이템을 "그대로 팔기"로 등록해 만든 브랜드 프로덕트가
   // 실제 출고 때 **재고아이템에서** 빠지는가. 여기가 이 설계의 요점이다 —
   // 수량이 재고아이템 한 곳에만 살아야 하므로, 팔릴 때 프로덕트가 아니라 **재료가 줄어야** 한다.

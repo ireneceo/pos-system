@@ -9,6 +9,11 @@
     "alsoSellAsProduct": "Also sell as product",
     "alreadyProduct": "Sold as",
     "addedOn": "Added on",
+    "deactivate": "Deactivate",
+    "activate": "Activate",
+    "inactiveBadge": "Inactive",
+    "toggleFailedTitle": "Could not change",
+    "inUseByRecipes": "This stock item is used in {{count}} recipe line(s). Remove it from those recipes first, then deactivate it.",
     "afterCreateTitle": "Supplier product",
     "afterCreateHint": "Pick one — it opens right after the stock item is saved."
   }

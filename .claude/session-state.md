@@ -1,5 +1,14 @@
 ## 현재 작업 상태
 
+### ✅ 완료(개발서버): 레스토랑 재고아이템 비활성화(끄기·켜기) (작업방 1124acaa · 2026-12-20) [Claude Code]
+- Irene «레스토랑에서 재고아이템 비활성화 기능이 없어. 추가해줘.» (/restaurant/:id/ingredients)
+- 전엔: 칸(ingredients.is_active)·재고 목록 필터는 있는데 매장 PUT 이 is_active 를 안 받고 화면 단추도 없음(꺼진 카드는 흐리게만)
+- 고침: 서버 PUT /restaurants/:rid/ingredients/:id 가 is_active 받음(브랜드 PUT 과 같은 규칙 · "false" 문자열도 끄기 · 살아 있는 레시피가 쓰면 409 IN_USE_BY_RECIPES · 거울 행은 기존 MIRROR_READONLY) · 화면 IngredientsTab 카드 «Deactivate/Activate»(RA 자기 아이템만) + «Inactive» 표시 + 막히면 안내 창 · 발주 «My items» 에서 매장이 끈 아이템 뺌(NewPurchaseOrderPage) · 4언어 ingredients:stock 5키 · health-check 1건 · e2e stock-item-toggle
+- 검증: health-check inventory 150/150(두 번) · 고장주입 1/1(레시피 막기 뺌 → 실패 → 원복 통과) · print-guard 8/8 · design 신규 0 · i18n 오류 0 · build:dev · e2e stock-item-toggle (PC 1440·폰 390) 4회 통과(1회는 개발 DB «Too many connections» — 환경) · 화면 사진 확인 · verify-all --full: 타입 기준선 신규 0 · i18n · 인쇄 라우트 · 인스펙션 통과 / health-check 전체 593/593 통과인데 «고아 거래청구서 4→5» = 기존 «Q6 출고 재호출» 시험이 가끔 남김(이 방 무관 · 다시 돌리면 안 남음) → 그 1건(ZZ-HC-Q6, 88894) 지움
+- 확인 못 함: 실브라우저 mount sweep — 도중 **서버 디스크 100% 찼음**(232G · 남은 5MB). 우리 것 /tmp/e2e 하루 넘은 시험 기록만 지워 1.1G 확보 · sweep 은 디스크를 또 채울 수 있어 다시 안 돌림 · /개발완료 백업 단계도 같은 이유로 건너뜀
+- Fable 안 씀 — 되돌릴 수 있는 켜고 끄기 · 브랜드 재료 PUT 의 같은 규칙 복사 · check-sensitive-diff 에 이 방 파일 안 뜸
+- 운영 반영: 다음 배포 때(DB 변경 0)
+
 ### ✅ 완료(개발서버): 발주 대기 확인창 «Cancel» 한글화 (작업방 87ae8c8a · 2026-12-20) [Claude Code]
 - AI 테스트 묶음(dbf1c19d) 문제 · Irene «권고대로»
 - 고침: PurchaseOrderStagingPage.tsx — topUp 확인창 cancelText(common:button.cancel) · Submit All 확인창 cancelText + confirmText(common:button.confirm — 기본 'Confirm' 영어였음) · 4언어 키 이미 있음

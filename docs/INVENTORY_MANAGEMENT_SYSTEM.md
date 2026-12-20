@@ -839,3 +839,10 @@ async function updateAvgDailyUsage(ingredientId) {
 - 재고 상태 판정 한 함수 `components/Inventory/stockVerdict.ts` 에 `'off'` — `is_active` 가 false/0 이면 다른 판정보다 먼저 «꺼짐». 서버 발주 판정(`brandStockItemSuggestionsFor`·`/purchase-orders/suggestions`)은 꺼진 품목을 세지 않으므로, 화면도 상태 필터(`FILTER_TO_VERDICT`)·띠 숫자에 넣지 않고 «전체»에서만 회색 배지로 보인다.
 - 브랜드 목록은 `/api/product-ingredients` 가 꺼진 품목도 주므로 `useInventoryData` 브랜드 변환이 `is_active` 를 싣는다. 꺼진 행은 발주 칸 대신 «Product & Recipe › Stock Items 에서 켜야 발주» 안내(`inventory:verdict.offHint`).
 - 배경: 운영 SC-450·SC-800(브랜드 owner 23)이 꺼져 있어 «탭에 안 나온다» 로 보였음 — 고장이 아니라 꺼짐. 다시 켜기는 Stock Items «Activate»(운영 쓰기 = 사람 손).
+
+## 매장 재고아이템 끄기·켜기 (2026-12-20 · [Claude Code] · 개발서버 · 작업방 1124acaa)
+- Irene «레스토랑에서 재고아이템 비활성화 기능이 없어». 칸(`ingredients.is_active`)과 재고 목록 필터는 있었고 매장 쪽 길(서버·단추)만 없었다.
+- 서버 `PUT /api/restaurants/:rid/ingredients/:id` 가 `is_active` 를 받는다 — 브랜드 재료 PUT 과 같은 규칙: 문자열 "false"·"0" 도 끄기 · 살아 있는 레시피가 쓰면 409 `IN_USE_BY_RECIPES`(값 그대로) · 거울 행은 기존 `MIRROR_READONLY`.
+- 화면 `pages/RecipeManagement/IngredientsTab.tsx` (RA 자기 아이템만): 카드 «Deactivate/Activate» · 꺼진 카드 «Inactive» 표시(흐리게 남아 다시 켤 수 있음) · 막히면 안내 창.
+- 끄면 빠지는 곳: 재고 목록(`/inventory` — 원래 `is_active: true`) · 발주 화면 «My items»(`NewPurchaseOrderPage` 매장만 거름).
+- 시험: health-check «매장 재고아이템 끄기·켜기» · `e2e/stock-item-toggle.spec.js`.

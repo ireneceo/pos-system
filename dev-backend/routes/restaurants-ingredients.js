@@ -508,7 +508,7 @@ router.post('/:restaurantId/ingredients/from-catalog', authenticateToken, checkR
 router.put('/:restaurantId/ingredients/:ingredientId', authenticateToken, checkRestaurantAccess, async (req, res) => {
   try {
     const { restaurantId, ingredientId } = req.params;
-    const { code, name, category, unit, unit_cost, supplier_name, min_stock, image_url, ingredient_category_id, base_quantity, package_unit, package_quantity, supplier_id } = req.body;
+    const { code, name, category, unit, unit_cost, supplier_name, min_stock, image_url, ingredient_category_id, base_quantity, package_unit, package_quantity, supplier_id, is_active } = req.body;
 
     // 소유권 — 재료 행 자체를 고치는 API. 예전엔 findByPk 만 하고 소유권을 안 봐서
     // 남의 매장 재료나 브랜드 표준 재료(형제 매장 공유 행)까지 수정·삭제됐다.
@@ -596,6 +596,33 @@ router.put('/:restaurantId/ingredients/:ingredientId', authenticateToken, checkR
         return res.status(400).json({ success: false, message: 'package_quantity must be greater than 0' });
       }
       updateData.package_quantity = pq;
+    }
+
+    // 켜고 끄기 (2026-12-20 Irene «레스토랑에서 재고아이템 비활성화 기능이 없어»). 브랜드 재료 PUT(ingredients.js)과 같은 규칙:
+    //   문자열 "false"·"0" 도 끄기로 읽는다 · 살아 있는 레시피가 쓰는 재료는 끄지 않는다(409 IN_USE_BY_RECIPES) —
+    //   끄면 재고 목록·발주에서 빠져 «레시피는 그대로인데 살 수 없는» 상태가 된다.
+    //   거울 행(브랜드 공유)은 위 MIRROR_READONLY 가 이미 막는다 — 켜고 끄는 길은 공유/해제 하나.
+    if (is_active !== undefined) {
+      updateData.is_active = [false, 0, '0', 'false'].includes(is_active) ? false : !!is_active;
+    }
+    if (updateData.is_active === false && ingredient.is_active !== false) {
+      const [{ n: recipeLines }] = await Ingredient.sequelize.query(
+        `SELECT COUNT(*) n FROM recipe_ingredients ri
+           JOIN recipes r ON r.id = ri.recipe_id AND r.is_active = 1
+          WHERE ri.ingredient_id = :id`,
+        { replacements: { id: ingredient.id }, type: Ingredient.sequelize.QueryTypes.SELECT }
+      );
+      if (Number(recipeLines) > 0) {
+        return res.status(409).json({
+          success: false,
+          error: {
+            code: 'IN_USE_BY_RECIPES',
+            message: `Used by ${recipeLines} recipe line(s). Change the recipes first.`,
+            recipe_lines: Number(recipeLines)
+          },
+          message: `Used by ${recipeLines} recipe line(s). Change the recipes first.`
+        });
+      }
     }
 
     await ingredient.update(updateData);

@@ -908,6 +908,39 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
     }
   };
 
+  // 켜고 끄기 — 매장 자기 재고아이템만 (2026-12-20 Irene «레스토랑에서 재고아이템 비활성화 기능이 없어»).
+  //   끄면 재고 목록·발주 «My items» 에서 빠지고, 여기서는 흐리게 남아 다시 켤 수 있다.
+  //   살아 있는 레시피가 쓰면 서버가 409 IN_USE_BY_RECIPES 로 막는다 — 본문을 직접 읽어 안내한다(fetchAPI 는 본문을 버림).
+  const [togglingId, setTogglingId] = useState<number | null>(null);
+  const handleToggleActive = async (ingredient: Ingredient) => {
+    if (!effectiveRestaurantId) return;
+    setTogglingId(ingredient.id);
+    try {
+      const res = await fetch(`/api/restaurants/${effectiveRestaurantId}/ingredients/${ingredient.id}`, {
+        method: 'PUT',
+        headers: { 'Authorization': `Bearer ${getToken()}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ is_active: ingredient.is_active === false })
+      });
+      const j = await res.json().catch(() => ({ success: false }));
+      if (j.success) {
+        setIngredients(prev => prev.map(i => (i.id === ingredient.id ? { ...i, is_active: ingredient.is_active === false } : i)));
+      } else {
+        const lines = j?.error?.recipe_lines;
+        setInfoModal({
+          open: true,
+          title: t('ingredients:stock.toggleFailedTitle', 'Could not change') as string,
+          message: j?.error?.code === 'IN_USE_BY_RECIPES'
+            ? t('ingredients:stock.inUseByRecipes', { count: lines }) as string
+            : (j?.message || j?.error?.message || 'Failed to update the stock item.')
+        });
+      }
+    } catch (error: any) {
+      setInfoModal({ open: true, title: t('ingredients:stock.toggleFailedTitle', 'Could not change') as string, message: error?.message || 'Network error' });
+    } finally {
+      setTogglingId(null);
+    }
+  };
+
   const handleDeleteClick = (ingredient: Ingredient) => {
     setDeleteConfirm({
       isOpen: true,
@@ -1209,6 +1242,11 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
                     {isRestaurantAdmin && ingredient.owner_type === 'brand' && (
                       <BrandBadge>{t('recipes:ingredientsTab.brand')}</BrandBadge>
                     )}
+                    {ingredient.is_active === false && (
+                      <IngredientCategoryBadge data-testid={`stock-inactive-${ingredient.id}`}>
+                        {t('ingredients:stock.inactiveBadge', 'Inactive')}
+                      </IngredientCategoryBadge>
+                    )}
                     <IngredientCategoryBadge>
                       {ingredient.ingredientCategory?.emoji} {ingredient.ingredientCategory?.name || t('common:statusExtra.uncategorized')}
                     </IngredientCategoryBadge>
@@ -1459,6 +1497,18 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
                   >
                     {t('common:button.edit')}
                   </ActionButton>
+                  {isRestaurantAdmin && !ingredient.source_product_ingredient_id && !ingredient.source_brand_product_id && (
+                    <ActionButton
+                      variant="secondary"
+                      data-testid={`stock-toggle-${ingredient.id}`}
+                      disabled={togglingId === ingredient.id}
+                      onClick={(e) => { e.stopPropagation(); handleToggleActive(ingredient); }}
+                    >
+                      {togglingId === ingredient.id
+                        ? '…'
+                        : (ingredient.is_active === false ? t('ingredients:stock.activate', 'Activate') : t('ingredients:stock.deactivate', 'Deactivate'))}
+                    </ActionButton>
+                  )}
                   <ActionButton
                     variant="danger"
                     onClick={(e) => { e.stopPropagation(); handleDeleteClick(ingredient); }}
