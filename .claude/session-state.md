@@ -9,6 +9,20 @@
 - Fable 안 씀 — 되돌릴 수 있는 켜고 끄기 · 브랜드 재료 PUT 의 같은 규칙 복사 · check-sensitive-diff 에 이 방 파일 안 뜸
 - 운영 반영: 다음 배포 때(DB 변경 0)
 
+### ✅ 완료(개발서버): 직원 삭제 500 «Column 'user_id' cannot be null» → «Remove» = 퇴사 처리 (작업방 bb658816 · 2026-12-20) [Claude Code]
+- Irene «운영 PurpleHere 직원 삭제가 안 됩니다 — 고쳐 주세요» (매장 29 Sam · DELETE /api/users/80 → 500)
+- 원인: 운영 DB activity_logs.user_id·comment_reads.user_id NOT NULL(개발은 NULL 허용) — deleteUserHandler 가 NULL 로 바꾸려다 실패
+- Fable 설계 .claude/fable-design-20261220-staff-remove.md (Irene 질문 0): 행을 지우지 않고 is_active=false + removed_at · Login ID ~x<id>·이메일·PIN 비움 · 기록 그대로 · 살아 있는 토큰 401 · 급여 열린 달은 흔적 있는 퇴사자 남김
+- 구현: models/User · migrate-user-removed-at.js(registry deploy · 개발 적용) · routes/users.js · services/userContexts(자리 수) · subscriptions · middleware/auth.js · routes/auth.js(/auth/me) · payrollFacts · payroll · StaffPage · StaffManagementPage · 4언어 staff·admin · health-check 4건 · e2e staff-remove · docs §18 · DECISIONS D50
+- 검증: health-check 직원 퇴사 4/4 · 고장주입 6/6 · security 141 · payment 31 · auth 24 · print 8/8 · design 신규 0 · i18n 0 · typecheck 신규 0 · build:dev · verify-all --full 26/26 · e2e 3/3
+- 게이트 사실 .claude/fable-gate-facts-20261220-staff-remove.md → 판정 .claude/fable-gate-20261220-staff-remove.md
+- 답 기다림(이전): Fable 검증 허락 창에 막힘 → Irene «권고대로» → 읽기 전용으로 다시 띄움
+- Fable gate(읽기 전용): 조건부 → C1(퇴사 계정을 PUT /api/users/:id {is_active:true} 로 되살릴 수 있음) 고침 = PUT·reset-password 퇴사자 404 + updateData 에서 removed_at 지움 · 검사 한 줄 추가 · 고장주입 1/1 → 직원 퇴사 4/4 · security 141/141 → Fable 기준 PASS. 통과 마커는 안 찍음(Fable 판정 세션만 찍음 — note 문안은 판정문 끝)
+- 배포 때 확인(D1): 운영에 users.removed_at(이번 마이그)·attendance_records.left_open_at(12-14 추가분) 둘 다 있어야 함 — 없으면 직원 목록·Remove 500
+- 권고(막지 않음): SA 화면 삭제 확인 창 «permanently deleted» 문구 → Staff 대상이면 staffPage.removeConfirm (다음 프론트 변경 때)
+- 운영 반영: 다음 배포 때(마이그 1 · users.removed_at 칸 더하기)
+- 운영 반영 뒤 할 일: Sam(운영 80) Remove → 읽기 확인(activity_logs 155 · orders 66 · order_payments 67 · order_actions 79 · cashier_shifts 1 · attendance 3 그대로 · 근무표 «Set hours» 줄 사라짐)
+
 ### ✅ 완료(개발서버): 발주 대기 확인창 «Cancel» 한글화 (작업방 87ae8c8a · 2026-12-20) [Claude Code]
 - AI 테스트 묶음(dbf1c19d) 문제 · Irene «권고대로»
 - 고침: PurchaseOrderStagingPage.tsx — topUp 확인창 cancelText(common:button.cancel) · Submit All 확인창 cancelText + confirmText(common:button.confirm — 기본 'Confirm' 영어였음) · 4언어 키 이미 있음

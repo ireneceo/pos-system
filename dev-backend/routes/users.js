@@ -39,6 +39,9 @@ router.get('/', authenticateToken, async (req, res) => {
     const conditions = [];
     const replacements = [];
 
+    // 퇴사 처리된 계정(removed_at)은 어느 역할 목록에도 안 나온다(2026-12-20 fable-design-20261220-staff-remove §2-3).
+    conditions.push('u.removed_at IS NULL');
+
     // Tenant isolation
     if (req.user.role === 'Restaurant Admin') {
       conditions.push('u.restaurant_id = ?');
@@ -186,6 +189,7 @@ router.get('/', authenticateToken, async (req, res) => {
           JOIN users u ON u.id = uc.user_id
           LEFT JOIN restaurants r ON r.id = uc.entity_id
          WHERE uc.entity_type = 'restaurant' AND uc.entity_id = ? AND uc.role IN ('Staff', 'Restaurant Admin')
+           AND u.removed_at IS NULL
          ORDER BY u.full_name
       `, { replacements: [rid], type: sequelize.QueryTypes.SELECT });
       const term = searchTerm.toLowerCase();
@@ -839,13 +843,16 @@ router.put('/:id', authenticateToken, demoProtection, async (req, res) => {
 
   try {
     const user = await User.findByPk(req.params.id);
-    if (!user) {
+    // 퇴사 처리된 계정은 고칠 수 없다(되살리기 없음 · 2026-12-20 Fable gate C1 — is_active:true 로 되살리면
+    //   목록·자리 수에서 빠진 채 로그인되는 계정이 생김)
+    if (!user || user.removed_at) {
       return res.status(404).json({ success: false, message: 'User not found' });
     }
 
     console.log('✓ User found:', user.username, user.email);
 
     let { password, first_name, last_name, ...updateData } = req.body;
+    delete updateData.removed_at; // 퇴사 표식은 DELETE(퇴사 처리)만 찍는다
 
     // Mass-assignment guard: account-classification and subscription/billing fields are
     // System-Admin-only. A non-admin caller (a user editing their own account, or a
@@ -1119,6 +1126,49 @@ router.delete('/:id', authenticateToken, async (req, res) => {
   return deleteUserHandler(req, res);
 });
 
+// 직원 «Remove» = 퇴사 처리 — 행을 지우지 않는다(2026-12-20 · .claude/fable-design-20261220-staff-remove.md §2-1 A).
+//   출퇴근·급여·근무·주문 기록은 user_id 로만 사람을 가리켜, 행을 지우면 이름 없는 줄이 된다(Irene «기존 데이터 보존이 우선»).
+//   users 행 하나만 닫는다: is_active=false · removed_at · Login ID·이메일·PIN 자리 반납. 다른 표는 기기 알림 구독만 지운다.
+//   반환: { ok:true, before:{username,email} } 또는 { ok:false, status, code, message }
+async function removeStaffAccount(user, t) {
+  const { QueryTypes } = require('sequelize');
+  const { sequelize } = require('../config/database');
+  const uid = user.id;
+  const [open] = await sequelize.query(
+    `SELECT COUNT(*) AS n FROM attendance_records WHERE user_id = :uid AND clock_out_at IS NULL AND left_open_at IS NULL`,
+    { replacements: { uid }, type: QueryTypes.SELECT, transaction: t }
+  );
+  if (Number(open.n) > 0) {
+    return { ok: false, status: 409, code: 'STAFF_CLOCKED_IN', message: 'This staff member is still clocked in. Clock them out first, then remove.' };
+  }
+  const [hats] = await sequelize.query(
+    `SELECT COUNT(*) AS n FROM user_contexts WHERE user_id = :uid`,
+    { replacements: { uid }, type: QueryTypes.SELECT, transaction: t }
+  );
+  if (Number(hats.n) > 0) {
+    return { ok: false, status: 409, code: 'STAFF_LINKED_ELSEWHERE', message: 'This account is also linked to another store. Remove that link first.' };
+  }
+  const before = { username: user.username, email: user.email || null };
+  const suffix = `~x${uid}`;
+  const base = String(user.username || '').slice(0, Math.max(0, 50 - suffix.length));
+  await User.update({
+    is_active: false,
+    removed_at: new Date(),
+    username: `${base}${suffix}`,
+    email: null,
+    pin_code: null,
+    reset_token: null,
+    reset_token_expires: null,
+  }, { where: { id: uid }, transaction: t });
+  const PushSubscription = require('../models/PushSubscription');
+  await PushSubscription.destroy({ where: { user_id: uid }, transaction: t });
+  return { ok: true, before };
+}
+
+function failRemove(res, status, code, message) {
+  return res.status(status).json({ success: false, message, code });
+}
+
 async function deleteUserHandler(req, res) {
   const { sequelize } = require('../config/database');
   const RestaurantManager = require('../models/RestaurantManager');
@@ -1134,16 +1184,16 @@ async function deleteUserHandler(req, res) {
 
   // Self-delete 차단 (System Admin이라도 자기 계정은 못 지움)
   if (req.user.id.toString() === req.params.id.toString()) {
-    return res.status(400).json({ success: false, error: { message: 'You cannot delete your own account.', code: 'VALIDATION_ERROR' } });
+    return failRemove(res, 400, 'CANNOT_DELETE_SELF', 'You cannot delete your own account.');
   }
 
   const t = await sequelize.transaction();
 
   try {
-    const user = await User.findByPk(req.params.id);
-    if (!user) {
+    const user = await User.findByPk(req.params.id, { transaction: t, lock: t.LOCK.UPDATE });
+    if (!user || user.removed_at) {
       await t.rollback();
-      return res.status(404).json({ success: false, error: { message: 'User not found', code: 'NOT_FOUND' } });
+      return failRemove(res, 404, 'NOT_FOUND', 'Staff not found');
     }
 
     const uid = user.id;
@@ -1174,6 +1224,7 @@ async function deleteUserHandler(req, res) {
       if (inflightPayout) reasons.push(`pending payout #${inflightPayout.id} (${inflightPayout.status})`);
       return res.status(409).json({
         success: false,
+        message: `Cannot delete user — ${reasons.join(' and ')}. Settle the payout(s) first, then retry.`,
         error: `Cannot delete user — ${reasons.join(' and ')}. Settle the payout(s) first, then retry.`,
         code: 'REFERRAL_BALANCE_NOT_SETTLED',
         details: {
@@ -1182,6 +1233,39 @@ async function deleteUserHandler(req, res) {
           pending_payout_status: inflightPayout?.status || null
         }
       });
+    }
+
+    const userName = user.full_name || user.username;
+    const userRole = user.role;
+    const userRestaurantId = user.restaurant_id;
+
+    // A. 직원(Staff) = 퇴사 처리(행 보존) — 부른 사람이 RA 든 SA 든 같다.
+    if (userRole === 'Staff') {
+      const r = await removeStaffAccount(user, t);
+      if (!r.ok) {
+        await t.rollback();
+        return failRemove(res, r.status, r.code, r.message);
+      }
+      await t.commit();
+      logActivity(req, {
+        action_type: 'delete',
+        entity_type: 'staff',
+        entity_id: uid,
+        entity_name: userName,
+        description: `Removed Staff "${userName}"`,
+        changes: r.before,
+        restaurant_id: userRestaurantId
+      });
+      return res.json({ success: true, message: 'Staff removed' });
+    }
+
+    // B. 그 밖의 역할(SA 전용 하드 삭제) — 활동 기록이 있으면 지우지 않는다(운영 activity_logs.user_id NOT NULL ·
+    //    감사 기록의 사람 번호를 지키는 쪽). §2-1 B
+    const ActivityLog = require('../models/ActivityLog');
+    const historyCount = await ActivityLog.count({ where: { user_id: uid }, transaction: t });
+    if (historyCount > 0) {
+      await t.rollback();
+      return failRemove(res, 409, 'USER_HAS_HISTORY', 'This account has activity history and cannot be deleted. Deactivate it instead.');
     }
 
     // 1. Remove junction table records
@@ -1208,15 +1292,14 @@ async function deleteUserHandler(req, res) {
     await EntityPlan.update({ created_by: null }, { where: { created_by: uid }, transaction: t });
     await RestaurantIngredientCost.update({ updated_by: null }, { where: { updated_by: uid }, transaction: t });
 
-    // 6b. Unlink activity logs and orders (cashier)
-    const ActivityLog = require('../models/ActivityLog');
-    await ActivityLog.update({ user_id: null }, { where: { user_id: uid }, transaction: t });
+    // 6b. Unlink orders (cashier)
     const Order = require('../models/Order');
     await Order.update({ cashier_id: null }, { where: { cashier_id: uid }, transaction: t });
 
-    // 6c. Unlink comment reads, import history, inventory, stock takes
+    // 6c. 댓글 «읽음» 표시는 사람이 없으면 뜻이 없다 → 줄을 지운다(NULL 로 바꾸면 운영 NOT NULL·UNIQUE 에 걸림).
+    //     import history, inventory, stock takes 는 NULL 허용 칸이라 끊는다.
     const CommentRead = require('../models/CommentRead');
-    await CommentRead.update({ user_id: null }, { where: { user_id: uid }, transaction: t });
+    await CommentRead.destroy({ where: { user_id: uid }, transaction: t });
     const ImportHistory = require('../models/ImportHistory');
     await ImportHistory.update({ user_id: null }, { where: { user_id: uid }, transaction: t });
     const InventoryTransaction = require('../models/InventoryTransaction');
@@ -1225,9 +1308,6 @@ async function deleteUserHandler(req, res) {
     await StockTake.update({ created_by: null }, { where: { created_by: uid }, transaction: t });
 
     // 7. Delete the user
-    const userName = user.full_name || user.username;
-    const userRole = user.role;
-    const userRestaurantId = user.restaurant_id;
     await user.destroy({ transaction: t });
 
     await t.commit();
@@ -1243,9 +1323,14 @@ async function deleteUserHandler(req, res) {
 
     res.json({ success: true, message: 'User deleted successfully' });
   } catch (error) {
-    await t.rollback();
-    console.error('[Users] Error deleting user:', error.message);
-    res.status(500).json({ success: false, error: error.message });
+    try { await t.rollback(); } catch (_) { /* already finished */ }
+    // DB 원문(«Column … cannot be null» 류)은 화면에 보내지 않는다 — 서버 기록에만.
+    console.error('[Users] Error deleting user:', error && error.message);
+    const dbCode = error && (error.original?.code || error.parent?.code);
+    if ((error && error.name === 'SequelizeForeignKeyConstraintError') || dbCode === 'ER_BAD_NULL_ERROR' || dbCode === 'ER_ROW_IS_REFERENCED_2') {
+      return failRemove(res, 409, 'USER_HAS_RECORDS', 'This account is referenced by existing records and cannot be deleted. Deactivate it instead.');
+    }
+    return failRemove(res, 500, 'REMOVE_FAILED', 'Could not remove this account. Please try again.');
   }
 }
 
@@ -1307,7 +1392,8 @@ router.post('/:id/reset-password', authenticateToken, async (req, res) => {
   try {
     const user = await User.findByPk(req.params.id);
 
-    if (!user) {
+    // 퇴사 처리된 계정은 비밀번호도 다시 정하지 않는다(2026-12-20 Fable gate C1)
+    if (!user || user.removed_at) {
       return res.status(404).json({ success: false, message: 'User not found' });
     }
 

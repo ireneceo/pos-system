@@ -92,6 +92,11 @@ const authenticateToken = async (req, res, next) => {
     if (!user) {
       return res.status(401).json({ success: false, error: { message: 'Invalid token - user not found', code: 'UNAUTHORIZED' } });
     }
+    // 비활성·퇴사 계정은 이미 받은 토큰도 못 쓴다(2026-12-20 fable-design-20261220-staff-remove §2-2).
+    //   로그인·PIN·모자 전환은 이미 막혀 있었고, 살아 있던 세션만 통하던 구멍. null/undefined = 활성.
+    if (user.is_active === false || user.is_active === 0) {
+      return res.status(401).json({ success: false, error: { message: 'Account is deactivated', code: 'ACCOUNT_DEACTIVATED' } });
+    }
 
     req.user = {
       id: user.id,

@@ -123,6 +123,7 @@
     "migrate-user-context-requests.js",
     "migrate-user-context-requests-invite.js",
     "migrate-user-is-active.js",
+    "migrate-user-removed-at.js",
     "migrate-vina-spec-20260830.js",
     "promote-reservations-to-base.js",
     "register-brand-menus-module.js",

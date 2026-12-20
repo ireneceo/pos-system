@@ -92,6 +92,9 @@ async function loadFacts(restaurantId, userIds, month, store) {
     }),
     StaffWorkProfile.findAll({ where: { user_id: ids }, attributes: ['user_id', 'created_at', 'joined_at'] }),
   ]);
+  // 퇴사 처리한 날(매장 날짜)부터는 결근으로 세지 않는다(2026-12-20 fable-design-20261220-staff-remove §2-4 · 표시용).
+  const removedRows = await User.findAll({ where: { id: ids, removed_at: { [Op.ne]: null } }, attributes: ['id', 'removed_at'] });
+  const absentUntil = new Map(removedRows.map(u => [Number(u.id), localDate(new Date(u.removed_at), tz)]));
   // 결근은 근무표를 넣은 날(프로필 created_at 의 매장 날짜)·입사일 이후만 — 근무표를 처음 넣으면 그 전 날짜가 전부 결근이 되던 문제
   // (2026-12-19 IOI몰 근무표 입력 · .claude/fable-design-20261219-ioi-roster-load.md §3 수정 A). 프로필이 없으면 경계 없음(예전과 같음).
   const absentFrom = new Map(profiles.map(p => {
@@ -140,7 +143,7 @@ async function loadFacts(restaurantId, userIds, month, store) {
           }
         }
         row.flags.push(row.leave.paid ? 'paid_leave' : 'unpaid_leave');
-      } else if (hasPlan && date < today && dayRecs.length === 0 && !(absentFrom.get(uid) && date < absentFrom.get(uid))) {
+      } else if (hasPlan && date < today && dayRecs.length === 0 && !(absentFrom.get(uid) && date < absentFrom.get(uid)) && !(absentUntil.get(uid) && date >= absentUntil.get(uid))) {
         f.absent_days++; f.absent_dates.push(date); row.flags.push('absent');
       }
       if (planned != null && dw.open === 0 && dw.net - planned >= OT_MIN_DAY) { f.ot_minutes += dw.net - planned; f.ot_days++; row.flags.push('overtime'); }
@@ -242,7 +245,10 @@ async function buildMonth(restaurantId, month, opts = {}) {
   const finalized = row?.status === 'finalized';
 
   // 사람 — 마감한 달은 저장된 줄, 열린 달은 급여 설정이 켜진 이 매장 직원
-  const staffUsers = (await User.findAll({ where: { restaurant_id: restaurantId, role: STAFF_ROLES }, attributes: ['id', 'full_name', 'username', 'role', 'position', 'is_active', 'restaurant_id', 'bank_name', 'bank_account_number', 'bank_account_holder'] })).filter(isActiveUser);
+  //   열린 달 = 활성 직원 + (비활성·퇴사지만 그 달에 흔적이 있는 직원) — 달 중간에 그만둔 사람의 근무가 사라지지 않게
+  //   (2026-12-20 fable-design-20261220-staff-remove §2-4). «급여 설정 안 됨» 알림은 활성 직원만.
+  const allStaffUsers = await User.findAll({ where: { restaurant_id: restaurantId, role: STAFF_ROLES }, attributes: ['id', 'full_name', 'username', 'role', 'position', 'is_active', 'removed_at', 'restaurant_id', 'bank_name', 'bank_account_number', 'bank_account_holder'] });
+  const staffUsers = allStaffUsers.filter(isActiveUser);
   const settings = await StaffPaySetting.findAll({ where: { restaurant_id: restaurantId } });
   const psByUser = new Map(settings.map(s => [s.user_id, s]));
   const lines = row ? await PayrollLine.findAll({ where: { payroll_month_id: row.id } }) : [];
@@ -253,7 +259,27 @@ async function buildMonth(restaurantId, month, opts = {}) {
     const us = ids.length ? await User.findAll({ where: { id: ids }, attributes: ['id', 'full_name', 'username', 'role', 'position', 'is_active', 'restaurant_id', 'bank_name', 'bank_account_number', 'bank_account_holder'] }) : [];
     people = us;
   } else {
-    people = staffUsers.filter(u => { const ps = psByUser.get(u.id); return ps && ps.is_active !== false && Number(ps.restaurant_id) === Number(restaurantId); });
+    const onPay = (u) => { const ps = psByUser.get(u.id); return ps && ps.is_active !== false && Number(ps.restaurant_id) === Number(restaurantId); };
+    people = staffUsers.filter(onPay);
+    const gone = allStaffUsers.filter(u => !isActiveUser(u) && onPay(u));
+    if (gone.length) {
+      const goneIds = gone.map(u => u.id);
+      const recIds = new Set((await AttendanceRecord.findAll({
+        where: { restaurant_id: restaurantId, user_id: goneIds, work_date: { [Op.between]: [from, to] } }, attributes: ['user_id'],
+      })).map(r => r.user_id));
+      const goneLines = lines.filter(l => goneIds.includes(l.user_id));
+      const itemLineIds = new Set(goneLines.length ? (await PayrollItem.findAll({
+        where: { payroll_line_id: goneLines.map(l => l.id), voided_at: null }, attributes: ['payroll_line_id'],
+      })).map(i => i.payroll_line_id) : []);
+      for (const u of gone) {
+        let keep = recIds.has(u.id) || goneLines.some(l => l.user_id === u.id && itemLineIds.has(l.id));
+        if (!keep) {
+          const flow = await balanceFlow(restaurantId, u.id, P.toCents(psByUser.get(u.id)?.opening_balance) || 0);
+          keep = balanceBefore(flow, month) !== 0;
+        }
+        if (keep) people.push(u);
+      }
+    }
   }
   if (opts.userId) people = people.filter(u => u.id === Number(opts.userId));
   const notOnPayroll = finalized ? [] : staffUsers.filter(u => !people.some(p => p.id === u.id) && !(opts.userId)).map(u => ({ id: u.id, name: u.full_name || u.username, role: u.role }));

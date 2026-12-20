@@ -86,6 +86,7 @@
 | D44 | 2026-12-14 | Irene(Fable 설계·gate) | 기존 아이디로 연결한 매니저 = 같은 주인 브랜드 묶음의 «회사 매니저» 한 장(브랜드마다 한 장 아님) | «브랜드 선택한게 다같이 보여야 하는데 주문이 위드민만보이고» | `dev-backend/utils/managerBrandScope.js` · `services/userContexts.js` | 살아 있음 | session-state 작업방 cdc3d1e5 |
 | D45 | 2026-11-28 | Irene(Fable 설계) | 근무 하루의 답은 `resolveDay` 한 곳 · 지각은 출근 찍는 순간 박아 근무표를 나중에 바꿔도 불변 | 쉬는 날·시간이 두 목록으로 갈릴 위험 | `dev-backend/utils/workSchedule.js` · docs/STAFF_ATTENDANCE_DESIGN.md §12 | 살아 있음 | 메모리 reference_work_schedule_single_source |
 | D46 | 2026-12-05 | Irene(Fable 설계) | 급여 금액은 서버 한 곳 · 마감 달은 사람마다 고정 · 가불·지급은 고치지 않고 취소 후 다시 · 공용 Time Clock 엔 돈을 보이지 않음 | 마감 뒤 출퇴근 수정이 급여를 흔듦 | `dev-backend/utils/payrollCalc.js` · `payrollFacts.js` | 살아 있음 | 메모리 reference_payroll_single_source · `.claude/fable-design-20261205-payroll.md` |
+| D50 | 2026-12-20 | Irene(«기존 데이터 보존이 우선» · Fable 설계) | 직원 «Remove» = 퇴사 처리 — 계정 행을 지우지 않는다(`is_active=false` + `removed_at` · Login ID·이메일·PIN·직원 수 자리 반납 · 출퇴근·급여·주문 기록 그대로) · 비활성 계정은 살아 있던 세션도 401 · 비-직원 계정은 활동 기록 있으면 지우지 않음(409) | 운영 직원 삭제 500 «Column 'user_id' cannot be null» · 지우면 출퇴근·급여 줄이 이름 없는 줄이 됨 | `dev-backend/routes/users.js` removeStaffAccount · `middleware/auth.js` · `utils/payrollFacts.js` · docs/STAFF_ATTENDANCE_DESIGN.md §18 | 살아 있음 | `.claude/fable-design-20261220-staff-remove.md` · 작업방 bb658816 |
 
 ## 운영 지원
 

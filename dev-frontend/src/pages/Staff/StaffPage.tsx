@@ -515,15 +515,21 @@ const StaffPage: React.FC = () => {
       setRemoveTarget(null);
       setRemoving(false);
       if (!res.ok || body?.success === false) {
-        const err = body?.message || body?.error;
-        setErrorMessage((typeof err === 'string' ? err : err?.message) || t('staff:staffPage.removeFailed', 'Failed to remove staff'));
+        // 서버 원문(DB 오류 글자 등)은 띄우지 않는다 — code 로 문구를 고른다(2026-12-20 staff-remove §3-9)
+        const code = body?.code || body?.error?.code;
+        setErrorMessage(
+          code === 'STAFF_CLOCKED_IN' ? t('staff:staffPage.removeBlockedClockedIn')
+            : code === 'STAFF_LINKED_ELSEWHERE' ? t('staff:staffPage.removeBlockedLinked')
+              : t('staff:staffPage.removeFailed')
+        );
         return;
       }
       await fetchStaff();
     } catch (e) {
       setRemoveTarget(null);
       setRemoving(false);
-      setErrorMessage((e as Error).message);
+      console.error('[Staff] remove failed:', e);
+      setErrorMessage(t('staff:staffPage.removeFailed'));
     }
   };
 

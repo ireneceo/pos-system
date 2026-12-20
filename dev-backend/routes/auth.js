@@ -312,6 +312,10 @@ router.get('/me', async (req, res, next) => {
     if (!user) {
       return errorResponse(res, 'User not found', 401, 'USER_NOT_FOUND');
     }
+    // 비활성·퇴사 계정의 살아 있던 세션 — middleware/auth.js authenticateToken 과 같은 규칙(2026-12-20 staff-remove §2-2)
+    if (user.is_active === false || user.is_active === 0) {
+      return errorResponse(res, 'Account is deactivated', 401, 'ACCOUNT_DEACTIVATED');
+    }
 
     // permissions 파싱 (JSON string → array)
     let permissions = [];

@@ -321,3 +321,13 @@ PIN 4자리 → 직원 이름·현재 상태 확인 → «출근»/«퇴근» �
 - **수정 B — 주간 기본 근무지** (§14 «2단계» `shift_places`): `staff_work_profiles.shift_places` TEXT NULL(요일 → 매장 id · 마이그 `migrate-attendance-weekly-place.js` registry deploy) · `W.baseDay` 주간 근무 날 `place` · «이 날만» 줄이 이김 · `buildWeekly` 날 값 선택 칸 `place`(쉬는 날 버림 · 시간 없이 근무지만 가능) · `saveWeekly`/`cleanShiftPlaces` 쉬는 요일 근무지 지움 · `PUT /schedule/weekly` 연결 안 된 매장 400 `NOT_SUPPORT_STORE` · 받는 매장 읽기 3곳(`GET /schedule` support_in · `findClockTarget` · `liveSupportIn`)에 `weeklyGuests` 더하기만 · 화면 `WeeklyHoursModal` 요일마다 Work location(지원 매장 있거나 저장값 있을 때만 · 번역 키 재사용). jest 5 · health-check `security` 1건 · 고장주입 확인.
 - 고치지 않음(판단): 주간 기본 «언제부터» 칸 · 1시간 Cover 의 식사 20분 계산 · 공용 계정·Sam 근무표 숨기기.
 - 다음: 수정 B 운영 반영 뒤 Yuki 화~금을 주간 근무지로 옮기고 그 뒤 날짜 «with MIN Cafe» 줄 지우기(운영 쓰기 · Irene 지시로 · 안 해도 2027-12-17 까지 맞음).
+
+## 18. 직원 «Remove» = 퇴사 처리 — 계정 행을 지우지 않는다 (2026-12-20 · [Claude Code] 작업방 bb658816 · Fable 설계 `.claude/fable-design-20261220-staff-remove.md`)
+- 왜: 운영 직원 삭제가 500 «Column 'user_id' cannot be null»(삭제가 `activity_logs.user_id`·`comment_reads.user_id` 를 NULL 로 바꿈 — 운영은 NOT NULL, 개발은 NULL 허용). 출퇴근·급여·근무 표는 `user_id` 로만 사람을 가리켜, 행을 지우면 이름 없는 줄이 된다.
+- 직원(`role='Staff'`) `DELETE /api/users/:id`(RA·SA) → `removeStaffAccount`: `is_active=false` · `removed_at` · `username` → `<원래>~x<id>`(Login ID 반납) · `email`·`pin_code`·`reset_token` NULL · 기기 알림 구독만 지움 · 그 밖 표는 한 줄도 안 바꿈(주문 `cashier_id` 도 그대로). 원래 username·email 은 활동 기록 `changes` 에.
+- 막음(409, 아무것도 안 바뀜): 출근 중(`clock_out_at IS NULL AND left_open_at IS NULL`) `STAFF_CLOCKED_IN` · 다른 매장 연결(user_contexts) `STAFF_LINKED_ELSEWHERE` · 이미 퇴사 → 404.
+- 빠지는 곳: `GET /api/users` 모든 역할(`removed_at IS NULL`) · 직원 수 자리(`countRestaurantSeats`·subscriptions) · 근무표·Today·태블릿은 `isActiveUser` 로 원래 빠짐 · 급여 설정 목록. 로그인·PIN 은 `is_active` 로 원래 막힘 + **살아 있던 토큰도 401 `ACCOUNT_DEACTIVATED`**(`authenticateToken` · `/auth/me`).
+- 급여(`payrollFacts.buildMonth`): 열린 달 = 활성 + (비활성이지만 그 달 출퇴근·취소 안 된 급여 항목·넘어온 잔액이 있는 사람) · «급여 설정 안 됨» 은 활성만 · 퇴사일(매장 날짜)부터 결근 안 셈. 금액 공식 무변경 · 달 중간 퇴사 일할 계산 없음(예전과 같음).
+- 비-직원 계정(SA 하드 삭제): 활동 기록 있으면 409 `USER_HAS_HISTORY` · 댓글 읽음은 NULL 대신 줄 삭제 · DB 제약이면 409 `USER_HAS_RECORDS` · 그 밖 500 `REMOVE_FAILED` — DB 원문은 화면에 안 보냄(화면은 code 로 번역 문구).
+- 칸: `users.removed_at` DATETIME NULL (`scripts/migrate-user-removed-at.js` · registry deploy). 되살리기 화면 없음.
+- 검사: health-check «직원 퇴사 ·» 4건(security 3 · payment 1) · 고장주입 6/6.

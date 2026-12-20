@@ -681,7 +681,8 @@ async function findRestaurantHat(userId, entityId) {
  * @returns {Promise<number>}
  */
 // 매장 «사람» 의 두 출처 — 소속(users.restaurant_id) + 매장 모자(user_contexts). 좌석 세기와 알림 받는 사람이 같은 조건을 쓴다.
-const RESTAURANT_NATIVE_PEOPLE_WHERE = 'restaurant_id = :rid AND role IN (:roles)';
+// 퇴사 처리된 계정(removed_at)은 자리·사람에서 뺀다(2026-12-20 fable-design-20261220-staff-remove §2-3).
+const RESTAURANT_NATIVE_PEOPLE_WHERE = 'restaurant_id = :rid AND role IN (:roles) AND removed_at IS NULL';
 const RESTAURANT_HAT_PEOPLE_WHERE = "entity_type = 'restaurant' AND entity_id = :rid AND role IN (:roles)";
 
 async function countRestaurantSeats(restaurantId) {

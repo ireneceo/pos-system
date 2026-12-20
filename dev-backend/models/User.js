@@ -179,6 +179,13 @@ User.init({
     defaultValue: true,
     comment: 'Admin enable/disable switch. false = blocked from login.'
   },
+  // 2026-12-20 퇴사 처리 시각(fable-design-20261220-staff-remove). 직원 «Remove» 는 행을 지우지 않고
+  // is_active=false + removed_at 을 찍는다(출퇴근·급여·주문 기록 보존). 잠시 비활성은 이 칸을 안 건드림.
+  removed_at: {
+    type: DataTypes.DATE,
+    allowNull: true,
+    comment: 'Staff removed (offboarded) at. Set only together with is_active=false.'
+  },
   subscription_start: {
     type: DataTypes.DATE,
     allowNull: true

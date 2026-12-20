@@ -114,7 +114,7 @@ async function buildRestaurantSubscription(restaurant, defaultCurrency, viewer =
 
   // Get current usage for downgrade checks
   const [staffCount, menuItemCount, orderCount] = await Promise.all([
-    User.count({ where: { restaurant_id: restaurant.id, role: 'Staff' } }),
+    User.count({ where: { restaurant_id: restaurant.id, role: 'Staff', removed_at: null } }), // 퇴사자 제외(2026-12-20)
     Product.count({ where: { restaurant_id: restaurant.id, is_active: true } }),
     sequelize.query(
       `SELECT COUNT(*) as cnt FROM orders WHERE restaurant_id = :rid AND MONTH(createdAt) = MONTH(NOW()) AND YEAR(createdAt) = YEAR(NOW())`,

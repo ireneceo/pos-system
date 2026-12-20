@@ -77,7 +77,7 @@ function payView(u, ps, full) {
   };
 }
 
-const USER_ATTRS = ['id', 'full_name', 'username', 'role', 'position', 'is_active', 'bank_name', 'bank_account_number', 'bank_account_holder'];
+const USER_ATTRS = ['id', 'full_name', 'username', 'role', 'position', 'is_active', 'removed_at', 'bank_name', 'bank_account_number', 'bank_account_holder'];
 
 /** 마감 안 한 지난 달(설정을 바꾸면 그 달 미리보기도 바뀜 — §3-3 안내용) */
 async function unfinalizedPast(restaurantId, tz) {
@@ -100,7 +100,8 @@ router.get('/staff', ...payrollAdmin, async (req, res) => {
     const users = await User.findAll({ where: { restaurant_id: rid(req), role: STAFF_ROLES }, attributes: USER_ATTRS, order: [['full_name', 'ASC']] });
     const ps = await StaffPaySetting.findAll({ where: { restaurant_id: rid(req) } });
     const m = new Map(ps.map(p => [p.user_id, p]));
-    const list = users.filter(u => isActiveUser(u) || m.has(u.id)).map(u => payView(u, m.get(u.id), false));
+    // 퇴사 처리된 직원은 급여 설정 목록에서 뺀다(잠시 비활성 + 설정 있음은 그대로 · 2026-12-20 staff-remove §2-4)
+    const list = users.filter(u => !u.removed_at && (isActiveUser(u) || m.has(u.id))).map(u => payView(u, m.get(u.id), false));
     return res.json({ success: true, data: { staff: list, unfinalized_past_months: await unfinalizedPast(rid(req), store.tz) } });
   } catch (e) { return serverError(res, e, 'payroll staff'); }
 });

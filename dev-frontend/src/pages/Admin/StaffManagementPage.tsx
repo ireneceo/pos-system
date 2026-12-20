@@ -446,7 +446,7 @@ const ErrorMessage = styled.div`
 `;
 
 const AdminStaffManagementPage: React.FC = () => {
-  const { t, i18n } = useTranslation('admin');
+  const { t, i18n } = useTranslation(['admin', 'staff']);
   const { user: currentUser } = useAuth();
   const { operationSettings } = useStore();
   const [activeTab, handleTabChange] = useTabParam<'all' | 'System Admin' | 'Restaurant Admin' | 'Staff' | 'Managers'>('all');
@@ -1343,11 +1343,19 @@ const AdminStaffManagementPage: React.FC = () => {
         setShowDeleteConfirm(false);
         setDeletingStaff(null);
       } else {
+        // 서버 원문(DB 오류 글자 등)은 띄우지 않는다 — code 로 문구를 고른다(2026-12-20 staff-remove §3-10)
         const errorData = await response.json().catch(() => ({}));
-        setInfoModal({ open: true, title: 'Delete Failed', message: `Failed to delete: ${errorData.error || errorData.message || `HTTP ${response.status}`}` });
+        const code = errorData?.code || errorData?.error?.code;
+        const message = code === 'USER_HAS_HISTORY' || code === 'USER_HAS_RECORDS'
+          ? t('admin:staffManagementPage.deleteBlockedHistory')
+          : code === 'STAFF_CLOCKED_IN' ? t('staff:staffPage.removeBlockedClockedIn')
+            : code === 'STAFF_LINKED_ELSEWHERE' ? t('staff:staffPage.removeBlockedLinked')
+              : t('admin:staffManagementPage.deleteFailedGeneric');
+        setInfoModal({ open: true, title: t('admin:staffManagementPage.deleteFailedTitle'), message });
       }
     } catch (error: any) {
-      setInfoModal({ open: true, title: 'Delete Failed', message: `Error deleting staff: ${error.message || error}` });
+      console.error('[StaffManagement] delete failed:', error);
+      setInfoModal({ open: true, title: t('admin:staffManagementPage.deleteFailedTitle'), message: t('admin:staffManagementPage.deleteFailedGeneric') });
     }
   };
 

@@ -17052,6 +17052,180 @@ function defineProfitabilityTests() {
 //   매장 네트워크 검사는 localhost 직접 호출의 X-Real-IP 로 손님 주소를 흉내 낸다(utils/clientIp — 루프백만 믿음).
 // ============================================
 // ============================================
+// 직원 «Remove» = 퇴사 처리 (2026-12-20 · .claude/fable-design-20261220-staff-remove.md §4)
+//   데모 38 · 시험 직원 r38:chk-rm-* 를 이 검사가 만들고 끝에 SQL 로 지운다(출퇴근·활동 기록 줄 포함).
+//   운영 500 «Column 'user_id' cannot be null» = 삭제가 activity_logs.user_id(운영 NOT NULL)를 NULL 로 바꾸던 것.
+// ============================================
+function defineStaffRemoveTests() {
+  const jwtLib = require('jsonwebtoken');
+  const R = 38;
+  const auth = (id) => ({ Authorization: `Bearer ${jwtLib.sign({ userId: id }, process.env.JWT_SECRET, { expiresIn: '5m' })}` });
+  const db = () => require('../config/database').sequelize;
+  const one = async (sql, rep = {}) => (await db().query(sql, { replacements: rep, type: db().QueryTypes.SELECT }))[0];
+  const ids = async () => {
+    const rows = await db().query("SELECT id FROM users WHERE username LIKE 'r38:chk-rm-%' OR email LIKE 'chk-rm-%@example.com'", { type: db().QueryTypes.SELECT });
+    return rows.map(r => r.id);
+  };
+  const cleanup = async () => {
+    const list = await ids();
+    if (!list.length) return;
+    for (const t of ['activity_logs', 'attendance_records', 'user_contexts', 'push_subscriptions', 'staff_pay_settings', 'staff_work_profiles']) {
+      await db().query(`DELETE FROM ${t} WHERE user_id IN (:list)`, { replacements: { list } });
+    }
+    await db().query('DELETE FROM users WHERE id IN (:list)', { replacements: { list } });
+  };
+  // 데모 38 은 직원 수 한도가 이미 차 있다 — 시험 동안만 한도를 바꾸고 끝에 원래 값으로 되돌린다.
+  const getLimit = async () => (await one('SELECT staff_limit FROM restaurants WHERE id = :r', { r: R }))?.staff_limit ?? null;
+  const setLimit = (v) => db().query('UPDATE restaurants SET staff_limit = :v WHERE id = :r', { replacements: { v, r: R } });
+  const seats = () => require('../services/userContexts').countRestaurantSeats(R);
+  const raId = async () => (await one("SELECT id FROM users WHERE email = 'demo-restaurant@purplehere.com'"))?.id;
+  const saId = async () => (await one("SELECT id FROM users WHERE role = 'System Admin' AND (is_active = 1 OR is_active IS NULL) ORDER BY id LIMIT 1"))?.id;
+  const make = async (ra, key, pin) => {
+    const r = await request('POST', '/users', {
+      username: `chk-rm-${key}`, password: 'ChkRemove1x', full_name: `Check Remove ${key}`, role: 'Staff',
+      restaurant_id: R, pin_code: pin, email: `chk-rm-${key}@example.com`,
+    }, auth(ra));
+    return r.status === 201 || r.status === 200 ? (await one('SELECT id FROM users WHERE username = :u', { u: `r38:chk-rm-${key}` }))?.id : null;
+  };
+  const addHistory = async (uid) => {
+    await db().query("INSERT INTO activity_logs (restaurant_id, user_id, username, full_name, action_type, entity_type, description, created_at) VALUES (:r, :u, 'chk', 'chk', 'update', 'staff', '[chk-rm]', NOW())", { replacements: { r: R, u: uid } });
+    await db().query("INSERT INTO attendance_records (restaurant_id, user_id, work_date, clock_in_at, clock_out_at, clock_in_method, clock_out_method, status, created_at, updated_at) VALUES (:r, :u, '2020-01-06', '2020-01-06 01:00:00', '2020-01-06 09:00:00', 'admin', 'admin', 'closed', NOW(), NOW())", { replacements: { r: R, u: uid } });
+  };
+  const counts = async (uid) => one(`SELECT
+      (SELECT COUNT(*) FROM activity_logs WHERE user_id = :u) al,
+      (SELECT COUNT(*) FROM attendance_records WHERE user_id = :u) ar`, { u: uid });
+
+  test('security', '직원 퇴사 · Remove = 행 보존(기록 줄 그대로) · ID·이메일·PIN 비움 · 살아 있던 토큰 401 · 비밀번호·PIN 로그인 막힘 · 목록에서 빠짐 · 두 번째 404 · 같은 ID·PIN 새 직원 가능', async () => {
+    await cleanup();
+    const limit0 = await getLimit();
+    try {
+      const ra = await raId();
+      await setLimit(0);
+      const a = await make(ra, 'a', '7381');
+      if (!ra || !a) return false;
+      await addHistory(a);
+      const before = await counts(a);
+      // 직원 수 한도: 자리가 꽉 찬 상태(한도 = 지금 자리 수)에서는 새 직원 403 → Remove 뒤 같은 한도에서 201
+      const full = await seats();
+      await setLimit(full);
+      const blocked = await request('POST', '/users', { username: 'chk-rm-q', password: 'ChkRemove1x', full_name: 'Check Remove q', role: 'Staff', restaurant_id: R }, auth(ra));
+      const liveToken = auth(a);
+      const okBefore = await request('GET', '/auth/me', null, liveToken);
+      const slipBefore = await request('GET', `/restaurants/${R}/payroll/me/payslips/2020-01`, null, liveToken); // authenticateToken 길
+      const pinBefore = await request('POST', '/staff/verify-pin', { pin_code: '7381', restaurant_id: R });
+      const del = await request('DELETE', `/users/${a}`, null, auth(ra));
+      const row = await one('SELECT username, email, pin_code, is_active, removed_at FROM users WHERE id = :u', { u: a });
+      const after = await counts(a);
+      const me = await request('GET', '/auth/me', null, liveToken);
+      const slip = await request('GET', `/restaurants/${R}/payroll/me/payslips/2020-01`, null, liveToken);
+      const login = await request('POST', '/auth/login', { email: 'chk-rm-a@example.com', password: 'ChkRemove1x' });
+      const loginOld = await request('POST', '/auth/login', { email: 'r38:chk-rm-a~x' + a, password: 'ChkRemove1x' });
+      const pin = await request('POST', '/staff/verify-pin', { pin_code: '7381', restaurant_id: R });
+      const list = await request('GET', '/users', null, auth(ra));
+      const again = await request('DELETE', `/users/${a}`, null, auth(ra));
+      // 되살리기 막힘(Fable gate C1): PUT 로 is_active·removed_at 을 되돌리려 하면 404 · 행 그대로
+      const revive = await request('PUT', `/users/${a}`, { is_active: true, removed_at: null }, auth(ra));
+      const resetPw = await request('POST', `/users/${a}/reset-password`, { newPassword: 'ChkRemove2x' }, auth(ra));
+      const row2 = await one('SELECT is_active, removed_at FROM users WHERE id = :u', { u: a });
+      const b = await make(ra, 'a', '7381'); // 같은 Login ID · 같은 PIN
+      const ok = okBefore.status === 200 && del.status === 200 && del.body?.success === true
+        && row && Number(row.is_active) === 0 && !!row.removed_at && row.username === `r38:chk-rm-a~x${a}` && row.email === null && row.pin_code === null
+        && Number(after.al) === Number(before.al) && Number(after.ar) === Number(before.ar) && Number(before.al) >= 1 && Number(before.ar) === 1
+        && me.status === 401 && me.body?.error?.code === 'ACCOUNT_DEACTIVATED'
+        && slipBefore.status !== 401 && slip.status === 401 && slip.body?.error?.code === 'ACCOUNT_DEACTIVATED'
+        && login.status !== 200 && loginOld.status !== 200 && pinBefore.status === 200 && pin.status === 401
+        && list.status === 200 && !(list.body?.data || []).some(u => u.id === a)
+        && again.status === 404 && !!b && b !== a && blocked.status === 403 && (await seats()) === full
+        && revive.status === 404 && resetPw.status === 404 && row2 && Number(row2.is_active) === 0 && !!row2.removed_at;
+      if (!ok && opts.verbose) console.log({ okBefore: okBefore.status, del: [del.status, del.body], row, before, after, me: [me.status, me.body], slipBefore: slipBefore.status, slip: [slip.status, slip.body?.error?.code], pinBefore: pinBefore.status, login: [login.status, login.body?.error?.code], loginOld: [loginOld.status, loginOld.body?.error?.code], revive: revive.status, resetPw: resetPw.status, row2, pin: pin.status, again: again.status, b, blocked: blocked.status, full });
+      return ok;
+    } finally { await cleanup(); await setLimit(limit0); }
+  });
+
+  test('security', '직원 퇴사 · 출근 중이면 409 STAFF_CLOCKED_IN · 다른 매장 연결 있으면 409 STAFF_LINKED_ELSEWHERE · 둘 다 아무 칸도 안 바뀜 · DB 원문 안 보냄', async () => {
+    await cleanup();
+    const limit0 = await getLimit();
+    try {
+      const ra = await raId();
+      await setLimit(0);
+      const a = await make(ra, 'b', '7382');
+      const c = await make(ra, 'c', '7383');
+      if (!ra || !a || !c) return false;
+      await db().query("INSERT INTO attendance_records (restaurant_id, user_id, work_date, clock_in_at, clock_in_method, status, open_user_id, created_at, updated_at) VALUES (:r, :u, CURDATE(), NOW(), 'admin', 'open', :u, NOW(), NOW())", { replacements: { r: R, u: a } });
+      await db().query("INSERT INTO user_contexts (user_id, entity_type, entity_id, role, granted_by, created_at, updated_at) VALUES (:u, 'restaurant', 39, 'Staff', :g, NOW(), NOW())", { replacements: { u: c, g: ra } });
+      const r1 = await request('DELETE', `/users/${a}`, null, auth(ra));
+      const r2 = await request('DELETE', `/users/${c}`, null, auth(ra));
+      const rows = await db().query('SELECT id, username, is_active, removed_at, pin_code FROM users WHERE id IN (:l)', { replacements: { l: [a, c] }, type: db().QueryTypes.SELECT });
+      const untouched = rows.length === 2 && rows.every(u => Number(u.is_active) === 1 && !u.removed_at && u.pin_code && !u.username.includes('~x'));
+      const raw = JSON.stringify([r1.body, r2.body]);
+      return r1.status === 409 && r1.body?.code === 'STAFF_CLOCKED_IN' && r2.status === 409 && r2.body?.code === 'STAFF_LINKED_ELSEWHERE'
+        && untouched && !/cannot be null|Column|SQL|constraint/i.test(raw);
+    } finally { await cleanup(); await setLimit(limit0); }
+  });
+
+  test('payment', '직원 퇴사 · 급여: 그 달에 근무한 퇴사자는 그 달 급여 표에 근무 시간과 함께 남음 · 다음 달엔 없음 · «급여 설정 안 됨» 에 안 나옴 · 퇴사일 뒤 결근 0 · 급여 설정 목록에서 빠짐', async () => {
+    await cleanup();
+    const limit0 = await getLimit();
+    try {
+      const ra = await raId();
+      await setLimit(0);
+      const a = await make(ra, 'p', '7384');
+      if (!ra || !a) return false;
+      await addHistory(a); // 2020-01-06 01:00–09:00 UTC 근무 1건
+      await db().query("INSERT INTO staff_pay_settings (restaurant_id, user_id, created_at, updated_at) VALUES (:r, :u, NOW(), NOW())", { replacements: { r: R, u: a } });
+      // 근무표 = 시험 직원 r38:chk-roster-s 의 주간 근무표를 복사(2019-12 부터) — 결근이 실제로 세지는 상태에서 퇴사일 경계를 본다
+      await db().query(`INSERT INTO staff_work_profiles (user_id, restaurant_id, rest_days, joined_at, created_at, updated_at, shift_times, shift_places)
+        SELECT :u, p.restaurant_id, p.rest_days, NULL, '2019-12-01 04:00:00', NOW(), p.shift_times, p.shift_places
+          FROM staff_work_profiles p JOIN users s ON s.id = p.user_id WHERE s.username = 'r38:chk-roster-s'`, { replacements: { u: a } });
+      const del = await request('DELETE', `/users/${a}`, null, auth(ra));
+      // 퇴사일을 2020-01-10 으로 옮겨 «퇴사일 뒤 결근 안 셈» 을 본다
+      await db().query("UPDATE users SET removed_at = '2020-01-10 04:00:00' WHERE id = :u", { replacements: { u: a } });
+      const { buildMonth } = require('../utils/payrollFacts');
+      const jan = await buildMonth(R, '2020-01', { withDays: true });
+      const feb = await buildMonth(R, '2020-02');
+      const pj = (jan?.people || []).find(p => p.user_id === a);
+      const pf = (feb?.people || []).find(p => p.user_id === a);
+      const nop = [...(jan?.not_on_payroll || []), ...(feb?.not_on_payroll || [])].some(x => x.id === a);
+      const absentAfter = (pj?.facts?.absent_dates || []).filter(d => d >= '2020-01-10').length;
+      const absentBefore = (pj?.facts?.absent_dates || []).filter(d => d < '2020-01-10').length;
+      const m = (await one("SELECT id FROM users WHERE username = 'r38:chk-att-m'"))?.id;
+      const staffList = m ? await request('GET', `/restaurants/${R}/payroll/staff`, null, auth(m)) : null;
+      const inList = (staffList?.body?.data?.staff || []).some(x => x.user_id === a);
+      const ok = del.status === 200 && !!pj && Number(pj.facts?.worked_minutes) > 0 && !pf && !nop && absentAfter === 0 && absentBefore > 0
+        && staffList?.status === 200 && !inList;
+      if (!ok && opts.verbose) console.log({ del: del.status, pj: pj && { worked: pj.facts?.worked_minutes, absent: pj.facts?.absent_dates }, pf: !!pf, nop, staffList: staffList?.status, inList });
+      return ok;
+    } finally { await cleanup(); await setLimit(limit0); }
+  });
+
+  test('security', '직원 퇴사 · 시스템 관리자의 비-직원 삭제: 활동 기록 있으면 409 USER_HAS_HISTORY(행 그대로) · 없으면 지금처럼 지워짐 · RA 는 다른 역할 403', async () => {
+    await cleanup();
+    try {
+      const ra = await raId();
+      const sa = await saId();
+      if (!ra || !sa) return false;
+      const bcrypt = require('bcrypt');
+      const hash = await bcrypt.hash('ChkRemove1x', 4);
+      const mk = async (key) => {
+        await db().query("INSERT INTO users (username, email, password, full_name, role, restaurant_id, is_active, is_test, createdAt, updatedAt) VALUES (:u, :e, :p, :n, 'Restaurant Admin', :r, 1, 1, NOW(), NOW())",
+          { replacements: { u: `r38:chk-rm-${key}`, e: `chk-rm-${key}@example.com`, p: hash, n: `Check Remove ${key}`, r: R } });
+        return (await one('SELECT id FROM users WHERE username = :u', { u: `r38:chk-rm-${key}` }))?.id;
+      };
+      const h = await mk('h');
+      const n = await mk('n');
+      await db().query("INSERT INTO activity_logs (restaurant_id, user_id, username, full_name, action_type, entity_type, description, created_at) VALUES (:r, :u, 'chk', 'chk', 'update', 'staff', '[chk-rm]', NOW())", { replacements: { r: R, u: h } });
+      const raTry = await request('DELETE', `/users/${n}`, null, auth(ra));
+      const r1 = await request('DELETE', `/users/${h}`, null, auth(sa));
+      const r2 = await request('DELETE', `/users/${n}`, null, auth(sa));
+      const hRow = await one('SELECT id FROM users WHERE id = :u', { u: h });
+      const nRow = await one('SELECT id FROM users WHERE id = :u', { u: n });
+      return raTry.status === 403 && r1.status === 409 && r1.body?.code === 'USER_HAS_HISTORY' && !!hRow
+        && r2.status === 200 && !nRow;
+    } finally { await cleanup(); }
+  });
+}
+
+// ============================================
 // 급여 관리 (2026-12-05 · .claude/fable-design-20261205-payroll.md §8)
 //   데모 38 · 지난 달 2020-01(기록 없음 · 다른 달과 안 섞임)만 쓰고 끝에 그 달 급여 줄·설정을 그대로 되돌린다.
 //   시험 직원 = 출퇴근 시험의 r38:chk-att-a(월급) · 관리자 r38:chk-att-m.
@@ -18240,6 +18414,7 @@ async function runTests(allTests, category) {
   defineStockLedgerTests(ctx);
   defineAttendanceTests();
   definePayrollTests();
+  defineStaffRemoveTests();
   defineProfitabilityTests();
   defineProductFormCostStockTests();
   defineDirectDeductUnitTests();
