@@ -739,6 +739,29 @@
       "body": "以“已付款（{{method}}）”提交给老板批准？库存和付款将在批准后记录。",
       "confirm": "提交审批",
       "sent": "已提交给老板 — 标记为已付款。"
+    },
+    "freeMinMet": "免配送费 — 已达最低 {{min}}",
+    "inclDelivery": "含配送费 RM {{fee}}",
+    "belowMinConfirm": "未达免配送费最低金额：{{sellers}} — 已包含配送费 {{fee}}。",
+    "belowMin": {
+      "line": "未达免配送费最低金额：商品 {{subtotal}} / 最低 {{min}} — 加收配送费 {{fee}}。",
+      "gap": "再向此供应商加购 {{gap}} 即可免配送费。",
+      "option": "+{{qty}} {{item}}（+{{extra}}）→ 商品 {{subtotal}}，免配送费",
+      "addBtn": "加入",
+      "otherHint": "或在订货页面加入此供应商的其他商品 — 会合并到此草稿。",
+      "noOption": "在订货页面加入此供应商的其他商品 — 会合并到此草稿。",
+      "addOther": "订货页面"
+    },
+    "belowMinSummary": {
+      "title": "{{count}} 家供应商未达免配送费最低金额 — 配送费 {{fee}}",
+      "line": "{{seller}}：配送费 {{fee}} · 再加 {{gap}} 即免配送费"
+    },
+    "topUp": {
+      "failed": "无法加入商品。",
+      "confirmTitle": "加购以免配送费？",
+      "confirmDesc": "再加 {{qty}} 的 {{item}}（+{{extra}}）？商品合计变为 {{subtotal}}，配送费 {{fee}} 将被免除。只更改此草稿 — 尚未发送。",
+      "adding": "加入中…",
+      "confirm": "加入"
     }
   },
   "unitCompat": {

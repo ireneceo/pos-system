@@ -739,6 +739,29 @@
       "body": "Send this to the Owner marked as already paid ({{method}})? Stock and payment are recorded when the Owner approves.",
       "confirm": "Send for approval",
       "sent": "Sent to the Owner — marked as already paid."
+    },
+    "freeMinMet": "Free delivery — minimum {{min}} reached",
+    "inclDelivery": "incl. delivery fees RM {{fee}}",
+    "belowMinConfirm": "Below the free-delivery minimum: {{sellers}} — delivery fees {{fee}} are included.",
+    "belowMin": {
+      "line": "Below the free-delivery minimum: items {{subtotal}} of {{min}} — delivery fee {{fee}} is added.",
+      "gap": "Add {{gap}} more from this supplier for free delivery.",
+      "option": "+{{qty}} {{item}} (+{{extra}}) → items {{subtotal}}, free delivery",
+      "addBtn": "Add",
+      "otherHint": "Or add other items from this supplier on the order screen — they join this draft.",
+      "noOption": "Add other items from this supplier on the order screen — they join this draft.",
+      "addOther": "Order screen"
+    },
+    "belowMinSummary": {
+      "title": "{{count}} supplier(s) below the free-delivery minimum — delivery fees {{fee}}",
+      "line": "{{seller}}: delivery fee {{fee}} · add {{gap}} more for free delivery"
+    },
+    "topUp": {
+      "failed": "Could not add the item.",
+      "confirmTitle": "Add to reach free delivery?",
+      "confirmDesc": "Add {{qty}} more of {{item}} (+{{extra}})? Items total becomes {{subtotal}}, so the delivery fee {{fee}} is removed. Only this draft changes — nothing is sent yet.",
+      "adding": "Adding…",
+      "confirm": "Add"
     }
   },
   "unitCompat": {

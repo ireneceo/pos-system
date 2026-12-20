@@ -739,6 +739,29 @@
       "body": "«이미 결제함({{method}})» 으로 표시해 오너에게 승인 요청할까요? 재고와 결제는 오너가 승인하면 기록됩니다.",
       "confirm": "승인 요청",
       "sent": "오너에게 보냈습니다 — 이미 결제함으로 표시됨."
+    },
+    "freeMinMet": "무료배송 — 최소주문 {{min}} 넘음",
+    "inclDelivery": "배송비 RM {{fee}} 포함",
+    "belowMinConfirm": "무료배송 최소주문 미달: {{sellers}} — 배송비 {{fee}} 가 포함됩니다.",
+    "belowMin": {
+      "line": "무료배송 최소주문 미달: 품목 {{subtotal}} / 기준 {{min}} — 배송비 {{fee}} 가 붙습니다.",
+      "gap": "이 업체에서 {{gap}} 더 담으면 배송비 무료.",
+      "option": "+{{qty}} {{item}} (+{{extra}}) → 품목 {{subtotal}}, 배송비 무료",
+      "addBtn": "담기",
+      "otherHint": "또는 발주 화면에서 이 업체의 다른 품목을 담으세요 — 이 초안에 합쳐집니다.",
+      "noOption": "발주 화면에서 이 업체의 다른 품목을 담으세요 — 이 초안에 합쳐집니다.",
+      "addOther": "발주 화면"
+    },
+    "belowMinSummary": {
+      "title": "무료배송 최소주문 미달 업체 {{count}}곳 — 배송비 {{fee}}",
+      "line": "{{seller}}: 배송비 {{fee}} · {{gap}} 더 담으면 무료"
+    },
+    "topUp": {
+      "failed": "품목을 담지 못했습니다.",
+      "confirmTitle": "무료배송 기준까지 담을까요?",
+      "confirmDesc": "{{item}} 을(를) {{qty}} 더 담을까요? (+{{extra}}) 품목 합계가 {{subtotal}} 이 되어 배송비 {{fee}} 가 빠집니다. 이 초안만 바뀌고 아직 보내지 않습니다.",
+      "adding": "담는 중…",
+      "confirm": "담기"
     }
   },
   "unitCompat": {

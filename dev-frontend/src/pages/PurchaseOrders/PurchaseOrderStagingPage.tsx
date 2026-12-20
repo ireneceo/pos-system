@@ -33,9 +33,13 @@ import { OrderWindows, cutoffState, cutoffClock, cutoffWhen, dateInTz, deliveryT
 import ReceivePayModal, { ReceivePayMode } from '../../components/PurchaseOrders/ReceivePayModal';
 import { getCurrencySymbol } from '../../utils/currency';
 import OrderOnlineLink from '../../components/Common/OrderOnlineLink';
+import { deliveryGapOf, topUpOptions, topUpPayload, TopUpOption } from '../../utils/deliveryTopUp';
 
 interface POItem {
   id: number; ingredient_id: number; quantity_ordered: string; unit_price: string; created_at?: string | null;
+  product_id?: number | null;
+  brand_product_id?: number | null;
+  options?: unknown;
   // 수량을 따라다니는 단위(kg/g/L/piece…). 발주 라인에 이미 저장돼 있는데 이 화면만 안 쓰고 있었다.
   unit?: string | null;
   // 주문 시점 용량 스냅샷 «10 kg/BOX» 의 10 kg (2026-09-11, utils/unitConversion lineSpecText)
@@ -104,8 +108,9 @@ interface POStaging {
   currency: string;
   /** 배송비 · 수령 방식 (2026-11-20 Fable 설계 §4-5) */
   delivery_fee?: string | number | null;
-  delivery_fee_basis?: { rule?: string } | null;
+  delivery_fee_basis?: { rule?: string; free_above?: number | null; fee?: number | null; rule_without_override?: string | null } | null;
   delivery_method?: 'delivery' | 'pickup' | null;
+  subtotal?: string | number | null;
   expected_delivery_date?: string | null;
   delivery_address?: string | null;
   // 2026-08-30 Irene: "담은 날짜가 안 보인다" — 스키마에 이미 있던 값을 표시만 한다(신설 없음).
@@ -192,6 +197,85 @@ const ApprovalPreviewLine: React.FC<{ po: POStaging; itemLabel: (it: POItem) => 
     <div style={{ fontSize: 12, color: '#92400E', margin: '0 0 8px' }}>
       {t('approvalRules.previewBlocking', 'Needs Owner approval because of:')} {blocking.map(itemLabel).join(', ')}
     </div>
+  );
+};
+
+/** 무료배송 기준 미달 요약 — 화면 맨 위 (2026-12-20) */
+const BelowMinSummary = styled.div`
+  font-size: 13px;
+  color: #92400E;
+  background: #FFFBEB;
+  border: 1px solid #FCD34D;
+  border-radius: 10px;
+  padding: 12px 16px;
+  ul { margin: 6px 0 0; padding-left: 18px; }
+  li { margin: 2px 0; }
+`;
+const BelowMinPanel = styled.div`
+  font-size: 12px;
+  color: #92400E;
+  background: #FFFBEB;
+  border: 1px solid #FCD34D;
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin: 0 0 10px;
+`;
+const TopUpRow = styled.div` display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 6px; color: #0A2540; `;
+
+/**
+ * 판매자 카드 안 «기준 미달» 칸 — 지금 합계·기준·배송비·모자란 금액, 그리고 맞출 수 있으면 «이 줄 N개 더».
+ * 판정은 서버가 저장한 delivery_fee_basis(rule=below_threshold)를 그대로 읽는다(utils/deliveryTopUp).
+ */
+const BelowMinBox: React.FC<{
+  po: POStaging;
+  onPick: (opt: TopUpOption) => void;
+  onAddOther: () => void;
+  itemLabel: (it: POItem) => string;
+}> = ({ po, onPick, onAddOther, itemLabel }) => {
+  const { t } = useTranslation('purchaseOrders');
+  const gap = deliveryGapOf(po);
+  if (!gap) return null;
+  const cur = getCurrencySymbol(po.currency || 'MYR');
+  const money = (n: number) => `${cur} ${n.toFixed(2)}`;
+  const options = topUpOptions(po);
+  return (
+    <BelowMinPanel>
+      <div style={{ fontWeight: 600 }}>
+        {t('staging.belowMin.line', {
+          subtotal: money(gap.subtotal), min: money(gap.freeAbove), fee: money(gap.fee),
+          defaultValue: 'Below the free-delivery minimum: items {{subtotal}} of {{min}} — delivery fee {{fee}} is added.'
+        })}
+      </div>
+      <div style={{ marginTop: 2 }}>
+        {t('staging.belowMin.gap', { gap: money(gap.gap), defaultValue: 'Add {{gap}} more from this supplier for free delivery.' })}
+      </div>
+      {options.map(opt => (
+        <TopUpRow key={opt.line.id}>
+          <span>
+            {t('staging.belowMin.option', {
+              qty: lineQtyText(opt.line as POItem, opt.addQty),
+              item: itemLabel(opt.line as POItem),
+              extra: money(opt.extra),
+              subtotal: money(opt.newSubtotal),
+              defaultValue: '+{{qty}} {{item}} (+{{extra}}) → items {{subtotal}}, free delivery'
+            })}
+          </span>
+          <ThemedButton variant="outline" size="small" onClick={() => onPick(opt)}>
+            {t('staging.belowMin.addBtn', 'Add')}
+          </ThemedButton>
+        </TopUpRow>
+      ))}
+      <TopUpRow>
+        <span style={{ color: '#4B5563' }}>
+          {options.length > 0
+            ? t('staging.belowMin.otherHint', 'Or add other items from this supplier on the order screen — they join this draft.')
+            : t('staging.belowMin.noOption', 'Add other items from this supplier on the order screen — they join this draft.')}
+        </span>
+        <ThemedButton variant="outline" size="small" onClick={onAddOther}>
+          {t('staging.belowMin.addOther', 'Order screen')}
+        </ThemedButton>
+      </TopUpRow>
+    </BelowMinPanel>
   );
 };
 
@@ -287,6 +371,9 @@ const PurchaseOrderStagingPage: React.FC = () => {
    * 건수·금액을 보여주고 한 번 묻는다. 개별 Mark as Sent 는 한 건이라 묻지 않는다.
    */
   const [confirmSubmitAll, setConfirmSubmitAll] = useState(false);
+  // 무료배송 기준 맞추기 — «이 줄 N개 더» 확인창 (2026-12-20)
+  const [topUpAsk, setTopUpAsk] = useState<{ po: POStaging; opt: TopUpOption } | null>(null);
+  const [topUpBusy, setTopUpBusy] = useState(false);
   // 발주 마감 (2026-10-27 Fable M-4 ③) — 실제로 보내는 곳. 시계는 페이지에 하나(1분)
   const nowMs = useMinuteNow();
   // 받을 발주 (P4-5) — 보낸 뒤 아직 안 받은 발주를 여기서 바로 수령·결제한다.
@@ -434,6 +521,12 @@ const PurchaseOrderStagingPage: React.FC = () => {
   const externalPOs = useMemo(() => pos.filter(p => p.seller && !p.seller.is_system_registered), [pos]);
   const systemPOs = useMemo(() => pos.filter(p => !p.seller || p.seller.is_system_registered), [pos]);
   const grandTotal = useMemo(() => pos.reduce((s, p) => s + (parseFloat(p.total_amount) || 0), 0), [pos]);
+  // 기준 미달로 배송비가 붙는 판매자 — 화면 맨 위 요약·합계 바·«Submit All» 확인창에 같은 목록을 쓴다
+  const belowMinSellers = useMemo(() => pos
+    .map(p => ({ po: p, gap: deliveryGapOf(p) }))
+    .filter((x): x is { po: POStaging; gap: NonNullable<ReturnType<typeof deliveryGapOf>> } => !!x.gap), [pos]);
+  const belowMinFeeTotal = useMemo(() => Math.round(belowMinSellers.reduce((s, x) => s + x.gap.fee, 0) * 100) / 100, [belowMinSellers]);
+  const deliveryFeeTotal = useMemo(() => Math.round(pos.reduce((s, p) => s + (Number(p.delivery_fee) || 0), 0) * 100) / 100, [pos]);
 
   // 발주서 미리보기 — 서버 HTML 을 그대로 쓰되 auto-print 스크립트는 제거한다.
   // (예전엔 새 탭을 열자마자 브라우저 인쇄창이 떴다. 문서를 먼저 보고 다운로드/인쇄를 고르게 한다.)
@@ -572,6 +665,43 @@ const PurchaseOrderStagingPage: React.FC = () => {
     }
   };
 
+  // 무료배송 기준 맞추기 — 기존 담기 경로(bulk · 같은 판매자 초안·같은 줄이면 수량 합침 · 배송비 서버 재계산)를 그대로 쓴다.
+  //   이 화면이 금액을 정하지 않는다: 담은 뒤 목록을 다시 받아 서버가 저장한 배송비를 보여 준다.
+  const applyTopUp = async () => {
+    if (!topUpAsk || topUpBusy) return;
+    const { po, opt } = topUpAsk;
+    setTopUpBusy(true);
+    try {
+      const token = getAuthToken();
+      const res = await fetch(withOwnerPoScope('/api/purchase-orders/bulk', user?.role), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          groups: [{ seller_type: po.seller_type, seller_entity_id: po.seller_entity_id, items: [topUpPayload(opt.line, opt.addQty)] }],
+          auto_submit: false
+        })
+      });
+      const j = await res.json().catch(() => null);
+      if (!res.ok || !j?.success) {
+        const msg = j?.code === 'BELOW_MIN_ORDER'
+          ? minOrderViolationText(j?.data?.violations, t)
+          : j?.code === 'SELLER_PRODUCT_INACTIVE'
+            ? inactiveSellerProductText(j?.data?.lines, t)
+            : j?.code === 'BRAND_STOCK_SHORT'
+              ? brandStockShortText(j?.data?.lines, t)
+              : (j?.message || (t('staging.topUp.failed', 'Could not add the item.') as string));
+        setAlertDlg({ title: t('common:error.title', 'Error') as string, message: msg });
+        return;
+      }
+      setTopUpAsk(null);
+      fetchDrafts({ silent: true });
+    } catch {
+      setAlertDlg({ title: t('common:error.title', 'Error') as string, message: t('staging.topUp.failed', 'Could not add the item.') as string });
+    } finally {
+      setTopUpBusy(false);
+    }
+  };
+
   // 아이템별 삭제 (draft). 마지막 품목이면 서버가 PO 도 함께 삭제 → 목록 갱신.
   const removeItem = async (poId: number, itemId: number) => {
     try {
@@ -703,10 +833,14 @@ const PurchaseOrderStagingPage: React.FC = () => {
               ? t('staging.pickupNoFee', 'Self-pickup · no delivery fee')
               : (!po.delivery_fee_basis || po.delivery_fee_basis.rule === 'unset')
               ? `${t('newPo.deliveryFee', 'Delivery fee')} · ${t('newPo.deliveryUnset', 'Not set by seller')}`
+              : po.delivery_fee_basis.rule === 'free_threshold_met'
+              ? t('staging.freeMinMet', { defaultValue: 'Free delivery — minimum {{min}} reached', min: `${getCurrencySymbol(po.currency || 'MYR')} ${Number(po.delivery_fee_basis.free_above || 0).toFixed(2)}` })
               : t('staging.deliveryFee', { defaultValue: 'Delivery fee {{fee}}', fee: `${getCurrencySymbol(po.currency || 'MYR')} ${Number(po.delivery_fee || 0).toFixed(2)}` })}
           </span>
         </div>
       )}
+
+      {po.seller_type !== 'system_admin' && <BelowMinBox po={po} onPick={(opt) => setTopUpAsk({ po, opt })} onAddOther={() => navigate('/pos/purchase-orders')} itemLabel={itemLabel} />}
 
       <ApprovalPreviewLine po={po} itemLabel={itemLabel} />
 
@@ -875,6 +1009,32 @@ const PurchaseOrderStagingPage: React.FC = () => {
           </Empty>
         ) : (
           <POList>
+            {belowMinSellers.length > 0 && (
+              <BelowMinSummary role="status">
+                <strong>
+                  {t('staging.belowMinSummary.title', {
+                    count: belowMinSellers.length,
+                    fee: `${getCurrencySymbol(belowMinSellers[0].po.currency || 'MYR')} ${belowMinFeeTotal.toFixed(2)}`,
+                    defaultValue: '{{count}} supplier(s) below the free-delivery minimum — delivery fees {{fee}}'
+                  })}
+                </strong>
+                <ul>
+                  {belowMinSellers.map(({ po, gap }) => {
+                    const cur = getCurrencySymbol(po.currency || 'MYR');
+                    return (
+                      <li key={po.id}>
+                        {t('staging.belowMinSummary.line', {
+                          seller: po.seller?.name || '—',
+                          fee: `${cur} ${gap.fee.toFixed(2)}`,
+                          gap: `${cur} ${gap.gap.toFixed(2)}`,
+                          defaultValue: '{{seller}}: delivery fee {{fee}} · add {{gap}} more for free delivery'
+                        })}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </BelowMinSummary>
+            )}
             {externalPOs.length > 0 && (
               <>
                 <div style={{ fontSize: 12, fontWeight: 700, color: '#9D174D', textTransform: 'uppercase', letterSpacing: 0.5, padding: '0 4px' }}>
@@ -904,6 +1064,11 @@ const PurchaseOrderStagingPage: React.FC = () => {
             <div style={{ fontSize: 22, fontWeight: 700, color: '#0A2540', marginTop: 2 }}>
               RM {grandTotal.toFixed(2)}
             </div>
+            {deliveryFeeTotal > 0 && (
+              <div style={{ fontSize: 12, color: belowMinSellers.length > 0 ? '#92400E' : '#4B5563', marginTop: 2 }}>
+                {t('staging.inclDelivery', { defaultValue: 'incl. delivery fees RM {{fee}}', fee: deliveryFeeTotal.toFixed(2) })}
+              </div>
+            )}
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
             {error && <div style={{ fontSize: 12, color: '#991B1B' }}>{error}</div>}
@@ -973,9 +1138,28 @@ const PurchaseOrderStagingPage: React.FC = () => {
           count: pos.length,
           amount: `${getCurrencySymbol(pos[0]?.currency || 'MYR')} ${grandTotal.toFixed(2)}`,
           defaultValue: '{{count}} purchase order(s) totalling {{amount}} will be sent to the suppliers. This cannot be undone.'
-        }) as string + lateCutoffWarning}
+        }) as string + (belowMinSellers.length > 0 ? ` ${t('staging.belowMinConfirm', {
+          sellers: belowMinSellers.map(x => x.po.seller?.name || '—').join(', '),
+          fee: `${getCurrencySymbol(pos[0]?.currency || 'MYR')} ${belowMinFeeTotal.toFixed(2)}`,
+          defaultValue: 'Below the free-delivery minimum: {{sellers}} — delivery fees {{fee}} are included.'
+        })}` : '') + lateCutoffWarning}
         onConfirm={submitAll}
-        onClose={() => setConfirmSubmitAll(false)}
+        onCancel={() => setConfirmSubmitAll(false)}
+      />
+      <ConfirmModal
+        isOpen={!!topUpAsk}
+        title={t('staging.topUp.confirmTitle', 'Add to reach free delivery?') as string}
+        message={topUpAsk ? t('staging.topUp.confirmDesc', {
+          item: itemLabel(topUpAsk.opt.line as POItem),
+          qty: lineQtyText(topUpAsk.opt.line as POItem, topUpAsk.opt.addQty),
+          extra: `${getCurrencySymbol(topUpAsk.po.currency || 'MYR')} ${topUpAsk.opt.extra.toFixed(2)}`,
+          subtotal: `${getCurrencySymbol(topUpAsk.po.currency || 'MYR')} ${topUpAsk.opt.newSubtotal.toFixed(2)}`,
+          fee: `${getCurrencySymbol(topUpAsk.po.currency || 'MYR')} ${Number(topUpAsk.po.delivery_fee || 0).toFixed(2)}`,
+          defaultValue: 'Add {{qty}} more of {{item}} (+{{extra}})? Items total becomes {{subtotal}}, so the delivery fee {{fee}} is removed. Only this draft changes — nothing is sent yet.'
+        }) as string : ''}
+        confirmText={topUpBusy ? (t('staging.topUp.adding', 'Adding…') as string) : (t('staging.topUp.confirm', 'Add') as string)}
+        onConfirm={applyTopUp}
+        onCancel={() => { if (!topUpBusy) setTopUpAsk(null); }}
       />
       <AlertDialog
         isOpen={!!alertDlg}

@@ -739,6 +739,29 @@
       "body": "Hantar kepada Pemilik dengan tanda sudah dibayar ({{method}})? Stok dan bayaran direkodkan selepas diluluskan.",
       "confirm": "Hantar untuk kelulusan",
       "sent": "Dihantar kepada Pemilik — ditanda sudah dibayar."
+    },
+    "freeMinMet": "Penghantaran percuma — minimum {{min}} dicapai",
+    "inclDelivery": "termasuk yuran penghantaran RM {{fee}}",
+    "belowMinConfirm": "Di bawah minimum penghantaran percuma: {{sellers}} — yuran penghantaran {{fee}} termasuk.",
+    "belowMin": {
+      "line": "Di bawah minimum penghantaran percuma: barang {{subtotal}} daripada {{min}} — yuran penghantaran {{fee}} ditambah.",
+      "gap": "Tambah {{gap}} lagi daripada pembekal ini untuk penghantaran percuma.",
+      "option": "+{{qty}} {{item}} (+{{extra}}) → barang {{subtotal}}, penghantaran percuma",
+      "addBtn": "Tambah",
+      "otherHint": "Atau tambah barang lain daripada pembekal ini di skrin pesanan — ia masuk ke draf ini.",
+      "noOption": "Tambah barang lain daripada pembekal ini di skrin pesanan — ia masuk ke draf ini.",
+      "addOther": "Skrin pesanan"
+    },
+    "belowMinSummary": {
+      "title": "{{count}} pembekal di bawah minimum penghantaran percuma — yuran penghantaran {{fee}}",
+      "line": "{{seller}}: yuran penghantaran {{fee}} · tambah {{gap}} lagi untuk percuma"
+    },
+    "topUp": {
+      "failed": "Tidak dapat menambah barang.",
+      "confirmTitle": "Tambah untuk penghantaran percuma?",
+      "confirmDesc": "Tambah {{qty}} lagi {{item}} (+{{extra}})? Jumlah barang menjadi {{subtotal}}, jadi yuran penghantaran {{fee}} dibuang. Hanya draf ini berubah — belum dihantar.",
+      "adding": "Menambah…",
+      "confirm": "Tambah"
     }
   },
   "unitCompat": {

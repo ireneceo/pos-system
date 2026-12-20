@@ -1,5 +1,17 @@
 ## 현재 작업 상태
 
+### ✅ 완료(개발서버): 발주 대기(PO's) — 업체별 «무료배송 최소주문 미달 배송비» 표시 + 맞추기 도움 (작업방 0b8e3102 · 2026-12-20) [Claude Code]
+- Irene «잘주할 때 PO's에서 미니멈오더 안되서 배송비 나가는 거 업체별로 표시해줘. 명확히 가능하면 맞추게 도와줘.» (/pos/purchase-orders/staging)
+- 전엔: 카드에 «Delivery fee RM 10» 만 · 왜 붙는지·얼마 모자란지 없음(발주 담기 화면 장바구니엔 «더 담으면 무료» 이미 있음)
+- 고침(화면만 · 서버·금액 식 무변경): 새 utils/deliveryTopUp.ts(서버가 저장한 delivery_fee_basis rule=below_threshold·free_above 를 읽어 모자란 금액 · 줄별 «정수 N개 더» 최대 3개, 20개 넘으면 안 냄 · 옵션 줄·매장 메뉴 줄 제외) · 카드 노랑 칸(품목 합계/기준/배송비/모자란 금액 + «+N 품목 → 무료» 담기 단추 + 발주 화면 단추) · 기준 넘으면 «Free delivery — minimum reached» · 맨 위 요약(미달 업체 목록·배송비 합) · 합계 바 «배송비 포함» · Submit All 확인창에 미달 업체·배송비 · 4언어 staging 키
+- 담기 = 기존 POST /purchase-orders/bulk(같은 판매자 초안·같은 줄이면 수량 합치고 서버가 배송비 다시 계산 · 줄 단가 그대로 보냄) + 확인창
+- 같이 고침: Submit All 확인창 «Cancel» 이 안 닫히던 것(onClose → onCancel · 타입 검사가 잡음)
+- 검증: API 실호출(데모 38 K-Dine 초안: 배송으로 → below_threshold 51.60/100 · 배송비 10 → 같은 줄 +1 담기 201 → 같은 줄 1→2 · 103.20 · free_threshold_met · 배송비 0 · 원래 값으로 되돌림) · 계산 시험 8/8 + 고장주입 2/2 실패 확인 · 실브라우저(PC·폰): 요약·노랑 칸·«+20» 담기 → 확인창 → 담기 → «무료배송 — 최소주문 RM 300.00 넘음» · Submit All 확인창 Cancel 닫힘 · 오류 0 · 가로 넘침 0 · print-guard 8/8 · design 신규 0 · i18n 0 · 타입 신규 0(이 파일 2→1) · build:dev · verify-all --full 25/26(✗ 인스펙션 R-SC-007 = 내 확인용 연결 piece↔kg → 연결을 kg 재료 59500 으로 옮겨 신규 0) → verify-all 25/25 · mount sweep 크래시 0
+- Fable 안 씀 — 금액 식·서버 무변경(서버 저장값 읽기 + 기존 담기 경로) · check-sensitive-diff 에서 이 방 파일은 일반 변경
+- 확인용 데이터(데모 38 · 지우지 않음): 외부 업체 «[확인용] 배송조건 외부업체»(15177 · 300 이상 무료 · 배송비 15) 초안 PO-R38-20261220-001(127720) · Check Dried Shiitake ↔ [CHECK] Order link croissant 5 kg · RM 60 · 연결 70702
+- 확인 못 함: 오너 화면(같은 화면 · withOwnerPoScope)에서 담기 · 브랜드 «보내기 막기» 재고 부족 오류 문구(서버 문구 그대로 띄움) · 운영 화면
+- 운영 반영: 다음 배포 때(DB 변경 0)
+
 ### ✅ 완료(개발서버): 오너 발주 승인 화면 «승인하면서 바로 결제» (작업방 d27dfcb6 · 2026-12-19) [Claude Code]
 - Irene «승인하고 발주하면서 결제할 때가 있어. 외부공급업체의 경우도, 내부도 바로 결제를 해야 하는 경우들이 있잖아. 처리할 수 있게 기능 추가해줘.» (/pos/owner/po-approvals)
 - 사실 .claude/fable-facts-20261219-po-approve-and-pay.md · Fable 설계 .claude/fable-design-20261219-po-approve-and-pay.md (Irene 질문 0)
