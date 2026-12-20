@@ -1,5 +1,11 @@
 ## 현재 작업 상태
 
+### ✅ 완료(확인만 · 코드 변경 0): AI 테스트 묶음 2개 — 직원 퇴사 처리(bb658816) · 브랜드 Performance(130d6d85) (작업방 5c584b0d · 2026-12-20) [Claude Code]
+- 서버 크롬(browse)으로 데스크탑·휴대폰(크롬 아이폰 흉내 · 사파리 아님) 확인 · 사진 $CLAUDE_JOB_DIR/shots 14장 → 상황판 📥 ai-test-shots.zip
+- 직원 Remove: 확인할 곳 꼬리표 [as=owner store=2] 는 못 엶 — Owner 는 /restaurant/:id/staff·attendance 권한 없음(App.tsx requiredRole) → 대시보드로 감. 같은 화면을 데모 38 RA(as=restaurant store=38)로 확인
+- 시험 직원 2명(데모 38 · is_test · «Check AI Test Staff D/M» · id 17837·17838 · 출퇴근 1줄씩) 만들어 Remove → 확인 창 «출퇴근·급여·지난 주문 기록은 그대로 남습니다» · 목록 12→11 · 근무표 줄 1→0 · DB is_active 0 · removed_at · Login ID ~x<id> · 출퇴근 1줄 그대로. 퇴사 처리된 채로 둠(목록에 안 보임)
+- Performance: 개발(as=brand) 숫자 칸 정상 · 운영 주소는 로그인 화면(내 컴퓨터로만 볼 수 있음 · 배포 전이라 숫자 변화도 아직 없음)
+
 ### ✅ 완료(확인만 · 코드 변경 0): 브랜드 Performance 숫자 = 스탭밀 섞임 → 개발엔 이미 고쳐져 있음, 운영 미배포 (작업방 130d6d85 · 2026-12-20) [Claude Code]
 - Irene «이거 숫자가 이상해. 제대로 나오는지 스탭밀 빠진 숫자들인지 확인해» (운영 /pos/brand/general/performance · 매장 29 Today)
 - 운영 실측(읽기): 12-20 완료 9건 = 카드 7건 156.50 + 스탭밀 2건 28.80(30739·30748) → 화면 Revenue 185.30·Orders 9·Avg 20.59·Fulfillment 34/70·Growth +70.9%(전날 108.40) 전부 «스탭밀 포함» 옛 계산과 일치. Order Value 156.50 만 스탭밀 빠짐(12-12 배포분)
