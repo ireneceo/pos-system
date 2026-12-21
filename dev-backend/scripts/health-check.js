@@ -1912,10 +1912,11 @@ function defineSecurityTests({ customerToken, member, restId, adminToken }) {
     }
   });
 
-  test('security', '인쇄 프로그램 서명 — 로그인 직원만 · 정해진 모양만 (점검 amxwpssvd69-4)', async () => {
+  test('security', '인쇄 프로그램 서명 — 로그인 직원만 · 빠른 로그인 카드 제외 · 정해진 모양만 (점검 amxwpssvd69-4)', async () => {
     const { sequelize } = require('../config/database');
-    const [[ra]] = await sequelize.query("SELECT id FROM users WHERE role = 'Restaurant Admin' AND restaurant_id = 38 AND is_active = 1 LIMIT 1");
-    if (!ra) { console.log(c.gray('      (건너뜀: 데모 매장 38 관리자 없음)')); return true; }
+    // 서명만 받는다(쓰기 없음) — 데모 아닌 활성 매장 직원 계정 하나
+    const [[ra]] = await sequelize.query("SELECT id FROM users WHERE role IN ('Restaurant Admin','Staff') AND is_active = 1 AND (is_demo = 0 OR is_demo IS NULL) ORDER BY id LIMIT 1");
+    if (!ra) { console.log(c.gray('      (건너뜀: 데모 아닌 매장 직원 없음)')); return true; }
     const jwt = require('jsonwebtoken');
     const fail = (m) => { console.log(c.gray(`      (${m})`)); return false; };
     const hex = require('crypto').createHash('sha256').update('hc-qz-' + Date.now()).digest('hex');
@@ -1933,6 +1934,18 @@ function defineSecurityTests({ customerToken, member, restId, adminToken }) {
       const e = await post(hex, staff);
       if (e.status !== 200) return fail(`직원 + 정상 모양 ${e.status} (200 이어야)`);
       const sig = await e.text();
+      // 공개 빠른 로그인 카드 전부 — 로그인이 되는 카드는 서명 403(데모 PC 는 QZ «허용?» 창으로)
+      const { DEMO_KEY_TO_EMAIL } = require('../services/authService');
+      let cards = 0;
+      for (const key of Object.keys(DEMO_KEY_TO_EMAIL)) {
+        const lg = await request('POST', '/auth/demo-login', { key });
+        const t = lg.body && ((lg.body.data && lg.body.data.token) || lg.body.token);
+        if (lg.status !== 200 || !t) continue;
+        cards++;
+        const g = await post(hex, t);
+        if (g.status !== 403) return fail(`빠른 로그인 카드 ${key} 서명 ${g.status} (403 이어야)`);
+      }
+      if (cards === 0) return fail('로그인 되는 빠른 로그인 카드 0개 — 데모 갈래를 못 봄');
       const cert = await (await fetch(`${BASE}/qz-tray/certificate`)).text();
       const ok = require('crypto').createVerify('RSA-SHA512').update(hex).verify(cert, sig, 'base64');
       if (!ok) return fail('돌려준 서명이 공개 인증서로 확인 안 됨');

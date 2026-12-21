@@ -87,13 +87,57 @@ router.get('/certificate/download', (req, res) => {
  */
 // 보안 점검 amxwpssvd69-4 (2026-12-21): 로그인한 직원만 · QZ 가 보내는 모양(SHA-256 16진 64자)만 서명한다.
 //   화면은 공용 fetch 가로채기(utils/httpClient.ts)가 이 주소에도 로그인 토큰을 붙인다 — billPrint.js 무접촉.
+//   (2026-12-21 Irene «권고대로» · Fable 권고) 데모·공개 빠른 로그인 계정은 서명하지 않는다 — 데모 PC 는 QZ «허용?» 창으로 인쇄.
+//   서명 받은 계정은 계정마다 10분에 한 줄 기록으로 남긴다(인쇄마다 한 줄이면 로그가 넘침).
 const QZ_SIGN_SHAPE = /^[0-9a-f]{64}$/i;
-router.post('/sign', authenticateToken, express.text({ type: '*/*', limit: '1kb' }), (req, res) => {
+const QZ_SIGN_LOG_GAP_MS = 10 * 60 * 1000;
+const qzSignLastLog = new Map();
+// 공개 빠른 로그인이 실제로 내주는 계정 = 로그인 카드 맵(DEMO_KEY_TO_EMAIL) 이메일 + is_demo/is_test
+//   + 닿는 매장에 실매장 없음 — services/authService.loginAsTestAccount 와 같은 판정.
+//   is_test 만으로 막지 않는다(실매장 소속 시험 표시 계정의 POS 인쇄가 «허용?» 창으로 떨어짐).
+//   인쇄마다 DB 를 읽지 않게 계정마다 10분 기억. 판정이 깨지면 막지 않는다(실매장 인쇄 생명선 우선).
+const QZ_DEMO_CACHE_MS = 10 * 60 * 1000;
+const qzDemoCache = new Map();
+async function isQuickLoginAccount(uid) {
+  const hit = qzDemoCache.get(uid);
+  if (hit && Date.now() - hit.at < QZ_DEMO_CACHE_MS) return hit.v;
+  let v = false;
+  try {
+    const { DEMO_KEY_TO_EMAIL } = require('../services/authService');
+    const { findReachableRealRestaurant } = require('../utils/demoReachableRestaurants');
+    const cardEmails = new Set(Object.values(DEMO_KEY_TO_EMAIL).map((e) => String(e).toLowerCase()));
+    const u = await User.findByPk(uid, { attributes: ['id', 'email', 'is_demo', 'is_test', 'restaurant_id', 'brand_id', 'foodcourt_id'] });
+    if (u && cardEmails.has(String(u.email || '').toLowerCase()) && (u.is_demo || u.is_test)) {
+      const { sequelize } = require('../config/database');
+      v = !(await findReachableRealRestaurant(sequelize, u));
+    }
+  } catch (e) {
+    console.error('[QZ Tray] quick-login check failed:', e.message);
+    return false;
+  }
+  if (qzDemoCache.size > 5000) qzDemoCache.clear();
+  qzDemoCache.set(uid, { v, at: Date.now() });
+  return v;
+}
+function noteQzSign(req) {
+  const uid = req.user && req.user.id;
+  const now = Date.now();
+  const last = qzSignLastLog.get(uid) || 0;
+  if (now - last < QZ_SIGN_LOG_GAP_MS) return;
+  qzSignLastLog.set(uid, now);
+  if (qzSignLastLog.size > 5000) qzSignLastLog.clear();
+  console.log(`[QZ Tray] sign user=${uid} role=${req.user && req.user.role} restaurant=${req.user && req.user.restaurant_id}`);
+}
+router.post('/sign', authenticateToken, express.text({ type: '*/*', limit: '1kb' }), async (req, res) => {
   try {
     const toSign = typeof req.body === 'string' ? req.body.trim() : '';
     if (!QZ_SIGN_SHAPE.test(toSign)) {
       return res.status(400).type('text/plain').send('');
     }
+    if (req.user && (req.user.is_demo || await isQuickLoginAccount(req.user.id))) {
+      return res.status(403).type('text/plain').send('');
+    }
+    noteQzSign(req);
     // QZ Tray 데스크톱 버전별 서명 알고리즘. 2.2.x+ = SHA512(기본, POS1 무변경). Windows 7 의
     // QZ 2.1.x 는 SHA512 검증을 못 맞춰 "Validity: Invalid / anonymous" → Allow 팝업 무한.
     // 프론트가 connectQZTray 에서 버전 감지해 ?algorithm=SHA1 을 붙여 보낸다(2.1.x 만).
