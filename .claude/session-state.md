@@ -2,7 +2,13 @@
 
 > 옛 끝난 기록(2026-10-31 이전 · 상황판이 읽는 «답 기다림»·«나중에»·«할 일» 절은 여기 그대로): `.claude/archive/session-state-to-2026-10.md` — 정리 점검 amxwo1g419f-15 (2026-12-21)
 
-### ⏸ 답 기다림: 점검 amxwshl2m8c-8 (보안 · 운영 웹서버 머리글) (작업방 1cd3cc45 · 2026-12-21) [Claude Code]
+### ✅ 완료: 점검 amxwshl2m8c-6·8 (보안) (작업방 1cd3cc45 · 2026-12-22) [Claude Code]
+- 6 이미 됨 · 8 고침 9e198919b + Irene 가 운영 서버에 적용(12-22 01:00 · 백업 ~/backups/nginx-purplehere.com.bak-20261222)
+- 운영 확인: / · /pos/login · /pricing · /sw.js · /favicon.ico · /static/js 에서 머리글 4개 한 벌씩 · server: nginx(판 번호 없음) · 200 · /api 는 백엔드 머리글 그대로 한 벌(DENY)
+- 운영 nginx 설정 원본 = docs/nginx-purplehere.com.conf + docs/nginx-snippet-purplehere-security-headers.conf (배포 스크립트는 nginx 설정을 옮기지 않음 — 바꾸면 손으로 넣음)
+- Fable 안 씀 — 머리글 설정만 · 되돌리기 = 백업 복원 + reload
+
+### (이전) 답 기다림: 점검 amxwshl2m8c-8 (보안 · 운영 웹서버 머리글) (작업방 1cd3cc45 · 2026-12-21) [Claude Code]
 - 6번: 이미 됨(desktop-pos 안 누구나 쓰기 가능 파일 0)
 - 8번: 설정 원본 고침 커밋 9e198919b(docs/nginx-purplehere.com.conf + 새 머리글 묶음 docs/nginx-snippet-purplehere-security-headers.conf) · 임시 nginx 로 문법·머리글 4개·판 번호 숨김 확인 · check-seo-nginx 13/13 · 운영 서버에는 아직 안 넣음(배포 스크립트는 nginx 설정을 옮기지 않음)
 - Irene «권고대로» → 운영 설정 읽어 대조: 고치기 전 원본과 완전히 같음(diff 0)
