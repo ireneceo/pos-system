@@ -1,5 +1,11 @@
 ## 현재 작업 상태
 
+### ✅ 완료: 점검 amxwo1g419f-8 — 프론트 쪽 참조 0 일회성 시험·일괄 수정 스크립트 정리 (작업방 8f3a829d · 2026-12-21) [Claude Code]
+- 커밋 2b137866a «정리: 점검 amxwo1g419f-8» — 28파일 삭제: scripts/ 의 일괄 수정기 7(fix-broken-imports·fix-string-theme-refs·migrate-colors·migrate-components·i18n-translate-all·translations-complete·i18n-wrap) · 일회성 시험 16(test-* 9 · zz-* 3 · repro-addon-flow · sweep-final-takeaway · mount-check-mobile-cart·print-visibility) · 맨 위 5(fix/remove/remove-all-localstorage.sh · migrate-modals.js · diag-pos-overlay.js)
+- 참조 0: git grep(점검 파일·deploy-manifest 지문 목록·settings.local 제외 · i18n-wrap 은 함께 지운 translations-complete 만 가리킴 · migrate-components 는 함께 지운 fix-broken-imports 만) · package.json · deploy-to-production.sh · crontab · PM2 · nginx 0
+- 남김(Irene 판단): design-lint.sh·check-theme-ref.py·print-design-check.js·measure-reconcile-page.js(다시 쓸 수 있는 읽기 전용 검사 도구) · test-critical-mount.js·test-zones-ui.js(문서가 가리킴) · button-sweep/ 는 9번 몫
+- 확인: verify-all 24/25(health 첫 회 실패 → 재실행 593/593) · build:dev 안 돌림(지운 파일은 빌드 입력 밖)
+
 ### ✅ 완료: 점검 amxwo1g419f-7 — 백엔드 scripts/ 참조 0 일회성 스크립트 정리 (작업방 870c339b · 2026-12-21) [Claude Code]
 - 커밋 187e2bab3 «정리: 점검 amxwo1g419f-7» — 20파일 삭제(inspect-* 8 · verify-bg-outbound/supply-chain·verify-external-supplier-po · audit-demo-data-v3.26 · seed-demo-*-v3.26 4 · seed-demo-brand-recipes · seed-faq-aeo·v3-16 · seed-dev-map-coords)
 - 참조 0: git grep(점검 파일·deploy-manifest 지문 목록·settings.local 제외) · package.json 2개 · deploy-to-production.sh · crontab · PM2 0 — 엄격 기준 후보 35개(점검의 59개는 문서 언급까지 0으로 본 수)
