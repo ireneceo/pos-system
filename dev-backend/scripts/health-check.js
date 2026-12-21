@@ -2043,6 +2043,7 @@ function defineSecurityTests({ customerToken, member, restId, adminToken }) {
     const tag = `${Date.now()}`.slice(-9);
     const gPhone = `+60199${tag}`; const mPhone = `+60188${tag}`;
     const made = [];
+    let borrowed = null;
     try {
       const g = await Customer.create({ phone: gPhone, name: 'HC Guest Owner', email: `hc-guest-${tag}@example.com`, type: 'guest' }); made.push(g.id);
       const m = await Customer.create({ phone: mPhone, name: 'HC Member', email: `hc-member-${tag}@example.com`, type: 'member', password_hash: await require('bcrypt').hash('HcPass123', 10) }); made.push(m.id);
@@ -2073,9 +2074,29 @@ function defineSecurityTests({ customerToken, member, restId, adminToken }) {
       if (reg.body?.data?.email) return fail('등록 응답에 기존 기록의 이메일이 실림');
       await g.reload();
       if (g.name !== 'HC Guest Owner') return fail('비밀번호 없는 등록이 기존 비회원 이름을 덮어씀');
+      // 비회원 기록에 데모 주문 하나를 잠깐 붙여, 토큰으로 주문 번호 열기 · 비밀번호 가입 뒤 물려받기를 본다(끝나면 원래 손님으로)
+      const [[o]] = await sequelize.query('SELECT id, customer_id FROM orders WHERE restaurant_id = 38 ORDER BY id DESC LIMIT 1');
+      if (o) {
+        borrowed = o;
+        await sequelize.query('UPDATE orders SET customer_id = :c WHERE id = :id', { replacements: { c: g.id, id: o.id } });
+        const one = await request('GET', `/mobile/order/${o.id}`, null, gt);
+        if (one.status !== 404) return fail(`비회원 토큰으로 주문 번호 열기 ${one.status} (404 이어야)`);
+      }
+      const conv = await request('POST', '/customers/register', { phone: gPhone, name: 'Taker', password: 'TakerPass1', restaurantId: 38 });
+      if (conv.status !== 200 || !conv.body?.data?.token) return fail(`비밀번호 가입 ${conv.status}`);
+      if (conv.body.data.id) made.push(conv.body.data.id);
+      if (Number(conv.body.data.id) === Number(g.id)) return fail('비밀번호 가입이 옛 비회원 기록(같은 번호)을 그대로 넘겨받음');
+      if (conv.body.data.email) return fail('가입 응답에 옛 비회원 이메일이 실림');
+      const ct = { Authorization: `Bearer ${conv.body.data.token}` };
+      const ords = await request('GET', `/customers/${conv.body.data.id}/orders?restaurant_id=38`, null, ct);
+      if (ords.status !== 200 || (ords.body?.data || []).length) return fail(`새 회원에게 옛 주문이 보임 (${ords.status} · ${(ords.body?.data || []).length}건)`);
+      if (o) { const one2 = await request('GET', `/mobile/order/${o.id}`, null, ct); if (one2.status !== 404) return fail(`새 회원 토큰으로 옛 주문 열기 ${one2.status} (404 이어야)`); }
+      await g.reload();
+      if (g.phone === gPhone || g.email !== `hc-guest-${tag}@example.com`) return fail('옛 비회원 줄이 떼어지지 않았거나 매장 기록이 바뀜');
       return true;
     } catch (e) { return fail(`예외: ${e.message}`); }
     finally {
+      if (borrowed) await sequelize.query('UPDATE orders SET customer_id = :c WHERE id = :id', { replacements: { c: borrowed.customer_id, id: borrowed.id } }).catch(() => {});
       if (made.length) {
         await sequelize.query('DELETE FROM restaurant_customers WHERE customer_id IN (:ids)', { replacements: { ids: made } }).catch(() => {});
         await sequelize.query('DELETE FROM customers WHERE id IN (:ids)', { replacements: { ids: made } }).catch(() => {});

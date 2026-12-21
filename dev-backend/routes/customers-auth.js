@@ -270,14 +270,16 @@ router.post('/register', custRegisterLimiter, async (req, res) => {
     if (customer && !password_hash) {
       // 점검 amxwpssvd69-13: 비밀번호 없는 등록이 이미 있는 비회원 기록을 덮어쓰지 않는다(이름·이메일 그대로)
     } else if (customer) {
-      const updateData = {
-        name: name.trim(),
-        phone,
-        type: customerType
-      };
-      if (customerEmail) updateData.email = customerEmail;
-      if (password_hash) updateData.password_hash = password_hash;
-      await customer.update(updateData);
+      // 점검 amxwpssvd69-13 (Fable 재판정): 본인 확인 없는 비회원→회원 전환은 그 전 기록을 물려받지 않는다.
+      //   옛 비회원 줄은 매장 기록(주문·예약·포인트)과 함께 그대로 두고 전화번호에 «~번호» 표시를 붙여 떼어 낸 뒤,
+      //   새 회원 줄을 빈 상태로 만든다 — 남의 번호로 먼저 가입해 그 사람 기록을 가져가는 길을 닫는다.
+      const { sequelize } = require('../config/database');
+      const tag = `~${customer.id}`;
+      const retired = String(customer.phone).slice(0, 20 - tag.length) + tag;
+      customer = await sequelize.transaction(async (t) => {
+        await customer.update({ phone: retired }, { transaction: t });
+        return Customer.create({ phone, name: name.trim(), email: customerEmail, password_hash, type: customerType }, { transaction: t });
+      });
     } else {
       customer = await Customer.create({
         phone,

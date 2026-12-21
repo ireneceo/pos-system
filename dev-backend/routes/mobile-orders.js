@@ -16,6 +16,7 @@ const { logOrderActionSafe } = require('../services/orderAuditLog');
 const { enrichItemsWithStation } = require('../utils/stationEnrichment');
 const { round2, computeOrderTotals, mixedDineInSubtotal } = require('../utils/orderTotals');
 const Coupon = require('../models/Coupon');
+const Customer = require('../models/Customer');
 const { authenticateCustomer, requireMemberCustomer } = require('../middleware/customerAuth');
 const { priceGuestOrder } = require('../utils/guestOrderPricing');
 const { isValidViewKey, viewKeyFor, normalizeOrderId } = require('../utils/orderViewKey');
@@ -39,6 +40,9 @@ async function findOrderForGuest(req, rawId) {
   if (isValidViewKey(id, orderViewKeyFrom(req))) return Order.findByPk(id);
   const customerId = customerIdFromBearer(req);
   if (!customerId) return null;
+  // 점검 amxwpssvd69-13: 토큰 길은 회원만 — 비회원 토큰은 전화번호만으로 받으므로 주문을 열지 못한다(주문 열쇠 길은 그대로)
+  const who = await Customer.findByPk(customerId, { attributes: ['id', 'type'] });
+  if (!who || who.type !== 'member') return null;
   const order = await Order.findByPk(id);
   return order && order.customer_id && Number(order.customer_id) === Number(customerId) ? order : null;
 }
