@@ -1,5 +1,10 @@
 ## 현재 작업 상태
 
+### ✅ 완료: 점검 amxwo1g419f-9 — 버튼 점검 도구 실행 결과(out/) git 추적 빼기 (작업방 380bd460 · 2026-12-21) [Claude Code]
+- 커밋 9a1fa9056 «정리: 점검 amxwo1g419f-9» — dev-frontend/scripts/button-sweep/out/ 35파일(2.6MB · 2026-09-13 실행 결과) `git rm --cached` · dev-frontend/.gitignore 에 `/scripts/button-sweep/out/`
+- 디스크 파일은 그대로(35개) · 도구(click.js·collect.js)는 out/ 에 쓰기만 하고 읽지 않음(mkdir 로 다시 만듦)
+- 참조 0: git grep «button-sweep/out» 는 deploy-manifest 지문 목록·점검 파일뿐 · crontab 0 · deploy-to-production.sh 0
+
 ### ✅ 완료: 점검 amxwo1g419f-8 — 프론트 쪽 참조 0 일회성 시험·일괄 수정 스크립트 정리 (작업방 8f3a829d · 2026-12-21) [Claude Code]
 - 커밋 2b137866a «정리: 점검 amxwo1g419f-8» — 28파일 삭제: scripts/ 의 일괄 수정기 7(fix-broken-imports·fix-string-theme-refs·migrate-colors·migrate-components·i18n-translate-all·translations-complete·i18n-wrap) · 일회성 시험 16(test-* 9 · zz-* 3 · repro-addon-flow · sweep-final-takeaway · mount-check-mobile-cart·print-visibility) · 맨 위 5(fix/remove/remove-all-localstorage.sh · migrate-modals.js · diag-pos-overlay.js)
 - 참조 0: git grep(점검 파일·deploy-manifest 지문 목록·settings.local 제외 · i18n-wrap 은 함께 지운 translations-complete 만 가리킴 · migrate-components 는 함께 지운 fix-broken-imports 만) · package.json · deploy-to-production.sh · crontab · PM2 · nginx 0
