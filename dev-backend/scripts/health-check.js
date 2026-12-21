@@ -1997,6 +1997,30 @@ function defineSecurityTests({ customerToken, member, restId, adminToken }) {
     finally { if (made.length) await sequelize.query('DELETE FROM work_manuals WHERE id IN (:ids)', { replacements: { ids: made } }).catch(() => {}); }
   });
 
+  test('security', '손님 로그인·비밀번호 찾기 시도 제한 — 주소당 실패 20번·계정당 10번·찾기 메일 5번 뒤 429 (점검 amxwpssvd69-12)', async () => {
+    if (!/localhost|127\.0\.0\.1/.test(opts.host)) { console.log(c.gray('      (건너뜀: 서버 직접 호출 때만 — 주소를 꾸며 보내야 함)')); return true; }
+    const fail = (m) => { console.log(c.gray(`      (${m})`)); return false; };
+    const tag = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e6)}`;
+    const ip = () => `198.18.${Math.floor(Math.random() * 250) + 1}.${Math.floor(Math.random() * 250) + 1}`; // 시험용 주소대
+    const ipA = ip();
+    for (let i = 1; i <= 21; i++) {
+      const r = await request('POST', '/customers/auth', { identifier: `hc-rl-${tag}-${i}@example.com`, password: 'x' }, { 'X-Real-IP': ipA });
+      if (i <= 20 && r.status === 429) return fail(`주소 제한이 ${i}번째에 걸림 (21번째여야)`);
+      if (i === 21 && r.status !== 429) return fail(`주소당 21번째 실패 ${r.status} (429 이어야)`);
+    }
+    for (let i = 1; i <= 11; i++) {
+      const r = await request('POST', '/customers/auth', { identifier: `hc-rl-acct-${tag}@example.com`, password: 'x' }, { 'X-Real-IP': ip() });
+      if (i <= 10 && r.status === 429) return fail(`계정 제한이 ${i}번째에 걸림`);
+      if (i === 11 && r.status !== 429) return fail(`계정당 11번째 실패 ${r.status} (429 이어야)`);
+    }
+    const ipB = ip();
+    for (let i = 1; i <= 6; i++) {
+      const r = await request('POST', '/customers/forgot-password', {}, { 'X-Real-IP': ipB });
+      if (i === 6 && r.status !== 429) return fail(`찾기 메일 6번째 ${r.status} (429 이어야)`);
+    }
+    return true;
+  });
+
   test('security', '그림 올리기 — SVG 는 PNG 로 바뀌어 저장 · 올린 파일 응답은 문서로 못 돎 (점검 amxwpssvd69-9)', async () => {
     const { sequelize } = require('../config/database');
     const [[ra]] = await sequelize.query("SELECT u.id FROM users u JOIN restaurants r ON r.id = u.restaurant_id WHERE u.role = 'Restaurant Admin' AND u.restaurant_id = 38 AND r.is_demo = 1 AND u.is_active = 1 LIMIT 1");

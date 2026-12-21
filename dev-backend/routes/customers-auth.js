@@ -11,6 +11,33 @@ const { Customer, RestaurantCustomer, Restaurant } = require('../models');
 const emailService = require('../utils/emailService');
 const { emailLayout, getLogoAttachment } = require('../utils/emailTemplates');
 const { signCustomerToken } = require('../utils/customerJwt');
+const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
+const { clientIp } = require('../utils/clientIp');
+
+// 손님 인증 경로 전용 시도 제한 (점검 amxwpssvd69-12 · 직원 /api/auth 와 같은 모양).
+//   로그인은 «실패만» 센다 — 같은 매장 와이파이를 쓰는 손님들의 정상 로그인은 한도를 먹지 않는다.
+const custIpKey = (req) => ipKeyGenerator(clientIp(req) || req.ip);
+const tooMany = { success: false, code: 'TOO_MANY_REQUESTS', message: 'Too many attempts. Please wait 15 minutes and try again.' };
+// 서버 안에서 직접 부르는 호출(127.0.0.1 — 자동 검사)은 세지 않는다. 바깥 손님은 nginx 를 거쳐 실주소로 보인다.
+const fromLoopback = (req) => /^(127\.|::1$)/.test(clientIp(req) || '');
+const custLimiter = (max, extra = {}) => rateLimit({
+  windowMs: 15 * 60 * 1000, max, keyGenerator: custIpKey, skip: fromLoopback,
+  message: tooMany, standardHeaders: true, legacyHeaders: false, ...extra,
+});
+const custLoginIpLimiter = custLimiter(20, { skipSuccessfulRequests: true });
+// 계정(이메일·전화번호)별 실패 횟수 — 주소를 바꿔 가며 한 계정을 두드리는 것도 막는다.
+const custLoginAccountLimiter = custLimiter(10, {
+  skipSuccessfulRequests: true,
+  keyGenerator: (req) => {
+    const raw = String((req.body && (req.body.identifier || req.body.phone)) || '').trim().toLowerCase();
+    const id = raw.includes('@') ? raw : raw.replace(/\D/g, '');
+    return id ? `cust-login:${id}` : `cust-login-ip:${custIpKey(req)}`;
+  },
+});
+const custFindEmailLimiter = custLimiter(10);
+const custForgotLimiter = custLimiter(5);
+const custVerifyTokenLimiter = custLimiter(30);
+const custResetLimiter = custLimiter(10);
 
 // 재설정 토큰 저장소 (실제 운영에서는 Redis나 DB 사용 권장)
 // 비밀번호 찾기 링크 — DB(customers.reset_token_*)에 sha256 으로 보관(2026-11-02 Irene «권고대로» A).
@@ -31,7 +58,7 @@ const clearResetToken = (customer) => customer.update({ reset_token_hash: null, 
  * POST /api/customers/auth
  * 고객 인증 (로그인)
  */
-router.post('/auth', async (req, res) => {
+router.post('/auth', custLoginIpLimiter, custLoginAccountLimiter, async (req, res) => {
   try {
     const { identifier, phone, password, restaurantId } = req.body;
     const loginIdentifier = identifier || phone;
@@ -316,7 +343,7 @@ router.post('/register', async (req, res) => {
  * GET /api/customers/verify-reset-token
  * 재설정 토큰 검증 — /:restaurantId 보다 먼저 정의되어야 함
  */
-router.get('/verify-reset-token', async (req, res) => {
+router.get('/verify-reset-token', custVerifyTokenLimiter, async (req, res) => {
   try {
     const { token } = req.query;
 
@@ -362,7 +389,7 @@ router.get('/verify-reset-token', async (req, res) => {
  * POST /api/customers/find-email
  * 전화번호로 이메일 찾기 (마스킹된 이메일 반환)
  */
-router.post('/find-email', async (req, res) => {
+router.post('/find-email', custFindEmailLimiter, async (req, res) => {
   try {
     const { phone } = req.body;
 
@@ -424,7 +451,7 @@ router.post('/find-email', async (req, res) => {
  * POST /api/customers/forgot-password
  * 비밀번호 재설정 이메일 발송
  */
-router.post('/forgot-password', async (req, res) => {
+router.post('/forgot-password', custForgotLimiter, async (req, res) => {
   try {
     const { email, phone, slug } = req.body;
 
@@ -566,7 +593,7 @@ router.post('/forgot-password', async (req, res) => {
  * POST /api/customers/reset-password
  * 비밀번호 재설정 (토큰 기반)
  */
-router.post('/reset-password', async (req, res) => {
+router.post('/reset-password', custResetLimiter, async (req, res) => {
   try {
     const { token, password } = req.body;
 
