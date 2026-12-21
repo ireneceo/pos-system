@@ -1,5 +1,16 @@
 ## 현재 작업 상태
 
+### ✅ 완료: 점검 amxwo1g419f-2 — 옛 작업 사본 하위 저장소 표시 빼기 · 디스크 사본 2개 정리 (작업방 54190d30 · 2026-12-21) [Claude Code]
+- 커밋 2ead40953 «정리: 점검 amxwo1g419f-2» (파일 1줄 — gitlink 만 뺌) · .gitignore 의 `.claude/worktrees/` 규칙은 이미 있었음
+- `git worktree remove` 로 crazy-carson·charming-tharp(각 86MB · 변경·무시 파일 0 · 두 가지 모두 HEAD 에 합쳐져 있음) 정리 · 가지 claude/* 둘은 남김
+- 참조 0: 코드·스크립트 grep(점검 파일·.gitignore 만) · crontab 0 · PM2 0 · nginx 0
+
+### 답 기다림: 점검 amxwo1g419f-1 — 개인 로컬 설정 파일(.claude/settings.local.json) git 추적 빼기 (작업방 b32974f0 · 2026-12-21) [Claude Code]
+- 지금 상태(확인함): 파일이 아직 git 에 올라가 있음 · .gitignore 에 규칙 없음 · 파일 139KB 디스크에 있음. 이 방은 파일을 하나도 안 바꿈
+- 무엇을: «참조 0» 확인용 읽기 명령(코드·배포 스크립트 grep + crontab -l)이 허락 창에서 멈춰 실행 안 함
+- 정할 것: ① git 추적만 빼기(`git rm --cached` + .gitignore 한 줄 · 파일은 디스크에 그대로라 허용 목록·훅 동작 그대로) ② ① + 과거 기록에서도 지우기(기록 다시 쓰기·강제 push — 토큰은 이미 만료) ③ 그대로 두기
+- 답이 오면: ①이면 참조 grep 다시(읽기) → .gitignore 에 이 줄만 추가(다른 방이 고친 «plans/q*.md» 줄은 커밋에 섞지 않음) → 커밋 «정리: 점검 amxwo1g419f-1» → 점검 파일 1절 끝에 «고침: <해시> · 날짜»
+
 ### ✅ 완료(확인만 · 코드 변경 0): AI 테스트 — 브랜드 Performance 숫자(130d6d85) (작업방 45a142c3 · 2026-12-20) [Claude Code]
 - 개발(as=brand) 데스크탑·휴대폰(크롬 아이폰 흉내 · 사파리 아님): 숫자 칸 10개·매장 카드 정상 · Today 눌러도 오류 0
 - 운영 주소는 로그인 화면(내 컴퓨터로만) · 운영 sw.js 아직 6.38(12-14) = 스탭밀 빼기 미배포 → 다음 배포 뒤 Irene 눈 확인
@@ -33,9 +44,7 @@
 - Fable 안 씀 — 되돌릴 수 있는 켜고 끄기 · 브랜드 재료 PUT 의 같은 규칙 복사 · check-sensitive-diff 에 이 방 파일 안 뜸
 - 운영 반영: 다음 배포 때(DB 변경 0)
 - 커밋 35d48cc2c(이 방 줄만 · push 됨)
-#### 나중에 — 직접 할 일 «서버 디스크 100% — sudo 로 큰 폴더 목록 뽑기» (todomxvqxoa5)
-- 무엇: 개발서버 디스크 232G 꽉 참(남은 약 1G) · 내가 못 읽는 관리자 폴더 약 130G
-- 그때 할 일: Irene 가 뽑은 목록으로 지워도 되는 것·안 되는 것 나눠 권고(지우기는 Irene 확인 뒤) → 디스크 여유 생기면 mount sweep(verify-all --full) 다시 돌려 이 일 화면 크래시 0 확인
+- 디스크 100% 건 끝남(12-21): 원인 = MySQL 변경 기록(binlog) 88G — 서버 방 9711a234 가 정리·보관 2일 고정·디스크 알림 추가(~/dev-server/session-state.md) · 지금 55%(남은 105G) · 이 방 카드 todomxvqxoa5 뺌 · 남은 것: mount sweep(verify-all --full) 다음 검증 때
 
 ### ✅ 완료(개발서버): 직원 삭제 500 «Column 'user_id' cannot be null» → «Remove» = 퇴사 처리 (작업방 bb658816 · 2026-12-20) [Claude Code]
 - Irene «운영 PurpleHere 직원 삭제가 안 됩니다 — 고쳐 주세요» (매장 29 Sam · DELETE /api/users/80 → 500)
