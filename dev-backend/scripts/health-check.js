@@ -1839,6 +1839,46 @@ function defineSecurityTests({ customerToken, member, restId, adminToken }) {
     }
   });
 
+  test('security', '청구서 계정 연결 — 발행자·관리자만 · 닿는 매장만 · 허용된 낼 사람 종류만 (점검 amxwpssvd69-2)', async () => {
+    const { sequelize } = require('../config/database');
+    const Invoice = require('../models/Invoice');
+    const [[r]] = await sequelize.query('SELECT id, brand_id, is_demo FROM restaurants WHERE id = 38');
+    const [[ra]] = await sequelize.query("SELECT id FROM users WHERE role = 'Restaurant Admin' AND restaurant_id = 38 AND is_active = 1 LIMIT 1");
+    const [[bg]] = await sequelize.query("SELECT id FROM users WHERE email = 'demo-brand@purplehere.com' LIMIT 1");
+    const [[far]] = await sequelize.query('SELECT id FROM restaurants WHERE (is_demo = 0 OR is_demo IS NULL) AND id NOT IN (38, 39) ORDER BY id LIMIT 1');
+    if (!r || !r.is_demo || Number(r.brand_id) !== 17 || !ra || !bg || !far) { console.log(c.gray('      (건너뜀: 데모 매장 38·브랜드 17 픽스처 없음)')); return true; }
+    const sign = (id) => ({ Authorization: `Bearer ${require('jsonwebtoken').sign({ userId: id }, process.env.JWT_SECRET, { expiresIn: '5m' })}` });
+    const fail = (m) => { console.log(c.gray(`      (${m})`)); return false; };
+    let inv = null;
+    try {
+      inv = await Invoice.create({ issued_by: bg.id, issuer_type: 'brand', issuer_id: 17, payer_type: 'restaurant', payer_id: 38, restaurant_id: 38,
+        currency: 'MYR', paid_amount: 0, tax_amount: 0, issued_at: new Date(), due_date: new Date(Date.now() + 15 * 86400000), notes: 'health-check link-account',
+        invoice_number: `HC-LINK-${Date.now()}`, invoice_category: 'service', type: 'manual', subtotal: 5, total_amount: 5, status: 'pending_payment' });
+      const url = `/invoices/${inv.id}/link-account`;
+      const a = await request('POST', url, { payer_type: 'external' }, sign(ra.id));
+      if (a.status !== 403) return fail(`낼 매장 직원이 연결 ${a.status} (403 이어야)`);
+      const b = await request('POST', url, { restaurant_id: far.id, payer_type: 'restaurant' }, sign(bg.id));
+      if (b.status !== 403) return fail(`발행자가 안 닿는 매장으로 연결 ${b.status} (403 이어야)`);
+      const p = await request('POST', url, { payer_id: ra.id, payer_type: 'brand_manager' }, sign(bg.id));
+      if (p.status !== 403) return fail(`발행자가 사람 낼 사람 지정 ${p.status} (403 이어야)`);
+      const t = await request('POST', url, { payer_type: 'hacker' }, sign(bg.id));
+      if (t.status !== 400) return fail(`허용 밖 payer_type ${t.status} (400 이어야)`);
+      const [[mid]] = await sequelize.query('SELECT restaurant_id, payer_type, payer_id FROM invoices WHERE id = :id', { replacements: { id: inv.id } });
+      if (Number(mid.restaurant_id) !== 38 || mid.payer_type !== 'restaurant' || Number(mid.payer_id) !== 38) return fail('거절된 요청이 청구서를 바꿈');
+      const ok = await request('POST', url, { restaurant_id: 39, payer_type: 'restaurant' }, sign(bg.id));
+      if (ok.status !== 200) return fail(`발행자 정상 연결 ${ok.status} (200 이어야)`);
+      const [[after]] = await sequelize.query('SELECT restaurant_id FROM invoices WHERE id = :id', { replacements: { id: inv.id } });
+      if (Number(after.restaurant_id) !== 39) return fail('발행자 연결이 저장 안 됨');
+      return true;
+    } catch (e) { return fail(`예외: ${e.message}`); }
+    finally {
+      if (inv) {
+        await sequelize.query('DELETE FROM invoice_items WHERE invoice_id = :id', { replacements: { id: inv.id } }).catch(() => {});
+        await sequelize.query('DELETE FROM invoices WHERE id = :id', { replacements: { id: inv.id } }).catch(() => {});
+      }
+    }
+  });
+
   test('payment', '월 정산 매장의 손 청구서 — 낱개 결제 400 pay_via_soa · 정산서에 묶이면 상태 변경·삭제 400 in_soa', async () => {
     const { sequelize } = require('../config/database');
     const Invoice = require('../models/Invoice');

@@ -952,6 +952,40 @@ router.post('/:id/link-account', authenticateToken, async (req, res) => {
       return res.status(400).json({ success: false, message: `Cannot modify invoice with status: ${invoice.status}` });
     }
 
+    // 점검 amxwpssvd69-2: 발행자·관리자만 (PATCH status·DELETE 와 같은 선)
+    const isSA = req.user.role === 'System Admin';
+    let canModify = isSA;
+    if (!canModify && invoice.issuer_type && invoice.issuer_id) {
+      const issuerEntity = invoice.issuer_type === 'system_admin' ? 'system' : invoice.issuer_type;
+      canModify = await userCanAccessEntity(req.user, issuerEntity, invoice.issuer_id);
+    }
+    if (!canModify) {
+      return res.status(403).json({ success: false, message: 'Not authorized to modify this invoice' });
+    }
+    const mgrScope = getManagerScope(req.user);
+    if (mgrScope.scoped && mgrScope.branch_id) {
+      const inBranch = await invoiceInBranch(invoice, mgrScope.branch_id);
+      if (!inBranch) return res.status(403).json({ success: false, message: 'No access to this invoice' });
+    }
+
+    const ALLOWED_PAYER_TYPES = ['restaurant', 'foodcourt_manager', 'brand_manager', 'restaurant_owner', 'external'];
+    if (payer_type !== undefined && !ALLOWED_PAYER_TYPES.includes(payer_type)) {
+      return res.status(400).json({ success: false, message: 'Invalid payer_type' });
+    }
+    if (restaurant_id !== undefined && restaurant_id !== null && restaurant_id !== '') {
+      if (!(await userCanAccessRestaurant(req.user, restaurant_id))) {
+        return res.status(403).json({ success: false, message: 'No access to this restaurant' });
+      }
+    }
+    if (payer_id !== undefined && payer_id !== null && payer_id !== '') {
+      const effType = payer_type !== undefined ? payer_type : invoice.payer_type;
+      // 매장 낼 사람은 그 매장에 닿아야 · 사람(매니저·오너) 지정은 관리자만(관리자 화면만 보냄)
+      const ok = effType === 'restaurant'
+        ? await userCanAccessRestaurant(req.user, payer_id)
+        : isSA;
+      if (!ok) return res.status(403).json({ success: false, message: 'Not authorized to set this payer' });
+    }
+
     const updateData = {};
     if (restaurant_id !== undefined) updateData.restaurant_id = restaurant_id;
     if (payer_id !== undefined) updateData.payer_id = payer_id;
