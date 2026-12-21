@@ -139,6 +139,7 @@
 - 확인: security 144/144 · 고친 것 끄면 새 검사 실패(고장주입) · print-guard 8/8 · 전체 health-check 의 inventory 1건 실패 → 다시 돌리니 150/150(이번 변경과 무관)
 - /개발완료: DEVELOPMENT_PLAN·CHANGELOG·progress·INVOICE_SYSTEM 기록 · 커밋 1fc76d97b · 백업 갱신 · 푸시 안 함
 - Fable gate PASS(마커는 이 커밋만 범위) · 남긴 것: 실제 발송 200 은 확인 못 함(시험 주소는 메일 가드가 막음) · Brand/Foodcourt Manager 는 이제 메일 보내기 403(수정·상태·삭제와 같은 선 — 매니저가 써 왔는지는 모름) · 사용자별 시간당 30건 제한 · 화면 파일 안 바꿈 · 운영 반영: 다음 배포 때
+- 2026-12-21 AI 테스트 후속(작업방 682dc0f7): 보고 «확인할 곳» 주소가 틀렸음(`/brand/invoices` → 없는 화면). 바른 주소 = `https://dev.purplehere.com/pos/brand/invoices`(App.tsx 라우트 · 청구서 줄의 편지 단추 → «Send Invoice via Email» 창) — 창 자체는 AI 테스트에서 컴퓨터·휴대폰 모두 정상 확인 · 코드 변경 없음
 
 ### ✅ 완료: 점검 amxwpssvd69-2 (보안) (작업방 67322825 · 2026-12-21) [Claude Code]
 - 커밋 ec767c5f1 «보안: 점검 amxwpssvd69-2 고침» — 청구서 계정 연결 경로 (routes/invoices-crud.js · health-check security 1건 추가)
