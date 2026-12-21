@@ -151,6 +151,7 @@
 - 확인: 새 검사 통과 · 고친 것 되돌리면 실패(고장주입) · 정산서 인쇄 실호출 200 · health-check 594/594 · print-guard 8/8
 - 확인 못 함: verify-all type-baseline(메모리 게이트가 막음 — 화면 파일은 안 바꿈) · Fable 안 씀(기계 검사로 갈림)
 - 운영 반영: 다음 배포 때
+- 2026-12-21 AI 테스트 후속(작업방 21c870a7): 보고 «확인할 곳» 주소가 틀렸음(`/purchase-orders` → 없는 화면). 바른 주소 = `https://dev.purplehere.com/pos/purchase-orders`(목록 «발주서 인쇄») — 인쇄 화면 자체는 AI 테스트에서 정상 확인 · 코드 변경 없음
 
 ### ✅ 완료: 점검 amxwo1g419f-11 — 문서 안 깨진 링크 고침 (작업방 56a52389 · 2026-12-21) [Claude Code]
 - 커밋 a6b8e3af5 «정리: 점검 amxwo1g419f-11» — 문서 4개만 고침(지운 파일 0)
