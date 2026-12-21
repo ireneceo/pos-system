@@ -10,6 +10,8 @@ const path = require('path');
 const BASE_URL = process.env.BASE_URL || 'https://dev.purplehere.com';
 const API_BASE = process.env.API_BASE || 'http://localhost:3001';
 const OUT_DIR = '/var/www/dev-frontend/public/images/features/dashboard';
+// PNG 원본은 public 밖에 둔다(빌드에 안 실림 · 화면은 webp 만 씀 — 점검 amxwo1g419f-6)
+const PNG_DIR = '/var/www/dev-frontend/design-assets/features-dashboard';
 
 const TARGETS = [
   // v3.25 — Supplier 측 4 슬롯 (38 PO + 19 trade invoices + 5 contracts 시드 확인)
@@ -34,7 +36,7 @@ async function loginAndGetToken(role) {
 async function captureOne(browser, target) {
   const { code, index, role, path: urlPath } = target;
   const slot = `${code}_${index}`;
-  const png = path.join(OUT_DIR, `${slot}.png`);
+  const png = path.join(PNG_DIR, `${slot}.png`);
   const webp = path.join(OUT_DIR, `${slot}.webp`);
 
   console.log(`\n→ ${slot} (${role}) ${urlPath}`);
@@ -101,7 +103,7 @@ async function captureOne(browser, target) {
 function syncToNginx() {
   const { execSync } = require('child_process');
   try {
-    execSync(`sudo cp ${OUT_DIR}/*.webp ${OUT_DIR}/*.png /var/www/dev-frontend-build/images/features/dashboard/`, { stdio: 'inherit' });
+    execSync(`sudo cp ${OUT_DIR}/*.webp /var/www/dev-frontend-build/images/features/dashboard/`, { stdio: 'inherit' });
     console.log('  ✓ synced to nginx serve dir');
   } catch (e) {
     console.warn(`  (sync warning: ${e.message.slice(0, 100)})`);
@@ -110,6 +112,7 @@ function syncToNginx() {
 
 (async () => {
   if (!fs.existsSync(OUT_DIR)) fs.mkdirSync(OUT_DIR, { recursive: true });
+  if (!fs.existsSync(PNG_DIR)) fs.mkdirSync(PNG_DIR, { recursive: true });
   const browser = await chromium.launch({ headless: true });
   try {
     for (const t of TARGETS) {

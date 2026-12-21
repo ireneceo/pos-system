@@ -8287,7 +8287,7 @@ Case 4: Brand + Foodcourt    → 인보이스: System Admin + Brand GM + Foodcou
 - **파일명 변경**: `Manager/StaffManagementPage.tsx` → `Manager/AdminManagementPage.tsx`
 - **컴포넌트명 변경**: `ManagerStaffManagementPage` → `ManagerAdminManagementPage`
 - **라우트 변경**: `/pos/manager/staff` → `/pos/manager/admins` (App.tsx, ProtectedRoute, AuthContext, MainLayout, 3개 Dashboard)
-- **Features 이미지 경로**: `/images/features/dashboard/{code}_{n}.webp` (PNG 원본 + webp 변환본 공존)
+- **Features 이미지 경로**: `/images/features/dashboard/{code}_{n}.webp` (webp 만 public · PNG 원본은 `dev-frontend/design-assets/features-dashboard/` — 2026-12-21 점검 amxwo1g419f-6)
 
 ### 수정된 파일 (주요)
 - `dev-frontend/src/pages/Manager/AdminManagementPage.tsx` (파일명+컴포넌트명 변경)
