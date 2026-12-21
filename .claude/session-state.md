@@ -1,11 +1,11 @@
 ## 현재 작업 상태
 
-### 🕓 나중에 — Fable 판정 대기: 점검 amxwpssvd69-9 (보안) (작업방 56e607b5 · 2026-12-21) [Claude Code]
+### ✅ 완료: 점검 amxwpssvd69-9 (보안) (작업방 56e607b5 · 2026-12-21) [Claude Code]
 - 커밋 4a3fede6e «보안: 점검 amxwpssvd69-9 고침» — routes/upload.js · utils/imageProcessor.js · server.js(/uploads 응답 머리말 덩어리만) · health-check security 1건(이 방 덩어리만 올림) · 화면 파일·🔒 보호 파일 무접촉
-- 확인: security 148/148 · 고장주입 2가지(변환 되돌림 / 머리말 끔) 모두 새 검사 실패 → 원복 148/148 · verify-all 25/25 · print-guard 8/8
-- 무엇을 기다리나: Fable 검증 판정(이 방이 띄움 · 상황판 답 보류로 방이 멈춤) — Irene 가 정할 것은 없음
-- 판정이 오면: PASS → 이 절 ✅ 로 · 조건/FAIL → 지적대로 고치고 같은 검사·고장주입 다시
-- 알아 둘 것: 기존 logos/favicon.svg 는 Cloudflare 캐시(최대 4시간) 지난 뒤부터 새 머리말 · PDF 는 브라우저 보기 창 때문에 차단 머리말 제외(nosniff 만)
+- 확인: security 148/148 · 고장주입 2가지 모두 새 검사 실패 → 원복 148/148 · verify-all 25/25 · print-guard 8/8
+- Fable gate PASS(마커 안 찍음 — 다른 방 미검증 변경 섞임)
+- 다음 할 일(운영 배포 뒤): 운영 /uploads/…svg 응답에 차단 머리말이 붙는지 1회 재실측(운영 nginx 가 폴더를 직접 내주면 안 붙음 — 운영 설정 미확인) · 운영에 이미 있는 SVG 개수 미확인
+- 동작 변화: 사이트 설정 로고·파비콘을 SVG 로 새로 올리면 PNG 로 저장됨(기존 favicon.svg 그대로)
 - 운영 반영: 다음 배포 때
 
 ### ✅ 완료: 점검 amxwpssvd69-8 (보안) (작업방 edef8ff5 · 2026-12-21) [Claude Code]
