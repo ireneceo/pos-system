@@ -1,5 +1,12 @@
 ## 현재 작업 상태
 
+### ✅ 완료: 점검 amxwo1g419f-7 — 백엔드 scripts/ 참조 0 일회성 스크립트 정리 (작업방 870c339b · 2026-12-21) [Claude Code]
+- 커밋 187e2bab3 «정리: 점검 amxwo1g419f-7» — 20파일 삭제(inspect-* 8 · verify-bg-outbound/supply-chain·verify-external-supplier-po · audit-demo-data-v3.26 · seed-demo-*-v3.26 4 · seed-demo-brand-recipes · seed-faq-aeo·v3-16 · seed-dev-map-coords)
+- 참조 0: git grep(점검 파일·deploy-manifest 지문 목록·settings.local 제외) · package.json 2개 · deploy-to-production.sh · crontab · PM2 0 — 엄격 기준 후보 35개(점검의 59개는 문서 언급까지 0으로 본 수)
+- 남김(마이그·정비 도구 성격 · Irene 판단): apply-module-sort-order · cleanup-duplicate-seller-links · convert-to-webp · create-membership-tables · fix-restaurant-slugs · generate-slugs · link-product-recipes · normalize-phone-numbers · run-base64-image-sweep · sweep-orphan-images · watch-android-device · data/stockunit-wave3 · withmin-import/(폴더를 다른 마이그가 가리킴)
+- sync-content-to-prod.js·run-migration.js 는 문서(DEVELOPMENT_PLAN·SETUP.md)가 가리켜 «참조 0» 아님 → 남김
+- 확인: check-migration-registry 통과 · verify-all 25/25
+
 ### ✅ 완료: 점검 amxwo1g419f-6 — 기능 소개 그림 PNG 원본을 public 밖으로 (작업방 e51b9b2a · 2026-12-21) [Claude Code]
 - 커밋 2a0dd18d1 «정리: 점검 amxwo1g419f-6» — PNG 168개(features/dashboard) + hero-dashboard.png → `dev-frontend/design-assets/` (git mv · 지우지 않음) · public 그림 폴더 87MB→18MB
 - capture-features.js: PNG 는 design-assets 에 저장 · 서빙 폴더로는 webp 만 복사 · design-assets/README.md · DEVELOPMENT_PLAN 8290줄 고침
