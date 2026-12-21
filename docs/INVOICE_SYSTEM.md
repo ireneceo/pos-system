@@ -776,7 +776,7 @@ pending 없으면 `null`.
 |------|----------|
 | 인보이스 생성 (자동) | 인보이스 발행 알림 + 결제 정보 |
 | 인보이스 생성 (수동) | 인보이스 발행 알림 |
-| POST /api/invoices/:id/send-email | 수동 이메일 재발송 |
+| POST /api/invoices/:id/send-email | 수동 이메일 재발송 — 발행자·System Admin 만 (2026-12-21) |
 | 결제 확인 시 | 결제 완료 알림 |
 
 ### 8.3 SMTP 설정 위치
