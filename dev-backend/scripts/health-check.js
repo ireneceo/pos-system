@@ -1940,6 +1940,37 @@ function defineSecurityTests({ customerToken, member, restId, adminToken }) {
     } catch (e) { return fail(`예외: ${e.message}`); }
   });
 
+  test('security', '운영 문의 단건 조회·수정·삭제 — 닿는 사람만 · 삭제는 요청자만 (점검 amxwpssvd69-7)', async () => {
+    const { sequelize } = require('../config/database');
+    const { OperationTicket } = require('../models');
+    const [[r]] = await sequelize.query('SELECT id, brand_id, is_demo FROM restaurants WHERE id = 38');
+    const [[ra]] = await sequelize.query("SELECT id FROM users WHERE role = 'Restaurant Admin' AND restaurant_id = 38 AND is_active = 1 LIMIT 1");
+    const [[bg]] = await sequelize.query("SELECT id FROM users WHERE email = 'demo-brand@purplehere.com' LIMIT 1");
+    const [[ow]] = await sequelize.query("SELECT id FROM users WHERE email = 'demo-owner@purplehere.com' LIMIT 1");
+    const [[sup]] = await sequelize.query("SELECT id FROM users WHERE email = 'demo-supplier@purplehere.com' LIMIT 1");
+    if (!r || !r.is_demo || Number(r.brand_id) !== 17 || !ra || !bg || !ow || !sup) { console.log(c.gray('      (건너뜀: 데모 매장 38·브랜드 17 픽스처 없음)')); return true; }
+    const sign = (id) => ({ Authorization: `Bearer ${require('jsonwebtoken').sign({ userId: id }, process.env.JWT_SECRET, { expiresIn: '5m' })}` });
+    const fail = (m) => { console.log(c.gray(`      (${m})`)); return false; };
+    let t = null;
+    try {
+      t = await OperationTicket.create({ ticketNumber: `HC-OPT-${Date.now()}`, managerId: ra.id, managerName: 'hc', requesterId: ra.id, requesterName: 'hc',
+        requesterEmail: 'hc-probe@example.com', requesterRole: 'Restaurant Admin', restaurantId: 38, restaurantName: 'hc', subject: 'health-check', description: 'health-check', inquiryType: 'brand' });
+      const url = `/operation-tickets/${t.id}`;
+      for (const [who, id] of [['관계 없는 공급업체', sup.id], ['다른 매장 오너', ow.id]]) {
+        const g = await request('GET', url, null, sign(id)); if (g.status !== 404) return fail(`${who} 조회 ${g.status} (404 이어야)`);
+        const p = await request('PUT', url, {}, sign(id)); if (p.status !== 404) return fail(`${who} 수정 ${p.status} (404 이어야)`);
+        const d = await request('DELETE', url, null, sign(id)); if (d.status !== 404) return fail(`${who} 삭제 ${d.status} (404 이어야)`);
+      }
+      const g2 = await request('GET', url, null, sign(bg.id)); if (g2.status !== 200) return fail(`받는 브랜드 조회 ${g2.status} (200 이어야)`);
+      const p2 = await request('PUT', url, {}, sign(bg.id)); if (p2.status !== 200) return fail(`받는 브랜드 수정 ${p2.status} (200 이어야)`);
+      const d2 = await request('DELETE', url, null, sign(bg.id)); if (d2.status !== 403) return fail(`받는 브랜드 삭제 ${d2.status} (403 이어야)`);
+      const d3 = await request('DELETE', url, null, sign(ra.id)); if (d3.status !== 200) return fail(`요청자 삭제 ${d3.status} (200 이어야)`);
+      t = null;
+      return true;
+    } catch (e) { return fail(`예외: ${e.message}`); }
+    finally { if (t) await sequelize.query('DELETE FROM operation_tickets WHERE id = :id', { replacements: { id: t.id } }).catch(() => {}); }
+  });
+
   test('payment', '월 정산 매장의 손 청구서 — 낱개 결제 400 pay_via_soa · 정산서에 묶이면 상태 변경·삭제 400 in_soa', async () => {
     const { sequelize } = require('../config/database');
     const Invoice = require('../models/Invoice');

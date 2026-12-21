@@ -11,6 +11,27 @@ const { inquiryReceivedEmail, ticketStatusChangedEmail } = require('../utils/not
 // All routes require authentication
 router.use(authenticateToken);
 
+// 단건 조회·수정·삭제 범위 — 목록(GET /)과 같은 기준 (점검 amxwpssvd69-7)
+async function canAccessTicket(user, ticket) {
+  if (!user || !ticket) return false;
+  if (user.role === 'System Admin') return true;
+  const uid = Number(user.id);
+  if (Number(ticket.requesterId) === uid || Number(ticket.managerId) === uid) return true;
+  const rid = Number(ticket.restaurantId);
+  if (user.role === 'Restaurant Owner') {
+    const own = await RestaurantManager.findOne({ where: { manager_id: uid, restaurant_id: rid, relationship_type: 'ownership' }, attributes: ['id'] });
+    return !!own;
+  }
+  const kind = (user.role === 'Brand General' || user.role === 'Brand Manager') ? 'brand'
+    : (user.role === 'Foodcourt General' || user.role === 'Foodcourt Manager') ? 'foodcourt' : null;
+  if (kind && ticket.inquiryType === kind) {
+    const ids = await getInboxRestaurantIds(uid, kind);
+    return ids.includes(rid);
+  }
+  return false;
+}
+const notFound = (res) => res.status(404).json({ success: false, error: { message: 'Ticket not found', code: 'NOT_FOUND' } });
+
 // Get operation tickets for manager or staff/admin
 router.get('/', async (req, res) => {
   try {
@@ -80,9 +101,7 @@ router.get('/:id', async (req, res) => {
       ]
     });
 
-    if (!ticket) {
-      return res.status(404).json({ success: false, error: { message: 'Ticket not found', code: 'NOT_FOUND' } });
-    }
+    if (!ticket || !(await canAccessTicket(req.user, ticket))) return notFound(res);
 
     res.json(ticket);
   } catch (error) {
@@ -180,9 +199,7 @@ router.put('/:id', async (req, res) => {
   try {
     const ticket = await OperationTicket.findByPk(req.params.id);
 
-    if (!ticket) {
-      return res.status(404).json({ success: false, error: { message: 'Ticket not found', code: 'NOT_FOUND' } });
-    }
+    if (!ticket || !(await canAccessTicket(req.user, ticket))) return notFound(res);
 
     const updateData = {};
     if (req.body.status) {
@@ -227,8 +244,10 @@ router.delete('/:id', async (req, res) => {
   try {
     const ticket = await OperationTicket.findByPk(req.params.id);
 
-    if (!ticket) {
-      return res.status(404).json({ success: false, error: { message: 'Ticket not found', code: 'NOT_FOUND' } });
+    if (!ticket || !(await canAccessTicket(req.user, ticket))) return notFound(res);
+    // 삭제는 요청자 본인 또는 시스템 관리자만
+    if (req.user.role !== 'System Admin' && Number(ticket.requesterId) !== Number(req.user.id)) {
+      return res.status(403).json({ success: false, error: { message: 'Only the requester can delete this ticket', code: 'FORBIDDEN' } });
     }
 
     await ticket.destroy();
