@@ -5,8 +5,9 @@
 ### ⏸ 답 기다림: 점검 amxwshl2m8c-8 (보안 · 운영 웹서버 머리글) (작업방 1cd3cc45 · 2026-12-21) [Claude Code]
 - 6번: 이미 됨(desktop-pos 안 누구나 쓰기 가능 파일 0)
 - 8번: 설정 원본 고침 커밋 9e198919b(docs/nginx-purplehere.com.conf + 새 머리글 묶음 docs/nginx-snippet-purplehere-security-headers.conf) · 임시 nginx 로 문법·머리글 4개·판 번호 숨김 확인 · check-seo-nginx 13/13 · 운영 서버에는 아직 안 넣음(배포 스크립트는 nginx 설정을 옮기지 않음)
-- 무엇: 운영 서버 nginx 에 적용 · 왜: 운영 서버 설정 쓰기(sudo)라 Irene 몫 + 운영 실제 설정이 원본과 같은지 읽어 대조하던 중 허락 창에서 멈춤
-- 답이 오면: 운영 설정 읽어 원본과 대조(읽기만) → 다르면 원본 맞춤 → Irene 에게 붙여 넣을 sudo 명령(묶음 복사 · 설정 교체 · nginx -t · reload) 안내 → 적용 뒤 curl -sI https://purplehere.com/ 로 머리글 확인
+- Irene «권고대로» → 운영 설정 읽어 대조: 고치기 전 원본과 완전히 같음(diff 0)
+- 무엇: Irene 가 서버 창에서 sudo 명령 1줄 실행(상황판 act 카드 · 백업 ~/backups/nginx-purplehere.com.bak-20261221 · nginx -t 실패면 저절로 되돌림) · 왜: 운영 서버 비밀번호 필요
+- 답이 오면: curl -sI https://purplehere.com/ 와 /pos/login · /static/js 하나에서 머리글 4개·판 번호 없음 확인 · /api 머리글 두 벌 아닌지 확인
 
 ### ✅ 완료: 점검 amxwpssvd69-18 (보안 · 데스크톱 POS 앱 부품) (작업방 e5103916 · 2026-12-21) [Claude Code]
 - 커밋 aff27fbcf «보안: 점검 amxwpssvd69-18 고침» — desktop-pos/package-lock.json 만(부품 판 올림 · 코드 무접촉)
