@@ -8,6 +8,7 @@ import { Button } from '../../components/UI/Button';
 import { isKioskMode } from '../utils/kioskMode';
 import { useMobileOrder } from '../contexts/MobileOrderContext';
 import { formatCurrency } from '../../utils/currency';
+import { rememberGuestOrder, fetchGuestOrder } from '../utils/orderViewKey';
 // import QRCode from 'qrcode'; // Temporarily disabled for testing
 
 /* 키오스크: 폭 상한 없이 2열(왼쪽 QR · 오른쪽 안내+증빙) — 토큰(KioskLayout), 폰은 500px 한 줄 그대로 */
@@ -398,7 +399,7 @@ const QRPaymentPage: React.FC = () => {
           uploaded_at: new Date().toISOString()
         };
 
-        const response = await fetch(`/api/mobile/order/${retryOrderId}/retry-payment`, {
+        const response = await fetchGuestOrder(retryOrderId, '/retry-payment', {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -451,11 +452,7 @@ const QRPaymentPage: React.FC = () => {
         const backendOrderNumber = savedOrder.order_number;
         const backendPickupNumber = backendOrderNumber ? backendOrderNumber.split('-')[1] : '001';
 
-        const customerOrderIds = JSON.parse(localStorage.getItem('customerOrderIds') || '[]');
-        if (!customerOrderIds.includes(savedOrder.id)) {
-          customerOrderIds.push(savedOrder.id);
-          localStorage.setItem('customerOrderIds', JSON.stringify(customerOrderIds));
-        }
+        rememberGuestOrder(savedOrder);
 
         setCurrentOrder({
           id: savedOrder.id,

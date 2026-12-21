@@ -14658,7 +14658,8 @@ function definePreflightSecurityTests() {
     if (cx.status !== 401) return say(`취소 ${cx.status}`);
     const withProof = (await Q("SELECT id FROM orders WHERE payment_proof IS NOT NULL AND payment_proof LIKE '%image%' ORDER BY id DESC LIMIT 1"))[0];
     if (!withProof) { console.log(c.gray('      (증빙 있는 주문 없음 — 상세 검사 건너뜀)')); return true; }
-    const d = await request('GET', `/mobile/order/${withProof.id}`);
+    const d = await request('GET', `/mobile/order/${withProof.id}`, null, { 'X-Order-View-Key': require('../utils/orderViewKey').viewKeyFor(withProof.id) });
+    if (d.status !== 200) return say(`열쇠 있는 상세 ${d.status}`);
     const pp = d.body?.data?.payment_proof;
     return !(pp && JSON.stringify(pp).includes('image')) || say('상세에 증빙 사진이 나옴');
   });
@@ -14995,6 +14996,36 @@ function defineAdminSetsHatPinTests() {
       const cX = await hat(X, 'restaurant', A, 'Restaurant Admin');
       await hat(Y, 'restaurant', A, 'Restaurant Admin');
       const cYstaff = await hat(Y, 'restaurant', B, 'Staff');
+
+  test('security', '점검 amxwpssvd69-11 — 손님 영수증·증빙 다시 내기는 주문 열쇠(또는 그 주문 회원)로만 · 번호만 → 404', async () => {
+    await sweep();
+    try {
+      const m = await hcMenuItem(38);
+      if (!m) return say('데모 38 에 단순 상품을 못 찾음 — 검사 도구 고장(건너뛰면 헛통과)');
+      const r = await request('POST', '/orders', orderBody({ payment_method: 'counter', order_items: [{ name: m.name, quantity: 1, price: m.price }] }));
+      const id = r.body?.data?.id;
+      const key = r.body?.data?.view_key;
+      if (r.status >= 300 || !id) return say(`생성 ${r.status} ${JSON.stringify(r.body).slice(0, 120)}`);
+      if (typeof key !== 'string' || key.length !== 32) return say(`생성 응답에 열쇠 없음 (${typeof key})`);
+      const H = (k) => ({ 'X-Order-View-Key': k });
+      const otherCust = { Authorization: `Bearer ${jwtLib.sign({ type: 'customer', customerId: 999999999 }, process.env.JWT_SECRET, { expiresIn: '5m' })}` };
+      const checks = [
+        ['번호만', await request('GET', `/mobile/order/${id}`), 404],
+        ['ORD 번호만', await request('GET', `/mobile/order/ORD${id}`), 404],
+        ['틀린 열쇠', await request('GET', `/mobile/order/${id}`, null, H(key.slice(0, 31) + (key[31] === 'A' ? 'B' : 'A'))), 404],
+        ['남의 주문 열쇠', await request('GET', `/mobile/order/${id + 1}`, null, H(key)), 404],
+        ['다른 회원 토큰', await request('GET', `/mobile/order/${id}`, null, otherCust), 404],
+        ['열쇠 머리말', await request('GET', `/mobile/order/${id}`, null, H(key)), 200],
+        ['열쇠 주소', await request('GET', `/mobile/order/ORD${id}?k=${encodeURIComponent(key)}`), 200],
+        ['증빙 다시 내기 번호만', await request('PATCH', `/mobile/order/${id}/retry-payment`, { payment_proof: { reference: 'HC' } }), 404],
+        ['증빙 다시 내기 열쇠(거절 상태 아님)', await request('PATCH', `/mobile/order/${id}/retry-payment`, { payment_proof: { reference: 'HC' } }, H(key)), 400],
+      ];
+      const bad = checks.filter(([, res, want]) => res.status !== want).map(([n, res, want]) => `${n} ${res.status}≠${want}`);
+      if (bad.length) return say(bad.join(' · '));
+      const ok = checks[5][1].body?.data;
+      return (ok && ok.id === 'ORD' + id) || say(`열쇠 조회 본문 id=${ok && ok.id}`);
+    } finally { await sweep().catch(() => {}); }
+  });
       const brandRow = (await Q('SELECT brand_id FROM restaurants WHERE id = ?', [A]))[0];
       const cXbrand = brandRow && brandRow.brand_id ? await hat(X, 'brand', brandRow.brand_id, 'Brand Manager') : null;
       const url = (u, c) => `/users/${u}/contexts/${c}/pin`;

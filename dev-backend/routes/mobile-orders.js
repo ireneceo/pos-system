@@ -18,6 +18,30 @@ const { round2, computeOrderTotals, mixedDineInSubtotal } = require('../utils/or
 const Coupon = require('../models/Coupon');
 const { authenticateCustomer } = require('../middleware/customerAuth');
 const { priceGuestOrder } = require('../utils/guestOrderPricing');
+const { isValidViewKey, viewKeyFor, normalizeOrderId } = require('../utils/orderViewKey');
+const { verifyCustomerToken } = require('../utils/customerJwt');
+
+// 점검 amxwpssvd69-11: 손님 주문은 «주문 열쇠»(만들 때 받은 view_key) 또는 그 주문의 회원 토큰으로만 연다.
+//   번호만으로는 못 연다 — 없거나 틀리면 «없는 주문» 과 똑같이 404.
+function orderViewKeyFrom(req) {
+  const k = req.get('x-order-view-key') || req.query.k;
+  return typeof k === 'string' ? k : '';
+}
+function customerIdFromBearer(req) {
+  const h = req.headers['authorization'];
+  const token = h && h.split(' ')[1];
+  if (!token) return null;
+  try { return verifyCustomerToken(token).customerId || null; } catch { return null; }
+}
+async function findOrderForGuest(req, rawId) {
+  const id = normalizeOrderId(rawId);
+  if (!id) return null;
+  if (isValidViewKey(id, orderViewKeyFrom(req))) return Order.findByPk(id);
+  const customerId = customerIdFromBearer(req);
+  if (!customerId) return null;
+  const order = await Order.findByPk(id);
+  return order && order.customer_id && Number(order.customer_id) === Number(customerId) ? order : null;
+}
 
 // coupon_code → 쿠폰 메타 (머지 시 % 쿠폰 정확 재계산)
 async function resolveCouponMeta(restaurantId, couponCode) {
@@ -394,7 +418,7 @@ router.post('/order', async (req, res) => {
           addedItems: newItemsWithTimestamp
         };
 
-        return res.json({ success: true, data: orderResponse });
+        return res.json({ success: true, data: { ...orderResponse, view_key: viewKeyFor(orderResponse.id) } });
       }
     }
 
@@ -586,7 +610,7 @@ router.post('/order', async (req, res) => {
       }
     });
 
-    res.json({ success: true, data: orderResponse });
+    res.json({ success: true, data: { ...orderResponse, view_key: viewKeyFor(orderResponse.id) } });
     console.log('📤 Order response sent to client');
   } catch (error) {
     console.error('✗ Order creation error:', error);
@@ -665,12 +689,7 @@ router.get('/orders', authenticateCustomer, async (req, res) => {
 
 router.get('/order/:orderId', async (req, res) => {
   try {
-    const { orderId } = req.params;
-
-    // Extract numeric ID from orderId (format: ORD123)
-    const numericId = orderId.startsWith('ORD') ? orderId.substring(3) : orderId;
-
-    const order = await Order.findByPk(numericId);
+    const order = await findOrderForGuest(req, req.params.orderId);
 
     if (!order) {
       return res.status(404).json({ success: false, error: { message: 'Order not found', code: 'NOT_FOUND' } });
@@ -762,15 +781,13 @@ router.get('/order/:orderId', async (req, res) => {
 
 router.patch('/order/:orderId/retry-payment', async (req, res) => {
   try {
-    const { orderId } = req.params;
-    const numericId = orderId.startsWith('ORD') ? orderId.substring(3) : orderId;
     const { payment_proof } = req.body;
 
     if (!payment_proof) {
       return res.status(400).json({ success: false, error: { message: 'Payment proof is required', code: 'VALIDATION_ERROR' } });
     }
 
-    const order = await Order.findByPk(numericId);
+    const order = await findOrderForGuest(req, req.params.orderId);
     if (!order) {
       return res.status(404).json({ success: false, error: { message: 'Order not found', code: 'NOT_FOUND' } });
     }

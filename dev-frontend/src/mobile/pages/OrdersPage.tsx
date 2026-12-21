@@ -6,6 +6,7 @@ import { useMobileOrder } from '../contexts/MobileOrderContext';
 import { useCustomer } from '../../contexts/CustomerContext';
 import { formatCurrency } from '../../utils/currency';
 import { mobileFetch } from '../utils/mobileApi';
+import { fetchGuestOrder } from '../utils/orderViewKey';
 import { formatDateTime as tzFormatDateTime } from '../../utils/timezone';
 
 const OrdersContainer = styled.div`
@@ -269,7 +270,7 @@ const OrdersPage: React.FC = () => {
       // Fetch each order from API
       const orderPromises = customerOrderIds.map(async (orderId: number) => {
         try {
-          const response = await fetch(`/api/mobile/order/${orderId}`);
+          const response = await fetchGuestOrder(orderId);
           if (response.ok) {
             const result = await response.json();
             return result.data;

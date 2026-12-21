@@ -498,6 +498,9 @@ app.use('/api/order-audit', orderAuditRouter);
 app.use('/api/cash', cashManagementRouter);
 app.use('/api/users', usersRouter);
 // 역할 추가 요청 (멀티 로그인 v1.3) — 라우트마다 authenticateToken 명시(router.use 가드 없음)
+// 점검 amxwpssvd69-11: 주문 만들기 성공 응답에 손님 «주문 열쇠»(view_key)를 더한다 — 손님 영수증 조회용.
+// 🔒 orders-crud 무접촉 · 요청 무변경 (utils/orderViewKey.js)
+app.use('/api/orders', require('./utils/orderViewKey').attachOrderViewKey);
 app.use('/api/context-requests', require('./routes/context-requests'));
 app.use('/api/dashboard', dashboardRouter);
 app.use('/api/categories', categoriesRouter);

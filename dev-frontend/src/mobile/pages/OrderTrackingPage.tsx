@@ -8,6 +8,7 @@ import { Button as UIButton } from '../../components/UI/Button';
 import { useMobileOrder } from '../contexts/MobileOrderContext';
 import { formatCurrency } from '../../utils/currency';
 import ReceiptShare from '../components/common/ReceiptShare';
+import { fetchGuestOrder, rememberOrderViewKey } from '../utils/orderViewKey';
 
 // Helper function to format pickup time as range (e.g., "9:00 - 9:30 AM")
 const formatPickupTimeRange = (dateString: string): string => {
@@ -294,9 +295,14 @@ const OrderTrackingPage: React.FC = () => {
     // 날 수 있다(#8 "잠깐 주문 못 찾음" 깜빡임). 초기(비-silent) 로드는 짧게 재시도하면서
     // 그 동안 "Loading…" 을 유지한다. silent 폴링은 1회만 (화면 안 깜빡이게 조용히).
     const maxAttempts = silent ? 1 : 4;
+    // 주문 열쇠가 주소(?k=)로 왔으면 이 기기에 보관 — 없으면 주문할 때 보관한 열쇠를 쓴다.
+    try {
+      const k = new URLSearchParams(window.location.search).get('k');
+      if (k) rememberOrderViewKey(orderId, k);
+    } catch { /* ignore */ }
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       try {
-        const response = await fetch(`/api/mobile/order/${orderId}`);
+        const response = await fetchGuestOrder(orderId);
         if (response.ok) {
           const data = await response.json();
           const apiOrder = data.data || data;

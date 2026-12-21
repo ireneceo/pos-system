@@ -4,6 +4,7 @@ import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import MobileLayout from '../components/common/MobileLayout';
 import { useMobileOrder } from '../contexts/MobileOrderContext';
 import { formatCurrency } from '../../utils/currency';
+import { rememberGuestOrder, fetchGuestOrder } from '../utils/orderViewKey';
 
 const Container = styled.div`
   padding: 24px 16px 100px;
@@ -409,7 +410,7 @@ const BankTransferPage: React.FC = () => {
           uploaded_at: new Date().toISOString()
         };
 
-        const response = await fetch(`/api/mobile/order/${retryOrderId}/retry-payment`, {
+        const response = await fetchGuestOrder(retryOrderId, '/retry-payment', {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -462,11 +463,7 @@ const BankTransferPage: React.FC = () => {
         const backendOrderNumber = savedOrder.order_number;
         const backendPickupNumber = backendOrderNumber ? backendOrderNumber.split('-')[1] : '001';
 
-        const customerOrderIds = JSON.parse(localStorage.getItem('customerOrderIds') || '[]');
-        if (!customerOrderIds.includes(savedOrder.id)) {
-          customerOrderIds.push(savedOrder.id);
-          localStorage.setItem('customerOrderIds', JSON.stringify(customerOrderIds));
-        }
+        rememberGuestOrder(savedOrder);
 
         setCurrentOrder({
           id: savedOrder.id,

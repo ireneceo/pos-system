@@ -13,6 +13,7 @@ import api from '../services/api';
 import { formatCurrency } from '../../utils/currency';
 import PhoneInput from '../components/common/PhoneInput';
 import { mobileFetch } from '../utils/mobileApi';
+import { rememberGuestOrder } from '../utils/orderViewKey';
 import { enqueueOrder, getStableIdempotencyKey, cartSignature, clearStableIdempotencyKey, fetchWithTimeout } from '../../utils/offlineOrderQueue';
 import { getActiveTable } from '../utils/tableSession';
 import { hasKioskToken } from '../../utils/kioskDevice';
@@ -1752,12 +1753,8 @@ const PaymentPage: React.FC = () => {
             // Save delivery address to member profile if delivery order
             if (orderCustomer) await saveDeliveryAddressToMember();
 
-            // Save order ID to localStorage for customer order history
-            const customerOrderIds = JSON.parse(localStorage.getItem('customerOrderIds') || '[]');
-            if (!customerOrderIds.includes(savedOrder.id)) {
-              customerOrderIds.push(savedOrder.id);
-              localStorage.setItem('customerOrderIds', JSON.stringify(customerOrderIds));
-            }
+            // Save order ID (+ view key) to localStorage for customer order history
+            rememberGuestOrder(savedOrder);
 
             // Set order as current and clear cart
             setCurrentOrder({
@@ -2037,12 +2034,8 @@ const PaymentPage: React.FC = () => {
             }
             if (orderCustomer) await saveDeliveryAddressToMember();
 
-            // Save order ID to localStorage
-            const customerOrderIds = JSON.parse(localStorage.getItem('customerOrderIds') || '[]');
-            if (!customerOrderIds.includes(savedOrder.id)) {
-              customerOrderIds.push(savedOrder.id);
-              localStorage.setItem('customerOrderIds', JSON.stringify(customerOrderIds));
-            }
+            // Save order ID (+ view key) to localStorage
+            rememberGuestOrder(savedOrder);
 
             // Determine provider from restaurant payment settings
             const onlineSettings = paymentMethods?.online;
