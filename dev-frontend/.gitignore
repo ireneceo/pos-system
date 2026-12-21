@@ -23,3 +23,8 @@
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+
+# 옛 Plesk 시절 빌드 결과물·타입검사 캐시 (점검 amxwo1g419f-3 · 2026-12-21)
+/httpdocs
+/build-temp
+*.tsbuildinfo
