@@ -2021,6 +2021,30 @@ function defineSecurityTests({ customerToken, member, restId, adminToken }) {
     return true;
   });
 
+  test('security', '500 응답에 내부 오류 문구(DB·코드) 안 나감 · 업무 안내 문구는 그대로 (점검 amxwpssvd69-14)', async () => {
+    const fail = (m) => { console.log(c.gray(`      (${m})`)); return false; };
+    const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'server.js'), 'utf8');
+    const at = src.indexOf('safeErrorBodyMiddleware'); const firstRoute = src.indexOf("app.use('/api/auth'");
+    if (at < 0 || (firstRoute > 0 && at > firstRoute)) return fail('server.js 에서 거르개가 라우트보다 앞에 걸려 있지 않음');
+    const express = require('express');
+    const { safeErrorBodyMiddleware } = require('../utils/safeErrorBody');
+    const app = express(); app.use(safeErrorBodyMiddleware);
+    app.get('/db', (q, r) => r.status(500).json({ success: false, message: "SequelizeDatabaseError: Unknown column 'hc.x' in 'field list'" }));
+    app.get('/code', (q, r) => r.status(500).json({ success: false, error: { message: "Cannot read properties of undefined (reading 'id')", stack: 'Error\n    at f (/var/www/dev-backend/routes/x.js:1:1)' } }));
+    app.get('/biz', (q, r) => r.status(500).json({ success: false, error: 'Stripe is not configured for this store' }));
+    app.get('/ok', (q, r) => r.status(400).json({ success: false, message: "Unknown column kept for 4xx" }));
+    const srv = await new Promise((ok) => { const s = app.listen(0, '127.0.0.1', () => ok(s)); });
+    const origErr = console.error; console.error = () => {};
+    try {
+      const get = async (p) => (await fetch(`http://127.0.0.1:${srv.address().port}${p}`)).text();
+      const db = await get('/db'); if (/Unknown column|Sequelize/.test(db)) return fail(`DB 문구 샘: ${db}`);
+      const code = await get('/code'); if (/Cannot read|\/var\/www|stack/.test(code)) return fail(`코드 문구 샘: ${code}`);
+      const biz = await get('/biz'); if (!biz.includes('Stripe is not configured')) return fail(`업무 문구까지 가림: ${biz}`);
+      const ok = await get('/ok'); if (!ok.includes('Unknown column kept')) return fail('4xx 를 건드림');
+      return true;
+    } finally { console.error = origErr; srv.close(); }
+  });
+
   test('security', '그림 올리기 — SVG 는 PNG 로 바뀌어 저장 · 올린 파일 응답은 문서로 못 돎 (점검 amxwpssvd69-9)', async () => {
     const { sequelize } = require('../config/database');
     const [[ra]] = await sequelize.query("SELECT u.id FROM users u JOIN restaurants r ON r.id = u.restaurant_id WHERE u.role = 'Restaurant Admin' AND u.restaurant_id = 38 AND r.is_demo = 1 AND u.is_active = 1 LIMIT 1");

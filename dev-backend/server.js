@@ -185,6 +185,9 @@ app.use(securityHeaders);
 // SQL Injection 패턴 감지 (Sequelize ORM 위에 추가 방어층)
 app.use(sqlInjectionProtection);
 
+// 5xx 응답에서 내부 오류 문구(DB·코드·서버 경로)를 일반 문구로 바꾸고 원문은 로그로 (점검 amxwpssvd69-14 · utils/safeErrorBody.js)
+app.use(require('./utils/safeErrorBody').safeErrorBodyMiddleware);
+
 // Rate Limiting - API 요청 제한 (IP당 15분에 1000회)
 // 2026-06-25 (Irene "429 로그인오류"): rate limit 은 IP당인데 매장 전 기기(POS1/2·KDS·손님폰)가
 // 한 공인 IP(NAT)를 공유한다. 폴러(5초마다 × 여러 기기)+모바일주문+설정로드가 한 IP로 합산돼
