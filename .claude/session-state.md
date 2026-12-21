@@ -2,6 +2,12 @@
 
 > 옛 끝난 기록(2026-10-31 이전 · 상황판이 읽는 «답 기다림»·«나중에»·«할 일» 절은 여기 그대로): `.claude/archive/session-state-to-2026-10.md` — 정리 점검 amxwo1g419f-15 (2026-12-21)
 
+### ⏸ 답 기다림: 점검 amxwshl2m8c-8 (보안 · 운영 웹서버 머리글) (작업방 1cd3cc45 · 2026-12-21) [Claude Code]
+- 6번: 이미 됨(desktop-pos 안 누구나 쓰기 가능 파일 0)
+- 8번: 설정 원본 고침 커밋 9e198919b(docs/nginx-purplehere.com.conf + 새 머리글 묶음 docs/nginx-snippet-purplehere-security-headers.conf) · 임시 nginx 로 문법·머리글 4개·판 번호 숨김 확인 · check-seo-nginx 13/13 · 운영 서버에는 아직 안 넣음(배포 스크립트는 nginx 설정을 옮기지 않음)
+- 무엇: 운영 서버 nginx 에 적용 · 왜: 운영 서버 설정 쓰기(sudo)라 Irene 몫 + 운영 실제 설정이 원본과 같은지 읽어 대조하던 중 허락 창에서 멈춤
+- 답이 오면: 운영 설정 읽어 원본과 대조(읽기만) → 다르면 원본 맞춤 → Irene 에게 붙여 넣을 sudo 명령(묶음 복사 · 설정 교체 · nginx -t · reload) 안내 → 적용 뒤 curl -sI https://purplehere.com/ 로 머리글 확인
+
 ### ✅ 완료: 점검 amxwpssvd69-18 (보안 · 데스크톱 POS 앱 부품) (작업방 e5103916 · 2026-12-21) [Claude Code]
 - 커밋 aff27fbcf «보안: 점검 amxwpssvd69-18 고침» — desktop-pos/package-lock.json 만(부품 판 올림 · 코드 무접촉)
 - 확인: 앱 부품 점검 높음 1→0 · 보통 2 남음(업데이트 부품이 판을 묶어 둠 — 그 부품 새 판 때 같이) · 부품 목록 정상·불러오기 정상 · 앱 빌드는 안 함(다음 앱 빌드 때 반영)
