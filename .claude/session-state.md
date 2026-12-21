@@ -57,6 +57,14 @@
 - 다음 할 일: 위 mysql2 함정 배포 전 판단 · 번호만 받는 다른 공개 결제 주소(/api/orders/:id/…)는 점검 11 범위 밖 — 확인 안 함
 - 운영 반영: 다음 배포 때
 
+### ✅ 완료: 점검 amxwpssvd69-10 (보안) (작업방 697894c8 · 2026-12-21) [Claude Code]
+- 커밋 4cc6992c2 «보안: 점검 amxwpssvd69-10 고침» — routes/upload.js · health-check security 1건(이 방 덩어리만 올림) · 화면 파일·🔒 보호 파일 무접촉
+- 동작 변화: 상품 그림 지우기는 시스템 관리자만 + 알려진 그림 칸에서 쓰는 그림은 안 지움 (화면에서 부르는 곳 없음 — 기능 영향 없음)
+- 확인: security 155/155 · 고장주입 2가지 모두 새 검사 실패 → 원복 155/155 · verify-all 25/25 · print-guard 8/8
+- Fable gate 조건부 PASS → 조건(대조 칸 보완) 반영 후 155/155 재확인 · 마커 안 찍음(다른 방 미검증 변경 섞임)
+- 남은 한계: 설정 묶음(JSON) 안에 든 그림 주소는 대조 밖(시스템 관리자만 부를 수 있어 위험 낮음)
+- 운영 반영: 다음 배포 때
+
 ### ✅ 완료: 점검 amxwpssvd69-9 (보안) (작업방 56e607b5 · 2026-12-21) [Claude Code]
 - 커밋 4a3fede6e «보안: 점검 amxwpssvd69-9 고침» — routes/upload.js · utils/imageProcessor.js · server.js(/uploads 응답 머리말 덩어리만) · health-check security 1건(이 방 덩어리만 올림) · 화면 파일·🔒 보호 파일 무접촉
 - 확인: security 148/148 · 고장주입 2가지 모두 새 검사 실패 → 원복 148/148 · verify-all 25/25 · print-guard 8/8
