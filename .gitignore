@@ -91,3 +91,6 @@ backups/
 
 # Playwright 실행 산출물 (실패 스냅샷·트레이스) — 배포에 나가면 안 된다
 dev-frontend/test-results/
+
+# 개인 로컬 Claude Code 설정 (사람·기기마다 다름 · 토큰 모양 글자가 섞일 수 있음 — 점검 amxwo1g419f-1)
+.claude/settings.local.json
