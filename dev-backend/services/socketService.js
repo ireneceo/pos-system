@@ -207,10 +207,8 @@ function initSocketServer(server) {
         'https://orderhere.wor-pro.com',
         'https://purplehere.com',
         'https://dev.purplehere.com',
-        'https://pos.orderhere.center',
-        'https://solution.orderhere.center',
-        'http://localhost:3001',
-        'http://localhost:3000',
+        // 점검 amxwpssvd69-15: localhost 는 운영이 아닐 때만 · 옛 도메인 orderhere.center 뺌
+        ...(process.env.NODE_ENV !== 'production' ? ['http://localhost:3001', 'http://localhost:3000'] : []),
         /https:\/\/.*\.github\.dev$/,
         /https:\/\/.*\.app\.github\.dev$/
       ],

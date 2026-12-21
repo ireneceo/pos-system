@@ -2045,6 +2045,29 @@ function defineSecurityTests({ customerToken, member, restId, adminToken }) {
     } finally { console.error = origErr; srv.close(); }
   });
 
+  test('security', '허용 출처 — 운영 설정에선 localhost·옛 도메인 없음 · 개발에선 localhost 허용 (점검 amxwpssvd69-15)', async () => {
+    const fail = (m) => { console.log(c.gray(`      (${m})`)); return false; };
+    const fs = require('fs'); const path = require('path'); const vm = require('vm');
+    const grab = (file, re) => { const m = fs.readFileSync(path.join(__dirname, '..', file), 'utf8').match(re); return m && m[1]; };
+    const lists = {
+      'server.js': grab('server.js', /const allowedOrigins = (\[[\s\S]*?\n\]);/),
+      'socketService.js': grab('services/socketService.js', /cors:\s*\{\s*origin:\s*(\[[\s\S]*?\n\s*\]),/),
+    };
+    for (const [f, src] of Object.entries(lists)) {
+      if (!src) return fail(`${f} 허용 목록을 못 찾음`);
+      for (const env of ['production', 'development']) {
+        const arr = vm.runInNewContext(src, { process: { env: { NODE_ENV: env } } }).map(String);
+        const local = arr.some((o) => /localhost/.test(o)); const old = arr.some((o) => /orderhere\.center/.test(o));
+        if (old) return fail(`${f} ${env}: 옛 도메인 남음`);
+        if (env === 'production' && local) return fail(`${f} 운영에 localhost 허용`);
+        if (env === 'development' && !local) return fail(`${f} 개발에서 localhost 빠짐`);
+      }
+    }
+    const r = await fetch(`${BASE}/health`, { headers: { Origin: 'https://pos.orderhere.center' } });
+    if (r.headers.get('access-control-allow-origin')) return fail('살아 있는 서버가 옛 도메인을 허용');
+    return true;
+  });
+
   test('security', '그림 올리기 — SVG 는 PNG 로 바뀌어 저장 · 올린 파일 응답은 문서로 못 돎 (점검 amxwpssvd69-9)', async () => {
     const { sequelize } = require('../config/database');
     const [[ra]] = await sequelize.query("SELECT u.id FROM users u JOIN restaurants r ON r.id = u.restaurant_id WHERE u.role = 'Restaurant Admin' AND u.restaurant_id = 38 AND r.is_demo = 1 AND u.is_active = 1 LIMIT 1");

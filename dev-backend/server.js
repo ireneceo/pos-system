@@ -256,13 +256,11 @@ app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 // CORS 설정 - 환경별 허용 도메인
+// 점검 amxwpssvd69-15: localhost 는 운영이 아닐 때만 · 안 쓰는 옛 도메인(orderhere.center — 주소가 안 풀림) 뺌
 const allowedOrigins = [
-  'https://pos.orderhere.center',
-  'https://solution.orderhere.center',
   'https://dev.purplehere.com',
   'https://purplehere.com',
-  'http://localhost:3001',
-  'http://localhost:3000'
+  ...(process.env.NODE_ENV !== 'production' ? ['http://localhost:3001', 'http://localhost:3000'] : [])
 ];
 
 // FRONTEND_URL 환경변수가 설정되어 있으면 추가 (Plesk 등)
