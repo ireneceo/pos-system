@@ -75,6 +75,22 @@ async function getScopeFilter(user, requestedRestaurantId) {
   return null;
 }
 
+// Helper: may this user read this manual? Same scope rule as the list (GET /).
+async function canViewManual(user, manual) {
+  if (user.role === 'System Admin') return true;
+  if (manual.author_id === user.id) return true;
+  if (manual.status !== 'published') return false;
+  const scope = await getScopeFilter(user, manual.restaurant_id || null);
+  if (!scope) return false;
+  return Object.entries(scope.filter).every(([key, want]) => {
+    const have = manual[key] == null ? null : Number(manual[key]);
+    if (want && typeof want === 'object' && Array.isArray(want[Op.in])) {
+      return have != null && want[Op.in].map(Number).includes(have);
+    }
+    return want == null ? have == null : have === Number(want);
+  });
+}
+
 // ============================================================================
 // Category endpoints
 // ============================================================================
@@ -265,7 +281,7 @@ router.get('/:id', authenticateToken, async (req, res) => {
       ]
     });
 
-    if (!manual) {
+    if (!manual || !(await canViewManual(req.user, manual))) {
       return res.status(404).json({ success: false, message: 'Work manual not found' });
     }
 
@@ -386,7 +402,7 @@ router.delete('/:id', authenticateToken, async (req, res) => {
 router.post('/copy/:id', authenticateToken, async (req, res) => {
   try {
     const source = await WorkManual.findByPk(req.params.id);
-    if (!source) {
+    if (!source || !(await canViewManual(req.user, source))) {
       return res.status(404).json({ success: false, message: 'Source manual not found' });
     }
 

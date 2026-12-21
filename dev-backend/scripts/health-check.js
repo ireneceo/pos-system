@@ -1971,6 +1971,32 @@ function defineSecurityTests({ customerToken, member, restId, adminToken }) {
     finally { if (t) await sequelize.query('DELETE FROM operation_tickets WHERE id = :id', { replacements: { id: t.id } }).catch(() => {}); }
   });
 
+  test('security', '업무 매뉴얼 상세·복사 — 범위 밖이면 404 · 같은 매장 200 (점검 amxwpssvd69-8)', async () => {
+    const { sequelize } = require('../config/database');
+    const { WorkManual } = require('../models');
+    const [[r]] = await sequelize.query('SELECT id, is_demo FROM restaurants WHERE id = 38');
+    const [[ra]] = await sequelize.query("SELECT id FROM users WHERE role = 'Restaurant Admin' AND restaurant_id = 38 AND is_active = 1 LIMIT 1");
+    const [[ow]] = await sequelize.query("SELECT id FROM users WHERE email = 'demo-owner@purplehere.com' LIMIT 1");
+    const [[sup]] = await sequelize.query("SELECT id FROM users WHERE email = 'demo-supplier@purplehere.com' LIMIT 1");
+    if (!r || !r.is_demo || !ra || !ow || !sup) { console.log(c.gray('      (건너뜀: 데모 매장 38 픽스처 없음)')); return true; }
+    const sign = (id) => ({ Authorization: `Bearer ${require('jsonwebtoken').sign({ userId: id }, process.env.JWT_SECRET, { expiresIn: '5m' })}` });
+    const fail = (m) => { console.log(c.gray(`      (${m})`)); return false; };
+    const made = [];
+    try {
+      const m = await WorkManual.create({ title: 'health-check', content: 'health-check', author_id: ra.id, author_name: 'hc', author_role: 'Restaurant Admin', restaurant_id: 38, status: 'published' });
+      made.push(m.id);
+      for (const [who, id] of [['관계 없는 공급업체', sup.id], ['다른 매장 오너', ow.id]]) {
+        const g = await request('GET', `/work-manuals/${m.id}`, null, sign(id)); if (g.status !== 404) return fail(`${who} 상세 ${g.status} (404 이어야)`);
+        const cp = await request('POST', `/work-manuals/copy/${m.id}`, {}, sign(id));
+        if (cp.body?.data?.id) made.push(cp.body.data.id);
+        if (cp.status === 201) return fail(`${who} 복사 201 (막혀야)`);
+      }
+      const g2 = await request('GET', `/work-manuals/${m.id}`, null, sign(ra.id)); if (g2.status !== 200) return fail(`같은 매장 상세 ${g2.status} (200 이어야)`);
+      return true;
+    } catch (e) { return fail(`예외: ${e.message}`); }
+    finally { if (made.length) await sequelize.query('DELETE FROM work_manuals WHERE id IN (:ids)', { replacements: { ids: made } }).catch(() => {}); }
+  });
+
   test('payment', '월 정산 매장의 손 청구서 — 낱개 결제 400 pay_via_soa · 정산서에 묶이면 상태 변경·삭제 400 in_soa', async () => {
     const { sequelize } = require('../config/database');
     const Invoice = require('../models/Invoice');
