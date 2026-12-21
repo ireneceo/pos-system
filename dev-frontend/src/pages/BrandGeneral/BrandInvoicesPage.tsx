@@ -1441,9 +1441,7 @@ const BrandInvoicesPage: React.FC = () => {
           <LocalActionButton onClick={() => handlePrintInvoice(invoice)} title="Print Invoice">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="6,9 6,2 18,2 18,9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
           </LocalActionButton>
-          <LocalActionButton variant="email" onClick={() => handleOpenEmailModal(invoice)} title="Email Invoice">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
-          </LocalActionButton>
+          {/* 받은 청구서엔 메일 보내기 없음 — 서버가 발행자만 보내게 함(점검 amxwpssvd69-3 · 2026-12-21 AI 테스트) */}
         </InvoiceActionButtons>
       );
     }
