@@ -1,5 +1,11 @@
 ## 현재 작업 상태
 
+### ✅ 완료: 정리 점검 amxwo1g419f-12 (옛 안내 문서) (작업방 ac89c84b · 2026-12-21) [Claude Code]
+- 커밋 85e71b151 «정리: 점검 amxwo1g419f-12» — 문서만 (README·SETUP·.claude.md · 요약 3개 → docs/archive/2025-11-old-summaries/)
+- 맨 위 /var/www 는 root 소유라 SETUP.md·.claude.md·README-LOW-MEMORY.md 는 옮기거나 지우지 못함 → 내용만 고침
+- 옮긴 3개 «참조 0»: git grep 0건(점검 기록·자동 배포 지문 .claude/deploy-manifest.json 제외) · package.json·crontab·PM2·배포/백업 스크립트 무참조
+- 운영 반영: 다음 배포 때 (문서라 동작 변화 없음) · Fable 안 씀 — 문서 정리
+
 ### ✅ 완료: 점검 amxwpssvd69-6 (보안) (작업방 7bc639bf · 2026-12-21) [Claude Code]
 - 커밋 7c0c6b2a3 «보안: 점검 amxwpssvd69-6 고침» — dev-frontend package.json·package-lock.json·public/tesseract/pdf.worker.min.js 만 (다른 방 미커밋 변경 안 섞음)
 - 화면 부품 5개 수정판으로(PDF 만들기 4.2.1 · 그 안 HTML 거르개 3.5.2 · 화면 이동 7.18.8 · 서버 요청 1.22.0 · PDF 읽기 5.5.207 — 6.x 대신 안전한 옛 5.x 로 고정, 워커 파일도 같은 판으로 바꿈) · 빌드 도구·시험 도구는 «개발용» 칸으로 옮김
