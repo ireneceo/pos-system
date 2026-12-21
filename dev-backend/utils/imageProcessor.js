@@ -115,17 +115,8 @@ async function processImage(base64Image, nameHint) {
 
     const filename = generateImageFilename(nameHint, 'product');
 
-    // SVG: 원본 그대로 저장 (리사이즈 불필요, 썸네일도 SVG 자체 사용)
-    if (mimeSubtype === 'svg+xml') {
-      const filepath = path.join(PRODUCTS_DIR, `${filename}.svg`);
-      await fs.writeFile(filepath, buffer);
-      const url = `/uploads/products/${filename}.svg`;
-      console.log(`processImage: SVG saved ${Math.round(buffer.length / 1024)}KB → ${url}`);
-      return { original: url, thumbnail: url, medium: url };
-    }
-
-    // PNG: 투명도 보존
-    if (mimeSubtype === 'png') {
+    // PNG: 투명도 보존 · SVG 도 PNG 로 바꿔 저장(그대로 두지 않음)
+    if (mimeSubtype === 'png' || mimeSubtype === 'svg+xml') {
       const originalPath = path.join(PRODUCTS_DIR, `${filename}.png`);
       const thumbnailPath = path.join(PRODUCTS_THUMB_DIR, `${filename}.png`);
 
@@ -381,12 +372,7 @@ async function saveImageToFile(base64Image, fixedFilename, options = {}) {
     const dir = `/var/www/uploads/${subdir}`;
     await fs.mkdir(dir, { recursive: true });
 
-    if (mimeSubtype === 'svg+xml' || mimeSubtype === 'svg') {
-      const filePath = path.join(dir, `${fixedFilename}.svg`);
-      await fs.writeFile(filePath, buffer);
-      return `/uploads/${subdir}/${fixedFilename}.svg`;
-    }
-
+    // SVG 도 아래에서 PNG 로 바뀐다(그대로 저장하지 않음)
     const processedBuffer = await sharp(buffer)
       .resize(maxWidth, maxHeight, { fit: 'inside', withoutEnlargement: true })
       .png({ quality })

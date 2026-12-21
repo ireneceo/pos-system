@@ -1997,6 +1997,32 @@ function defineSecurityTests({ customerToken, member, restId, adminToken }) {
     finally { if (made.length) await sequelize.query('DELETE FROM work_manuals WHERE id IN (:ids)', { replacements: { ids: made } }).catch(() => {}); }
   });
 
+  test('security', '그림 올리기 — SVG 는 PNG 로 바뀌어 저장 · 올린 파일 응답은 문서로 못 돎 (점검 amxwpssvd69-9)', async () => {
+    const { sequelize } = require('../config/database');
+    const [[ra]] = await sequelize.query("SELECT u.id FROM users u JOIN restaurants r ON r.id = u.restaurant_id WHERE u.role = 'Restaurant Admin' AND u.restaurant_id = 38 AND r.is_demo = 1 AND u.is_active = 1 LIMIT 1");
+    if (!ra) { console.log(c.gray('      (건너뜀: 데모 매장 38 픽스처 없음)')); return true; }
+    const auth = { Authorization: `Bearer ${require('jsonwebtoken').sign({ userId: ra.id }, process.env.JWT_SECRET, { expiresIn: '5m' })}` };
+    const fail = (m) => { console.log(c.gray(`      (${m})`)); return false; };
+    const fsp = require('fs').promises;
+    const made = [];
+    try {
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20" fill="#635BFF"/><script>void 0</script></svg>';
+      const up = await request('POST', '/upload/image', { image: `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}` }, auth);
+      const urls = [up.body?.data?.original, up.body?.data?.thumbnail, up.body?.data?.url].filter(Boolean);
+      urls.forEach((u) => made.push(u));
+      if (up.status !== 200 || !urls.length) return fail(`올리기 ${up.status}`);
+      if (urls.some((u) => !/\.png$/i.test(u))) return fail(`SVG 가 PNG 로 안 바뀜: ${urls.join(', ')}`);
+      const head = await fsp.readFile(`/var/www${urls[0]}`);
+      if (head.slice(1, 4).toString() !== 'PNG' || head.includes('<script')) return fail('저장된 파일이 PNG 가 아님');
+      const g = await request('GET', `/..${urls[0]}`);
+      const csp = String(g.headers?.['content-security-policy'] || '');
+      if (g.status !== 200 || !/sandbox/.test(csp) || !/default-src 'none'/.test(csp)) return fail(`올린 파일 응답 차단 머리말 없음 (${g.status} · ${csp || '없음'})`);
+      if (g.headers?.['x-content-type-options'] !== 'nosniff') return fail('nosniff 없음');
+      return true;
+    } catch (e) { return fail(`예외: ${e.message}`); }
+    finally { for (const u of new Set(made)) await fsp.unlink(`/var/www${u}`).catch(() => {}); }
+  });
+
   test('payment', '월 정산 매장의 손 청구서 — 낱개 결제 400 pay_via_soa · 정산서에 묶이면 상태 변경·삭제 400 in_soa', async () => {
     const { sequelize } = require('../config/database');
     const Invoice = require('../models/Invoice');

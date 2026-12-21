@@ -435,7 +435,14 @@ app.get('/api/health', (req, res) => {
 });
 
 // 정적 파일 서빙 (업로드된 이미지)
-app.use('/uploads', express.static('/var/www/uploads'));
+// 올린 파일은 문서로 열려도 아무것도 돌지 않게 막는다(PDF 는 브라우저 보기 창이 막히므로 빼고, 내용 종류 추측도 끔)
+app.use('/uploads', (req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  if (!/\.pdf$/i.test(req.path)) {
+    res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox");
+  }
+  next();
+}, express.static('/var/www/uploads'));
 
 // 루트 라우터 연결 (가장 먼저)
 app.use('/', indexRouter);

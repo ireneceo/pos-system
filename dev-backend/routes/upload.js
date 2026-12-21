@@ -48,20 +48,8 @@ async function saveImageFromBase64(base64Image, filename) {
   const base64Data = matches[2];
   const buffer = Buffer.from(base64Data, 'base64');
 
-  // SVG: 파일 그대로 저장 (sharp 변환 불필요)
-  if (mimeSubtype === 'svg+xml') {
-    const ext = 'svg';
-    const originalPath = path.join(UPLOAD_DIR, `${filename}.${ext}`);
-    await fs.writeFile(originalPath, buffer);
-    // SVG는 썸네일 생성 생략
-    return {
-      original: `/uploads/products/${filename}.${ext}`,
-      thumbnail: `/uploads/products/${filename}.${ext}`
-    };
-  }
-
-  // PNG: 투명 배경 유지
-  if (mimeSubtype === 'png') {
+  // PNG: 투명 배경 유지 · SVG 도 그대로 두지 않고 PNG 로 바꿔 저장한다(그림 안 글이 같은 주소에서 돌지 않게)
+  if (mimeSubtype === 'png' || mimeSubtype === 'svg+xml') {
     const originalPath = path.join(UPLOAD_DIR, `${filename}.png`);
     await sharp(buffer)
       .resize(IMAGE_SIZES.original.width, IMAGE_SIZES.original.height, {
