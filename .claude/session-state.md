@@ -2,6 +2,12 @@
 
 > 옛 끝난 기록(2026-10-31 이전 · 상황판이 읽는 «답 기다림»·«나중에»·«할 일» 절은 여기 그대로): `.claude/archive/session-state-to-2026-10.md` — 정리 점검 amxwo1g419f-15 (2026-12-21)
 
+### ✅ 완료: 점검 amxwshl2m8c-3 (보안) (작업방 a7bab8a9 · 2026-12-21) [Claude Code]
+- Irene 답 «권고대로»(② DB 백업까지) — 백업 폴더 /var/www/backups · /var/backups/dev-db 를 주인만 읽게(폴더 700 · 파일 go-rwx) · /개발완료 7단계와 scripts/backup-database.sh 에 umask 077·chmod 넣음
+- 확인: 두 폴더에서 다른 계정·그룹이 읽을 수 있는 것 108 → 0 · umask 시험 묶음 600·폴더 700 · 스크립트 문법 검사 통과 · DB 백업 스크립트 실제 실행은 안 함(운영 서버로 사본을 보내는 줄이 있어서) — 내일 04:00 정기 실행에서 새 파일이 600인지 다음 방이 한 번 보기
+- Fable 안 씀 — 권한만 바꾸는 작은 일
+- 운영 반영: 없음(개발서버 파일 권한·개발 절차만)
+
 ### ✅ 완료: 점검 amxwpssvd69-11 (보안) (작업방 888b0dac · 2026-12-21) [Claude Code]
 - 커밋 6c267d431 «보안: 점검 amxwpssvd69-11 고침» — routes/mobile-orders.js · utils/orderViewKey.js(새) · server.js(/api/orders 앞 한 줄만) · 화면 mobile/utils/orderViewKey.ts(새) + 손님 화면 5개(결제·QR·계좌이체·주문 추적·내 주문) · health-check security 1건 + S5·S6 검사 한 줄(이 방 덩어리만) · 🔒 인쇄 보호 파일 무접촉(print-guard 8/8)
 - 손님 영수증·추적 화면은 주문할 때 받은 «주문 열쇠» 또는 그 주문 회원 로그인으로만 열림 · 결제 증빙 다시 내기도 같은 규칙으로 묶음(같은 문제 · Fable 인정)

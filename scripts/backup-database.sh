@@ -2,6 +2,9 @@
 # 개발서버 DB 자동 백업 스크립트
 # 실행: 매일 새벽 4시
 
+# 백업 묶음은 주인만 읽게 만든다 (점검 amxwshl2m8c-3)
+umask 077
+
 # .env 파일에서 DB 정보 로드
 if [ -f "/var/www/dev-backend/.env" ]; then
     source <(grep -E "^DB_" /var/www/dev-backend/.env | sed 's/^/export /')
@@ -19,6 +22,7 @@ DATE=$(date +%Y-%m-%d)
 
 # 백업 디렉토리 생성
 mkdir -p $BACKUP_DIR/daily
+chmod 700 $BACKUP_DIR $BACKUP_DIR/daily
 mkdir -p /var/www/logs
 
 # 로그 파일
