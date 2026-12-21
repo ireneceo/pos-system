@@ -1,3 +1,5 @@
+> ⚠️ **보관 문서 (2026-12-21 정리 amxwo1g419f-12)** — 2025-11 기록이다. 옛 호스팅(Plesk·orderhere.wor-pro.com)·`app.js` 를 전제로 쓰였고 지금 구조와 다르다. 지금 구조는 `/var/www/CLAUDE.md`·`DEPLOYMENT.md` 를 본다(백엔드 시작 파일은 `server.js` 하나).
+
 # 데이터베이스 연결 안정성 개선 가이드
 
 ## 개요
