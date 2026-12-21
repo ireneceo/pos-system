@@ -1,5 +1,13 @@
 ## 현재 작업 상태
 
+### 🕓 나중에 — Fable 판정 대기: 점검 amxwpssvd69-9 (보안) (작업방 56e607b5 · 2026-12-21) [Claude Code]
+- 커밋 4a3fede6e «보안: 점검 amxwpssvd69-9 고침» — routes/upload.js · utils/imageProcessor.js · server.js(/uploads 응답 머리말 덩어리만) · health-check security 1건(이 방 덩어리만 올림) · 화면 파일·🔒 보호 파일 무접촉
+- 확인: security 148/148 · 고장주입 2가지(변환 되돌림 / 머리말 끔) 모두 새 검사 실패 → 원복 148/148 · verify-all 25/25 · print-guard 8/8
+- 무엇을 기다리나: Fable 검증 판정(이 방이 띄움 · 상황판 답 보류로 방이 멈춤) — Irene 가 정할 것은 없음
+- 판정이 오면: PASS → 이 절 ✅ 로 · 조건/FAIL → 지적대로 고치고 같은 검사·고장주입 다시
+- 알아 둘 것: 기존 logos/favicon.svg 는 Cloudflare 캐시(최대 4시간) 지난 뒤부터 새 머리말 · PDF 는 브라우저 보기 창 때문에 차단 머리말 제외(nosniff 만)
+- 운영 반영: 다음 배포 때
+
 ### ✅ 완료: 점검 amxwpssvd69-8 (보안) (작업방 edef8ff5 · 2026-12-21) [Claude Code]
 - 커밋 a1f499b86 «보안: 점검 amxwpssvd69-8 고침» — routes/work-manuals.js · health-check security 1건(이 방 덩어리만 올림) · 화면 파일·🔒 보호 파일 무접촉
 - 확인: security 147/147 · 고장주입(검사 끄면 새 검사만 실패) · print-guard 8/8 · verify-all 25/25
