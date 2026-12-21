@@ -1,5 +1,13 @@
 ## 현재 작업 상태
 
+### ✅ 완료: 점검 amxwpssvd69-8 (보안) (작업방 edef8ff5 · 2026-12-21) [Claude Code]
+- 커밋 a1f499b86 «보안: 점검 amxwpssvd69-8 고침» — routes/work-manuals.js · health-check security 1건(이 방 덩어리만 올림) · 화면 파일·🔒 보호 파일 무접촉
+- 확인: security 147/147 · 고장주입(검사 끄면 새 검사만 실패) · print-guard 8/8 · verify-all 25/25
+- Fable gate 조건부 PASS(마커 안 찍음 — 다른 방 미검증 변경 섞임)
+- 남은 일: 업무 매뉴얼 댓글 경로(routes/comments.js)도 같은 범위 판정 필요 — 다른 방 미커밋 변경과 겹쳐 손 안 댐 · 새 점검 항목으로
+- 따로 발견(옛 버그·보안 아님): Brand Manager 는 업무 매뉴얼 목록이 원래부터 500(범위 계산 함수 오류) — 기능 버그로 따로
+- 운영 반영: 다음 배포 때
+
 ### ✅ 완료: 점검 amxwpssvd69-7 (보안) (작업방 cae1c518 · 2026-12-21) [Claude Code]
 - 커밋 88f080bed «보안: 점검 amxwpssvd69-7 고침» — routes/operationTickets.js · health-check security 1건(이 방 덩어리만 올림) · 화면 파일 무접촉
 - 확인: security 146/146 · 고장주입(검사 끄면 새 검사만 실패) · verify-all 25/25
