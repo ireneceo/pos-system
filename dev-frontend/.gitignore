@@ -28,3 +28,6 @@ yarn-error.log*
 /httpdocs
 /build-temp
 *.tsbuildinfo
+
+# 버튼 점검 도구 실행 결과 — 다시 돌리면 새로 생김 (점검 amxwo1g419f-9 · 2026-12-21)
+/scripts/button-sweep/out/
