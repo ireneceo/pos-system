@@ -1,5 +1,12 @@
 ## 현재 작업 상태
 
+### ✅ 완료: 점검 amxwo1g419f-10 — .claude 일회성 운영 실행 스크립트 정리 (작업방 d4af6e3f · 2026-12-21) [Claude Code]
+- 커밋 355a107f6 «정리: 점검 amxwo1g419f-10» — 삭제 10: run-approved-returns-read · run-brand13-after-push-check · run-brand13-why-check · run-inv830-predeploy-read · run-kdine-noodle-menu(운영 쓰기) · run-kdine-noodle-read · run-store28-address(운영 쓰기) · run-store28-read · run-store28-sync(운영 쓰기) · evidence-20261022-owner-supplier-test.js
+- 옮김: .claude/wip/ → .claude/archive/seller-delivery-zones-20261007/ (+README) — Fable 판정·게이트 기록이 가리켜 지우지 않음 · 그 두 기록·작업기록 4887줄 링크 고침
+- 참조 0: git grep(점검 파일·deploy-manifest·settings.local 제외) — 0 이거나 작업기록의 끝난·(이전) 절만 · crontab · PM2 · nginx · deploy-to-production.sh · package.json 0
+- 남김: run-close-auto-reports.sh(개발시작.md 절차가 씀) · run-kdine-set-options-read.sh(작업기록 «답 기다림 (2026-11-10)» 이 아직 열려 있음)
+- Irene 판단(안 건드림): 같은 폴더 oneoff-*.js 18개(지운 run-*.sh 가 부르던 운영 읽기/쓰기 본체 · 점검 10번 목록 밖)
+
 ### ✅ 완료: 점검 amxwo1g419f-9 — 버튼 점검 도구 실행 결과(out/) git 추적 빼기 (작업방 380bd460 · 2026-12-21) [Claude Code]
 - 커밋 9a1fa9056 «정리: 점검 amxwo1g419f-9» — dev-frontend/scripts/button-sweep/out/ 35파일(2.6MB · 2026-09-13 실행 결과) `git rm --cached` · dev-frontend/.gitignore 에 `/scripts/button-sweep/out/`
 - 디스크 파일은 그대로(35개) · 도구(click.js·collect.js)는 out/ 에 쓰기만 하고 읽지 않음(mkdir 로 다시 만듦)
