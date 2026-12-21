@@ -2,6 +2,11 @@
 
 > 옛 끝난 기록(2026-10-31 이전 · 상황판이 읽는 «답 기다림»·«나중에»·«할 일» 절은 여기 그대로): `.claude/archive/session-state-to-2026-10.md` — 정리 점검 amxwo1g419f-15 (2026-12-21)
 
+### ✅ 완료: 점검 amxwpssvd69-18 (보안 · 데스크톱 POS 앱 부품) (작업방 e5103916 · 2026-12-21) [Claude Code]
+- 커밋 aff27fbcf «보안: 점검 amxwpssvd69-18 고침» — desktop-pos/package-lock.json 만(부품 판 올림 · 코드 무접촉)
+- 확인: 앱 부품 점검 높음 1→0 · 보통 2 남음(업데이트 부품이 판을 묶어 둠 — 그 부품 새 판 때 같이) · 부품 목록 정상·불러오기 정상 · 앱 빌드는 안 함(다음 앱 빌드 때 반영)
+- Fable 안 씀 — 부품 판 올림만 · 운영 반영: 다음 데스크톱 앱 빌드 때
+
 ### ⏸ 답 기다림: 점검 amxwpssvd69-13 (보안 · 비회원 손님 범위) (작업방 d86f99f4 · 2026-12-21) [Claude Code]
 - 무엇: 비회원 손님(전화번호만 등록)이 할 수 있는 일을 줄일지 · 왜: 정책 판단(점검 등급 «판단») · Fable 권고 ②(비회원은 새 예약·주문만, 지난 주문·포인트 보기·정보 고치기는 회원만 · 문자 인증은 포인트가 쌓일 때 다시 판단)
 - 답이 오면: ②면 customers-auth.js(/auth·/register)·customers-self.js 범위 줄이기 + /register 횟수 제한 · 구현 전 PaymentPage 비회원 포인트 흐름·signCustomerToken 안 종류 구분 확인 · 끝나면 Fable gate 1회
