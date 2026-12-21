@@ -749,10 +749,10 @@ module.exports = {
 
 ## 14. 관련 문서
 
-- [DEVELOPMENT_PLAN.md](/DEVELOPMENT_PLAN.md) - 전체 개발 현황
-- [MEMBERSHIP_SYSTEM_PLAN.md](/docs/MEMBERSHIP_SYSTEM_PLAN.md) - 멤버십/포인트 시스템
-- [PURCHASE_ORDER_SYSTEM.md](/docs/PURCHASE_ORDER_SYSTEM.md) - Phase 4 Purchase Order (다음 개발)
-- [KITCHEN_DISPLAY_RULES.md](/docs/KITCHEN_DISPLAY_RULES.md) - KDS PIN 로그인 (이 문서 § 7 Order Action History 와 연동)
+- [DEVELOPMENT_PLAN.md](../DEVELOPMENT_PLAN.md) - 전체 개발 현황
+- [MEMBERSHIP_SYSTEM_PLAN.md](./MEMBERSHIP_SYSTEM_PLAN.md) - 멤버십/포인트 시스템
+- [PURCHASE_ORDER_SYSTEM.md](./PURCHASE_ORDER_SYSTEM.md) - Phase 4 Purchase Order (다음 개발)
+- [KITCHEN_DISPLAY_RULES.md](./KITCHEN_DISPLAY_RULES.md) - KDS PIN 로그인 (이 문서 § 7 Order Action History 와 연동)
 
 ---
 

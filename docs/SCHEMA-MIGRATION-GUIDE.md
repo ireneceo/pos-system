@@ -357,9 +357,8 @@ const models = { User, Product, Customer /* ... */ };
 
 ## 📚 관련 문서
 
-- [WORKFLOW-GUIDE.md](./WORKFLOW-GUIDE.md) - 전체 워크플로우
-- [DEPLOYMENT-GUIDE.md](./DEPLOYMENT-GUIDE.md) - 배포 가이드
-- [DEPLOYMENT-SUMMARY.md](./DEPLOYMENT-SUMMARY.md) - 배포 요약
+- [DEPLOYMENT.md](../DEPLOYMENT.md) - 배포 가이드
+- [DEPLOY_RECORDS.md](./DEPLOY_RECORDS.md) - 배포 기록
 
 ---
 

@@ -382,7 +382,7 @@ const fetchPaymentMethods = async (currency, issuerType, issuerId) => {
 - Brand General: `issuer_type: 'brand'`이고 자기 brand가 발행한 것만
 - Foodcourt General: `issuer_type: 'foodcourt'`이고 자기 foodcourt가 발행한 것만
 
-**상태 변경(PATCH `/:id/status`) · 수정(PUT `/:id`) · 삭제(DELETE `/:id`)** — 2026-10-07 Fable 판정 [1](`.claude/fable-verdict-20261007-invoice-payer.md`):
+**상태 변경(PATCH `/:id/status`) · 수정(PUT `/:id`) · 삭제(DELETE `/:id`)** — 2026-10-07 Fable 판정 [1](../.claude/fable-verdict-20261007-invoice-payer.md):
 - **발행한 쪽(`userCanAccessEntity(issuer)`)과 System Admin 만.** 낼 쪽(매장 관리자·직원·오너)은 **0원 청구서를 paid 로 확정하는 것만**(09-14 예외 — 매장 결제면 매장 칸, 없으면 payer_id 로 매장 접근 판정 · brand_manager/foodcourt_manager/restaurant_owner 는 사람 번호 본인).
 - 예전엔 PATCH 에 «매장 접근» 분기가 있어 낼 매장이 금액 있는 자기 청구서(정산서면 묶인 청구서 전부)를 paid·cancelled·draft 로 바꿀 수 있었고, PUT 에 낼 매장 분기가 있었고, **DELETE 는 주인 검사가 없었다**(로그인만 되면 영구 삭제). 낼 쪽이 돈 있는 청구서를 끝내는 길은 결제 제출 → 발행자 확인뿐이다.
 - 영구 검사: `health-check --category=invoice-boundary` ①~⑦(고장주입 4종 반증).

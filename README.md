@@ -145,7 +145,7 @@ REACT_APP_API_URL=/api
 
 ## 🔄 Backup & Restore
 
-See [BACKUP.md](BACKUP.md) for detailed backup procedures.
+See [Server Backup Guide](docs/SERVER_BACKUP_GUIDE.md) for detailed backup procedures.
 
 Quick backup:
 ```bash
@@ -154,10 +154,9 @@ Quick backup:
 
 ## 📚 Documentation
 
-- [API Documentation](docs/API.md)
-- [Database Schema](docs/DATABASE.md)
-- [Deployment Guide](docs/DEPLOYMENT.md)
-- [Backup Procedures](BACKUP.md)
+- [Deployment Guide](DEPLOYMENT.md)
+- [Schema Migration Guide](docs/SCHEMA-MIGRATION-GUIDE.md)
+- [Backup Procedures](docs/SERVER_BACKUP_GUIDE.md)
 
 ## 🛠️ Development
 
