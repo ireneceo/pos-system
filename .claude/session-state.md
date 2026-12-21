@@ -1,5 +1,11 @@
 ## 현재 작업 상태
 
+### ✅ 완료: 점검 amxwo1g419f-5 — dev-backend 맨 위 옛 스크립트·죽은 로그인 코드·옛 사본 정리 (작업방 b669ff1a · 2026-12-21) [Claude Code]
+- 커밋 c855f9522 «정리: 점검 amxwo1g419f-5» — 25파일 삭제(한 번 쓰고 만 스크립트 19 · app.js.LEGACY · server.js.disabled · cookies.txt · ci-workflow.yml.template · api/auth.js · controllers/authController.js)
+- 참조 0: git grep(.claude/deploy-manifest.json 지문 목록만 · api/auth.js 는 controllers 만 부르고 아무도 안 부름) · package.json scripts 0 · crontab 0 · PM2 0 · nginx 0 · deploy-to-production.sh 0
+- 남김: db.js · seed-demo-data.js · sync-database.js · sync-seed-data.js · compare-schema.js · migrate-2026-03-18.js · create-system-admin.js · reset-password.js(수동 복구용)
+- 확인: pm2 restart 후 health-check 593/593 · verify-all 25/25
+
 ### ✅ 완료: 점검 amxwo1g419f-4 — 옛 배포·실행 스크립트 정리 (작업방 87c9692f · 2026-12-21) [Claude Code]
 - 커밋 5fe9ff9c6 «정리: 점검 amxwo1g419f-4» — 삭제 6: dev-frontend/deploy.sh · build-low-memory.sh · dev-backend/deploy-production.sh · init-production-db.sh · start-all.sh · start-dev.sh + package.json build:prod·deploy 줄
 - 남김: dev-backend/restart-dev.sh (dev-backend/README.md 재시작 안내 · 07-23 고침 — 점검의 «참조 0» 이 틀림)
