@@ -1,5 +1,12 @@
 ## 현재 작업 상태
 
+### ✅ 완료: 점검 amxwpssvd69-7 (보안) (작업방 cae1c518 · 2026-12-21) [Claude Code]
+- 커밋 88f080bed «보안: 점검 amxwpssvd69-7 고침» — routes/operationTickets.js · health-check security 1건(이 방 덩어리만 올림) · 화면 파일 무접촉
+- 확인: security 146/146 · 고장주입(검사 끄면 새 검사만 실패) · verify-all 25/25
+- Fable gate PASS(7번 범위 한정 · 마커 안 찍음 — 다른 방 미검증 변경 섞임)
+- 남은 일: 같은 운영 문의 화면의 목록·통계 경로도 범위 판정을 같은 기준으로 바꿔야 함(Fable 지적 · 점검 기록 7절 끝에 적음) — 새 점검 항목으로
+- 운영 반영: 다음 배포 때
+
 ### ✅ 완료: 정리 점검 amxwo1g419f-12 (옛 안내 문서) (작업방 ac89c84b · 2026-12-21) [Claude Code]
 - 커밋 85e71b151 «정리: 점검 amxwo1g419f-12» — 문서만 (README·SETUP·.claude.md · 요약 3개 → docs/archive/2025-11-old-summaries/)
 - 맨 위 /var/www 는 root 소유라 SETUP.md·.claude.md·README-LOW-MEMORY.md 는 옮기거나 지우지 못함 → 내용만 고침
