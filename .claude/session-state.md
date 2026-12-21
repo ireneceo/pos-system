@@ -1,5 +1,31 @@
 ## 현재 작업 상태
 
+### ✅ 완료: 점검 amxwpssvd69-6 (보안) (작업방 7bc639bf · 2026-12-21) [Claude Code]
+- 커밋 7c0c6b2a3 «보안: 점검 amxwpssvd69-6 고침» — dev-frontend package.json·package-lock.json·public/tesseract/pdf.worker.min.js 만 (다른 방 미커밋 변경 안 섞음)
+- 화면 부품 5개 수정판으로(PDF 만들기 4.2.1 · 그 안 HTML 거르개 3.5.2 · 화면 이동 7.18.8 · 서버 요청 1.22.0 · PDF 읽기 5.5.207 — 6.x 대신 안전한 옛 5.x 로 고정, 워커 파일도 같은 판으로 바꿈) · 빌드 도구·시험 도구는 «개발용» 칸으로 옮김
+- 화면 감사: 심각 6·높음 41 → 심각 0·높음 1·보통 5 (남은 높음 1 = 화면 꾸밈 부품(styled-components) 안쪽 — 모든 화면이 쓰는 부품이라 이번에 안 올림)
+- 확인: build:dev 성공 · 실브라우저 데모 매장 38 청구서 PDF 내려받기 정상 + 내려받은 PDF 를 서버 워커로 읽기 정상(판 일치 · 콘솔 오류 0) · verify-all --full 26/26(실브라우저 mount sweep 포함)
+- Fable 안 씀 — 부품 판 올리기라 기계 검사로 갈림 · 운영 반영: 다음 배포 때
+- 다음 할 일(나중에): 화면 꾸밈 부품·번역 부품 판 올리기(보통/높음 1) 따로 점검
+- /개발완료: DEVELOPMENT_PLAN·CHANGELOG·progress 기록 · 백업 갱신 · 푸시 안 함(앞선 방들과 같음)
+
+### ⏸ 답 기다림: 점검 amxwpssvd69-5 남은 두 묶음 큰 버전 올리기 (작업방 95ed6240 · 2026-12-21) [Claude Code]
+- 한 것(미커밋): dev-backend 의존성 큰 버전 안 바뀌는 수정만 적용(package-lock.json 만 바뀜 · package.json 그대로) — 심각 1·높음 14 → 높음 2·보통 2. 시험 도구도 다시 깔림(빠진 것 0) · dev-backend 재시작 뒤 health 200. 원본 사본: 작업방 tmp/package(-lock).json
+- 남은 높음 2: 메일 보내는 부품(7→10 큰 버전) · 이미지 처리 부품(0.34→0.35). 둘 다 Node 20 이상 필요 — 운영 서버 Node 버전은 아직 확인 못 함. 보통 1(uuid)은 sequelize 가 끌어와 수정판 없음
+- 왜 묻나: 두 부품을 올리면 다음 배포 때 운영에서 메일 발송·사진 올리기가 바뀐다 — 운영 Node 버전 확인과 Irene 결정 필요
+- 답이 오면: «올림» → 운영 Node 버전 읽기 확인 → 두 부품 하나씩 올림 → 메일(메일 가드 시험 모드)·사진 올리기 실호출 · verify-all · 커밋 «보안: 점검 amxwpssvd69-5 고침» · 점검 기록 5절 끝 «고침» 줄 / «이번엔 안 올림» → 지금 수정만 verify-all·소켓·로그인 확인 뒤 커밋, 두 부품은 [남은 일]
+- 다음 할 일(답과 무관): 지금 수정분 verify-all · 소켓 연결·로그인 속도 제한 실호출 확인 (아직 안 함)
+
+### ⏸ 답 기다림: 점검 amxwpssvd69-4 남은 범위 (작업방 8c6fa3c5 · 2026-12-21) [Claude Code]
+- 무엇: 데모 계정에도 인쇄 서명을 줄지 — Fable 권고 = 데모 계정은 주지 않고(데모 시연 PC 는 «허용?» 창이 뜸) 서명 요청에 계정 번호 기록
+- 왜: 데모 시연 PC 인쇄 동작이 바뀌는 일이라 Irene 확인 필요 (판정문 .claude/fable-gate-20261221-amxwpssvd69-4.md)
+- 답이 오면: «예» → routes/qz-tray.js 에 데모 계정 거절 + 기록 · health-check 새 검사에 데모 갈래 추가 · 고장주입 · Fable 검증 / «아니오» → 지금 상태로 닫음
+
+### ✅ 완료(조건부): 점검 amxwpssvd69-4 (보안) (작업방 8c6fa3c5 · 2026-12-21) [Claude Code]
+- 커밋 909399e7c «보안: 점검 amxwpssvd69-4 고침» — routes/qz-tray.js · health-check security 1건(이 방 덩어리만 올림) · 화면 파일·🔒 인쇄 보호 파일 무접촉(공용 요청 층이 로그인을 이미 붙임)
+- 확인: 새 검사 통과 · 고장주입 2가지 모두 잡음 · 실브라우저 로그인 없음 401·있음 200 · health-check 597/597 · print-guard 8/8
+- Fable gate 조건부 PASS(마커 안 찍음 — 다른 방 미검증 변경 섞임·조건 남음) · 확인 못 함: 실제 매장 프린터 종이 출력 · 운영 반영: 다음 배포 때(실프린터 확인 뒤)
+
 ### ✅ 완료: 점검 amxwpssvd69-3 (보안) (작업방 35b1c8bf · 2026-12-21) [Claude Code]
 - 커밋 9d062fd6c «보안: 점검 amxwpssvd69-3 고침» — 청구서 메일 보내기 (routes/invoices-crud.js · health-check security 1건 추가 · 이 방 덩어리만 올림)
 - 확인: security 144/144 · 고친 것 끄면 새 검사 실패(고장주입) · print-guard 8/8 · 전체 health-check 의 inventory 1건 실패 → 다시 돌리니 150/150(이번 변경과 무관)
@@ -80,11 +106,11 @@
 - `git worktree remove` 로 crazy-carson·charming-tharp(각 86MB · 변경·무시 파일 0 · 두 가지 모두 HEAD 에 합쳐져 있음) 정리 · 가지 claude/* 둘은 남김
 - 참조 0: 코드·스크립트 grep(점검 파일·.gitignore 만) · crontab 0 · PM2 0 · nginx 0
 
-### 답 기다림: 점검 amxwo1g419f-1 — 개인 로컬 설정 파일(.claude/settings.local.json) git 추적 빼기 (작업방 b32974f0 · 2026-12-21) [Claude Code]
-- 지금 상태(확인함): 파일이 아직 git 에 올라가 있음 · .gitignore 에 규칙 없음 · 파일 139KB 디스크에 있음. 이 방은 파일을 하나도 안 바꿈
-- 무엇을: «참조 0» 확인용 읽기 명령(코드·배포 스크립트 grep + crontab -l)이 허락 창에서 멈춰 실행 안 함
-- 정할 것: ① git 추적만 빼기(`git rm --cached` + .gitignore 한 줄 · 파일은 디스크에 그대로라 허용 목록·훅 동작 그대로) ② ① + 과거 기록에서도 지우기(기록 다시 쓰기·강제 push — 토큰은 이미 만료) ③ 그대로 두기
-- 답이 오면: ①이면 참조 grep 다시(읽기) → .gitignore 에 이 줄만 추가(다른 방이 고친 «plans/q*.md» 줄은 커밋에 섞지 않음) → 커밋 «정리: 점검 amxwo1g419f-1» → 점검 파일 1절 끝에 «고침: <해시> · 날짜»
+### ✅ 완료: 점검 amxwo1g419f-1 — 개인 로컬 설정 파일(.claude/settings.local.json) git 추적 빼기 (작업방 b32974f0 · 2026-12-21) [Claude Code]
+- Irene 답 «권고대로 ① git 추적만 빼기 · 과거 기록 다시 쓰기·강제 push 안 함»
+- 커밋 15e62e351 «정리: 점검 amxwo1g419f-1» — git rm --cached + .gitignore 한 줄(다른 방의 «plans/q*.md» 미커밋 줄은 안 섞음 · 그대로 남음)
+- 확인: git ls-files 빈 결과 · git check-ignore 가 .gitignore:99 규칙 표시 · 파일 139KB 디스크에 그대로(허용 목록·훅 동작 변화 없음) · 참조: git grep 코드·스크립트 0건(문서만) · crontab 은 읽지 않음(허락 창)
+- 과거 기록엔 남음(Irene 결정 · 토큰 모두 만료) · push 안 함 · Fable 안 씀 — 커밋 하나로 되돌릴 수 있는 정리
 
 ### ✅ 완료(확인만 · 코드 변경 0): AI 테스트 — 브랜드 Performance 숫자(130d6d85) (작업방 45a142c3 · 2026-12-20) [Claude Code]
 - 개발(as=brand) 데스크탑·휴대폰(크롬 아이폰 흉내 · 사파리 아님): 숫자 칸 10개·매장 카드 정상 · Today 눌러도 오류 0
