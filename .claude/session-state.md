@@ -1,5 +1,15 @@
 ## 현재 작업 상태
 
+### ✅ 완료: 점검 amxwpssvd69-11 (보안) (작업방 888b0dac · 2026-12-21) [Claude Code]
+- 커밋 6c267d431 «보안: 점검 amxwpssvd69-11 고침» — routes/mobile-orders.js · utils/orderViewKey.js(새) · server.js(/api/orders 앞 한 줄만) · 화면 mobile/utils/orderViewKey.ts(새) + 손님 화면 5개(결제·QR·계좌이체·주문 추적·내 주문) · health-check security 1건 + S5·S6 검사 한 줄(이 방 덩어리만) · 🔒 인쇄 보호 파일 무접촉(print-guard 8/8)
+- 손님 영수증·추적 화면은 주문할 때 받은 «주문 열쇠» 또는 그 주문 회원 로그인으로만 열림 · 결제 증빙 다시 내기도 같은 규칙으로 묶음(같은 문제 · Fable 인정)
+- 확인: security 149/149 · 고장주입(잠금 끄면 새 검사만 실패) · 실브라우저 추적 화면·내 주문 목록 열림 / 열쇠 없는 기기 «not found» · 회원 본인 200·다른 회원 404 · build:dev 성공 · verify-all --full 통과
+- Fable gate 조건부 PASS(조건: verify-all --full 통과 · 배포 전환 영향 보고) · 마커 안 찍음(다른 방 미검증 변경 섞임)
+- 배포 전환 영향: 배포 순간 옛 화면으로 주문한 비회원·배포 전 비회원 주문은 추적 화면이 «Order not found»(주문 접수는 정상) — 영업시간 밖 배포 권고(Fable)
+- 따로 발견(이 건과 무관): mysql2 3.27(점검 5번) 뒤로 MySQL 재시작 후 백엔드 재시작하면 DB 로그인이 막힘(PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED). 개발은 mysql 클라이언트로 한 번 로그인해 복구(코드·설정 변경 없음). **운영 배포 때 백엔드 재시작 뒤 같은 일이 생기면 매장 전체 멈춤 — 배포 전에 판단 필요**
+- 다음 할 일: 위 mysql2 함정 배포 전 판단 · 번호만 받는 다른 공개 결제 주소(/api/orders/:id/…)는 점검 11 범위 밖 — 확인 안 함
+- 운영 반영: 다음 배포 때
+
 ### ✅ 완료: 점검 amxwpssvd69-9 (보안) (작업방 56e607b5 · 2026-12-21) [Claude Code]
 - 커밋 4a3fede6e «보안: 점검 amxwpssvd69-9 고침» — routes/upload.js · utils/imageProcessor.js · server.js(/uploads 응답 머리말 덩어리만) · health-check security 1건(이 방 덩어리만 올림) · 화면 파일·🔒 보호 파일 무접촉
 - 확인: security 148/148 · 고장주입 2가지 모두 새 검사 실패 → 원복 148/148 · verify-all 25/25 · print-guard 8/8
