@@ -12,7 +12,7 @@ const path = require('path');
 const fs = require('fs').promises;
 const sharp = require('sharp');
 const multer = require('multer');
-const { authenticateToken } = require('../middleware/auth');
+const { authenticateToken, requireRole } = require('../middleware/auth');
 const crypto = require('crypto');
 
 // 업로드 디렉토리 설정
@@ -156,15 +156,42 @@ router.post('/image', authenticateToken, async (req, res) => {
   }
 });
 
+// 올린 그림 주소가 들어가는 알려진 칸 — 지우기 전 «아직 쓰는가» 대조용 (설정 묶음(JSON) 안 칸은 대조 밖 · 그래서 시스템 관리자만)
+const IMAGE_REF_COLUMNS = [
+  ['products', ['image', 'image_thumbnail']],
+  ['brand_menus', ['image_url']],
+  ['brand_menu_categories', ['image_url']],
+  ['brand_products', ['image_url']],
+  ['foodcourt_products', ['image_url', 'image_thumbnail']],
+  ['supplier_products', ['image_url', 'image_thumbnail']],
+  ['system_products', ['image_url']],
+  ['general_stock', ['image_url']],
+  ['ingredients', ['image_url']],
+  ['product_ingredients', ['image_url']],
+  ['product_recipes', ['image']],
+  ['recipes', ['image']],
+  ['menu_reference_photos', ['image_url', 'thumbnail_url']],
+  ['restaurants', ['logo_url']],
+  ['brands', ['logo_url']],
+  ['foodcourts', ['logo_url']],
+  ['supplier_companies', ['logo_url']],
+  ['foodcourt_floor_plans', ['image_url']],
+  ['company_settings', ['logo', 'brand_logo', 'company_logo', 'og_image_url']],
+  ['site_settings', ['brand_logo_url', 'og_image_url']],
+  ['contents', ['og_image_url']],
+  ['orders', ['order_items']], // 지난 주문 스냅샷
+];
+
 /**
  * DELETE /api/upload/image
  * 이미지 삭제
  */
-router.delete('/image', authenticateToken, async (req, res) => {
+// 화면에서 부르는 곳 없음 — 시스템 관리자만 · 아직 쓰는 그림은 안 지움 (점검 amxwpssvd69-10)
+router.delete('/image', authenticateToken, requireRole('System Admin'), async (req, res) => {
   try {
     const { url } = req.body;
 
-    if (!url || !url.startsWith('/uploads/products/')) {
+    if (!url || typeof url !== 'string' || !url.startsWith('/uploads/products/')) {
       return res.status(400).json({
         success: false,
         message: 'Invalid image URL'
@@ -173,6 +200,21 @@ router.delete('/image', authenticateToken, async (req, res) => {
 
     // 파일명 추출
     const filename = path.basename(url);
+
+    // 알려진 그림 칸에서 아직 쓰는 그림이면 지우지 않는다 (올리기 부품이 여러 화면 공용)
+    const { sequelize } = require('../config/database');
+    const pat = `%/uploads/products/%${filename.replace(/[\\%_]/g, '\\$&')}%`;
+    for (const [table, cols] of IMAGE_REF_COLUMNS) {
+      try {
+        const where = cols.map((col) => `\`${col}\` LIKE :pat`).join(' OR ');
+        const [[row]] = await sequelize.query(`SELECT 1 AS hit FROM \`${table}\` WHERE ${where} LIMIT 1`, { replacements: { pat } });
+        if (row) {
+          return res.status(409).json({ success: false, message: 'Image is still in use' });
+        }
+      } catch (e) {
+        if (!/doesn't exist|Unknown column/i.test(e.message)) throw e;
+      }
+    }
     const originalPath = path.join(UPLOAD_DIR, filename);
     const thumbnailPath = path.join(THUMBNAIL_DIR, filename);
 

@@ -2209,6 +2209,42 @@ function defineSecurityTests({ customerToken, member, restId, adminToken }) {
     finally { for (const u of new Set(made)) await fsp.unlink(`/var/www${u}`).catch(() => {}); }
   });
 
+  test('security', '상품 그림 지우기 — 시스템 관리자만 · 아직 쓰는 그림은 안 지움 (점검 amxwpssvd69-10)', async () => {
+    const { sequelize } = require('../config/database');
+    const [[ra]] = await sequelize.query("SELECT u.id FROM users u JOIN restaurants r ON r.id = u.restaurant_id WHERE u.role = 'Restaurant Admin' AND u.restaurant_id = 38 AND r.is_demo = 1 AND u.is_active = 1 LIMIT 1");
+    const [[sa]] = await sequelize.query("SELECT id FROM users WHERE role = 'System Admin' AND is_active = 1 LIMIT 1");
+    const [[pr]] = await sequelize.query('SELECT id, image, image_thumbnail FROM products WHERE restaurant_id = 38 LIMIT 1');
+    if (!ra || !sa || !pr) { console.log(c.gray('      (건너뜀: 데모 매장 38·시스템 관리자 픽스처 없음)')); return true; }
+    const sign = (id) => ({ Authorization: `Bearer ${require('jsonwebtoken').sign({ userId: id }, process.env.JWT_SECRET, { expiresIn: '5m' })}` });
+    const fail = (m) => { console.log(c.gray(`      (${m})`)); return false; };
+    const fsp = require('fs').promises;
+    const exists = (u) => fsp.access(`/var/www${u}`).then(() => true, () => false);
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const made = [];
+    let restore = false;
+    try {
+      const up = await request('POST', '/upload/image', { image: png }, sign(ra.id));
+      const o = up.body?.data?.original; const t = up.body?.data?.thumbnail;
+      [o, t].filter(Boolean).forEach((u) => made.push(u));
+      if (up.status !== 200 || !o) return fail(`올리기 ${up.status}`);
+      const d1 = await request('DELETE', '/upload/image', { url: o }, sign(ra.id));
+      if (d1.status !== 403) return fail(`매장 관리자 지우기 ${d1.status} (403 이어야)`);
+      if (!(await exists(o))) return fail('막혔는데 파일이 지워짐');
+      await sequelize.query('UPDATE products SET image = :o WHERE id = :id', { replacements: { o, id: pr.id } }); restore = true;
+      const d2 = await request('DELETE', '/upload/image', { url: o }, sign(sa.id));
+      if (d2.status !== 409) return fail(`쓰는 그림 지우기 ${d2.status} (409 이어야)`);
+      if (!(await exists(o))) return fail('쓰는 그림 파일이 지워짐');
+      await sequelize.query('UPDATE products SET image = :img WHERE id = :id', { replacements: { img: pr.image, id: pr.id } }); restore = false;
+      const d3 = await request('DELETE', '/upload/image', { url: o }, sign(sa.id));
+      if (d3.status !== 200 || (await exists(o))) return fail(`안 쓰는 그림 지우기 ${d3.status} (200·파일 없어져야)`);
+      return true;
+    } catch (e) { return fail(`예외: ${e.message}`); }
+    finally {
+      if (restore) await sequelize.query('UPDATE products SET image = :img WHERE id = :id', { replacements: { img: pr.image, id: pr.id } }).catch(() => {});
+      for (const u of new Set(made)) await fsp.unlink(`/var/www${u}`).catch(() => {});
+    }
+  });
+
   test('payment', '월 정산 매장의 손 청구서 — 낱개 결제 400 pay_via_soa · 정산서에 묶이면 상태 변경·삭제 400 in_soa', async () => {
     const { sequelize } = require('../config/database');
     const Invoice = require('../models/Invoice');
