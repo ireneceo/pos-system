@@ -1,5 +1,12 @@
 ## 현재 작업 상태
 
+### ✅ 완료: 점검 amxwo1g419f-4 — 옛 배포·실행 스크립트 정리 (작업방 87c9692f · 2026-12-21) [Claude Code]
+- 커밋 5fe9ff9c6 «정리: 점검 amxwo1g419f-4» — 삭제 6: dev-frontend/deploy.sh · build-low-memory.sh · dev-backend/deploy-production.sh · init-production-db.sh · start-all.sh · start-dev.sh + package.json build:prod·deploy 줄
+- 남김: dev-backend/restart-dev.sh (dev-backend/README.md 재시작 안내 · 07-23 고침 — 점검의 «참조 0» 이 틀림)
+- 참조 0: git grep(deploy-manifest.json 지문 목록·settings.local.json 옛 허용 줄만) · crontab 0 · PM2 0 · nginx 0 · deploy-to-production.sh 0
+- 문서: .claude.md·commands/dev-start.md·개발시작.md 의 deploy-production.sh → deploy-to-production.sh · README-LOW-MEMORY.md 는 /var/www 가 root 소유라 옮기지 못해 «옛 문서» 표시
+- 안 건드림(Irene 판단): DEPLOYMENT.md·docs/SCHEMA-MIGRATION-GUIDE.md·BUILD_TROUBLESHOOTING.md 의 옛 /var/www/deploy-production.sh 줄 · DEPLOYMENT.md 8줄에 sudo 비밀번호가 글로 적혀 있음
+
 ### ✅ 완료: 점검 amxwo1g419f-3 — 옛 빌드 결과물·타입검사 캐시 git 추적 빼기 (작업방 4acf7b00 · 2026-12-21) [Claude Code]
 - 커밋 63e44eaa6 «정리: 점검 amxwo1g419f-3» — dev-frontend/httpdocs(12) · build-temp(6) · .verify-types/tsconfig.verify.tsbuildinfo 삭제 + dev-frontend/.gitignore 3줄
 - .verify-types 의 .d.ts 2개는 tsconfig.verify.json 이 쓰므로 남김 · 참조 0: grep(deploy.sh 는 /var/www/vhosts/… 다른 경로) · crontab · PM2 · nginx
