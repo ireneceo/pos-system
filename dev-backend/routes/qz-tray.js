@@ -81,13 +81,19 @@ router.get('/certificate/download', (req, res) => {
  * accepts the signed request silently — no per-print "Allow?" prompt, and the
  * "remember" checkbox becomes enabled.
  *
- * Body: arbitrary text (whatever QZ Tray asked us to sign).
+ * Body: the SHA-256 hex digest QZ Tray asks us to sign (64 hex chars). Login required.
  * Response: base64 signature, text/plain. QZ Tray verifies this against the
  *           public cert it has on disk.
  */
-router.post('/sign', express.text({ type: '*/*', limit: '256kb' }), (req, res) => {
+// 보안 점검 amxwpssvd69-4 (2026-12-21): 로그인한 직원만 · QZ 가 보내는 모양(SHA-256 16진 64자)만 서명한다.
+//   화면은 공용 fetch 가로채기(utils/httpClient.ts)가 이 주소에도 로그인 토큰을 붙인다 — billPrint.js 무접촉.
+const QZ_SIGN_SHAPE = /^[0-9a-f]{64}$/i;
+router.post('/sign', authenticateToken, express.text({ type: '*/*', limit: '1kb' }), (req, res) => {
   try {
-    const toSign = req.body || '';
+    const toSign = typeof req.body === 'string' ? req.body.trim() : '';
+    if (!QZ_SIGN_SHAPE.test(toSign)) {
+      return res.status(400).type('text/plain').send('');
+    }
     // QZ Tray 데스크톱 버전별 서명 알고리즘. 2.2.x+ = SHA512(기본, POS1 무변경). Windows 7 의
     // QZ 2.1.x 는 SHA512 검증을 못 맞춰 "Validity: Invalid / anonymous" → Allow 팝업 무한.
     // 프론트가 connectQZTray 에서 버전 감지해 ?algorithm=SHA1 을 붙여 보낸다(2.1.x 만).

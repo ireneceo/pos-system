@@ -1912,6 +1912,34 @@ function defineSecurityTests({ customerToken, member, restId, adminToken }) {
     }
   });
 
+  test('security', '인쇄 프로그램 서명 — 로그인 직원만 · 정해진 모양만 (점검 amxwpssvd69-4)', async () => {
+    const { sequelize } = require('../config/database');
+    const [[ra]] = await sequelize.query("SELECT id FROM users WHERE role = 'Restaurant Admin' AND restaurant_id = 38 AND is_active = 1 LIMIT 1");
+    if (!ra) { console.log(c.gray('      (건너뜀: 데모 매장 38 관리자 없음)')); return true; }
+    const jwt = require('jsonwebtoken');
+    const fail = (m) => { console.log(c.gray(`      (${m})`)); return false; };
+    const hex = require('crypto').createHash('sha256').update('hc-qz-' + Date.now()).digest('hex');
+    const post = (body, tok) => fetch(`${BASE}/qz-tray/sign?algorithm=SHA512`, { method: 'POST',
+      headers: { 'Content-Type': 'text/plain', ...(tok ? { Authorization: `Bearer ${tok}` } : {}) }, body });
+    try {
+      const a = await post(hex, null);
+      if (a.status !== 401) return fail(`로그인 없이 서명 ${a.status} (401 이어야)`);
+      const cust = jwt.sign({ type: 'customer', customerId: 1 }, process.env.JWT_SECRET, { expiresIn: '5m' });
+      const b = await post(hex, cust);
+      if (b.status !== 401) return fail(`손님 토큰으로 서명 ${b.status} (401 이어야)`);
+      const staff = jwt.sign({ userId: ra.id }, process.env.JWT_SECRET, { expiresIn: '5m' });
+      const d = await post('print anything', staff);
+      if (d.status !== 400) return fail(`정해진 모양 아닌 글 서명 ${d.status} (400 이어야)`);
+      const e = await post(hex, staff);
+      if (e.status !== 200) return fail(`직원 + 정상 모양 ${e.status} (200 이어야)`);
+      const sig = await e.text();
+      const cert = await (await fetch(`${BASE}/qz-tray/certificate`)).text();
+      const ok = require('crypto').createVerify('RSA-SHA512').update(hex).verify(cert, sig, 'base64');
+      if (!ok) return fail('돌려준 서명이 공개 인증서로 확인 안 됨');
+      return true;
+    } catch (e) { return fail(`예외: ${e.message}`); }
+  });
+
   test('payment', '월 정산 매장의 손 청구서 — 낱개 결제 400 pay_via_soa · 정산서에 묶이면 상태 변경·삭제 400 in_soa', async () => {
     const { sequelize } = require('../config/database');
     const Invoice = require('../models/Invoice');
