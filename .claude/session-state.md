@@ -197,6 +197,7 @@
 - 참조 0: git grep(.claude/deploy-manifest.json 지문 목록만 · api/auth.js 는 controllers 만 부르고 아무도 안 부름) · package.json scripts 0 · crontab 0 · PM2 0 · nginx 0 · deploy-to-production.sh 0
 - 남김: db.js · seed-demo-data.js · sync-database.js · sync-seed-data.js · compare-schema.js · migrate-2026-03-18.js · create-system-admin.js · reset-password.js(수동 복구용)
 - 확인: pm2 restart 후 health-check 593/593 · verify-all 25/25
+- 2026-12-21 AI 테스트 후속(작업방 0a7df723 · AI 테스트 d5f35d1d): 보고 «확인할 곳» 주소가 틀렸음(`/login` → 없는 화면 · 정리 커밋 탓 아님). 바른 주소 = `https://dev.purplehere.com/pos`(App.tsx:586 LoginPage) — AI 테스트에서 데스크탑·휴대폰 로그인 화면 정상 확인 · 코드 변경 없음
 
 ### ✅ 완료: 점검 amxwo1g419f-4 — 옛 배포·실행 스크립트 정리 (작업방 87c9692f · 2026-12-21) [Claude Code]
 - 커밋 5fe9ff9c6 «정리: 점검 amxwo1g419f-4» — 삭제 6: dev-frontend/deploy.sh · build-low-memory.sh · dev-backend/deploy-production.sh · init-production-db.sh · start-all.sh · start-dev.sh + package.json build:prod·deploy 줄
