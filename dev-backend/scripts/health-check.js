@@ -2068,6 +2068,38 @@ function defineSecurityTests({ customerToken, member, restId, adminToken }) {
     return true;
   });
 
+  test('security', '영수증 로고 — 바깥·내부 주소는 서버가 안 가져옴 · 우리 업로드 파일은 그대로 (점검 amxwpssvd69-16)', async () => {
+    const { sequelize } = require('../config/database');
+    const fail = (m) => { console.log(c.gray(`      (${m})`)); return false; };
+    const [[r]] = await sequelize.query('SELECT id, is_demo, printer_settings FROM restaurants WHERE id = 38');
+    const dir = '/var/www/uploads/products';
+    const file = require('fs').existsSync(dir) && require('fs').readdirSync(dir).find((f) => /\.(png|jpe?g)$/i.test(f));
+    if (!r || !r.is_demo || !file) { console.log(c.gray('      (건너뜀: 데모 매장 38 또는 업로드 그림 없음)')); return true; }
+    const orig = r.printer_settings; // 원본 먼저 잡아 두고 끝나면 그대로 되돌린다
+    const origText = orig == null ? null : (typeof orig === 'string' ? orig : JSON.stringify(orig));
+    const setLogo = async (v) => {
+      const ps = typeof orig === 'string' ? JSON.parse(orig) : JSON.parse(JSON.stringify(orig || {}));
+      ps.receiptSettings = { ...(ps.receiptSettings || {}), receiptLogo: v };
+      await sequelize.query('UPDATE restaurants SET printer_settings = :ps WHERE id = 38', { replacements: { ps: JSON.stringify(ps) } });
+    };
+    try {
+      const cases = [
+        ['http://127.0.0.1:3001/api/health', 404, '내부 주소'],
+        ['http://169.254.169.254/latest/meta-data/', 404, '클라우드 메타데이터 주소'],
+        [`https://dev.purplehere.com/uploads/products/${file}`, 200, '우리 업로드 주소'],
+        [`/uploads/products/${file}`, 200, '업로드 경로'],
+        ['/uploads/../uploads-evil/x.png', 403, '업로드 폴더 밖 경로'],
+      ];
+      for (const [v, want, label] of cases) {
+        await setLogo(v);
+        const g = await fetch(`${BASE}/restaurants/38/receipt-logo`);
+        if (g.status !== want) return fail(`${label} ${g.status} (${want} 이어야)`);
+      }
+      return true;
+    } catch (e) { return fail(`예외: ${e.message}`); }
+    finally { await sequelize.query('UPDATE restaurants SET printer_settings = :ps WHERE id = 38', { replacements: { ps: origText } }).catch(() => {}); }
+  });
+
   test('security', '그림 올리기 — SVG 는 PNG 로 바뀌어 저장 · 올린 파일 응답은 문서로 못 돎 (점검 amxwpssvd69-9)', async () => {
     const { sequelize } = require('../config/database');
     const [[ra]] = await sequelize.query("SELECT u.id FROM users u JOIN restaurants r ON r.id = u.restaurant_id WHERE u.role = 'Restaurant Admin' AND u.restaurant_id = 38 AND r.is_demo = 1 AND u.is_active = 1 LIMIT 1");

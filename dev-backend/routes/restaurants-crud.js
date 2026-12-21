@@ -25,24 +25,28 @@ router.get('/:id/receipt-logo', async (req, res) => {
     const logoRef = rs.receiptLogo;
     if (!logoRef) return res.status(404).send();
     let buf;
-    if (logoRef.startsWith('http')) {
-      const resp = await fetch(logoRef);
-      if (!resp.ok) return res.status(502).send();
-      buf = Buffer.from(await resp.arrayBuffer());
-    } else if (logoRef.startsWith('data:')) {
+    // 점검 amxwpssvd69-16: 서버가 바깥 주소를 대신 가져오지 않는다. 주소 모양이어도 우리 /uploads/ 파일이면 디스크에서 읽고,
+    //   그 밖의 주소는 404 — 화면(StoreContext)이 실패하면 브라우저에서 원래 주소를 직접 받아 쓰는 길이 따로 있다.
+    let localRef = logoRef;
+    if (/^https?:\/\//i.test(logoRef)) {
+      let u; try { u = new URL(logoRef); } catch { return res.status(404).send(); }
+      if (!u.pathname.startsWith('/uploads/')) return res.status(404).send();
+      try { localRef = decodeURIComponent(u.pathname); } catch { return res.status(404).send(); }
+    }
+    if (localRef.startsWith('data:')) {
       // base64 data URL — strip header, decode body. Older uploads may have stored this.
-      const comma = logoRef.indexOf(',');
+      const comma = localRef.indexOf(',');
       if (comma < 0) return res.status(400).send();
-      buf = Buffer.from(logoRef.slice(comma + 1), 'base64');
+      buf = Buffer.from(localRef.slice(comma + 1), 'base64');
     } else {
       // Relative path → shared uploads root (/var/www/uploads), matching server.js
       // `app.use('/uploads', express.static('/var/www/uploads'))`. The previous
       // `path.join(__dirname, '..', ...)` resolved to <backend>/uploads which
       // does not exist — silently 404'd for every restaurant's receipt logo.
       const uploadsRoot = '/var/www/uploads';
-      const rel = logoRef.replace(/^\/?uploads\//, '').replace(/^\//, '');
+      const rel = localRef.replace(/^\/?uploads\//, '').replace(/^\//, '');
       const filePath = path.resolve(uploadsRoot, rel);
-      if (!filePath.startsWith(uploadsRoot)) return res.status(403).send();
+      if (!filePath.startsWith(uploadsRoot + path.sep)) return res.status(403).send();
       if (!fs.existsSync(filePath)) return res.status(404).send();
       buf = fs.readFileSync(filePath);
     }
