@@ -1,5 +1,8 @@
 # 저사양 서버 (2GB RAM) 운영 가이드
 
+> ⚠️ **옛 문서 (2026-12-21 정리 amxwo1g419f-4)** — 2GB 시절 기록이다. `build-low-memory.sh` 는 지워졌다.
+> 지금 빌드는 `cd /var/www/dev-frontend && npm run build:dev` (메모리 자리표 `mem-slot` 이 안에서 감쌈) 하나뿐이다.
+
 ## 현재 서버 상태
 - RAM: 2GB (업그레이드 불가)
 - 최적화 완료

@@ -166,7 +166,7 @@ FEATURE_BASED_SUBSCRIPTION_PLAN.md 기준으로:
 
 - 개발 서버 시작: `cd dev-backend && npm run dev` (백엔드), `cd dev-frontend && npm start` (프론트엔드)
 - 빌드: `cd dev-frontend && npm run build`
-- 배포: `./deploy-production.sh` (전체) 또는 `./deploy-production-partial.sh <파일>` (부분)
+- 배포: `/배포` 명령어로만 (`/var/www/deploy-to-production.sh`)
 
 ---
 
