@@ -26,6 +26,7 @@ const {
 const { authenticateToken } = require('../middleware/auth');
 const { requireBuyerRole } = require('../middleware/buyerScope');
 const { currencySymbol } = require('../utils/currency');
+const { escapeHtml: esc, printDocCsp } = require('../utils/htmlEscape');
 
 router.use('/purchase-invoices', authenticateToken, requireBuyerRole);
 
@@ -375,8 +376,9 @@ router.get('/purchase-invoices/soa/:supplierCompanyId/pdf', async (req, res) => 
     const now = new Date();
     const monthLabel = now.toLocaleString('en-US', { month: 'long', year: 'numeric' });
 
+    const cspNonce = require('crypto').randomBytes(16).toString('base64');
     const html = `<!doctype html><html><head><meta charset="utf-8">
-<title>SOA - ${supplierName}</title>
+<title>SOA - ${esc(supplierName)}</title>
 <style>
   body { font-family: -apple-system, sans-serif; padding: 32px; color: #0A2540; }
   h1 { font-size: 26px; margin: 0 0 4px; }
@@ -394,10 +396,10 @@ router.get('/purchase-invoices/soa/:supplierCompanyId/pdf', async (req, res) => 
   h2 { font-size: 18px; margin: 0; }
 </style></head><body>
 <h1>Statement of Account</h1>
-<div class="sub">${supplierName} · ${monthLabel}</div>
+<div class="sub">${esc(supplierName)} · ${monthLabel}</div>
 
 <div class="cover">
-  <div class="cover-row"><span>Supplier</span><strong>${supplierName}</strong></div>
+  <div class="cover-row"><span>Supplier</span><strong>${esc(supplierName)}</strong></div>
   <div class="cover-row"><span>Period</span><strong>${monthLabel}</strong></div>
   <div class="cover-row"><span>Invoice Count</span><strong>${invoices.length}</strong></div>
   <div class="cover-row"><span>Total Amount</span><strong>${currencySymbol(currency)} ${total.toFixed(2)}</strong></div>
@@ -408,12 +410,12 @@ router.get('/purchase-invoices/soa/:supplierCompanyId/pdf', async (req, res) => 
   <thead><tr><th>Invoice #</th><th>Issued</th><th>Due</th><th class="num">Subtotal</th><th class="num">Total</th><th>Status</th></tr></thead>
   <tbody>
     ${invoices.map(i => `<tr>
-      <td>${i.invoice_number || '-'}</td>
+      <td>${esc(i.invoice_number) || '-'}</td>
       <td>${i.issued_at ? new Date(i.issued_at).toLocaleDateString() : '-'}</td>
       <td>${i.due_date ? new Date(i.due_date).toLocaleDateString() : '-'}</td>
       <td class="num">${Number(i.subtotal || 0).toFixed(2)}</td>
       <td class="num">${Number(i.total_amount || 0).toFixed(2)}</td>
-      <td>${i.status}</td>
+      <td>${esc(i.status)}</td>
     </tr>`).join('')}
     <tr class="total-row"><td colspan="4" class="num">Grand Total (${currencySymbol(currency)})</td><td class="num">${total.toFixed(2)}</td><td></td></tr>
   </tbody>
@@ -422,15 +424,15 @@ router.get('/purchase-invoices/soa/:supplierCompanyId/pdf', async (req, res) => 
 ${invoices.map(inv => `
   <div class="invoice-block">
     <div class="invoice-header">
-      <h2>${inv.invoice_number || '-'}</h2>
+      <h2>${esc(inv.invoice_number) || '-'}</h2>
       <span>${inv.issued_at ? new Date(inv.issued_at).toLocaleDateString() : ''}</span>
     </div>
     <table>
       <thead><tr><th>Description</th><th class="num">Qty</th><th class="num">Unit Price</th><th class="num">Amount</th></tr></thead>
       <tbody>
         ${(inv.items || []).map(it => `<tr>
-          <td>${it.description || it.item_name || '-'}</td>
-          <td class="num">${it.quantity || 1}</td>
+          <td>${esc(it.description || it.item_name) || '-'}</td>
+          <td class="num">${esc(it.quantity || 1)}</td>
           <td class="num">${Number(it.unit_price || it.fixed_amount || 0).toFixed(2)}</td>
           <td class="num">${Number(it.calculated_amount || it.fixed_amount || 0).toFixed(2)}</td>
         </tr>`).join('')}
@@ -439,10 +441,11 @@ ${invoices.map(inv => `
     </table>
   </div>
 `).join('')}
-<script>window.onload = function() { setTimeout(function(){ window.print(); }, 300); };</script>
+<script nonce="${cspNonce}">window.onload = function() { setTimeout(function(){ window.print(); }, 300); };</script>
 </body></html>`;
 
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Content-Security-Policy', printDocCsp(cspNonce));
     res.send(html);
   } catch (err) {
     console.error('GET /api/purchase-invoices/soa/:supplierCompanyId/pdf error:', err);

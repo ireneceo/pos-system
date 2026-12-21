@@ -1113,6 +1113,43 @@ function defineSecurityTests({ customerToken, member, restId, adminToken }) {
       await sequelize.query(`DELETE FROM users WHERE id = ?`, { replacements: [uid] });
     }
   });
+  // 2026-12-21 보안 점검 amxwpssvd69-1: 발주서 인쇄 HTML 은 사람이 넣은 값(거래처 이름·품목·메모·주소)을 글자로만 싣고,
+  //   인쇄 스크립트 하나만 돌게 하는 보안 정책 헤더를 붙인다. 데모 매장 38 만 쓰고 finally 로 지운다.
+  test('security', '발주서 인쇄 HTML — 넣은 값은 글자로만(이스케이프) · 보안 정책 헤더 · 인쇄 스크립트 nonce', async () => {
+    const { sequelize } = require('../config/database');
+    const M = require('../models');
+    const jwt = require('jsonwebtoken');
+    const tag = 'zzhcpox' + Date.now().toString(36);
+    const bad = '<img src=x onerror=alert(1)>';
+    const [uid] = await sequelize.query(`INSERT INTO users (username, email, password, role, is_active, email_verified, createdAt, updatedAt) VALUES (?, ?, 'x', 'Restaurant Owner', 1, 1, NOW(), NOW())`, { replacements: [tag, `${tag}@example.com`] });
+    const scs = []; const pos = [];
+    try {
+      await sequelize.query(`INSERT INTO restaurant_managers (restaurant_id, manager_id, is_primary, relationship_type, assigned_at, createdAt, updatedAt) VALUES (38, ?, 0, 'ownership', NOW(), NOW(), NOW())`, { replacements: [uid] });
+      const auth = { Authorization: `Bearer ${jwt.sign({ userId: uid }, process.env.JWT_SECRET, { expiresIn: '5m' })}` };
+      const ext = await M.SupplierCompany.create({ name: tag + bad, email: bad, address: bad, status: 'active', is_system_registered: false, registered_by_entity_type: 'restaurant', registered_by_entity_id: 38 }); scs.push(ext.id);
+      const po = await M.PurchaseOrder.create({ po_number: `${tag}-0`, entity_type: 'restaurant', entity_id: 38, seller_type: 'supplier', seller_entity_id: ext.id,
+        status: 'submitted', subtotal: 5, tax_amount: 0, total_amount: 5, currency: 'MYR', payment_status: 'unpaid', submitted_at: new Date(), created_by_user_id: uid,
+        notes: `line1\n${bad}`, delivery_address: bad });
+      pos.push(po.id);
+      await M.PurchaseOrderItem.create({ purchase_order_id: po.id, description: bad, quantity_ordered: 1, unit_price: 5, line_total: 5, unit: bad });
+      const r = await request('GET', `/purchase-orders/${po.id}/pdf?entity_type=restaurant&entity_id=38`, null, auth);
+      const html = typeof r.body === 'string' ? r.body : '';
+      const csp = String(r.headers?.['content-security-policy'] || '');
+      const nonce = (csp.match(/'nonce-([^']+)'/) || [])[1];
+      const rawCount = html.split('<img').length - 1;
+      const escCount = html.split('&lt;img src=x onerror=alert(1)&gt;').length - 1;
+      const ok = r.status === 200 && rawCount === 0 && escCount >= 5 && html.includes('line1<br>&lt;img')
+        && /script-src 'nonce-/.test(csp) && /default-src 'none'/.test(csp) && !!nonce && html.includes(`<script nonce="${nonce}">`);
+      if (!ok) console.log(c.gray(`      (상태 ${r.status} · 날 태그 ${rawCount} · 이스케이프 ${escCount} · CSP ${csp ? 'O' : 'X'} · nonce ${nonce ? 'O' : 'X'})`));
+      return ok;
+    } catch (e) { console.log(c.gray(`      (예외: ${e.message})`)); return false; }
+    finally {
+      try { await hcCleanupPurchaseOrders(pos, { waitMs: 0 }); } catch {}
+      if (scs.length) { try { await sequelize.query('DELETE FROM supplier_contracts WHERE supplier_company_id IN (:s)', { replacements: { s: scs } }); } catch {} try { await sequelize.query('DELETE FROM supplier_companies WHERE id IN (:s)', { replacements: { s: scs } }); } catch {} }
+      await sequelize.query(`DELETE FROM restaurant_managers WHERE manager_id = ?`, { replacements: [uid] });
+      await sequelize.query(`DELETE FROM users WHERE id = ?`, { replacements: [uid] });
+    }
+  });
   // 2026-10-22 Fable 설계 owner-po-approval-revoke §4: 오너 승인취소 = 승인 → 다시 pending_approval.
   //   외부 = 받기 전 전부(submitted~delivered) · 가입 = 판매자 확인 전(submitted)만 · 결제·수령·승인 안 거친 발주 400 ·
   //   목록 approval_revocable 플래그 = 라우트 판정(같은 함수) · ?approved=1 «승인 후» 목록 · 재고·돈 무변경 · 남의 404·RA 403·익명 401.

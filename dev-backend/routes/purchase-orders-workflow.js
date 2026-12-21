@@ -17,6 +17,7 @@
 const express = require('express');
 const { currencySymbol } = require('../utils/currency');
 const { optionsAdjustment } = require('../utils/poLineOptions');
+const { escapeHtml: esc, escapeHtmlMultiline: escMl, printDocCsp } = require('../utils/htmlEscape');
 const router = express.Router();
 const { Op } = require('sequelize');
 const database = require('../config/database');
@@ -301,11 +302,12 @@ router.get('/purchase-orders/:id/pdf', async (req, res) => {
     const isPickup = po.delivery_method === 'pickup';
     const deliveryTag = isPickup ? ' (self-pickup)' : (po.delivery_fee_waived ? ' (not charged)' : (deliveryUnset ? ' (not set)' : ''));
 
+    const cspNonce = require('crypto').randomBytes(16).toString('base64');
     const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>PO ${po.po_number || po.id}</title>
+<title>PO ${esc(po.po_number || po.id)}</title>
 <style>
 * { box-sizing: border-box; }
 body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #0A2540; padding: 32px; max-width: 800px; margin: 0 auto; }
@@ -330,39 +332,40 @@ td { padding: 10px 12px; border-bottom: 1px solid #F3F4F6; font-size: 13px; }
 <body>
 <h1>Purchase Order</h1>
 <div class="meta">
-  <strong>${po.po_number || `#${po.id}`}</strong> · ${new Date(require('../utils/poOrderedAt').orderedAtOf(po) || Date.now()).toLocaleDateString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' })}
-  ${po.expected_delivery_date ? ` · Expected delivery: ${require('../utils/supplierDate').supplierDateText(po.expected_delivery_date)}` : ''}
+  <strong>${esc(po.po_number || `#${po.id}`)}</strong> · ${new Date(require('../utils/poOrderedAt').orderedAtOf(po) || Date.now()).toLocaleDateString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' })}
+  ${po.expected_delivery_date ? ` · Expected delivery: ${esc(require('../utils/supplierDate').supplierDateText(po.expected_delivery_date))}` : ''}
 </div>
 <div class="parties">
   <div class="party">
     <h3>From (Buyer)</h3>
-    <div class="name">${buyerName || '—'}</div>
-    ${buyerAddress ? `<div class="line">${buyerAddress}</div>` : ''}
-    ${isPickup ? `<div class="line"><strong>Self-pickup</strong> — the buyer collects this order</div>` : (po.delivery_address ? `<div class="line"><strong>Deliver to:</strong> ${po.delivery_address}</div>` : '')}
+    <div class="name">${esc(buyerName) || '—'}</div>
+    ${buyerAddress ? `<div class="line">${esc(buyerAddress)}</div>` : ''}
+    ${isPickup ? `<div class="line"><strong>Self-pickup</strong> — the buyer collects this order</div>` : (po.delivery_address ? `<div class="line"><strong>Deliver to:</strong> ${esc(po.delivery_address)}</div>` : '')}
   </div>
   <div class="party">
     <h3>To (Supplier)</h3>
-    <div class="name">${seller?.name || '—'}</div>
-    ${seller?.phone ? `<div class="line">Phone: ${seller.phone}</div>` : ''}
-    ${seller?.email ? `<div class="line">Email: ${seller.email}</div>` : ''}
-    ${seller?.address ? `<div class="line">${seller.address}</div>` : ''}
+    <div class="name">${esc(seller?.name) || '—'}</div>
+    ${seller?.phone ? `<div class="line">Phone: ${esc(seller.phone)}</div>` : ''}
+    ${seller?.email ? `<div class="line">Email: ${esc(seller.email)}</div>` : ''}
+    ${seller?.address ? `<div class="line">${esc(seller.address)}</div>` : ''}
   </div>
 </div>
 <table>
   <thead><tr><th>Item</th><th>SKU</th><th class="num">Qty</th><th class="num">Unit Price</th><th class="num">Total</th></tr></thead>
   <tbody>
-    ${items.map(i => `<tr><td>${i.name}</td><td>${i.sku || '—'}</td><td class="num">${i.qty_text}</td><td class="num">${i.unit_price.toFixed(2)}</td><td class="num">${i.line_total.toFixed(2)}</td></tr>`).join('')}
+    ${items.map(i => `<tr><td>${esc(i.name)}</td><td>${esc(i.sku) || '—'}</td><td class="num">${esc(i.qty_text)}</td><td class="num">${i.unit_price.toFixed(2)}</td><td class="num">${i.line_total.toFixed(2)}</td></tr>`).join('')}
     <tr><td colspan="4" class="num">Subtotal</td><td class="num">${subtotal.toFixed(2)}</td></tr>
     <tr><td colspan="4" class="num">Delivery${deliveryTag}</td><td class="num">${deliveryFee.toFixed(2)}</td></tr>
     <tr class="total-row"><td colspan="4" class="num">Total (${currencySymbol(po.currency || 'MYR')})</td><td class="num">${(subtotal + deliveryFee).toFixed(2)}</td></tr>
   </tbody>
 </table>
-${po.notes ? `<div class="notes"><h3>Notes</h3>${po.notes.replace(/\n/g, '<br>')}</div>` : ''}
+${po.notes ? `<div class="notes"><h3>Notes</h3>${escMl(po.notes)}</div>` : ''}
 <div class="footer">Generated via PurpleHere · ${new Date().toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' })}</div>
-<script>window.onload = function() { setTimeout(() => window.print(), 300); };</script>
+<script nonce="${cspNonce}">window.onload = function() { setTimeout(() => window.print(), 300); };</script>
 </body></html>`;
 
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Content-Security-Policy', printDocCsp(cspNonce));
     res.send(html);
   } catch (err) {
     console.error('GET /purchase-orders/:id/pdf error:', err);
