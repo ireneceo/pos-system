@@ -1,5 +1,11 @@
 ## 현재 작업 상태
 
+### ✅ 완료: 점검 amxwpssvd69-1 (보안) (작업방 5a15cefc · 2026-12-21) [Claude Code]
+- 커밋 95f40f086 «보안: 점검 amxwpssvd69-1 고침» — 발주서·정산서 인쇄 문서 (utils/htmlEscape.js 새로 · health-check security 1건 추가)
+- 확인: 새 검사 통과 · 고친 것 되돌리면 실패(고장주입) · 정산서 인쇄 실호출 200 · health-check 594/594 · print-guard 8/8
+- 확인 못 함: verify-all type-baseline(메모리 게이트가 막음 — 화면 파일은 안 바꿈) · Fable 안 씀(기계 검사로 갈림)
+- 운영 반영: 다음 배포 때
+
 ### ✅ 완료: 점검 amxwo1g419f-11 — 문서 안 깨진 링크 고침 (작업방 56a52389 · 2026-12-21) [Claude Code]
 - 커밋 a6b8e3af5 «정리: 점검 amxwo1g419f-11» — 문서 4개만 고침(지운 파일 0)
 - README: BACKUP.md·docs/API·DATABASE·DEPLOYMENT → DEPLOYMENT.md·docs/SCHEMA-MIGRATION-GUIDE.md·docs/SERVER_BACKUP_GUIDE.md (없는 API·DB 문서 줄은 뺌)
