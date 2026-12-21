@@ -80,6 +80,8 @@ async function customerSelfOrAdmin(req, res, next) {
       if (!customer) {
         return res.status(401).json({ success: false, message: 'Customer not found' });
       }
+      // 점검 amxwpssvd69-13: 비회원 토큰은 포인트·등급 보기 못 함(회원만)
+      if (customer.type !== 'member') return res.status(403).json(require('../middleware/customerAuth').MEMBER_ONLY);
       req.customer = { id: customer.id, phone: customer.phone, email: customer.email };
       return next();
     }

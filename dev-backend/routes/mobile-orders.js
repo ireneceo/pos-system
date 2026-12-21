@@ -16,7 +16,7 @@ const { logOrderActionSafe } = require('../services/orderAuditLog');
 const { enrichItemsWithStation } = require('../utils/stationEnrichment');
 const { round2, computeOrderTotals, mixedDineInSubtotal } = require('../utils/orderTotals');
 const Coupon = require('../models/Coupon');
-const { authenticateCustomer } = require('../middleware/customerAuth');
+const { authenticateCustomer, requireMemberCustomer } = require('../middleware/customerAuth');
 const { priceGuestOrder } = require('../utils/guestOrderPricing');
 const { isValidViewKey, viewKeyFor, normalizeOrderId } = require('../utils/orderViewKey');
 const { verifyCustomerToken } = require('../utils/customerJwt');
@@ -623,7 +623,7 @@ router.post('/order', async (req, res) => {
 
 // 2026-10-09 사전점검 S6: 로그인 없이 아무 매장 주문 전체(품목·금액·테이블)를 limit 상한 없이 내주던 길.
 //   화면에서 쓰는 곳 0 — 손님 토큰이 있을 때 그 손님 자기 주문만, 최대 100건.
-router.get('/orders', authenticateCustomer, async (req, res) => {
+router.get('/orders', authenticateCustomer, requireMemberCustomer, async (req, res) => {
   try {
     const { status, restaurant_id, restaurantId } = req.query;
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 100);
@@ -835,7 +835,7 @@ router.patch('/order/:orderId/retry-payment', async (req, res) => {
 
 // 2026-10-09 사전점검 S5: 주인 확인 없이 주문 번호만으로 대기 주문을 취소하던 길(번호는 순번).
 //   화면에서 쓰는 곳 0 — 손님 토큰이 있고 그 손님 주문일 때만.
-router.post('/order/:orderId/cancel', authenticateCustomer, async (req, res) => {
+router.post('/order/:orderId/cancel', authenticateCustomer, requireMemberCustomer, async (req, res) => {
   try {
     const { orderId } = req.params;
     

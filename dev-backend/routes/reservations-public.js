@@ -11,7 +11,7 @@ const { sequelize } = require('../config/database');
 const Reservation = require('../models/Reservation');
 const Restaurant = require('../models/Restaurant');
 const RestaurantCustomer = require('../models/RestaurantCustomer');
-const { authenticateCustomer } = require('../middleware/customerAuth');
+const { authenticateCustomer, requireMemberCustomer } = require('../middleware/customerAuth');
 const { requireRestaurantModule } = require('../middleware/requireModule');
 const { getRestaurantTimezone, getDateBounds, localClockToUTC, formatTimeInTZ } = require('../utils/dateTimeHelper');
 
@@ -268,7 +268,7 @@ router.post('/', authenticateCustomer, async (req, res) => {
 // ────────────────────────────────────────────────────────────────────────────
 // GET /me  (customer's reservations)
 // ────────────────────────────────────────────────────────────────────────────
-router.get('/me', authenticateCustomer, async (req, res) => {
+router.get('/me', authenticateCustomer, requireMemberCustomer, async (req, res) => {
   try {
     const customers = await RestaurantCustomer.findAll({ where: { customer_id: req.customer.id } });
     if (!customers.length) return res.json({ success: true, data: [] });
@@ -298,13 +298,13 @@ async function loadOwnReservation(req, res) {
   return r;
 }
 
-router.get('/me/:id', authenticateCustomer, async (req, res) => {
+router.get('/me/:id', authenticateCustomer, requireMemberCustomer, async (req, res) => {
   const r = await loadOwnReservation(req, res);
   if (!r) return;
   res.json({ success: true, data: r });
 });
 
-router.patch('/me/:id', authenticateCustomer, async (req, res) => {
+router.patch('/me/:id', authenticateCustomer, requireMemberCustomer, async (req, res) => {
   try {
     const r = await loadOwnReservation(req, res);
     if (!r) return;
@@ -368,7 +368,7 @@ router.patch('/me/:id', authenticateCustomer, async (req, res) => {
   }
 });
 
-router.delete('/me/:id', authenticateCustomer, async (req, res) => {
+router.delete('/me/:id', authenticateCustomer, requireMemberCustomer, async (req, res) => {
   const r = await loadOwnReservation(req, res);
   if (!r) return;
   if (!['pending', 'confirmed'].includes(r.status)) {

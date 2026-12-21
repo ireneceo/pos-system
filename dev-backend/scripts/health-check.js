@@ -2034,6 +2034,55 @@ function defineSecurityTests({ customerToken, member, restId, adminToken }) {
     return true;
   });
 
+  test('security', '비회원 손님 토큰은 새 예약·주문만 — 지난 주문·포인트·쿠폰·정보 고치기·내 예약은 회원만 · 응답에 남의 이름 없음 (점검 amxwpssvd69-13)', async () => {
+    const { sequelize } = require('../config/database');
+    const { Customer } = require('../models');
+    const fail = (m) => { console.log(c.gray(`      (${m})`)); return false; };
+    const [[r]] = await sequelize.query('SELECT id, is_demo FROM restaurants WHERE id = 38');
+    if (!r || !r.is_demo) { console.log(c.gray('      (건너뜀: 데모 매장 38 없음)')); return true; }
+    const tag = `${Date.now()}`.slice(-9);
+    const gPhone = `+60199${tag}`; const mPhone = `+60188${tag}`;
+    const made = [];
+    try {
+      const g = await Customer.create({ phone: gPhone, name: 'HC Guest Owner', email: `hc-guest-${tag}@example.com`, type: 'guest' }); made.push(g.id);
+      const m = await Customer.create({ phone: mPhone, name: 'HC Member', email: `hc-member-${tag}@example.com`, type: 'member', password_hash: await require('bcrypt').hash('HcPass123', 10) }); made.push(m.id);
+      const lg = await request('POST', '/customers/auth', { phone: gPhone, restaurantId: 38 });
+      if (lg.status !== 200 || !lg.body?.data?.token) return fail(`비회원 로그인 ${lg.status} (200 이어야 — 이어 쓰기는 유지)`);
+      if (lg.body.data.name || lg.body.data.email) return fail('비회원 로그인 응답에 그 기록의 이름·이메일이 실림');
+      const gt = { Authorization: `Bearer ${lg.body.data.token}` };
+      const ml = await request('POST', '/customers/auth', { identifier: `hc-member-${tag}@example.com`, password: 'HcPass123', restaurantId: 38 });
+      const mt = { Authorization: `Bearer ${ml.body?.data?.token}` };
+      if (ml.status !== 200 || ml.body?.data?.name !== 'HC Member') return fail(`회원 로그인 ${ml.status}`);
+      const paths = (id) => [
+        ['GET', `/customers/stats/${id}?restaurant_id=38`], ['GET', `/customers/${id}/orders?restaurant_id=38`],
+        ['GET', `/coupons/customer/${id}?restaurant_id=38`], ['GET', `/membership/customer/38/${id}`],
+        ['GET', '/mobile/orders?restaurantId=38'], ['GET', '/reservations/me'],
+      ];
+      for (const [mth, p] of paths(g.id)) {
+        const x = await request(mth, p, null, gt);
+        if (x.status !== 403 || x.body?.code !== 'MEMBER_ONLY') return fail(`비회원 ${mth} ${p} → ${x.status} (403 MEMBER_ONLY 이어야)`);
+      }
+      const put = await request('PUT', `/customers/${g.id}`, { name: 'Hijack' }, gt);
+      if (put.status !== 403) return fail(`비회원 정보 고치기 ${put.status} (403 이어야)`);
+      for (const [mth, p] of paths(m.id)) {
+        const x = await request(mth, p, null, mt);
+        if (x.status === 403 || x.status === 401) return fail(`회원 ${mth} ${p} → ${x.status} (회원은 열려야)`);
+      }
+      const reg = await request('POST', '/customers/register', { phone: gPhone, name: 'Someone Else', restaurantId: 38 });
+      if (reg.status !== 200) return fail(`비밀번호 없는 등록 ${reg.status}`);
+      if (reg.body?.data?.email) return fail('등록 응답에 기존 기록의 이메일이 실림');
+      await g.reload();
+      if (g.name !== 'HC Guest Owner') return fail('비밀번호 없는 등록이 기존 비회원 이름을 덮어씀');
+      return true;
+    } catch (e) { return fail(`예외: ${e.message}`); }
+    finally {
+      if (made.length) {
+        await sequelize.query('DELETE FROM restaurant_customers WHERE customer_id IN (:ids)', { replacements: { ids: made } }).catch(() => {});
+        await sequelize.query('DELETE FROM customers WHERE id IN (:ids)', { replacements: { ids: made } }).catch(() => {});
+      }
+    }
+  });
+
   test('security', '500 응답에 내부 오류 문구(DB·코드) 안 나감 · 업무 안내 문구는 그대로 (점검 amxwpssvd69-14)', async () => {
     const fail = (m) => { console.log(c.gray(`      (${m})`)); return false; };
     const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'server.js'), 'utf8');

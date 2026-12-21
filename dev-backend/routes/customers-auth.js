@@ -38,6 +38,11 @@ const custFindEmailLimiter = custLimiter(10);
 const custForgotLimiter = custLimiter(5);
 const custVerifyTokenLimiter = custLimiter(30);
 const custResetLimiter = custLimiter(10);
+// 가입은 실패(«이미 가입된 번호» 등)만 센다 — 카운터 손님 화면이 한 매장 주소로 여러 손님을 등록해도 막히지 않게 (점검 amxwpssvd69-13)
+const custRegisterLimiter = custLimiter(20, { skipSuccessfulRequests: true });
+
+// 점검 amxwpssvd69-13: 비회원(전화번호만) 응답에는 그 기록의 이름·이메일·포인트·주문 수를 싣지 않는다 — 번호만 아는 남이 볼 수 있어서
+const guestSafe = (data, typed = {}) => ({ ...data, name: typed.name || '', email: typed.email || '', points: 0, totalOrders: 0, totalSpent: 0, loyaltyTier: 'Bronze' });
 
 // 재설정 토큰 저장소 (실제 운영에서는 Redis나 DB 사용 권장)
 // 비밀번호 찾기 링크 — DB(customers.reset_token_*)에 sha256 으로 보관(2026-11-02 Irene «권고대로» A).
@@ -158,7 +163,7 @@ router.post('/auth', custLoginIpLimiter, custLoginAccountLimiter, async (req, re
 
     res.json({
       success: true,
-      data: customerData
+      data: customer.type === 'member' ? customerData : guestSafe(customerData)
     });
   } catch (error) {
     console.error('Customer auth error:', error);
@@ -173,7 +178,7 @@ router.post('/auth', custLoginIpLimiter, custLoginAccountLimiter, async (req, re
  * POST /api/customers/register
  * 게스트 → 회원 전환 or 신규 회원가입
  */
-router.post('/register', async (req, res) => {
+router.post('/register', custRegisterLimiter, async (req, res) => {
   try {
     const { phone, password, name, email, restaurantId } = req.body;
 
@@ -262,7 +267,9 @@ router.post('/register', async (req, res) => {
     const customerType = password_hash ? 'member' : 'guest';
     const customerEmail = (email && email.trim()) ? email.trim().toLowerCase() : null;
 
-    if (customer) {
+    if (customer && !password_hash) {
+      // 점검 amxwpssvd69-13: 비밀번호 없는 등록이 이미 있는 비회원 기록을 덮어쓰지 않는다(이름·이메일 그대로)
+    } else if (customer) {
       const updateData = {
         name: name.trim(),
         phone,
@@ -327,7 +334,7 @@ router.post('/register', async (req, res) => {
 
     res.json({
       success: true,
-      data: customerData,
+      data: customer.type === 'member' ? customerData : guestSafe(customerData, { name: name.trim(), email: customerEmail }),
       message: 'Member registered successfully'
     });
   } catch (error) {

@@ -56,6 +56,15 @@ async function authenticateCustomer(req, res, next) {
   }
 }
 
+// 점검 amxwpssvd69-13 (2026-12-21 Irene «권고대로»): 비회원 손님(전화번호만 등록) 토큰은 새 예약·새 주문만.
+//   지난 주문·예약 보기·취소, 포인트·쿠폰 보기, 정보 고치기는 회원만 — 남의 번호만 알아도 그 사람 기록이 열리던 문제.
+const MEMBER_ONLY = { success: false, code: 'MEMBER_ONLY', message: 'Please sign in as a member to view this.' };
+function requireMemberCustomer(req, res, next) {
+  if (!req.customer) return res.status(401).json({ success: false, message: 'Customer authentication required' });
+  if (req.customer.type !== 'member') return res.status(403).json(MEMBER_ONLY);
+  next();
+}
+
 /**
  * URL 파라미터의 customerId가 토큰의 customer.id와 일치하는지 검증
  * IDOR 방어용
@@ -104,6 +113,8 @@ async function authenticateAdminOrCustomerSelf(req, res, next) {
         if (parseInt(customer.id) !== targetId) {
           return res.status(403).json({ success: false, message: 'Access denied' });
         }
+        // 점검 amxwpssvd69-13: 비회원(전화번호만) 토큰은 지난 주문·포인트·쿠폰 보기와 정보 고치기를 못 한다(회원만)
+        if (customer.type !== 'member') return res.status(403).json(MEMBER_ONLY);
         req.customer = {
           id: customer.id, phone: customer.phone, email: customer.email,
           name: customer.name, type: customer.type
@@ -146,6 +157,8 @@ async function adminCanAccessCustomer(user, customerId) {
 }
 
 module.exports = {
+  MEMBER_ONLY,
+  requireMemberCustomer,
   adminCanAccessCustomer,
   authenticateCustomer,
   requireCustomerSelf,
