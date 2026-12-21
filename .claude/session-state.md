@@ -4884,7 +4884,7 @@
 - **배포 때:** 마이그 `migrate-add-seller-delivery-zones.js`(deploy, 빈 칸 3개·동작 변화 0) · **SW 버전 올리기** · 배포 노트 «지역 안 적은 판매자 변화 0 · 제출 때 배송비 1회 재계산»
 - **배포 뒤 운영 일(Irene 지시 뒤):** with MIN·K-DINE 매장 주소에 주(州) 채우기 → GIT 브랜드 설정에서 Irene 이 지역 추가(예: Klang Valley = Selangor·KL·Putrajaya → RM 10). 안 하면 지금과 똑같이 돎
 - 비차단 후속: ①제출 재계산 영구 자물쇠 — E1(주소 비움→제출→기본 배송비) 한 건을 health-check/계약 테스트로(방 359 가 health-check 를 끝낸 뒤) ②메모리 `reference_delivery_fee_gap` 에 «지역별 배송비 = delivery_zones · utils/deliveryZones.js · 제출 때 1회 재계산» 한 줄 ③«보낸 것으로 표시»·직접구매·판매자 대리 생성 경로는 재계산 없음(담은 뒤 주소를 고치고 그 경로로 보낼 때만 옛 지역 값 — 생기면 같은 한 줄)
-- 보관: `.claude/wip/`(실호출·클릭 스크립트·사진 · 되돌렸던 patch 원본)
+- 보관: `.claude/archive/seller-delivery-zones-20261007/`(실호출·클릭 스크립트·사진 · 되돌렸던 patch 원본)
 
 ### 완료 (2026-10-07 밤) — 청구서 목록 «Actions» 버튼 칸 통일·반응형 (개발서버) [Claude Code · 백그라운드 작업방 197b3423]
 - 지시: Irene «/pos/owner/invoices 우측 버튼 공간이 너무 좁아. Mark paid 2줄로 나오는데 위아래 여백이 없어. 다른 곳 디자인 체크해서 기준 통일해서 반응형 맞춰줘»

@@ -58,7 +58,7 @@
 - **이번에 찍지 않음.** 사유 Ⅰ-4. 방 359 게이트가 끝난 뒤 그 Fable 이 두 사안을 note 에 같이 적어 1회 `pass`. 이 방은 Stop 훅에 한 번 걸리는 것이 정상이다(같은 지문 1회만 차단).
 
 ### 비차단 후속 (다음 작업 때, 이번 묶음 아님)
-1. 제출 재계산의 영구 자물쇠가 없다 — 지금은 `.claude/wip/live-seller-delivery-zones.js` E1 만이 잡는다. health-check 가 방 359 손에 있으니 그 방이 끝난 뒤 E1(주소 비움 → 제출 → 기본 배송비·`buyer_location_unknown`) 한 건을 health-check `po` 계열이나 계약 테스트에 옮긴다.
+1. 제출 재계산의 영구 자물쇠가 없다 — 지금은 `.claude/archive/seller-delivery-zones-20261007/live-seller-delivery-zones.js` E1 만이 잡는다. health-check 가 방 359 손에 있으니 그 방이 끝난 뒤 E1(주소 비움 → 제출 → 기본 배송비·`buyer_location_unknown`) 한 건을 health-check `po` 계열이나 계약 테스트에 옮긴다.
 2. 보고 첫 줄은 `✅ 완료` 로, «확인할 곳» 에 `https://dev.purplehere.com/pos/brand/payment-settings`(배송 지역 편집) · `https://dev.purplehere.com/pos/purchase-orders/new`(배송비 줄 지역 이름) 링크. 단, 마커 미착으로 Stop 훅이 1회 멈춤을 거는 것은 정상임을 한 줄 적는다.
 3. 메모리 갱신(게이트 뒤): `reference_delivery_fee_gap` 에 «지역별 배송비 = `delivery_zones`·매칭은 `utils/deliveryZones.js`·제출 때 1회 재계산» 한 줄.
 
@@ -68,7 +68,7 @@
 - `node scripts/check-print-guard.js` → 8/8 변경 없음
 - `node scripts/check-sensitive-diff.js` → ②`purchaseOrderTotals.js`·`purchase-orders-workflow.js` ③모델 3·마이그 1 찍힘(대상 = 정상)
 - `npx jest tests/delivery-zones.test.js tests/purchase-order-totals.test.js tests/order-totals.test.js` → 60/60
-- `node .claude/wip/live-seller-delivery-zones.js` → 17/17 · 원복 `{b:0,s:1,st:''}` · PO 30121 삭제
+- `node .claude/archive/seller-delivery-zones-20261007/live-seller-delivery-zones.js` → 17/17 · 원복 `{b:0,s:1,st:''}` · PO 30121 삭제
 - `node scripts/health-check.js --quiet` → 317/317
 - `node scripts/check-design-guard.js` → 신규 0 · `check-migration-registry.js` 통과 · `npm run i18n:verify` 오류 0
 - information_schema: `delivery_zones json NULL` × brands·foodcourts·supplier_companies, 값 있는 행 0
