@@ -1,5 +1,10 @@
 ## 현재 작업 상태
 
+### ✅ 완료: 점검 amxwo1g419f-3 — 옛 빌드 결과물·타입검사 캐시 git 추적 빼기 (작업방 4acf7b00 · 2026-12-21) [Claude Code]
+- 커밋 63e44eaa6 «정리: 점검 amxwo1g419f-3» — dev-frontend/httpdocs(12) · build-temp(6) · .verify-types/tsconfig.verify.tsbuildinfo 삭제 + dev-frontend/.gitignore 3줄
+- .verify-types 의 .d.ts 2개는 tsconfig.verify.json 이 쓰므로 남김 · 참조 0: grep(deploy.sh 는 /var/www/vhosts/… 다른 경로) · crontab · PM2 · nginx
+- /개발완료: 이 방 파일만 커밋(session-state·DEVELOPMENT_PLAN) · CHANGELOG 안 씀(손님 공지 거리 아님 · 내부 정리) · Fable 안 씀(참조 0 파일 정리 — 민감 판정 240건은 다른 방 미커밋) · 다른 방 미커밋 그대로
+
 ### ✅ 완료: 점검 amxwo1g419f-2 — 옛 작업 사본 하위 저장소 표시 빼기 · 디스크 사본 2개 정리 (작업방 54190d30 · 2026-12-21) [Claude Code]
 - 커밋 2ead40953 «정리: 점검 amxwo1g419f-2» (파일 1줄 — gitlink 만 뺌) · .gitignore 의 `.claude/worktrees/` 규칙은 이미 있었음
 - `git worktree remove` 로 crazy-carson·charming-tharp(각 86MB · 변경·무시 파일 0 · 두 가지 모두 HEAD 에 합쳐져 있음) 정리 · 가지 claude/* 둘은 남김
