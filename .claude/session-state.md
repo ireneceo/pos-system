@@ -1,5 +1,11 @@
 ## 현재 작업 상태
 
+### ✅ 완료: 점검 amxwo1g419f-11 — 문서 안 깨진 링크 고침 (작업방 56a52389 · 2026-12-21) [Claude Code]
+- 커밋 a6b8e3af5 «정리: 점검 amxwo1g419f-11» — 문서 4개만 고침(지운 파일 0)
+- README: BACKUP.md·docs/API·DATABASE·DEPLOYMENT → DEPLOYMENT.md·docs/SCHEMA-MIGRATION-GUIDE.md·docs/SERVER_BACKUP_GUIDE.md (없는 API·DB 문서 줄은 뺌)
+- SCHEMA-MIGRATION-GUIDE 관련 문서 3개 → ../DEPLOYMENT.md·DEPLOY_RECORDS.md · ORDER_MANAGEMENT_IMPROVEMENTS «/docs/…»·«/DEVELOPMENT_PLAN.md» 4개 → 상대경로 · INVOICE_SYSTEM 백틱 링크 → ../.claude/fable-verdict-…
+- 확인: README·DEPLOYMENT·docs/*.md 상대 링크 검사 10 → 0 (남은 1 = AI_FOOD_RECOGNITION_DESIGN.md:824 화면 그림 글자, 링크 아님)
+
 ### ✅ 완료: 점검 amxwo1g419f-10 — .claude 일회성 운영 실행 스크립트 정리 (작업방 d4af6e3f · 2026-12-21) [Claude Code]
 - 커밋 355a107f6 «정리: 점검 amxwo1g419f-10» — 삭제 10: run-approved-returns-read · run-brand13-after-push-check · run-brand13-why-check · run-inv830-predeploy-read · run-kdine-noodle-menu(운영 쓰기) · run-kdine-noodle-read · run-store28-address(운영 쓰기) · run-store28-read · run-store28-sync(운영 쓰기) · evidence-20261022-owner-supplier-test.js
 - 옮김: .claude/wip/ → .claude/archive/seller-delivery-zones-20261007/ (+README) — Fable 판정·게이트 기록이 가리켜 지우지 않음 · 그 두 기록·작업기록 4887줄 링크 고침
