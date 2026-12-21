@@ -1,5 +1,12 @@
 ## 현재 작업 상태
 
+### ✅ 완료: 점검 amxwo1g419f-6 — 기능 소개 그림 PNG 원본을 public 밖으로 (작업방 e51b9b2a · 2026-12-21) [Claude Code]
+- 커밋 2a0dd18d1 «정리: 점검 amxwo1g419f-6» — PNG 168개(features/dashboard) + hero-dashboard.png → `dev-frontend/design-assets/` (git mv · 지우지 않음) · public 그림 폴더 87MB→18MB
+- capture-features.js: PNG 는 design-assets 에 저장 · 서빙 폴더로는 webp 만 복사 · design-assets/README.md · DEVELOPMENT_PLAN 8290줄 고침
+- 참조 0: 코드 grep(FeaturesPage·HomePage 는 .webp 만) · dev DB 글자 칸 953개 0건 · package.json · crontab · PM2 · nginx · deploy-to-production.sh 0
+- 확인: 화면이 부르는 webp 176개 중 173개 있음 — brand_menus_1~3 은 원래부터 없음(git 기록에도 없음 · 이번 일과 무관) · verify-all 24/25(health 첫 회 [po] 카탈로그 1건 실패 → 재실행 593/593)
+- 안 건드림(git 밖): dev-frontend-build/images·build/ 의 옛 PNG 복사본 — 다음 build:dev 때 build/ 는 새로 만들어지나 dev-frontend-build 는 static 만 지우고 덮어써서 옛 PNG 가 남음(Irene 판단)
+
 ### ✅ 완료: 점검 amxwo1g419f-5 — dev-backend 맨 위 옛 스크립트·죽은 로그인 코드·옛 사본 정리 (작업방 b669ff1a · 2026-12-21) [Claude Code]
 - 커밋 c855f9522 «정리: 점검 amxwo1g419f-5» — 25파일 삭제(한 번 쓰고 만 스크립트 19 · app.js.LEGACY · server.js.disabled · cookies.txt · ci-workflow.yml.template · api/auth.js · controllers/authController.js)
 - 참조 0: git grep(.claude/deploy-manifest.json 지문 목록만 · api/auth.js 는 controllers 만 부르고 아무도 안 부름) · package.json scripts 0 · crontab 0 · PM2 0 · nginx 0 · deploy-to-production.sh 0
