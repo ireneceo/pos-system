@@ -1879,6 +1879,39 @@ function defineSecurityTests({ customerToken, member, restId, adminToken }) {
     }
   });
 
+  test('security', '청구서 메일 보내기 — 발행자·관리자만 (점검 amxwpssvd69-3)', async () => {
+    const { sequelize } = require('../config/database');
+    const Invoice = require('../models/Invoice');
+    const [[r]] = await sequelize.query('SELECT id, brand_id, is_demo FROM restaurants WHERE id = 38');
+    const [[ra]] = await sequelize.query("SELECT id FROM users WHERE role = 'Restaurant Admin' AND restaurant_id = 38 AND is_active = 1 LIMIT 1");
+    const [[bg]] = await sequelize.query("SELECT id FROM users WHERE email = 'demo-brand@purplehere.com' LIMIT 1");
+    const [[sup]] = await sequelize.query("SELECT id FROM users WHERE email = 'demo-supplier@purplehere.com' LIMIT 1");
+    if (!r || !r.is_demo || Number(r.brand_id) !== 17 || !ra || !bg || !sup) { console.log(c.gray('      (건너뜀: 데모 매장 38·브랜드 17 픽스처 없음)')); return true; }
+    const sign = (id) => ({ Authorization: `Bearer ${require('jsonwebtoken').sign({ userId: id }, process.env.JWT_SECRET, { expiresIn: '5m' })}` });
+    const fail = (m) => { console.log(c.gray(`      (${m})`)); return false; };
+    let inv = null;
+    try {
+      inv = await Invoice.create({ issued_by: bg.id, issuer_type: 'brand', issuer_id: 17, payer_type: 'restaurant', payer_id: 38, restaurant_id: 38,
+        currency: 'MYR', paid_amount: 0, tax_amount: 0, issued_at: new Date(), due_date: new Date(Date.now() + 15 * 86400000), notes: 'health-check send-email',
+        invoice_number: `HC-MAIL-${Date.now()}`, invoice_category: 'service', type: 'manual', subtotal: 5, total_amount: 5, status: 'pending_payment' });
+      const url = `/invoices/${inv.id}/send-email`;
+      const x = await request('POST', url, { recipientEmail: 'hc-probe@example.com' }, sign(sup.id));
+      if (x.status !== 403) return fail(`관계 없는 계정이 메일 보내기 ${x.status} (403 이어야)`);
+      const y = await request('POST', url, { recipientEmail: 'hc-probe@example.com' }, sign(ra.id));
+      if (y.status !== 403) return fail(`낼 매장 직원이 메일 보내기 ${y.status} (403 이어야)`);
+      // 발행자는 문 통과 — 잘못된 주소로 400(메일은 안 나감)
+      const z = await request('POST', url, { recipientEmail: 'not-an-address' }, sign(bg.id));
+      if (z.status !== 400) return fail(`발행자 + 잘못된 주소 ${z.status} (400 이어야)`);
+      return true;
+    } catch (e) { return fail(`예외: ${e.message}`); }
+    finally {
+      if (inv) {
+        await sequelize.query('DELETE FROM invoice_items WHERE invoice_id = :id', { replacements: { id: inv.id } }).catch(() => {});
+        await sequelize.query('DELETE FROM invoices WHERE id = :id', { replacements: { id: inv.id } }).catch(() => {});
+      }
+    }
+  });
+
   test('payment', '월 정산 매장의 손 청구서 — 낱개 결제 400 pay_via_soa · 정산서에 묶이면 상태 변경·삭제 400 in_soa', async () => {
     const { sequelize } = require('../config/database');
     const Invoice = require('../models/Invoice');

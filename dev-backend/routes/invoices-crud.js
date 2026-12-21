@@ -1,6 +1,7 @@
 // list/get only — split from invoices-main.js (2026-05-03)
 // 마운트: routes/invoices.js barrel via app.use('/api/invoices', ...)
 const express = require('express');
+const rateLimit = require('express-rate-limit');
 const router = express.Router();
 require('../models'); // Load associations
 const Invoice = require('../models/Invoice');
@@ -1010,22 +1011,16 @@ router.post('/:id/link-account', authenticateToken, async (req, res) => {
 });
 
 // Send invoice via email (uses issuer's SMTP settings)
-router.post('/:id/send-email', authenticateToken, async (req, res) => {
+// 점검 amxwpssvd69-3: 발행자·관리자만 (link-account·PATCH status 와 같은 선) + 사용자별 횟수 제한
+const sendEmailLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000, max: 30,
+  keyGenerator: (req) => `inv-send-email:u${req.user?.id || 0}`,
+  message: { success: false, code: 'TOO_MANY_INVOICE_EMAILS', message: 'Too many invoice emails, try again later' },
+});
+router.post('/:id/send-email', authenticateToken, sendEmailLimiter, async (req, res) => {
   try {
     const { id } = req.params;
     let { recipientEmail } = req.body;
-
-    // Fallback to external payer email if not provided
-    if (!recipientEmail) {
-      const tempInvoice = await Invoice.findByPk(id, { attributes: ['external_payer_email'] });
-      if (tempInvoice?.external_payer_email) {
-        recipientEmail = tempInvoice.external_payer_email;
-      }
-    }
-
-    if (!recipientEmail || !recipientEmail.includes('@')) {
-      return res.status(400).json({ success: false, error: { message: 'Valid recipient email is required', code: 'VALIDATION_ERROR' } });
-    }
 
     // Get the invoice with items and restaurant
     const invoice = await Invoice.findByPk(id, {
@@ -1044,6 +1039,26 @@ router.post('/:id/send-email', authenticateToken, async (req, res) => {
     if (!invoice) {
       return res.status(404).json({ success: false, error: { message: 'Invoice not found', code: 'NOT_FOUND' } });
     }
+
+    let canSend = req.user.role === 'System Admin';
+    if (!canSend && invoice.issuer_type && invoice.issuer_id) {
+      const issuerEntity = invoice.issuer_type === 'system_admin' ? 'system' : invoice.issuer_type;
+      canSend = await userCanAccessEntity(req.user, issuerEntity, invoice.issuer_id);
+    }
+    if (canSend) {
+      const mgrScope = getManagerScope(req.user);
+      if (mgrScope.scoped && mgrScope.branch_id && !(await invoiceInBranch(invoice, mgrScope.branch_id))) canSend = false;
+    }
+    if (!canSend) {
+      return res.status(403).json({ success: false, message: 'Not authorized to send this invoice' });
+    }
+
+    // Fallback to external payer email if not provided
+    if (!recipientEmail && invoice.external_payer_email) recipientEmail = invoice.external_payer_email;
+    if (typeof recipientEmail !== 'string' || !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(recipientEmail.trim())) {
+      return res.status(400).json({ success: false, error: { message: 'Valid recipient email is required', code: 'VALIDATION_ERROR' } });
+    }
+    recipientEmail = recipientEmail.trim();
 
     const { sendIssuerEmail } = require('../utils/emailService');
     const { invoiceEmail, entityPlanInvoiceEmail } = require('../utils/emailTemplates');
