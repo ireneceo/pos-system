@@ -2,7 +2,9 @@
 
 > **옛 완료 기록(2026-10-31 이전):** [docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md](docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md) — 정리 점검 amxwo1g419f-15 (2026-12-21) 로 옮김. 새 기록은 이 파일에 계속 쓴다.
 
-> **최종 업데이트:** 2026-12-22 — [Claude Code] /개발완료(작업방 2bd1cbda): 판매자 «받은 주문» 통계 = 들어온 주문 전부 − 취소 · 목록 쪽 넘김 (개발서버만)
+> **최종 업데이트:** 2026-12-22 — [Claude Code] /개발완료(작업방 cc5ec681): 배포 막힘 풀기 — DB 로그인 고침 · 인쇄 서명 변경은 이번 배포에서 뺌 (개발서버만)
+
+> **이전:** 2026-12-22 — [Claude Code] /개발완료(작업방 2bd1cbda): 판매자 «받은 주문» 통계 = 들어온 주문 전부 − 취소 · 목록 쪽 넘김 (개발서버만)
 
 > **이전:** 2026-12-22 — [Claude Code] /개발완료(작업방 e247e813): 손님 화면 /mobile 안내 · 비회원 예약 확인 화면 · 휴대폰 입력 칸 폭 · 개발서버만
 
@@ -3244,6 +3246,15 @@ Irene «모바일에서 배송관리가 너무 어려워 … 재고관리, 상�
 | 안전망 | health-check security 1건 추가 (고장주입 2가지 확인) | ✅ 완료 |
 
 커밋 4a3fede6e · 남은 일: 운영 배포 뒤 /uploads SVG 응답 머리말 1회 재실측
+
+---
+
+## ✅ 완료: 배포 막힘 풀기 (2026-12-22) [Claude Code]
+
+| 작업 | 설명 | 상태 |
+|------|------|:----:|
+| DB 로그인 막힘(mysql2 3.27) | `config/database.js` · `sync-seed-data.js` · `scripts/mark-demo-accounts.js` · 커밋 16176ac96 · Fable 조건부 PASS | ✅ 완료 |
+| 인쇄 서명 변경 빼기 | Irene «권고대로» · `routes/qz-tray.js` 를 바꾸기 전으로 · 커밋 e218aebbf · health-check 612/612 | ✅ 완료 |
 
 ---
 
