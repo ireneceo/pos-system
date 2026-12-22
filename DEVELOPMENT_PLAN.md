@@ -2,7 +2,7 @@
 
 > **옛 완료 기록(2026-10-31 이전):** [docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md](docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md) — 정리 점검 amxwo1g419f-15 (2026-12-21) 로 옮김. 새 기록은 이 파일에 계속 쓴다.
 
-> **최종 업데이트:** 2026-12-22 — [Claude Code] /개발완료(작업방 afe69a6d): POS 할 일 안내 — 업무 마감 날짜에 연결 (개발서버만)
+> **최종 업데이트:** 2026-12-22 — [Claude Code] 작업방 15766ea0: 휴대폰 크기 POS 에도 할 일 안내 (개발서버만)
 
 > **이전:** 2026-12-22 — [Claude Code] /개발완료(작업방 2bd1cbda): 판매자 «받은 주문» 통계 = 들어온 주문 전부 − 취소 · 목록 쪽 넘김 (개발서버만)
 
@@ -495,6 +495,7 @@
 |------|------|:----:|
 | 뜨는 규칙 | «POS 에 표시» 를 켠 업무가 마감 날짜가 된 날부터(없으면 바로 · 지나면 Late) | ✅ 완료 |
 | POS 안내·서랍 | 검색줄 빈 칸에 안내 한 줄·숫자 단추, 서랍에서 끝내기·적기 | ✅ 완료 |
+| 휴대폰 폭(599 이하) | «Menu \| Order» 막대 끝에 숫자 단추 · 작업방 15766ea0 | ✅ 완료 |
 | 2단계 나머지 | 출근 PIN 화면 · «안 함» 닫기 정기 작업 · 관리 현황 Board | 남음 |
 
 수정: `services/storeTasks/day.js` · `routes/store-tasks.js` · `components/POSTerminal/StoreTaskDock·StoreTaskDrawer·useToolbarGap` · `App.tsx` · `pages/Todos/*` · e2e `pos-store-task-dock` · 설계 `docs/STORE_TASKS_DESIGN.md` §15
