@@ -2,7 +2,7 @@
 
 > **옛 완료 기록(2026-10-31 이전):** [docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md](docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md) — 정리 점검 amxwo1g419f-15 (2026-12-21) 로 옮김. 새 기록은 이 파일에 계속 쓴다.
 
-> **최종 업데이트:** 2026-12-22 — [Claude Code] /개발완료(작업방 0245cde1): 매장 «오늘의 할 일» 1단계 — 하루 일정표 · 팀 업무 · 할 일 표시 설정 (Fable gate 통과 · 개발서버만)
+> **최종 업데이트:** 2026-12-22 — [Claude Code] /개발완료(작업방 2bd1cbda): 판매자 «받은 주문» 통계 = 들어온 주문 전부 − 취소 · 목록 쪽 넘김 (개발서버만)
 
 > **이전:** 2026-12-22 — [Claude Code] /개발완료(작업방 e247e813): 손님 화면 /mobile 안내 · 비회원 예약 확인 화면 · 휴대폰 입력 칸 폭 · 개발서버만
 
@@ -486,6 +486,17 @@
 > **이전:** 2026-06-23 (**v3.62 운영 배포 완료** — thefire 실사용 준비 7건: 직원 PIN 전환 수정 · 시재 개시모드(이월/고정) · 마감 폰트 통일 · 통합오더티켓 'Full' 수동인쇄 · 로그인 직원 PIN 우선 · 설정 QR 인쇄버튼 · Windows 7/8 QZ 설치 수정. Backup 20260623_124849, Smoke 9/9, SW=3.95. /검증 통과: health 107/107·print-guard 8/8(billPrint 무수정)·hydration0·timezone0·design0·i18n0·mount(floor-plan/settings/cash-up/pos) crash0.)
 >
 > **이전:** v3.61 발주 UX 대정리 + 외부공급업체 + 플로어플랜 핫픽스. SW=3.90.
+
+## ✅ 완료: 판매자 «받은 주문» 통계 금액 (2026-12-22, 개발서버만) [Claude Code · 작업방 2bd1cbda]
+
+| 작업 | 설명 | 상태 |
+|------|------|:----:|
+| 통계 합계 | 화면이 지금 탭의 최대 20건만 더하던 것 → 서버가 기간 안 주문 전부(취소만 뺌)를 계산 | ✅ 완료 |
+| 목록 | 20건에서 잘리던 것 → 100건씩 + 쪽 넘김 · «전체» 의 취소 제외를 서버로 | ✅ 완료 |
+
+수정: `dev-backend/routes/seller-orders.js` · `dev-frontend/src/pages/IncomingOrders/IncomingOrdersView.tsx` · health-check «받은 주문 기간 통계» · e2e `incoming-orders-period-stats` · DECISIONS D53
+
+---
 
 ## ✅ 완료: 매장 «오늘의 할 일» 1단계 (2026-12-22, 개발서버만) [Claude Code · 작업방 0245cde1]
 

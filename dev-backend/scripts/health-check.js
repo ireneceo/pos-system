@@ -5273,6 +5273,44 @@ function defineInventoryTests({ demoRestId, demoRaToken, demoBgUserId, demoBgTok
     finally { if (fx) await fx.cleanup(); }
   });
 
+  test('inventory', '받은 주문 기간 통계 — /stats period = 들어온 주문 전부(완료 포함) − 취소 · 기간 밖 제외 · «전체» 목록은 취소 없음', async () => {
+    const fail = (m) => { console.log(c.gray(`      (${m})`)); return false; };
+    let fx = null;
+    try {
+      fx = await hcStock2Fixture(`ZZ-HC-PERIOD-${Date.now()}`);
+      if (!fx) return fail('데모 매장 38·브랜드·BG 고정물 없음 — 검사 불가');
+      const { sequelize } = require('../config/database');
+      const auth = fx.tok(fx.bg.id);
+      const scope = `entity_type=brand&entity_id=${fx.brandId}`;
+      const day = 24 * 60;
+      const from = (d) => `&from=${encodeURIComponent(new Date(Date.now() - d * 86400000).toISOString())}`;
+      const read = async (d) => (await request('GET', `/seller-orders/stats?${scope}${from(d)}`, null, auth)).body?.data?.period;
+      const m0 = await read(30), y0 = await read(365);
+      if (!m0 || !y0) return fail('period 없음');
+      const put = async (status, amount, minutesAgo) => {
+        const { poId } = await fx.addPo(1, minutesAgo);
+        await sequelize.query('UPDATE purchase_orders SET status = :s, total_amount = :a WHERE id = :i', { replacements: { s: status, a: amount, i: poId } });
+        return poId;
+      };
+      await put('submitted', 100.25, 5);
+      await put('received', 200.5, 2 * day);
+      const cancelledId = await put('cancelled', 1000, 3);
+      await put('pending_approval', 5000, 3);   // 첫 승인 대기 — 판매자에게 없는 주문
+      await put('received', 400, 60 * day);     // 한 달 밖 · 1년 안
+      const m1 = await read(30), y1 = await read(365);
+      const diff = (a, b) => [Math.round((b.total_revenue - a.total_revenue) * 100) / 100, b.order_count - a.order_count];
+      const dm = diff(m0, m1), dy = diff(y0, y1);
+      if (dm[0] !== 300.75 || dm[1] !== 2) return fail(`30일 증가 ${dm} (기대 300.75,2)`);
+      if (dy[0] !== 700.75 || dy[1] !== 3) return fail(`1년 증가 ${dy} (기대 700.75,3)`);
+      if (Math.abs(m1.avg_order - m1.total_revenue / m1.order_count) > 0.001 || m1.max_order < 200.5 || m1.active_buyers < 1) return fail(`평균·최대·구매자 ${JSON.stringify(m1)}`);
+      const list = await request('GET', `/seller-orders?${scope}&exclude_cancelled=1&limit=100${from(30)}`, null, auth);
+      if (list.status !== 200 || list.body.pagination.total !== m1.order_count) return fail(`«전체» 목록 ${list.body?.pagination?.total} ≠ 통계 ${m1.order_count}`);
+      if (list.body.data.some(p => Number(p.id) === Number(cancelledId))) return fail('«전체» 목록에 취소 주문');
+      return true;
+    } catch (e) { return fail(`예외: ${e.message}`); }
+    finally { if (fx) await fx.cleanup(); }
+  });
+
   test('inventory', '재고 전망 2단계 ⑧⑩ — 재고 설정: 기본 warn · BG 저장 = 범위 브랜드 전부 · block 이면 보내기 400 BRAND_STOCK_SHORT · warn 이면 통과 · BM 403 · 남의 브랜드 404 · 다른 칸 그대로', async () => {
     const fail = (m) => { console.log(c.gray(`      (${m})`)); return false; };
     const { sequelize } = require('../config/database');

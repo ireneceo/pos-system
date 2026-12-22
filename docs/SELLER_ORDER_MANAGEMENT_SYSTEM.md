@@ -797,7 +797,7 @@ Frontend:
 | 3 | `POST /api/seller-orders/:id/confirm` | submitted → confirmed |
 | 4 | `POST /api/seller-orders/:id/ship` | confirmed → shipped, body: `{ tracking_info? }` (JSON) <br>2026-10-08: 선택 `item_ids[]` 로 품목별 발송(없으면 남은 줄 전부) · 줄 `shipped_at` · 다시 보냄 409 · 일부만 보낸 주문은 deliver 400 — `docs/PURCHASE_ORDER_SYSTEM.md` «판매자 품목별 발송 표시» |
 | 5 | `POST /api/seller-orders/:id/reject` | submitted → cancelled, body: `{ reason }` 필수 |
-| 6 | `GET /api/seller-orders/stats` | dashboard 카드 (pending/confirmed/shipped/received this month) |
+| 6 | `GET /api/seller-orders/stats` | dashboard 카드 (pending/confirmed/shipped/received this month) · `period`(from·to 기간 합계, 취소 제외 · 2026-12-22) |
 
 ### B-2. Trade Invoice 자동 발행 (`services/purchaseOrderService.js` 신규)
 
@@ -1367,7 +1367,7 @@ hold 중 판매자는 **읽기만.** 판매자 동작 라우트 전부가 주문
   `seller_raise` «You raised the total RM a → RM b» · `buyer_edit` «The buyer edited this order — not final until their owner approves» · `owner_revoke` «The owner withdrew approval».
   동작 단추는 전부 `status === 'submitted'` 등에 걸려 있어 저절로 안 나온다 — 「보기」·인쇄만 남는지 실측으로 확인. 상세 창 머리에 같은 문구의 안내 띠 + «Don't prepare or ship until it is approved».
   인상 저장 뒤 뜨는 안내(`amendPendingNotice`) 문구를 «목록에서 빠진다» 에서 «목록에 남고 승인되면 다시 확인» 으로 고친다.
-  화면 위 기간 통계(매출·평균 주문 등)는 hold 줄을 **세지 않는다**(확정 안 된 금액).
+  화면 위 기간 통계(매출·평균 주문 등)는 ~~hold 줄을 세지 않는다~~ → **2026-12-22 바뀜(D53)**: 들어온 주문 전부 − 취소(hold 포함). 서버 `GET /stats` 의 `data.period`(from·to)가 계산하고 화면은 다시 더하지 않는다.
 - **보드(`boardColumn.ts`)**: `pending_approval` 이면서 `seller_hold` 가 있으면 `'new'` 칸, 없으면 지금처럼 `null`. 카드는 흐리게 + 같은 칩, 확인·거절 단추 없음. 보드의 `status=submitted` 불러오기가 위 2 규칙으로 hold 를 같이 받아 오므로 불러오기 코드는 안 바뀐다.
 - i18n 4개 언어(en→ko→zh→ms). 🔒 `MainLayout.tsx` 는 안 건드린다(배지 무변경이라 필요 없음). 인쇄·KDS 보호 파일 무접촉.
 

@@ -14,6 +14,7 @@ import {
 import { SearchInput } from '../../components/Common/FilterComponents';
 import SearchableSelect from '../../components/Common/SearchableSelect';
 import { FormGrid3 } from '../../components/UI/FormGrid';
+import Pagination from '../../components/UI/Pagination';
 import DatePeriodFilter, { PeriodType, calculatePeriodDateRange } from '../../components/Common/DatePeriodFilter';
 import { ThemedButton } from '../../components/Theme/ThemedButton';
 import DateField from '../../components/Common/DateField';
@@ -175,6 +176,24 @@ interface SellerHold {
   status_before?: string | null;
   total_before?: number | null;
   total_after?: number | null;
+}
+
+interface PeriodStats {
+  totalRevenue: number | null;
+  avgOrder: number | null;
+  maxOrder: number | null;
+  activeBuyers: number | null;
+  avgConfirmHrs: number | null;
+}
+const EMPTY_PERIOD_STATS: PeriodStats = { totalRevenue: null, avgOrder: null, maxOrder: null, activeBuyers: null, avgConfirmHrs: null };
+const LIST_PAGE_SIZE = 100;   // 서버 최대
+
+/** 기간(달력 날짜) → from/to. 하루의 시작·끝으로 넓힌다 — 그대로 쓰면 같은 날은 0초 구간이라 다 빠진다. 목록·통계 공용. */
+function periodParams(range: { start?: string | Date | null; end?: string | Date | null } | null | undefined): URLSearchParams {
+  const params = new URLSearchParams();
+  if (range?.start) { const d = new Date(range.start); d.setHours(0, 0, 0, 0); params.set('from', d.toISOString()); }
+  if (range?.end) { const d = new Date(range.end); d.setHours(23, 59, 59, 999); params.set('to', d.toISOString()); }
+  return params;
 }
 
 // 2026-12-12 설계 §5-3 — 첫 탭 «할 일»(우리가 아직 손댈 주문) · shipped 탭 자리에 «고객 확인 대기»(delivered)
@@ -803,63 +822,78 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
     else setReturnActionError(d.message || 'Failed to reject return');
   };
 
+  // 목록 쪽 — 탭·기간이 바뀌면 저절로 1쪽(열쇠가 달라짐). 되돌리는 효과를 따로 두면 두 번 읽는다.
+  const listKey = `${activeTab}|${dateRange?.start || ''}|${dateRange?.end || ''}`;
+  const [pageAt, setPageAt] = useState({ key: '', page: 1 });
+  const page = pageAt.key === listKey ? pageAt.page : 1;
+  // 기간 통계 — 그 기간에 들어온 주문 전부(취소만 뺌). 탭·쪽과 무관하게 서버(/stats period)가 계산한다.
+  //   화면에 받아 둔 줄로 다시 더하지 않는다 — 탭·쪽에 잘려 금액이 모자랐다(2026-12-22). null = 못 읽음(«-»).
+  const [periodStats, setPeriodStats] = useState<PeriodStats>(EMPTY_PERIOD_STATS);
+  const [listTotal, setListTotal] = useState({ total: 0, totalPages: 1 });
+  // 탭·기간을 빨리 바꾸면 늦게 온 옛 응답이 새 것을 덮지 않게 — 마지막 요청만 받는다
+  const listSeq = useRef(0);
+  const statsSeq = useRef(0);
+
   const fetchList = useCallback(async (status: TabKey) => {
+    const seq = ++listSeq.current;
     setLoading(true);
     try {
       const token = getAuthToken();
-      const params = new URLSearchParams();
-      // 'all' 탭: status param 안 보내고 cancelled 만 클라이언트에서 제외
+      const params = periodParams(dateRange);
       if (status !== 'all') params.set('status', status);
-      // Sprint 6: date range filter — calendar date(YYYY-MM-DD) 를 day-start / day-end 로 확장.
-      // calculatePeriodDateRange 가 같은 day 면 start===end 인 calendar date 만 반환하므로,
-      // new Date().toISOString() 그대로 쓰면 from===to=00:00 0초 윈도우라 모든 PO 가 제외됨.
-      if (dateRange?.start) {
-        const d = new Date(dateRange.start);
-        d.setHours(0, 0, 0, 0);
-        params.set('from', d.toISOString());
-      }
-      if (dateRange?.end) {
-        const d = new Date(dateRange.end);
-        d.setHours(23, 59, 59, 999);
-        params.set('to', d.toISOString());
-      }
+      else params.set('exclude_cancelled', '1');
+      params.set('limit', String(LIST_PAGE_SIZE));
+      params.set('page', String(page));
       const res = await fetch(`/api/seller-orders?${params.toString()}`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       const data = await res.json();
+      if (seq !== listSeq.current) return;
       if (!res.ok || !data.success) {
         setRows([]);
+        setListTotal({ total: 0, totalPages: 1 });
         return;
       }
+      const totalPages = Math.max(1, Number(data.pagination?.totalPages) || 1);
+      setListTotal({ total: Number(data.pagination?.total) || 0, totalPages });
+      // 처리하고 나니 마지막 쪽이 비었다 — 남은 마지막 쪽으로
+      if (page > totalPages) { setPageAt({ key: listKey, page: totalPages }); return; }
       // Sprint 6: normalize buyer object → buyer_name + item_count
       const list = Array.isArray(data.data) ? data.data : [];
-      let normalized = list.map((p: any) => ({
+      const normalized = list.map((p: any) => ({
         ...p,
         buyer_name: p.buyer?.name || p.buyer_name || null,
         buyer_entity_type: p.buyer?.type || p.entity_type || null,
         buyer_entity_id: p.buyer?.id || p.entity_id || null,
         item_count: Array.isArray(p.items) ? p.items.length : (p.item_count ?? 0)
       }));
-      // 'all' 탭은 cancelled 제외
-      if (status === 'all') normalized = normalized.filter((p: any) => p.status !== 'cancelled');
       setRows(normalized);
     } catch (err) {
       console.error('Failed to fetch incoming orders:', err);
-      setRows([]);
+      if (seq === listSeq.current) setRows([]);
     } finally {
-      setLoading(false);
+      if (seq === listSeq.current) setLoading(false);
     }
-  }, [dateRange]);
+  }, [dateRange, page, listKey]);
 
   const fetchStats = useCallback(async () => {
+    const seq = ++statsSeq.current;
     try {
       const token = getAuthToken();
-      const res = await fetch('/api/seller-orders/stats', {
+      const res = await fetch(`/api/seller-orders/stats?${periodParams(dateRange).toString()}`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       const data = await res.json();
-      if (!res.ok || !data.success) return;
+      if (seq !== statsSeq.current) return;
+      if (!res.ok || !data.success) { setPeriodStats(EMPTY_PERIOD_STATS); return; }
       const payload = data.data || {};
+      setPeriodStats({
+        totalRevenue: payload.period?.total_revenue ?? null,
+        avgOrder: payload.period?.avg_order ?? null,
+        maxOrder: payload.period?.max_order ?? null,
+        activeBuyers: payload.period?.active_buyers ?? null,
+        avgConfirmHrs: payload.period?.avg_confirm_hours ?? null
+      });
       setStats({
         pending: payload.pending ?? payload.submitted ?? 0,
         confirmed: payload.confirmed ?? 0,
@@ -880,8 +914,9 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
       }
     } catch (err) {
       console.error('Failed to fetch seller order stats:', err);
+      if (seq === statsSeq.current) setPeriodStats(EMPTY_PERIOD_STATS);
     }
-  }, []);
+  }, [dateRange]);
 
   useEffect(() => {
     fetchList(activeTab);
@@ -971,53 +1006,6 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
       (r.po_number || '').toLowerCase().includes(term)
     );
   }, [rows, search]);
-
-  // Period statistics — selected period에서 받은 모든 주문(현재 status 탭에 한정 X)을
-  // 대상으로 매출/객단가/최대/활성 거래처/응답속도를 계산. Restaurant LiveOrders
-  // 의 패턴과 같이, "탭 라벨 = 상태별 카운트", "통계 바 = 사업 KPI" 로 역할 분리.
-  const periodStats = useMemo(() => {
-    if (rows.length === 0) {
-      return { totalRevenue: 0, avgOrder: 0, maxOrder: 0, activeBuyers: 0, avgConfirmHrs: null as number | null };
-    }
-    let total = 0;
-    let max = 0;
-    const buyers = new Set<string>();
-    let confirmCount = 0;
-    let confirmHrsSum = 0;
-    // 오너 승인 대기(hold)는 확정 안 된 금액 — 기간 통계에 넣지 않는다(2026-11-17)
-    const counted = rows.filter(r => !r.seller_hold);
-    if (counted.length === 0) {
-      return { totalRevenue: 0, avgOrder: 0, maxOrder: 0, activeBuyers: 0, avgConfirmHrs: null as number | null };
-    }
-    counted.forEach(r => {
-      const amt = Number(r.total_amount || 0);
-      if (Number.isFinite(amt) && amt > 0) {
-        total += amt;
-        if (amt > max) max = amt;
-      }
-      const bk = `${r.buyer_entity_type || ''}#${r.buyer_entity_id || ''}`;
-      if (r.buyer_entity_id) buyers.add(bk);
-      // confirm responsiveness — submitted_at → confirmed_at
-      const sub = (r as any).submitted_at;
-      const conf = (r as any).confirmed_at;
-      if (sub && conf) {
-        const ms = new Date(conf).getTime() - new Date(sub).getTime();
-        if (Number.isFinite(ms) && ms >= 0) {
-          confirmHrsSum += ms / (1000 * 3600);
-          confirmCount++;
-        }
-      }
-    });
-    const avgOrder = total / counted.length;
-    const avgConfirmHrs = confirmCount > 0 ? confirmHrsSum / confirmCount : null;
-    return {
-      totalRevenue: total,
-      avgOrder,
-      maxOrder: max,
-      activeBuyers: buyers.size,
-      avgConfirmHrs
-    };
-  }, [rows]);
 
   const formatMoney = (amount: number | string | null | undefined, currency?: string) => {
     if (amount == null) return '-';
@@ -1844,7 +1832,7 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
               <div style={{ fontSize: 13, color: '#4B5563', lineHeight: 1.7 }} data-testid="incoming-orders-phone-stats">
                 <div>{tNs('orders.stats.totalRevenue', 'Total Revenue')} <strong style={{ color: '#0A2540' }}>{formatMoney(periodStats.totalRevenue)}</strong></div>
                 <div>{tNs('orders.stats.avgOrder', 'Avg Order')} <strong style={{ color: '#0A2540' }}>{formatMoney(periodStats.avgOrder)}</strong> · {tNs('orders.stats.maxOrder', 'Largest Order')} <strong style={{ color: '#0A2540' }}>{formatMoney(periodStats.maxOrder)}</strong></div>
-                <div>{tNs('orders.stats.activeBuyers', 'Active Buyers')} <strong style={{ color: '#0A2540' }}>{periodStats.activeBuyers}</strong> · {tNs('orders.stats.avgConfirmTime', 'Avg Confirm Time')} <strong style={{ color: '#0A2540' }}>{periodStats.avgConfirmHrs == null ? '—' : `${periodStats.avgConfirmHrs.toFixed(1)}h`}</strong></div>
+                <div>{tNs('orders.stats.activeBuyers', 'Active Buyers')} <strong style={{ color: '#0A2540' }}>{periodStats.activeBuyers ?? '-'}</strong> · {tNs('orders.stats.avgConfirmTime', 'Avg Confirm Time')} <strong style={{ color: '#0A2540' }}>{periodStats.avgConfirmHrs == null ? '—' : `${periodStats.avgConfirmHrs.toFixed(1)}h`}</strong></div>
               </div>
               <DatePeriodFilter
                 activePeriod={activePeriod}
@@ -1972,7 +1960,7 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
           <StatItem>{tNs('orders.stats.totalRevenue', 'Total Revenue')}<strong>{formatMoney(periodStats.totalRevenue)}</strong></StatItem>
           <StatItem>{tNs('orders.stats.avgOrder', 'Avg Order')}<strong>{formatMoney(periodStats.avgOrder)}</strong></StatItem>
           <StatItem>{tNs('orders.stats.maxOrder', 'Largest Order')}<strong>{formatMoney(periodStats.maxOrder)}</strong></StatItem>
-          <StatItem>{tNs('orders.stats.activeBuyers', 'Active Buyers')}<strong>{periodStats.activeBuyers}</strong></StatItem>
+          <StatItem>{tNs('orders.stats.activeBuyers', 'Active Buyers')}<strong>{periodStats.activeBuyers ?? '-'}</strong></StatItem>
           <StatItem>{tNs('orders.stats.avgConfirmTime', 'Avg Confirm Time')}<strong>{periodStats.avgConfirmHrs == null ? '—' : `${periodStats.avgConfirmHrs.toFixed(1)}h`}</strong></StatItem>
         </StatisticsBar>}
 
@@ -2191,6 +2179,7 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
           </DataTable>
         </DataTableContainer>
         )}
+        <Pagination page={page} totalPages={listTotal.totalPages} total={listTotal.total} pageSize={LIST_PAGE_SIZE} onChange={(p) => setPageAt({ key: listKey, page: p })} label="" />
         </>)}
       </Content>
 

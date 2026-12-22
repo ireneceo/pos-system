@@ -210,6 +210,48 @@ async function attachShipmentState(obj) {
   return obj;
 }
 
+/** 발주일 기간(from/to ISO) — 목록과 /stats 기간 합계가 같은 조건을 쓴다. where = sellerVisibleWhere 결과. */
+function addOrderedAtRange(where, query) {
+  if (!query.from && !query.to) return where;
+  const { orderedAtLiteral } = require('../utils/poOrderedAt');
+  const range = {};
+  if (query.from) range[Op.gte] = new Date(query.from);
+  if (query.to) range[Op.lte] = new Date(query.to);
+  where[Op.and] = [...(where[Op.and] || []), sequelize.where(orderedAtLiteral(sequelize), range)];
+  return where;
+}
+
+/**
+ * 기간 합계 — 들어온 주문 **전부**, 취소만 뺀다 (2026-12-22 Irene «주문 들어온 거 모두 계산해야지. 취소된거 빼고»).
+ *   탭·쪽과 무관. 오너 승인 대기로 되돌아간 주문(hold)도 이미 들어온 주문이라 넣는다.
+ *   visibleWhere = sellerVisibleWhere(base, undefined).where — 장바구니·첫 승인 대기는 여기서 이미 빠진다.
+ */
+async function sellerPeriodTotals(visibleWhere, query) {
+  const where = addOrderedAtRange({ [Op.and]: [...visibleWhere[Op.and], { status: { [Op.ne]: 'cancelled' } }] }, query);
+  const lit = (q) => sequelize.literal(q);
+  const row = await PurchaseOrder.findOne({
+    where,
+    attributes: [
+      [lit('COUNT(*)'), 'order_count'],
+      [lit('COALESCE(SUM(`PurchaseOrder`.`total_amount`), 0)'), 'total_revenue'],
+      [lit('COALESCE(MAX(`PurchaseOrder`.`total_amount`), 0)'), 'max_order'],
+      [lit('COUNT(DISTINCT `PurchaseOrder`.`entity_type`, `PurchaseOrder`.`entity_id`)'), 'active_buyers'],
+      [lit('AVG(CASE WHEN `PurchaseOrder`.`confirmed_at` >= `PurchaseOrder`.`submitted_at` THEN TIMESTAMPDIFF(SECOND, `PurchaseOrder`.`submitted_at`, `PurchaseOrder`.`confirmed_at`) END)'), 'avg_confirm_seconds']
+    ],
+    raw: true
+  });
+  const orderCount = Number(row.order_count);
+  const total = Number(row.total_revenue);
+  return {
+    total_revenue: total,
+    order_count: orderCount,
+    avg_order: orderCount ? total / orderCount : 0,
+    max_order: Number(row.max_order),
+    active_buyers: Number(row.active_buyers),
+    avg_confirm_hours: row.avg_confirm_seconds == null ? null : Number(row.avg_confirm_seconds) / 3600
+  };
+}
+
 // ============================================
 // 1. GET /api/seller-orders
 // ============================================
@@ -229,13 +271,9 @@ router.get('/', async (req, res) => {
     // 발주일(보낸 시각) 기준 — 정렬·기간 필터·화면 시각 모두 (utils/poOrderedAt, 2026-09-21 Irene 「Submit 한 날 기준」)
     const { orderedAtLiteral, orderedAtOf } = require('../utils/poOrderedAt');
     const orderedAtExpr = orderedAtLiteral(sequelize);
-    // Sprint 6: date range filter (from/to ISO date strings)
-    if (req.query.from || req.query.to) {
-      const range = {};
-      if (req.query.from) range[Op.gte] = new Date(req.query.from);
-      if (req.query.to) range[Op.lte] = new Date(req.query.to);
-      filterWhere[Op.and] = [...(filterWhere[Op.and] || []), sequelize.where(orderedAtExpr, range)];
-    }
+    addOrderedAtRange(filterWhere, req.query);
+    // «전체» 탭 — 취소는 서버에서 뺀다(화면이 받은 뒤 빼면 쪽마다 건수가 달라진다 · 2026-12-22)
+    if (req.query.exclude_cancelled === '1') filterWhere[Op.and].push({ status: { [Op.ne]: 'cancelled' } });
 
     const { rows, count } = await PurchaseOrder.findAndCountAll({
       where: filterWhere,
@@ -303,7 +341,7 @@ router.get('/stats', async (req, res) => {
     ]);
 
     // 이미 받은 주문의 승인 대기(hold) — «새 주문» 탭 숫자에 포함, 할 일 수(pending)·배지에는 안 넣는다 (2026-11-17)
-    const { holdIds } = await sellerVisibleWhere(baseWhere, undefined);
+    const { where: visibleWhere, holdIds } = await sellerVisibleWhere(baseWhere, undefined);
     const awaitingOwner = holdIds.length;
     // «할 일»·«고객 확인 대기» 탭 숫자 — 목록과 **같은 함수**로 센다(2026-12-12 설계 §5-2 · 따로 계산 금지)
     const [todo, delivered] = await Promise.all([
@@ -331,9 +369,12 @@ router.get('/stats', async (req, res) => {
       catch (e) { console.error('[stock-short] stats failed:', e.message); }
     }
 
+    const period = await sellerPeriodTotals(visibleWhere, req.query);
+
     res.json({
       success: true,
       data: {
+        period,
         pending,
         confirmed,
         shipped,
