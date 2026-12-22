@@ -2,6 +2,11 @@
 
 > 옛 끝난 기록(2026-10-31 이전 · 상황판이 읽는 «답 기다림»·«나중에»·«할 일» 절은 여기 그대로): `.claude/archive/session-state-to-2026-10.md` — 정리 점검 amxwo1g419f-15 (2026-12-21)
 
+### ✅ 완료: AI 테스트 묶음 2개 — 휴대폰 POS 에 할 일 안내가 안 보임 → 고칠 일로 대기열에 넣음 (작업방 b97da0b2 · 2026-12-22) [Claude Code]
+- Irene «고쳐 줘» → 대기열 새 일 · 까닭: 390px 에서 검색줄 빈 칸이 44px 미만이라 숨음(설계 §15-3 · 고칠 때 이 절과 D54 도 맞춤)
+- 나머지 2줄 통과(대시보드 · New task) · 1280 컴퓨터는 안내·서랍·끝내기·담은 주문 유지 확인 · 768 태블릿은 숫자 단추 보임 · 코드 변경 없음
+- 시험 데이터: 매장 38 업무 1470·1471 «[Check] AI test» — POS 서랍에서 끝냄
+
 ### ✅ 완료: POS 할 일 안내 — 업무 날짜에 연결 (작업방 afe69a6d · 2026-12-22) [Claude Code]
 - Irene «포스에 경고 안내 뜨게 할일/업무요청일아 연결할 수 있어?» → Fable 판정(설계 docs/STORE_TASKS_DESIGN.md §15 · DECISIONS D54)
 - 된 것(개발서버): `posDue`(마감 날짜가 된 것만) · `/tasks/count` pos_list · POS 검색줄 안내 `StoreTaskDock`·서랍 `StoreTaskDrawer`·자리 재기 `useToolbarGap` · App.tsx 한 줄 · 번역 4언어 · 🔒 보호파일 무접촉
