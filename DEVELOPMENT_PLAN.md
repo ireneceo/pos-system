@@ -2,7 +2,7 @@
 
 > **옛 완료 기록(2026-10-31 이전):** [docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md](docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md) — 정리 점검 amxwo1g419f-15 (2026-12-21) 로 옮김. 새 기록은 이 파일에 계속 쓴다.
 
-> **최종 업데이트:** 2026-12-22 — [Claude Code] /개발완료(작업방 cc5ec681): 배포 막힘 풀기 — DB 로그인 고침 · 인쇄 서명 변경은 이번 배포에서 뺌 (개발서버만)
+> **최종 업데이트:** 2026-12-22 — [Claude Code] /개발완료(작업방 afe69a6d): POS 할 일 안내 — 업무 마감 날짜에 연결 (개발서버만)
 
 > **이전:** 2026-12-22 — [Claude Code] /개발완료(작업방 2bd1cbda): 판매자 «받은 주문» 통계 = 들어온 주문 전부 − 취소 · 목록 쪽 넘김 (개발서버만)
 
@@ -488,6 +488,18 @@
 > **이전:** 2026-06-23 (**v3.62 운영 배포 완료** — thefire 실사용 준비 7건: 직원 PIN 전환 수정 · 시재 개시모드(이월/고정) · 마감 폰트 통일 · 통합오더티켓 'Full' 수동인쇄 · 로그인 직원 PIN 우선 · 설정 QR 인쇄버튼 · Windows 7/8 QZ 설치 수정. Backup 20260623_124849, Smoke 9/9, SW=3.95. /검증 통과: health 107/107·print-guard 8/8(billPrint 무수정)·hydration0·timezone0·design0·i18n0·mount(floor-plan/settings/cash-up/pos) crash0.)
 >
 > **이전:** v3.61 발주 UX 대정리 + 외부공급업체 + 플로어플랜 핫픽스. SW=3.90.
+
+## ✅ 완료: POS 할 일 안내 — 업무 마감 날짜에 연결 (2026-12-22, 개발서버만) [Claude Code · 작업방 afe69a6d]
+
+| 작업 | 설명 | 상태 |
+|------|------|:----:|
+| 뜨는 규칙 | «POS 에 표시» 를 켠 업무가 마감 날짜가 된 날부터(없으면 바로 · 지나면 Late) | ✅ 완료 |
+| POS 안내·서랍 | 검색줄 빈 칸에 안내 한 줄·숫자 단추, 서랍에서 끝내기·적기 | ✅ 완료 |
+| 2단계 나머지 | 출근 PIN 화면 · «안 함» 닫기 정기 작업 · 관리 현황 Board | 남음 |
+
+수정: `services/storeTasks/day.js` · `routes/store-tasks.js` · `components/POSTerminal/StoreTaskDock·StoreTaskDrawer·useToolbarGap` · `App.tsx` · `pages/Todos/*` · e2e `pos-store-task-dock` · 설계 `docs/STORE_TASKS_DESIGN.md` §15
+
+---
 
 ## ✅ 완료: 판매자 «받은 주문» 통계 금액 (2026-12-22, 개발서버만) [Claude Code · 작업방 2bd1cbda]
 
