@@ -12,10 +12,10 @@ const { test, expect } = require('@playwright/test');
 const { demoLogin, assertDemoContext, injectAuth, bodyLooksCrashed, DEMO_RESTAURANT_ID } = require('./fixtures/demo-guard');
 const O = require('./fixtures/demo-orders');
 
-const DEMO_SLUG = 'demo-korean-bbq'; // rid=38 Seoul Garden BBQ
+const DEMO_SLUG = 'demo-korean-bbq'; // rid=38
 
 test.describe('b) mobile order full flow — 메뉴→주문→인쇄→단계→결제', () => {
-  test('모바일 고객 메뉴 mount (crash 0)', async ({ page, baseURL }) => {
+  test('모바일 고객 메뉴 mount (crash 0)', async ({ page, request, baseURL }) => {
     const pageErrors = [];
     page.on('pageerror', (e) => pageErrors.push(String(e)));
     await page.goto(`/mobile/${DEMO_SLUG}/menu`, { waitUntil: 'networkidle' });
@@ -24,7 +24,12 @@ test.describe('b) mobile order full flow — 메뉴→주문→인쇄→단계�
     expect(pageErrors, `pageerror: ${pageErrors.slice(0, 1)}`).toHaveLength(0);
     expect(bodyLooksCrashed(body), 'ErrorBoundary/크래시').toBeFalsy();
     // 메뉴가 실제로 렌더(가게명 + 최소 1개 품목 가격)
-    expect(body, '가게명 노출').toContain('Seoul Garden BBQ');
+    // 데모 매장 이름은 바뀔 수 있다 — 매장 설정에 저장된 지금 이름이 손님 화면에 그대로 나오는지 본다
+    const { token } = await demoLogin(request, baseURL, 'demo_restaurant_admin');
+    const res = await request.get(`/api/restaurants/${DEMO_RESTAURANT_ID}`, { headers: { Authorization: `Bearer ${token}` } });
+    const store = await res.json();   // 이 창구는 봉투 없이 매장 줄을 그대로 준다
+    expect(store.name, '저장된 매장 이름').toBeTruthy();
+    expect(body, '가게명 노출').toContain(store.name);
     expect(body, '메뉴 가격(RM) 노출').toMatch(/RM\s?\d/);
   });
 

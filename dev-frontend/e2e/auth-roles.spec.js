@@ -9,13 +9,17 @@ const { test, expect } = require('@playwright/test');
 const { demoLogin, storageStateFor, assertDevBaseURL } = require('./fixtures/demo-guard');
 
 // 역할별 (demo-login 키, 로컬스토리지 role 문자열, 로그인 후 도달 경로 조각)
+// RA·BG 는 demo_* 계정 — test_restaurant_admin·test_brand_general 은 실매장에 닿아 demo-login 이 일부러 403 으로 막는다
 const ROLES = [
-  { key: 'test_restaurant_admin', role: 'Restaurant Admin',  landing: '/restaurant/' },
-  { key: 'test_brand_general',    role: 'Brand General',     landing: '/pos/brand' },
+  { key: 'demo_restaurant_admin', role: 'Restaurant Admin',  landing: '/restaurant/' },
+  { key: 'demo_brand_general',    role: 'Brand General',     landing: '/pos/brand' },
   { key: 'test_foodcourt_general',role: 'Foodcourt General', landing: '/pos/foodcourt' },
   { key: 'test_restaurant_owner', role: 'Restaurant Owner',  landing: '/pos/owner' },
   { key: 'demo_supplier_admin',   role: 'Supplier Admin',    landing: '/pos/supplier' },
 ];
+
+// 외부 글꼴(구글)이 가끔 응답 없이 매달려 networkidle 이 25초를 넘긴다(2026-12-22 실패 3건 모두 이 파일 하나) — 우리 서버 요청은 그대로 다 기다린다
+test.beforeEach(({ page }) => page.route('https://fonts.gstatic.com/**', (route) => route.abort()));
 
 test.describe('a) auth roles — 역할별 로그인 + 권한 분기', () => {
   for (const r of ROLES) {
@@ -59,7 +63,7 @@ test.describe('a) auth roles — 역할별 로그인 + 권한 분기', () => {
 test.describe('a-2) 세션 복원력 — /auth/me 일시 실패에 로그아웃되지 않는다', () => {
   test('네트워크 오류 1회 → 토큰 유지 + 재시도로 진입', async ({ page, request, baseURL }) => {
     assertDevBaseURL(baseURL);
-    const { token } = await demoLogin(request, baseURL, 'test_brand_general');
+    const { token } = await demoLogin(request, baseURL, 'demo_brand_general');
     await page.context().addInitScript((tok) => {
       localStorage.setItem('auth_token', tok);
       localStorage.setItem('currentUserRole', 'Brand General');
@@ -83,7 +87,7 @@ test.describe('a-2) 세션 복원력 — /auth/me 일시 실패에 로그아웃�
 
   test('401 → 토큰 폐기 (만료 세션은 여전히 로그아웃)', async ({ page, request, baseURL }) => {
     assertDevBaseURL(baseURL);
-    const { token } = await demoLogin(request, baseURL, 'test_brand_general');
+    const { token } = await demoLogin(request, baseURL, 'demo_brand_general');
     await page.context().addInitScript((tok) => {
       localStorage.setItem('auth_token', tok);
       localStorage.setItem('currentUserRole', 'Brand General');
