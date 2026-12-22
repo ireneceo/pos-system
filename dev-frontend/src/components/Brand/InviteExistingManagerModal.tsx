@@ -152,7 +152,7 @@ const InviteExistingManagerModal: React.FC<Props> = ({ isOpen, onClose, brands, 
               {t('common:brandStaffPage.brands', 'Brands')} *
             </div>
             <div style={{ fontSize: 12, color: '#4B5563', marginBottom: 12 }}>
-              {t('common:brandStaffPage.invitePerBrandHint', 'Linked managers are added per brand. Brands you add later are not included.')}
+              {t('common:brandStaffPage.invitePerBrandHint', 'Pick the brands to start with. After they accept, you can switch them to all company brands (including brands added later) from Edit.')}
             </div>
             <div style={gridStyle}>
               {brands.length > 1 && (

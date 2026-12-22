@@ -990,7 +990,7 @@
   "brandStaffPage.inviteTitle": "기존 아이디를 매니저로 추가",
   "brandStaffPage.inviteHint": "먼저 신청을 받을 필요 없습니다. 상대는 자기 아이디·비밀번호를 그대로 씁니다. 보내면 상대가 로그인해서 초대를 보고 한 번 수락하면 고른 브랜드 모두의 매니저가 됩니다.",
   "brandStaffPage.inviteEmail": "기존 계정 이메일",
-  "brandStaffPage.invitePerBrandHint": "연결 매니저는 브랜드마다 붙습니다. 나중에 추가하는 브랜드에는 자동으로 붙지 않습니다.",
+  "brandStaffPage.invitePerBrandHint": "먼저 맡길 브랜드를 고르세요. 수락한 뒤 수정에서 회사 브랜드 전체(나중에 추가하는 브랜드 포함)로 바꿀 수 있습니다.",
   "brandStaffPage.selectAllBrands": "전체 선택",
   "brandStaffPage.inviteMessage": "메시지 (선택)",
   "brandStaffPage.inviteSend": "초대 보내기",

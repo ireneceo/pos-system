@@ -157,7 +157,37 @@ test('주인 — 연결 매니저 떼기 · 기존 이메일로 Add → 초대�
   await page.screenshot({ path: '/tmp/e2e-bm-linked.png', fullPage: true });
   // 수정 창 «맡을 브랜드» 에서 Beta 빼기 → 다시 수락 없이 바로
   await linkedRow.getByRole('button', { name: 'Edit' }).click();
-  await expect(page.getByText('Brands this manager works on')).toBeVisible();
+  // (2026-12-22) 자체 계정과 같은 «Brand Access» 칸 — 회사 전체 → 저장 → 목록 «All brands» · 다시 열면 전체
+  await expect(page.getByText('Brand Access *')).toBeVisible();
+  const allRadio = page.getByLabel(/All company brands/);
+  const pickRadio = page.getByLabel(/Selected brands only/);
+  await expect(pickRadio).toBeChecked();
+  await allRadio.check();
+  await page.screenshot({ path: '/tmp/e2e-bm-linked-all.png' });
+  await page.getByRole('button', { name: 'Update Manager' }).click();
+  await expect(linkedRow).toContainText('All brands');
+  await linkedRow.getByRole('button', { name: 'Edit' }).click();
+  await expect(allRadio).toBeChecked();
+  // 기존 브랜드를 다 빼고 다른 브랜드만 + 메뉴 권한도 같이 → 둘 다 저장(A7)
+  await Q("DELETE FROM user_contexts WHERE user_id = ? AND entity_type='brand' AND entity_id = ?", [tgt, brandB]);
+  await Q("UPDATE user_contexts SET company_all_owner_id = NULL WHERE user_id = ?", [tgt]);
+  await page.reload({ waitUntil: 'networkidle' });
+  await dismiss(page);
+  await linkedRow.getByRole('button', { name: 'Edit' }).click();
+  await page.getByLabel(`ZZ E2E Beta ${TAG}`).check();
+  await page.getByLabel(`ZZ E2E Alpha ${TAG}`).uncheck();
+  await page.getByRole('checkbox', { name: /^Products & Stock/ }).uncheck();
+  await page.getByRole('button', { name: 'Update Manager' }).click();
+  await expect(linkedRow).not.toContainText(`ZZ E2E Alpha ${TAG}`);
+  const [[swapped]] = await Q("SELECT entity_id, permissions FROM user_contexts WHERE user_id = ? AND entity_type='brand'", [tgt]);
+  expect(Number(swapped.entity_id)).toBe(brandB);
+  expect(JSON.stringify(swapped.permissions)).not.toContain('products');
+  // 다시 둘 다
+  await linkedRow.getByRole('button', { name: 'Edit' }).click();
+  await page.getByLabel(`ZZ E2E Alpha ${TAG}`).check();
+  await page.getByRole('button', { name: 'Update Manager' }).click();
+  await expect(linkedRow).toContainText(`ZZ E2E Alpha ${TAG}`);
+  await linkedRow.getByRole('button', { name: 'Edit' }).click();
   await page.getByLabel(`ZZ E2E Beta ${TAG}`).uncheck();
   await page.screenshot({ path: '/tmp/e2e-bm-linked-edit.png' });
   await page.getByRole('button', { name: 'Update Manager' }).click();

@@ -373,6 +373,82 @@ async function syncCompanyHatPermissions({ userId, ownerId, permissions, transac
   return res && res.affectedRows != null ? res.affectedRows : 0;
 }
 
+// ── 연결 매니저 «회사 브랜드 전체(나중 브랜드 포함)» — user_contexts.company_all_owner_id (2026-12-22 Fable 설계 A3·A4) ──
+//   범위의 진실은 여전히 모자 행이다(managerBrandIds 무변경). 이 표시는 «새 브랜드가 생기면 행을 더하라» 는 지시일 뿐.
+//   유효 조건 = 행의 브랜드 주인 = 칸 값. 주인이 바뀐 브랜드의 표시는 저절로 무효(다른 회사로 안 번짐).
+
+/** 이 사람이 이 주인 회사의 «전체» 매니저인가. */
+async function isCompanyAll(userId, ownerId) {
+  const uid = normalizeEntityId(userId);
+  const oid = normalizeEntityId(ownerId);
+  if (!uid || !oid) return false;
+  const [rows] = await sequelize.query(
+    `SELECT 1 AS x FROM user_contexts uc JOIN brands b ON b.id = uc.entity_id
+      WHERE uc.user_id = :u AND uc.entity_type = 'brand' AND uc.role = 'Brand Manager'
+        AND b.owner_id = :o AND uc.company_all_owner_id = :o LIMIT 1`,
+    { replacements: { u: uid, o: oid } }
+  );
+  return rows.length > 0;
+}
+
+/** 표시만 켜고 끈다 — 행을 만들지 않는다(만들기는 호출자가 grantContext 로). */
+async function setCompanyAll({ userId, ownerId, on, transaction }) {
+  const uid = normalizeEntityId(userId);
+  const oid = normalizeEntityId(ownerId);
+  if (!uid || !oid) return;
+  await sequelize.query(
+    on
+      ? `UPDATE user_contexts uc JOIN brands b ON b.id = uc.entity_id
+            SET uc.company_all_owner_id = :o
+          WHERE uc.user_id = :u AND uc.entity_type = 'brand' AND uc.role = 'Brand Manager' AND b.owner_id = :o`
+      : 'UPDATE user_contexts SET company_all_owner_id = NULL WHERE user_id = :u AND company_all_owner_id = :o',
+    { replacements: { u: uid, o: oid }, transaction }
+  );
+}
+
+/**
+ * 새로 만든 브랜드에 그 주인의 «전체» 매니저 행을 더한다. 한 사람이 실패해도 던지지 않고 다음 사람으로.
+ * @returns {Promise<number[]>} 더한 user id
+ */
+async function extendCompanyAllToBrand(brandId) {
+  const bid = normalizeEntityId(brandId);
+  if (!bid) return [];
+  const [[brand]] = await sequelize.query('SELECT owner_id FROM brands WHERE id = :b', { replacements: { b: bid } });
+  if (!brand || brand.owner_id == null) return [];
+  const [people] = await sequelize.query(
+    `SELECT uc.user_id, MIN(uc.id) AS home_ctx
+       FROM user_contexts uc JOIN brands b ON b.id = uc.entity_id
+      WHERE uc.entity_type = 'brand' AND uc.role = 'Brand Manager'
+        AND b.owner_id = :o AND uc.company_all_owner_id = :o
+      GROUP BY uc.user_id`,
+    { replacements: { o: brand.owner_id } }
+  );
+  const User = require('../models/User');
+  const { emitContextChanged } = require('./contextSignals');
+  const added = [];
+  for (const p of people) {
+    try {
+      const target = await User.findByPk(p.user_id);
+      if (!target) continue;
+      const [[home]] = await sequelize.query('SELECT permissions FROM user_contexts WHERE id = :c', { replacements: { c: p.home_ctx } });
+      const perms = home ? parsePermissions(home.permissions) : null;
+      const result = await grantContext({
+        target, entity_type: 'brand', entity_id: bid, role: 'Brand Manager',
+        ...(perms ? { permissions: perms } : {}), grantedBy: brand.owner_id
+      });
+      if (!result.ok) {
+        console.error(`[userContexts] extendCompanyAllToBrand user ${p.user_id} brand ${bid}: ${result.message}`);
+        continue;
+      }
+      added.push(Number(p.user_id));
+      emitContextChanged({ kind: 'updated', userId: Number(p.user_id), entityType: 'brand', entityId: bid, role: 'Brand Manager' });
+    } catch (e) {
+      console.error(`[userContexts] extendCompanyAllToBrand user ${p.user_id} brand ${bid}:`, e.message);
+    }
+  }
+  return added;
+}
+
 async function listContexts(user, { groupBrandHats = false } = {}) {
   const contexts = [];
   const base = deriveDefaultContext(user);
@@ -772,6 +848,14 @@ async function grantContext({ target, entity_type, entity_id, role, grantedBy, p
        ON DUPLICATE KEY UPDATE permissions = COALESCE(VALUES(permissions), permissions), updated_at = NOW()`,
       { replacements: { u: target.id, e: entityId, r: role, p: perms ? JSON.stringify(perms) : null, by: grantedBy } }
     );
+    // «회사 브랜드 전체» 매니저면 새 행도 같은 표시를 이어받는다 — 어느 길로 행이 생겨도 묶음의 표시가 한 값(2026-12-22 §3.2-4)
+    if (brand.owner_id != null && await isCompanyAll(target.id, brand.owner_id)) {
+      await sequelize.query(
+        `UPDATE user_contexts SET company_all_owner_id = :o
+          WHERE user_id = :u AND entity_type = 'brand' AND entity_id = :e AND role = 'Brand Manager'`,
+        { replacements: { o: brand.owner_id, u: target.id, e: entityId } }
+      );
+    }
     return {
       ok: true, data: { user_id: target.id, entity_id: entityId, role, ...(perms ? { permissions: perms } : {}) }, message: 'Context granted',
       entityName: brand.name,
@@ -862,6 +946,9 @@ async function touchContextUsage(contextRowId) {
 module.exports = {
   brandCompanyLabel,
   syncCompanyHatPermissions,
+  isCompanyAll,
+  setCompanyAll,
+  extendCompanyAllToBrand,
   deriveDefaultContext,
   listContexts,
   validateGrantedContext,

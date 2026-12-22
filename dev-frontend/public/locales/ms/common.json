@@ -990,7 +990,7 @@
   "brandStaffPage.inviteTitle": "Tambah akaun sedia ada sebagai pengurus",
   "brandStaffPage.inviteHint": "Tiada permohonan diperlukan dahulu. Orang itu kekal menggunakan nama pengguna dan kata laluan sendiri. Selepas dihantar, mereka log masuk, melihat jemputan dan menerimanya sekali untuk semua jenama yang dipilih.",
   "brandStaffPage.inviteEmail": "E-mel akaun sedia ada",
-  "brandStaffPage.invitePerBrandHint": "Pengurus dipautkan ditambah mengikut jenama. Jenama yang ditambah kemudian tidak termasuk.",
+  "brandStaffPage.invitePerBrandHint": "Pilih jenama untuk bermula. Selepas mereka terima, anda boleh tukar kepada semua jenama syarikat (termasuk jenama yang ditambah kemudian) melalui Edit.",
   "brandStaffPage.selectAllBrands": "Pilih semua",
   "brandStaffPage.inviteMessage": "Mesej (pilihan)",
   "brandStaffPage.inviteSend": "Hantar jemputan",

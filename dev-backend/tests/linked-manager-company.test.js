@@ -25,6 +25,7 @@ const parse = (v) => (typeof v === 'string' ? JSON.parse(v) : v);
 let bgA, bgB, tgt, stranger;
 let tA, tB, tTgt, tStranger;
 let A1, A2, A3, B1;
+const made = []; // 시험 중 API 로 만든 브랜드(끝에 지움)
 const COMPANY = `${TAG} Co`;
 
 async function mkUser(suffix, role, { rid = null } = {}) {
@@ -72,7 +73,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   const us = [bgA, bgB, tgt, stranger].filter(Boolean);
-  const bs = [A1, A2, A3, B1].filter(Boolean);
+  const bs = [A1, A2, A3, B1, ...made].filter(Boolean);
   if (us.length) {
     await q('DELETE FROM user_context_requests WHERE user_id IN (:us) OR created_by IN (:us)', { us });
     await q('DELETE FROM user_contexts WHERE user_id IN (:us)', { us });
@@ -233,5 +234,118 @@ describe('회사 매니저 — 맡은 브랜드 고치기 · 권한 하나', () 
     expect(row.managed_brand_ids.sort((a, b) => a - b)).toEqual([A1, A2]);
     expect(Object.keys(row.context_ids).map(Number).sort((a, b) => a - b)).toEqual([A1, A2]);
     expect(row.managed_brand_ids).not.toContain(B1);
+  });
+});
+
+// 2026-12-22 — «회사 브랜드 전체(나중 브랜드 포함)» · .claude/fable-design-20261222-linked-manager-all-brands.md §5 (12~19)
+describe('회사 매니저 — 회사 브랜드 전체(나중 브랜드 포함)', () => {
+  const asc = (a) => [...a].map(Number).sort((x, y) => x - y);
+  const allRows = async (uid, ids) => q(
+    `SELECT id, entity_id, permissions, company_all_owner_id o FROM user_contexts
+      WHERE user_id = :u AND entity_type = 'brand' AND entity_id IN (:ids) ORDER BY entity_id`, { u: uid, ids });
+  const newBrand = async (token, name) => {
+    const r = await api('post', '/brands').set(bearer(token)).send({ name: `${TAG} ${name}` });
+    expect(r.status).toBe(201);
+    made.push(Number(r.body.id));
+    return Number(r.body.id);
+  };
+  const setScope = (token, uid, body) => api('put', `/brands/linked-managers/${uid}/brands`).set(bearer(token)).send(body);
+  const linkedRow = async (token, brand, uid) => (await api('get', `/brands/${brand}/staff`).set(bearer(token)))
+    .body.data.find((m) => m.linked && Number(m.id) === uid);
+  let A4;
+
+  test('12·18. 전체 → 다시 수락 없이 회사 브랜드 전부 · 표시 · 새 행도 같은 권한 · 목록에 전체', async () => {
+    const [h] = await allRows(tgt, [A1]);
+    const p = await api('put', `/users/${tgt}/contexts/${h.id}`).set(bearer(tA)).send({ permissions: ['dashboard', 'reports'] });
+    expect(p.status).toBe(200);
+    expect((await linkedRow(tA, A1, tgt)).brand_scope_all).toBe(false);
+    const r = await setScope(tA, tgt, { brand_scope_all: true });
+    expect(r.status).toBe(200);
+    expect(r.body.data.brand_scope_all).toBe(true);
+    const rows = await allRows(tgt, [A1, A2, A3]);
+    expect(rows).toHaveLength(3);
+    expect(rows.every((x) => Number(x.o) === bgA)).toBe(true);
+    expect(rows.every((x) => JSON.stringify(parse(x.permissions)) === '["dashboard","reports"]')).toBe(true);
+    const row = await linkedRow(tA, A3, tgt);
+    expect(row.brand_scope_all).toBe(true);
+    expect(asc(row.managed_brand_ids)).toEqual([A1, A2, A3]);
+    expect(await visibleBrands(hatToken(tgt, A1))).toEqual([A1, A2, A3]);
+    const [b] = await allRows(tgt, [B1]);
+    expect(b.o).toBeNull(); // 다른 회사 행엔 표시 없음
+  });
+
+  test('13. 새 브랜드 → 전체 매니저에게만 자동 · 고른 브랜드 매니저·다른 회사는 그대로', async () => {
+    await q(`INSERT INTO user_contexts (user_id, entity_type, entity_id, role, granted_by, created_at, updated_at)
+             VALUES (:u, 'brand', :b, 'Brand Manager', :g, NOW(), NOW())`, { u: stranger, b: A1, g: bgA });
+    A4 = await newBrand(tA, 'A4');
+    const [row] = await allRows(tgt, [A4]);
+    expect(row).toBeTruthy();
+    expect(Number(row.o)).toBe(bgA);
+    expect(parse(row.permissions)).toEqual(['dashboard', 'reports']);
+    expect(await visibleBrands(hatToken(tgt, A1))).toEqual(asc([A1, A2, A3, A4]));
+    expect(await allRows(stranger, [A4])).toHaveLength(0);
+    expect(await visibleBrands(hatToken(stranger, A1))).toEqual([A1]);
+    const s = await api('post', '/auth/switch-context').set(bearer(tTgt)).send({ entity_type: 'brand', entity_id: A4, role: 'Brand Manager' });
+    expect(s.status).toBe(200);
+    expect(s.body.data.user.permissions).toEqual(['dashboard', 'reports']);
+  });
+
+  test('16. 브랜드 주인이 바뀌면 표시 무효 — 새 주인의 새 브랜드로 안 번짐', async () => {
+    await q('UPDATE brands SET owner_id = :o WHERE id = :b', { o: bgB, b: A2 });
+    try {
+      expect((await linkedRow(tB, A2, tgt)).brand_scope_all).toBe(false);
+      const b2 = await newBrand(tB, 'B2');
+      expect(await allRows(tgt, [b2])).toHaveLength(0);
+      expect(await visibleBrands(hatToken(tgt, A1))).toEqual(asc([A1, A3, A4]));
+    } finally {
+      await q('UPDATE brands SET owner_id = :o WHERE id = :b', { o: bgA, b: A2 });
+    }
+  });
+
+  test('17. 남의 매니저·모자 없는 계정에 전체 → 404 · 행 0 · SA 는 owner_id 필수', async () => {
+    const other = await setScope(tB, stranger, { brand_scope_all: true });
+    expect(other.status).toBe(404);
+    expect(await allRows(stranger, [B1])).toHaveLength(0);
+    await q("DELETE FROM user_contexts WHERE user_id = :u AND entity_type = 'brand'", { u: stranger });
+    const none = await setScope(tA, stranger, { brand_scope_all: true });
+    expect(none.status).toBe(404);
+    expect(await hats(stranger)).toHaveLength(0);
+    const [sa] = await q("SELECT id FROM users WHERE role='System Admin' AND is_active=1 ORDER BY id LIMIT 1");
+    const noOwner = await setScope(sign(sa.id, { role: 'System Admin' }), tgt, { brand_scope_all: true });
+    expect(noOwner.status).toBe(400);
+  });
+
+  test('19. 전체인 사람에게 SA 가 바로 준 같은 회사 모자도 표시를 이어받는다', async () => {
+    await q("DELETE FROM user_contexts WHERE user_id = :u AND entity_type = 'brand' AND entity_id = :b", { u: tgt, b: A3 });
+    const [sa] = await q("SELECT id FROM users WHERE role='System Admin' AND is_active=1 ORDER BY id LIMIT 1");
+    const r = await api('post', `/users/${tgt}/contexts`).set(bearer(sign(sa.id, { role: 'System Admin' })))
+      .send({ entity_type: 'brand', entity_id: A3, role: 'Brand Manager' });
+    expect([200, 201]).toContain(r.status);
+    const [row] = await allRows(tgt, [A3]);
+    expect(Number(row.o)).toBe(bgA);
+  });
+
+  test('15. 전체에서 하나를 떼면 전체가 꺼지고 새 브랜드에 안 붙음', async () => {
+    const [h2] = await allRows(tgt, [A2]);
+    const del = await api('delete', `/users/${tgt}/contexts/${h2.id}`).set(bearer(tA));
+    expect(del.status).toBe(200);
+    const left = await allRows(tgt, [A1, A2, A3, A4]);
+    expect(left.map((x) => Number(x.entity_id))).toEqual(asc([A1, A3, A4]));
+    expect(left.every((x) => x.o === null)).toBe(true);
+    const a5 = await newBrand(tA, 'A5');
+    expect(await allRows(tgt, [a5])).toHaveLength(0);
+  });
+
+  test('14. 전체 → 고른 브랜드로 바꾸면 그것만 · 옛 본문(brand_ids 만)도 표시가 꺼짐', async () => {
+    expect((await setScope(tA, tgt, { brand_scope_all: true })).status).toBe(200);
+    expect((await setScope(tA, tgt, { brand_scope_all: false, brand_ids: [A1] })).status).toBe(200);
+    let rows = await allRows(tgt, [A1, A2, A3, A4]);
+    expect(rows.map((x) => [Number(x.entity_id), x.o])).toEqual([[A1, null]]);
+    const a6 = await newBrand(tA, 'A6');
+    expect(await allRows(tgt, [a6])).toHaveLength(0);
+    expect((await setScope(tA, tgt, { brand_scope_all: true })).status).toBe(200);
+    expect((await setScope(tA, tgt, { brand_ids: [A1] })).status).toBe(200);
+    rows = await allRows(tgt, [A1, A2, A3, A4]);
+    expect(rows.map((x) => [Number(x.entity_id), x.o])).toEqual([[A1, null]]);
   });
 });

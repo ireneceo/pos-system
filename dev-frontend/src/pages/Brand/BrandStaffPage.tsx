@@ -326,6 +326,7 @@ const BrandStaffPage: React.FC = () => {
         const prev = linkedById.get(m.id);
         if (!prev) { linkedById.set(m.id, m); merged.push(m); continue; }
         prev.managed_brand_ids = Array.from(new Set([...(prev.managed_brand_ids || []), ...(m.managed_brand_ids || [])]));
+        prev.brand_scope_all = prev.brand_scope_all || m.brand_scope_all;
         prev.context_ids = { ...(prev.context_ids || {}), ...(m.context_ids || {}) };
       }
       setManagers(merged);
@@ -528,39 +529,15 @@ const BrandStaffPage: React.FC = () => {
 
   const handleUpdateManager = async () => {
     if (!editingManager) return;
-    // 연결 계정 = 메뉴 권한만 — 모자 행 권한 수정(PUT /api/users/:id/contexts/:context_id, 브랜드 소유자 허용)
+    // 연결 계정 = 메뉴 권한 + 맡은 브랜드(전체 / 고른 것). 이름·이메일·비밀번호는 그 사람 본 계정이라 여기서 못 고친다.
     if (editingManager.linked) {
-      if (editForm.brand_ids.length === 0) {
+      if (!editForm.brand_scope_all && editForm.brand_ids.length === 0) {
         setFormError(t('common:brandStaffPage.linkedBrandsMin', 'Pick at least one brand'));
         return;
       }
       try {
-        // 맡은 브랜드가 바뀌었으면 먼저(주인이 바로 · 다시 수락 없음 — 2026-12-14 회사 매니저)
-        const before = [...(editingManager.managed_brand_ids || [])].sort((a, b) => a - b).join(',');
-        const after = [...editForm.brand_ids].sort((a, b) => a - b).join(',');
-        if (isOwnerGeneral && before !== after) {
-          const br = await fetch(`/api/brands/linked-managers/${editingManager.id}/brands`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${getAuthToken()}` },
-            body: JSON.stringify({ brand_ids: editForm.brand_ids })
-          });
-          if (!br.ok) {
-            const errorData = await br.json().catch(() => ({}));
-            setFormError(errorData.message || 'Failed to update brands');
-            return;
-          }
-        }
-        // 권한은 남은 모자 하나로 보내면 서버가 회사 묶음 전부를 맞춘다
-        const keepCtx = editingManager.context_ids && editForm.brand_ids.map(b => editingManager.context_ids![b]).find(Boolean);
-        const ctxForPerm = keepCtx || editingManager.context_id;
-        if (!keepCtx && before !== after) {
-          // 남은 브랜드가 모두 새로 더한 것 — 목록을 다시 읽어 그 행으로 권한을 보낸다
-          await fetchManagers();
-          setShowEditModal(false);
-          setEditingManager(null);
-          return;
-        }
-        const res = await fetch(`/api/users/${editingManager.id}/contexts/${ctxForPerm}`, {
+        // 메뉴 권한 먼저 — 바꾸기 전이라 이 행이 늘 있고, 서버가 회사 묶음 전부를 맞춘다(새로 더할 브랜드도 이 값을 받는다 · 2026-12-22)
+        const res = await fetch(`/api/users/${editingManager.id}/contexts/${editingManager.context_id}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${getAuthToken()}` },
           body: JSON.stringify({ permissions: editForm.permissions })
@@ -569,6 +546,23 @@ const BrandStaffPage: React.FC = () => {
           const errorData = await res.json().catch(() => ({}));
           setFormError(errorData.message || 'Failed to update permissions');
           return;
+        }
+        // 맡은 브랜드가 바뀌었으면(주인이 바로 · 다시 수락 없음 — 2026-12-14 회사 매니저)
+        const before = [...(editingManager.managed_brand_ids || [])].sort((a, b) => a - b).join(',');
+        const after = [...editForm.brand_ids].sort((a, b) => a - b).join(',');
+        const scopeChanged = !!editingManager.brand_scope_all !== editForm.brand_scope_all;
+        if (isOwnerGeneral && (scopeChanged || (!editForm.brand_scope_all && before !== after))) {
+          const br = await fetch(`/api/brands/linked-managers/${editingManager.id}/brands`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${getAuthToken()}` },
+            body: JSON.stringify({ brand_scope_all: editForm.brand_scope_all, brand_ids: editForm.brand_scope_all ? [] : editForm.brand_ids })
+          });
+          if (!br.ok) {
+            const errorData = await br.json().catch(() => ({}));
+            setFormError(errorData.message || 'Failed to update brands');
+            await fetchManagers();
+            return;
+          }
         }
         await fetchManagers();
         setShowEditModal(false);
@@ -1121,28 +1115,11 @@ const BrandStaffPage: React.FC = () => {
             <div style={{ fontSize: '13px', color: '#4B5563', marginBottom: '12px', lineHeight: 1.5 }}>
               {t('common:brandStaffPage.linkedHint', 'This manager uses their own account (linked). Name, email and password belong to that account — here you can change which of your brands they work on and which menus they see.')}
             </div>
-            {isGeneral && ownedBrands.length > 1 && (
-              <div style={{ marginTop: '12px', padding: '16px', background: '#F1F4F8', borderRadius: '8px', border: '1px solid #C7CED6' }}>
-                <div style={{ fontSize: '14px', fontWeight: 600, color: '#0A2540', marginBottom: '12px' }}>
-                  {t('common:brandStaffPage.linkedBrands', 'Brands this manager works on')} *
-                </div>
-                <PermissionGrid>
-                  {ownedBrands.map(b => (
-                    <PermissionLabel key={b.id}>
-                      <input
-                        type="checkbox"
-                        checked={editForm.brand_ids.includes(b.id)}
-                        onChange={(e) => {
-                          const next = e.target.checked ? [...editForm.brand_ids, b.id] : editForm.brand_ids.filter(id => id !== b.id);
-                          setEditForm(prev => ({ ...prev, brand_ids: next }));
-                        }}
-                        style={{ accentColor: '#635BFF' }}
-                      />
-                      {b.name}
-                    </PermissionLabel>
-                  ))}
-                </PermissionGrid>
-              </div>
+            {isGeneral && renderBrandAccess(
+              editForm.brand_scope_all,
+              editForm.brand_ids,
+              null,
+              (next) => setEditForm(prev => ({ ...prev, ...next }))
             )}
             {renderPermissionCheckboxes(
               editForm.permissions,

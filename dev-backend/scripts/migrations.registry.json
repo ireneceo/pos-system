@@ -156,6 +156,7 @@
     "migrate-create-print-watch-findings.js",
     "migrate-create-print-hourly-counts.js",
     "migrate-add-user-context-pin.js",
+    "migrate-add-user-context-company-all.js",
     "migrate-push-store-off.js",
     "migrate-po-return-deduction.js",
     "migrate-po-cancel-refund.js",

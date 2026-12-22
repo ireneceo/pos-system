@@ -990,7 +990,7 @@
   "brandStaffPage.inviteTitle": "将已有账户添加为管理员",
   "brandStaffPage.inviteHint": "无需对方先申请。对方继续使用自己的用户名和密码。发送后，对方登录即可看到邀请，接受一次即可管理所选的全部品牌。",
   "brandStaffPage.inviteEmail": "已有账户的邮箱",
-  "brandStaffPage.invitePerBrandHint": "关联管理员按品牌添加。之后新增的品牌不会自动包含。",
+  "brandStaffPage.invitePerBrandHint": "请先选择要负责的品牌。对方接受后，可在编辑中改为公司全部品牌（包括之后新增的品牌）。",
   "brandStaffPage.selectAllBrands": "全选",
   "brandStaffPage.inviteMessage": "留言（可选）",
   "brandStaffPage.inviteSend": "发送邀请",

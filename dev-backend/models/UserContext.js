@@ -61,6 +61,13 @@ const UserContext = sequelize.define('UserContext', {
     type: DataTypes.STRING(8),
     allowNull: true
   },
+  // «회사 브랜드 전체(나중 브랜드 포함)» 표시 (2026-12-22 Fable 설계 .claude/fable-design-20261222-linked-manager-all-brands.md A4)
+  //   값 = 그렇게 맡긴 주인의 user id. 브랜드 매니저 모자에만 · 묶음의 모든 행이 같은 값.
+  //   유효 조건 = 이 행 브랜드의 owner_id 와 같을 때만(주인이 바뀌면 저절로 무효). 읽기·쓰기는 services/userContexts.js 만.
+  company_all_owner_id: {
+    type: DataTypes.INTEGER,
+    allowNull: true
+  },
   // 픽커 정렬용 (최근 쓴 모자 우선). P1 에서는 아무도 쓰지 않는다.
   last_used_at: {
     type: DataTypes.DATE,

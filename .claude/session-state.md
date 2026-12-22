@@ -2,10 +2,68 @@
 
 > 옛 끝난 기록(2026-10-31 이전 · 상황판이 읽는 «답 기다림»·«나중에»·«할 일» 절은 여기 그대로): `.claude/archive/session-state-to-2026-10.md` — 정리 점검 amxwo1g419f-15 (2026-12-21)
 
+### ✅ 완료: 연결 매니저도 «회사 브랜드 전체(나중 브랜드 포함)» (작업방 8c0b80b1 · 2026-12-22) [Claude Code]
+- Irene «with MIN Cafe 아이디가 이 내용이 안나와. 다 관리해야 하는데» → Fable 설계 `.claude/fable-design-20261222-linked-manager-all-brands.md` · **Fable gate PASS**(이 방 범위만) `.claude/fable-gate-20261222-linked-manager-all-brands.md` · DECISIONS D52
+- 된 것: user_contexts.company_all_owner_id(마이그 deploy 등록 · 개발 적용) · 새 브랜드 때 모자 행 자동 · 수정 창 Brand Access · 메뉴 권한과 브랜드를 같이 바꿀 때 권한이 안 저장되던 것 고침 · SW 6.40
+- 검사: jest 19/19 · 관련 134/134 · 고장주입 5건 잡힘 · e2e 4/4 3회 · verify-all --full 24/26(실패 2 = 배포 기록 SW 버전 칸 6.39≠6.40 — 배포 준비 몫 · R-SC-011 시험 상품 1건 — 이 방 것 아님)
+- 확인 못 함: 매니저 본인이 로그인해 둔 화면이 바로 바뀌는지(다음 요청부터 서버 범위가 바뀌는 것은 확인)
+- 배포 뒤: Irene 가 매니저 화면 → with MIN Cafe → Edit → All company brands → Update(운영 DB 손 쓰기 없음)
+
+### ✅ 완료: AI 테스트 묶음 2개 — 옛 문의·청구서 주소, 안내 창 제목 (작업방 f19e7e40 · 2026-12-22) [Claude Code]
+- 3줄 모두 통과(컴퓨터·휴대폰 흉내, 사파리 아님) · 코드 변경 없음
+- 시험 청구서 «[확인용] Link Test E·F·G»(95231~95233 · 브랜드 10): F·G 는 매장 39 에 연결됨 · E 는 미연결로 남김(거절 «Error» 창 다시 볼 때 — «Link Test Guest C» 는 이미 연결돼 못 씀)
+
+### ✅ 완료: AI 테스트 묶음 5개 — 주소에 한글이 붙은 3줄 (작업방 e1135705 · 2026-12-22) [Claude Code]
+- 결과: 11줄 중 8줄 통과(컴퓨터·휴대폰 흉내). 문제 3줄은 상황판이 보고 문장에서 주소를 뽑으며 조사까지 붙인 것(`/pos입니다`·`/pos를`·`/pos/purchase-orders는` → 없는 화면) — 조사를 뗀 주소는 정상
+- Irene «고쳐 줘» → 셋 다 원인이 상황판(board/server.js extractLinks0)이라 서버(상황판) 대기열에 한 일로 넣음 · PurpleHere 코드 변경 없음
+- 시험 청구서 «Link Test Guest C·D»(93860·93861)는 이번 연결 시험에 씀 → 매장 39. 다시 시험하려면 바깥 손님 청구서를 새로 만들어야 함
+
+### 🔨 진행 중: 매장 «오늘의 할 일» 1단계 (작업방 0245cde1 · 2026-12-22) [Claude Code]
+- Irene 답 «오퍼스가 하지 마. 이거 중요해. fable이 판단해» → Fable 판정: 시험 일정표 #9 는 Fable 이 지움 · DECISIONS D51 · 설계 §3-4·§13·§14 기록 · «POS 에 표시» 고르는 칸은 1단계에 되살림(반영함) · 완료 판정 아님(gate 는 빌드·전체 검증 뒤 1회)
+- 아래 «무엇·왜·답이 오면» 은 지난 기록(처리됨)
+- 무엇: 허락 창에서 멈춘 명령 하나 — ① 개발 DB 데모 매장 38 의 꺼진 시험 일정표 «x (copy)» 1건(#9 · 고장주입 때 이 방이 만든 것) 지우기 ② 설계 문서 §13·DECISIONS D51·이 작업기록에 Irene 결정 적기. 실행 안 됨(문서 둘 다 그대로 확인). 운영과 무관
+- 왜: 허락 창에 90초 넘게 답이 없어 대기열이 섬 → 창 닫음 · 상황판에 질문 올림
+- 답이 오면: 위 명령 처리 → «다음 할 일»
+- Irene 결정(2026-12-22): 설계 2판 권고대로 + «할일 목록에 뭘 보이게 할지 설정에서 체크» — 새 주문·예약은 모두에게 기본 숨김 · 낼 청구서는 직원에게 기본 숨김(관리자는 보임)
+- 된 것(전부 미커밋 · 개발서버): 표 4개(migrate-store-tasks.js · 레지스트리 deploy) · routes/store-tasks.js · services/storeTasks/* · kinds.js team_tasks·FLOOR_KINDS · 권한 task_manage · 화면 pages/Todos/ 7개 새 파일 + TodosPage · 번역 tasks 4언어 · 데모 매장 38 에 IOI 일정표 #1(24줄·확인 5줄)
+- 확인: health-check «매장 업무» 4/4 · «할 일» 8/8 · 고장주입 3/3 잡힘 · 그 전 전체 612건 중 실패 1(시험의 권한 키가 틀림 — 고친 뒤 전체는 다시 안 돌림) · 타입 신규 오류 0 · i18n 통과 · print-guard 8/8
+- 이어서(12-22): 주인·Brand General 은 매장 주소를 열지 않고 자기 «할 일» 화면에서 매장을 골라 그림(Fable 판단 · ?store=) · App.tsx 무변경 · 빌드함 · 실브라우저 주인(2)·본사(38) 1280·1024·375 저장까지 됨 · 숨김 전후 라이브오더·예약 숫자 같음(할 일만 21→19)
+- 전체 검증: 26개 중 4개 실패 → 라우트 가드(표기 고침) · 계약 테스트(이 방이 검증을 중간에 멈춰 남긴 시험 주문 10건·매장 39 결제설정 → 정확한 번호로 치우고 백업 값 NULL 로 되돌림 · 63/63) · 인스펙션 신규 1(시험 상품 60053 · 01:25 생성 · 이 방 것 아님 · 안 지움) · 실브라우저 훑기 시간초과 2(다시 도는 중)
+- 안 한 것: System Admin 용 매장 «할 일» 화면(서버만 허용) · Fable gate · 커밋
+- 다음 할 일: npm run build:dev → 실브라우저(직원·관리자·주인·브랜드, 컴퓨터·폰) → verify-all --full 1회 → Fable gate → ✅ 보고 [단계 1/3] → 2단계(POS 단추+서랍 · 출근 PIN 화면 · 안 함 닫기 정기 작업 · 관리 현황 · «POS 에 표시» 고르기 칸)를 대기열에 chain 2/3 로 · 운영 매장 29 일정표는 배포 뒤 Irene 지시로만
+
+### ⏸ 답 기다림 (이전): 매장 «오늘의 할 일» 설계 2판 확인 (작업방 0245cde1 · 2026-12-22) [Claude Code]
+- 설계 = docs/STORE_TASKS_DESIGN.md 2판(Fable) · 미리보기 = docs/mockups/store-today-ioi.html (https://claude.ai/artifact/VCiuFFAAE1i73Tp3PnnBmz 비공개) · 코드·DB 변경 없음 · 미커밋
+- Irene 답 반영: 매장 업무는 다 봄 · 요청자/확인 단계 뺌 · 누구 일인지 글자 표시 · POS 표시는 중요·긴급만 골라 켬 · 근무 역할(Opening/Closing) 기준 하루 일정표
+- 무엇: ① 일정표 고칠 사람 ② 체크하는 줄 ③ IOI 저녁 2줄
+- 답이 오면: 1단계(하루 일정표·팀 업무·Today 화면·데모 매장에 IOI 일정표) 구현 → Fable gate. 주인·Brand General 이 checkRestaurantAccess 통과하는지 먼저 실측 · 운영 매장 29 에 넣는 것은 배포 뒤 Irene 지시로만
+- 찾은 것: 할 일 권한 거름은 정상(직원 권한이 거의 다 켜져 있음) · 매장 29 재고는 판매로 줄지 않음(30일 입고 76건뿐) · 매장 29 관리자 계정 없음
+
+### ⏸ 답 기다림 (이전): 매장 업무관리(팀 업무) 개념·순서 확인 (작업방 0245cde1 · 2026-12-22) [Claude Code]
+- 설계 = docs/STORE_TASKS_DESIGN.md (Fable 설계 1회 · 코드·DB 변경 없음 · 미커밋)
+- 무엇: 개념(공통·개인·요청·반복·각자 확인 미션)과 1→2→3단계 순서 + 정할 것 3가지(POS 완료자 = 표시된 계산원/PIN · 직원은 요청만 · 안 한 반복은 하루 뒤 «안 함»)
+- 왜: 새 표 3개짜리 큰 기능 — /기능설계 1단계는 Irene 확인 뒤 구현
+- 답이 오면: 1단계(팀 업무 탭·요청/확인·관리자 전체 보기·POS 단추) 구현 → Fable gate → 2단계. 구현 전 services/todos/kinds.js 미커밋 변경 주인 확인 · POS 단추 자리 겹치면 Fable 에 되물음
+- 운영 실측(읽기): 휴대폰 알림 구독 0 · 출근 24건 전부 공용 태블릿 PIN · 매뉴얼 3건
+
 ### ✅ 완료: 브랜드 청구서 화면 — 옛 주소 넘김 · 실패 안내 창 제목 (작업방 c3bda692 · 2026-12-22) [Claude Code]
 - /brand/invoices → /pos/brand/invoices 넘김(App.tsx) · BrandInvoicesPage 공용 안내 창: 실패·입력 빠짐이면 제목 «Error», 성공이면 «Success»(showResult 하나로 모음 — 실패 26곳·성공 5곳 + 이메일 갈래)
 - 확인: 서버 크롬 컴퓨터·휴대폰 크기 — 거절 403 «Error» · 정상 연결 200 «Success» · 옛 주소 넘어감 · health-check 607/607 · print-guard 8/8 · design-guard 신규 0
 - 푸드코트 청구서 화면(FoodcourtInvoicesPage 1657줄)도 제목이 «Success» 고정 — 확인만, 안 고침 · Fable 안 씀(화면 문구) · 개발서버·미배포
+
+### ✅ 완료: AI 테스트 — 점검 amxwpssvd69-2 청구서 계정 연결 (작업방 3d0a7735 · 2026-12-22) [Claude Code]
+- 연결 저장은 컴퓨터·휴대폰 정상(/pos/brand/invoices). 문제 2개: ① /brand/invoices = 없는 화면 ② 연결 거절(403) 안내 창 제목이 «Success»(BrandInvoicesPage 공용 안내 창)
+- Irene «권고대로» → 고치기 2건을 대기열에 새 일로 넣음(이 방은 고치지 않음) · 푸드코트 청구서 화면도 안내 창 제목이 «Success» 고정(코드 확인) · 시험 청구서 94842·94843 은 지움 · 코드 변경 없음
+
+### ✅ 완료: AI 테스트 후속 — 브랜드 받은 청구서 탭 이메일 단추 숨김 (작업방 06b03206 · 2026-12-21) [Claude Code]
+- Irene «권고대로» → BrandInvoicesPage 받은 청구서(To Pay·To Confirm·Paid) 줄에서 이메일 단추 뺌 · 커밋 ba45d8261 · 빌드 dev 반영
+- 확인: 서버 크롬 데스크탑·휴대폰 — To Pay 탭 이메일 단추 0개, Issued 탭 11개 그대로·창 열림·빈칸/@없음이면 Send 꺼짐 · print-guard 8/8 · design-guard 신규 0
+- Foodcourt 청구서 화면은 발행한 청구서에만 단추가 있어 손대지 않음
+
+### ⏸ 답 기다림 (이전): AI 테스트 — 점검 amxwpssvd69-3 청구서 이메일 (작업방 06b03206 · 2026-12-21) [Claude Code]
+- 무엇: 브랜드 청구서 «Invoices to Pay»(받은 청구서) 탭에도 이메일 단추가 그대로 보이는데, 고친 뒤 서버는 발행자만 보내게 해 이 탭에서 누르면 거절 안내만 나옴(발송 단추 앞에서 멈춤 — 코드·DB 로 판단).
+- 왜: 받은 청구서 메일 단추를 숨길지(화면 고침) 정해야 함. Issued 탭은 데스크탑·휴대폰 정상.
+- 답이 오면: «고쳐» 면 대기열(/api/rooms)에 새 일로 넣음 — 이 방은 고치지 않음.
 
 ### ✅ 완료: 점검 amxwshl2m8c-6·8 (보안) (작업방 1cd3cc45 · 2026-12-22) [Claude Code]
 - 6 이미 됨 · 8 고침 9e198919b + Irene 가 운영 서버에 적용(12-22 01:00 · 백업 ~/backups/nginx-purplehere.com.bak-20261222)
@@ -153,6 +211,9 @@
 - 이 방 파일만 커밋 — health-check.js 의 다른 방 미커밋 변경은 넣지 않음(내 시험 덩어리만 올림)
 - 확인: 새 검사 통과 · 고친 것 되돌리면 실패(고장주입 2가지 모두) · health-check 595/595 · print-guard 8/8
 - Fable gate PASS(정지 훅이 요구 · 마커는 이 커밋만 범위) · 남긴 것(이번 범위 밖·별도 점검 권고): 청구서 수정 경로의 낼 사람·매장 검사 · 이 경로의 «결제 제출됨»·정산서 묶임 잠금 · 배정만 받은 Brand General·매니저는 이제 403(삭제·상태 변경과 같은 선) · 화면 파일 안 바꿈 · 운영 반영: 다음 배포 때
+- AI 테스트 후속(작업방 73cc20ee · 2026-12-22): 보고 «확인할 곳» 주소가 틀렸음(`/brand/invoices` → 없는 화면) · 데모 브랜드 10 에 바깥 손님 청구서가 없어 단추를 볼 수 없었음 → [확인용] 청구서 «Link Test Guest A~D» 추가(A·B 는 연결 시험에 씀 · C·D 는 재시험용으로 남김). 코드 변경 없음
+- 확인: 서버 크롬 데스크탑·휴대폰에서 Issued Invoices → View → «Link to Member Account» → Gangnam Noodle House 선택 → 200 · DB 에 매장 39 로 저장 · 연결 뒤 단추 사라짐. 매장에 연결 안 된 [확인용] 청구서는 데모 자정 초기화가 지우지 않음(매장 번호로 고름) — 손으로 정리. 바른 확인할 곳:
+- https://dev.purplehere.com/pos/brand/invoices — «Issued Invoices» 탭 «Link Test Guest C» View → «Link to Member Account» [as=brand store=38]
 
 ### ✅ 완료: 점검 amxwpssvd69-1 (보안) (작업방 5a15cefc · 2026-12-21) [Claude Code]
 - /개발완료: DEVELOPMENT_PLAN·CHANGELOG·progress 기록 · 이 방 파일만 커밋(다른 미커밋 변경은 손대지 않음) · 푸시 안 함(앞선 방들과 같음)
@@ -163,9 +224,6 @@
 - AI 테스트 후속(작업방 21c870a7 → 1dba2e87 가 다시 바로잡음 · 2026-12-22): 보고 «확인할 곳» 주소가 틀렸음(`/purchase-orders` → 없는 화면 · 앞서 적은 `/pos/purchase-orders` 는 새 발주 화면이라 «발주서 인쇄» 없음). 인쇄 화면 자체는 AI 테스트에서 데스크탑·휴대폰 정상 확인 · 코드 변경 없음. 바른 확인할 곳:
 - https://dev.purplehere.com/pos/purchase-orders/history — 발주 하나에서 «발주서 인쇄»를 눌러 인쇄 화면이 전처럼 뜨는지 확인 [as=restaurant store=38]
 
-- AI 테스트 후속(작업방 73cc20ee · 2026-12-22): 보고 «확인할 곳» 주소가 틀렸음(`/brand/invoices` → 없는 화면) · 데모 브랜드 10 에 바깥 손님 청구서가 없어 단추를 볼 수 없었음 → [확인용] 청구서 «Link Test Guest A~D» 추가(A·B 는 연결 시험에 씀 · C·D 는 재시험용으로 남김). 코드 변경 없음
-- 확인: 서버 크롬 데스크탑·휴대폰에서 Issued Invoices → View → «Link to Member Account» → Gangnam Noodle House 선택 → 200 · DB 에 매장 39 로 저장 · 연결 뒤 단추 사라짐. 매장에 연결 안 된 [확인용] 청구서는 데모 자정 초기화가 지우지 않음(매장 번호로 고름) — 손으로 정리. 바른 확인할 곳:
-- https://dev.purplehere.com/pos/brand/invoices — «Issued Invoices» 탭 «Link Test Guest C» View → «Link to Member Account» [as=brand store=38]
 ### ✅ 완료: 점검 amxwo1g419f-11 — 문서 안 깨진 링크 고침 (작업방 56a52389 · 2026-12-21) [Claude Code]
 - 커밋 a6b8e3af5 «정리: 점검 amxwo1g419f-11» — 문서 4개만 고침(지운 파일 0)
 - README: BACKUP.md·docs/API·DATABASE·DEPLOYMENT → DEPLOYMENT.md·docs/SCHEMA-MIGRATION-GUIDE.md·docs/SERVER_BACKUP_GUIDE.md (없는 API·DB 문서 줄은 뺌)

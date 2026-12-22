@@ -331,6 +331,13 @@ router.post('/', authenticateToken, requireRole('Brand General', 'System Admin')
     // 결제 설정 = 계정 하나 (2026-10-07 Fable) — 같은 주인의 새 브랜드는 형제 값으로 시작한다
     await brandAccountSettings.copyAccountFieldsFromSibling(Brand, brand);
 
+    // «회사 브랜드 전체(나중 브랜드 포함)» 를 맡은 연결 매니저에게 새 브랜드를 더한다(2026-12-22) — 실패해도 브랜드 만들기는 성공
+    try {
+      await require('../services/userContexts').extendCompanyAllToBrand(brand.id);
+    } catch (e) {
+      console.error('[brands] extendCompanyAllToBrand', e.message);
+    }
+
     // Fetch with associations
     const createdBrand = await Brand.findByPk(brand.id, {
       include: [
@@ -888,15 +895,26 @@ router.put('/linked-managers/:userId/brands', authenticateToken, async (req, res
       : Number(req.user.id);
     if (!ownerId) return res.status(400).json({ success: false, message: 'owner_id is required' });
 
-    const raw = (req.body || {}).brand_ids;
-    if (!Array.isArray(raw) || raw.length > 200) return res.status(400).json({ success: false, message: 'brand_ids must be an array' });
-    const wanted = [...new Set(raw.map((x) => userContexts.normalizeEntityId(x)))];
-    if (wanted.some((x) => !x)) return res.status(400).json({ success: false, message: 'Invalid brand id' });
-    if (!wanted.length) return res.status(400).json({ success: false, message: 'Pick at least one brand' });
+    // brand_scope_all=true = 회사 브랜드 전체(나중 브랜드 포함 · 2026-12-22 Fable 설계 §3.3) — brand_ids 는 보지 않는다.
+    //   없거나 false = 고른 브랜드(표시 꺼짐).
+    const all = (req.body || {}).brand_scope_all === true;
+    let wanted;
+    let owned;
+    if (all) {
+      owned = await Brand.findAll({ where: { owner_id: ownerId }, attributes: ['id', 'name'] });
+      if (!owned.length) return res.status(404).json({ success: false, message: 'Brand not found' });
+      wanted = owned.map((b) => Number(b.id));
+    } else {
+      const raw = (req.body || {}).brand_ids;
+      if (!Array.isArray(raw) || raw.length > 200) return res.status(400).json({ success: false, message: 'brand_ids must be an array' });
+      wanted = [...new Set(raw.map((x) => userContexts.normalizeEntityId(x)))];
+      if (wanted.some((x) => !x)) return res.status(400).json({ success: false, message: 'Invalid brand id' });
+      if (!wanted.length) return res.status(400).json({ success: false, message: 'Pick at least one brand' });
 
-    // 전부 요청자 소유여야 — 하나라도 아니면 전체 404(초대와 같은 규칙)
-    const owned = await Brand.findAll({ where: { id: wanted, owner_id: ownerId }, attributes: ['id', 'name'] });
-    if (owned.length !== wanted.length) return res.status(404).json({ success: false, message: 'Brand not found' });
+      // 전부 요청자 소유여야 — 하나라도 아니면 전체 404(초대와 같은 규칙)
+      owned = await Brand.findAll({ where: { id: wanted, owner_id: ownerId }, attributes: ['id', 'name'] });
+      if (owned.length !== wanted.length) return res.status(404).json({ success: false, message: 'Brand not found' });
+    }
 
     // 대상이 이 주인의 브랜드에 지금 모자를 1개 이상 가진 사람인가
     const [current] = await sequelize.query(
@@ -918,6 +936,7 @@ router.put('/linked-managers/:userId/brands', authenticateToken, async (req, res
     const toRemove = current.filter((r) => !wanted.includes(Number(r.entity_id)));
     // 묶음의 지금 권한 값(홈 = 가장 작은 행 id) — 새 행이 그대로 받는다
     const groupPerms = userContexts.parsePermissions(current[0].permissions);
+    const wasAll = await userContexts.isCompanyAll(uid, ownerId);
 
     for (const b of toAdd) {
       const result = await userContexts.grantContext({
@@ -943,17 +962,19 @@ router.put('/linked-managers/:userId/brands', authenticateToken, async (req, res
       }
     });
 
-    if (toAdd.length || toRemove.length) {
+    await userContexts.setCompanyAll({ userId: uid, ownerId, on: all });
+
+    if (toAdd.length || toRemove.length || wasAll !== all) {
       const { logActivity } = require('../utils/activityLogger');
       logActivity(req, {
         action_type: 'update', entity_type: 'user_context', entity_id: uid,
         entity_name: target.full_name || target.username || target.email,
-        description: `Linked manager brands changed — added [${toAdd.map((b) => b.name).join(', ')}] removed [${toRemove.map((r) => r.name).join(', ')}]`
+        description: `Linked manager brands changed — added [${toAdd.map((b) => b.name).join(', ')}] removed [${toRemove.map((r) => r.name).join(', ')}]${wasAll !== all ? ` · all company brands: ${all ? 'on' : 'off'}` : ''}`
       });
       const { emitContextChanged } = require('../services/contextSignals');
       emitContextChanged({ kind: 'updated', userId: uid, entityType: 'brand', entityId: wanted[0], role: 'Brand Manager' });
     }
-    res.json({ success: true, data: { brand_ids: wanted, added: toAdd.map((b) => b.id), removed: toRemove.map((r) => Number(r.entity_id)) }, message: 'Manager brands updated' });
+    res.json({ success: true, data: { brand_ids: wanted, brand_scope_all: all, added: toAdd.map((b) => b.id), removed: toRemove.map((r) => Number(r.entity_id)) }, message: 'Manager brands updated' });
   } catch (error) {
     console.error('[brands] PUT /linked-managers/:userId/brands error:', error.message);
     res.status(500).json({ success: false, message: 'Internal server error' });
@@ -1007,9 +1028,10 @@ router.get('/:id/staff', authenticateToken, async (req, res) => {
       );
       // 회사 매니저(2026-12-14 §3.6) — 그 사람이 이 브랜드 주인의 브랜드에 가진 모자 전부(브랜드→행 id).
       const sibling = {};
+      const companyAll = new Set(); // «회사 브랜드 전체» 를 맡은 사람(2026-12-22)
       if (hatRows.length && brand.owner_id != null) {
         const [sibRows] = await sequelize.query(
-          `SELECT uc.user_id, uc.id AS context_id, uc.entity_id AS brand_id
+          `SELECT uc.user_id, uc.id AS context_id, uc.entity_id AS brand_id, uc.company_all_owner_id
              FROM user_contexts uc JOIN brands b ON b.id = uc.entity_id
             WHERE uc.entity_type = 'brand' AND uc.role = 'Brand Manager' AND b.owner_id = :o AND uc.user_id IN (:u)
             ORDER BY uc.entity_id`,
@@ -1017,6 +1039,7 @@ router.get('/:id/staff', authenticateToken, async (req, res) => {
         );
         for (const r of sibRows) {
           (sibling[r.user_id] = sibling[r.user_id] || {})[r.brand_id] = r.context_id;
+          if (r.company_all_owner_id != null && Number(r.company_all_owner_id) === Number(brand.owner_id)) companyAll.add(Number(r.user_id));
         }
       }
       for (const h of hatRows) {
@@ -1025,7 +1048,7 @@ router.get('/:id/staff', authenticateToken, async (req, res) => {
           id: h.id, username: h.username, full_name: h.full_name, email: h.email, phone: h.phone, createdAt: h.createdAt,
           brand_id: parseInt(brandId, 10), linked: true, context_id: h.context_id,
           permissions: userContexts.hatPermissions('brand', 'Brand Manager', userContexts.parsePermissions(h.hat_permissions)),
-          brand_scope_all: false,
+          brand_scope_all: companyAll.has(Number(h.id)),
           managed_brand_ids: Object.keys(ctxMap).map(Number),
           context_ids: ctxMap
         });

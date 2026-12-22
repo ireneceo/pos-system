@@ -990,7 +990,7 @@
   "brandStaffPage.inviteTitle": "Add an existing account as a manager",
   "brandStaffPage.inviteHint": "No request is needed first. The person keeps their own username and password. After you send this, they sign in, see the invitation and accept it once for all the brands you picked.",
   "brandStaffPage.inviteEmail": "Email of the existing account",
-  "brandStaffPage.invitePerBrandHint": "Linked managers are added per brand. Brands you add later are not included.",
+  "brandStaffPage.invitePerBrandHint": "Pick the brands to start with. After they accept, you can switch them to all company brands (including brands added later) from Edit.",
   "brandStaffPage.selectAllBrands": "Select all",
   "brandStaffPage.inviteMessage": "Message (optional)",
   "brandStaffPage.inviteSend": "Send invitation",

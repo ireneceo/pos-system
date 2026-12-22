@@ -1730,7 +1730,7 @@ router.delete('/:id/contexts/:contextId', authenticateToken, async (req, res) =>
     }
 
     const [rows] = await _seq.query(
-      'SELECT id, entity_type, entity_id, role FROM user_contexts WHERE id = :c AND user_id = :u',
+      'SELECT id, entity_type, entity_id, role, company_all_owner_id FROM user_contexts WHERE id = :c AND user_id = :u',
       { replacements: { c: ctxId, u: uid } }
     );
     // SA 는 종전 그대로(모든 행) · RA 는 자기 매장 Staff 모자만 · BG 는 자기 브랜드의 브랜드 매니저 모자만 — 범위 밖은 404(존재 여부 안 흘림).
@@ -1740,6 +1740,11 @@ router.delete('/:id/contexts/:contextId', authenticateToken, async (req, res) =>
 
     await _seq.query('DELETE FROM user_contexts WHERE id = :c AND user_id = :u',
       { replacements: { c: ctxId, u: uid } });
+
+    // «회사 브랜드 전체» 매니저에게서 하나를 떼면 전체가 꺼진다 — 다음 브랜드 생성 때 조용히 되살아나지 않게(2026-12-22 A5)
+    if (userContexts.isBrandManagerHat(rows[0].entity_type, rows[0].role) && rows[0].company_all_owner_id != null) {
+      await userContexts.setCompanyAll({ userId: uid, ownerId: rows[0].company_all_owner_id, on: false });
+    }
 
     logActivity(req, {
       action_type: 'delete',

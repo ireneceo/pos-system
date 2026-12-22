@@ -130,6 +130,29 @@ module.exports = {
       add('UC-011 같은 매장 PIN 겹침', true, 'user_contexts.pin_code 미생성 — 마이그 이전 환경이라 스킵');
     }
 
+    // UC-012 (2026-12-22 fable-design-20261222-linked-manager-all-brands §3.5): «회사 브랜드 전체» 표시.
+    if (await hasCol('user_contexts', 'company_all_owner_id')) {
+      const allGap = await cnt(
+        `SELECT COUNT(*) AS c
+           FROM (SELECT DISTINCT uc.user_id, b.owner_id
+                   FROM user_contexts uc JOIN brands b ON b.id = uc.entity_id
+                  WHERE uc.entity_type = 'brand' AND uc.role = 'Brand Manager' AND uc.company_all_owner_id = b.owner_id) f
+           JOIN brands ob ON ob.owner_id = f.owner_id
+           LEFT JOIN user_contexts h ON h.user_id = f.user_id AND h.entity_type = 'brand' AND h.role = 'Brand Manager' AND h.entity_id = ob.id
+          WHERE h.id IS NULL OR h.company_all_owner_id IS NULL OR h.company_all_owner_id <> f.owner_id`
+      );
+      add('UC-012a «회사 전체» 매니저는 그 주인 브랜드 전부에 표시된 행', allGap === 0,
+        allGap === 0 ? '0건' : `${allGap}건 — 빠진 브랜드 또는 묶음 안 표시가 섞임`);
+      const allStray = await cnt(
+        `SELECT COUNT(*) c FROM user_contexts
+          WHERE company_all_owner_id IS NOT NULL AND NOT (entity_type = 'brand' AND role = 'Brand Manager')`
+      );
+      add('UC-012b «회사 전체» 표시는 브랜드 매니저 모자에만', allStray === 0,
+        allStray === 0 ? '0건' : `${allStray}건 — 다른 모자에 표시`);
+    } else {
+      add('UC-012 «회사 전체» 표시', true, 'user_contexts.company_all_owner_id 미생성 — 마이그 이전 환경이라 스킵');
+    }
+
     const [reqExists] = await q(
       `SELECT COUNT(*) c FROM information_schema.tables
         WHERE table_schema = DATABASE() AND table_name = 'user_context_requests'`
