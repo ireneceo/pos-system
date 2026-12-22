@@ -2,6 +2,11 @@
 
 > 옛 끝난 기록(2026-10-31 이전 · 상황판이 읽는 «답 기다림»·«나중에»·«할 일» 절은 여기 그대로): `.claude/archive/session-state-to-2026-10.md` — 정리 점검 amxwo1g419f-15 (2026-12-21)
 
+### ✅ 완료: 브랜드 청구서 화면 — 옛 주소 넘김 · 실패 안내 창 제목 (작업방 c3bda692 · 2026-12-22) [Claude Code]
+- /brand/invoices → /pos/brand/invoices 넘김(App.tsx) · BrandInvoicesPage 공용 안내 창: 실패·입력 빠짐이면 제목 «Error», 성공이면 «Success»(showResult 하나로 모음 — 실패 26곳·성공 5곳 + 이메일 갈래)
+- 확인: 서버 크롬 컴퓨터·휴대폰 크기 — 거절 403 «Error» · 정상 연결 200 «Success» · 옛 주소 넘어감 · health-check 607/607 · print-guard 8/8 · design-guard 신규 0
+- 푸드코트 청구서 화면(FoodcourtInvoicesPage 1657줄)도 제목이 «Success» 고정 — 확인만, 안 고침 · Fable 안 씀(화면 문구) · 개발서버·미배포
+
 ### ✅ 완료: 점검 amxwshl2m8c-6·8 (보안) (작업방 1cd3cc45 · 2026-12-22) [Claude Code]
 - 6 이미 됨 · 8 고침 9e198919b + Irene 가 운영 서버에 적용(12-22 01:00 · 백업 ~/backups/nginx-purplehere.com.bak-20261222)
 - 운영 확인: / · /pos/login · /pricing · /sw.js · /favicon.ico · /static/js 에서 머리글 4개 한 벌씩 · server: nginx(판 번호 없음) · 200 · /api 는 백엔드 머리글 그대로 한 벌(DENY)
