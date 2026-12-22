@@ -133,7 +133,9 @@ export default function ReservationPage() {
       const json = await res.json();
       if (!json.success) throw new Error(json.message);
       // ?new=1 → ReservationDetailPage 에서 "Submitted" 성공 배너 노출
-      navigate(`/mobile/${slug}/reservations/${json.data.id}?new=1`);
+      // 비회원은 예약 조회(/me)가 막혀 있어(회원 전용) 방금 만든 예약을 그대로 넘겨 확인 화면을 보여 준다.
+      navigate(`/mobile/${slug}/reservations/${json.data.id}?new=1`,
+        currentCustomer ? undefined : { state: { guestReservation: json.data } });
     } catch (e: any) {
       setError(e.message || 'Failed');
     } finally { setLoading(false); }
@@ -328,7 +330,11 @@ const Inner = styled.div`display:flex;flex-direction:column;gap:16px;`;
 const RestaurantName = styled.div`font-size:14px;color:#4B5563;text-align:center;`;
 const Section = styled.section`background:white;border:1px solid #C7CED6;border-radius:8px;padding:16px;display:flex;flex-direction:column;gap:12px;`;
 const SectionTitle = styled.h3`font-size:14px;font-weight:600;color:#1F2937;margin:0 0 4px 0;`;
-const Row = styled.div`display:grid;grid-template-columns:1fr 1fr;gap:12px;`;
+// 휴대폰 폭에서는 날짜 글자 + 시간 칸이 한 줄에 다 안 들어가 테두리 밖으로 밀려난다 → 한 줄씩
+const Row = styled.div`
+  display:grid;grid-template-columns:1fr 1fr;gap:12px;
+  @media (max-width:480px){grid-template-columns:minmax(0,1fr);}
+`;
 const FormGroup = styled.div`display:flex;flex-direction:column;gap:6px;`;
 const Label = styled.label`font-size:13px;font-weight:600;color:#1F2937;`;
 const Input = styled.input`

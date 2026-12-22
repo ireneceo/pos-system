@@ -71,6 +71,7 @@ const Container = styled.div`
 
 const CountryCodeSelect = styled.select`
   width: 110px;
+  flex-shrink: 0;
   padding: 14px 8px;
   border: 1px solid #C7CED6;
   border-radius: 10px;
@@ -92,6 +93,7 @@ const CountryCodeSelect = styled.select`
 
 const PhoneNumberInput = styled.input`
   flex: 1;
+  min-width: 0; /* 좁은 폰에서 칸 밖으로 밀려나지 않게 */
   padding: 14px;
   border: 1px solid #C7CED6;
   border-radius: 10px;

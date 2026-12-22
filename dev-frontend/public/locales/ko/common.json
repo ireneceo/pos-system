@@ -1288,6 +1288,11 @@
   "ui.paymentSettings.paypalSecretPh": "PayPal Client Secret 입력",
   "ui.paymentSettings.notConfigured": "설정 안 됨",
   "ui.dateField.selectDate": "날짜 선택",
+  "mobileNoStore": {
+    "title": "매장 QR 코드를 찍어 주세요",
+    "body": "메뉴를 보거나 주문하려면 테이블이나 카운터에 있는 QR 코드를 휴대폰 카메라로 찍어 주세요.",
+    "hint": "매장마다 주소가 다릅니다. QR 코드가 안 되면 직원에게 말씀해 주세요."
+  },
   "mobileList": {
     "filters": "필터",
     "clear": "지우기",

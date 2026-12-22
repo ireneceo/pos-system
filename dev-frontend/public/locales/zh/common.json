@@ -1288,6 +1288,11 @@
   "ui.paymentSettings.paypalSecretPh": "输入 PayPal Client Secret",
   "ui.paymentSettings.notConfigured": "未配置",
   "ui.dateField.selectDate": "选择日期",
+  "mobileNoStore": {
+    "title": "请扫描餐厅二维码",
+    "body": "如需查看菜单或点餐，请用手机相机扫描餐桌或柜台上的二维码。",
+    "hint": "每家餐厅的链接不同。如果二维码无法使用，请联系店员。"
+  },
   "mobileList": {
     "filters": "筛选",
     "clear": "清除",

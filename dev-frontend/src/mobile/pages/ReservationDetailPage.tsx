@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import styled from 'styled-components';
 import { mobileFetch, getMobileToken } from '../utils/mobileApi';
 import ReservationShare from '../components/common/ReservationShare';
@@ -53,6 +53,9 @@ export default function ReservationDetailPage() {
   const [loading, setLoading] = useState(true);
   const [cancelling, setCancelling] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // 비회원이 방금 만든 예약 — 서버 조회는 회원 전용이라 예약 화면이 넘겨준 응답을 쓴다
+  const passed = (useLocation().state as { guestReservation?: Reservation } | null)?.guestReservation;
+  const guestReservation = passed && String(passed.id) === id ? passed : null;
   const justCreated = search.get('new') === '1';
 
   useEffect(() => {
@@ -60,11 +63,15 @@ export default function ReservationDetailPage() {
     let active = true;
     (async () => {
       try {
-        const res = await mobileFetch(`/api/reservations/me/${id}`);
-        const json = await res.json();
-        if (!active) return;
-        if (!json.success) { setError(json.message); return; }
-        setR(json.data);
+        if (guestReservation) {
+          setR(guestReservation);
+        } else {
+          const res = await mobileFetch(`/api/reservations/me/${id}`);
+          const json = await res.json();
+          if (!active) return;
+          if (!json.success) { setError(json.message); return; }
+          setR(json.data);
+        }
 
         if (slug) {
           const r2 = await mobileFetch(`/api/mobile/store/${slug}`, { skipAuth: true });
@@ -80,7 +87,7 @@ export default function ReservationDetailPage() {
       } finally { if (active) setLoading(false); }
     })();
     return () => { active = false; };
-  }, [id, slug, navigate]);
+  }, [id, slug, navigate, guestReservation]);
 
   const cancel = async () => {
     if (!r || cancelling) return;
@@ -111,9 +118,10 @@ export default function ReservationDetailPage() {
 
   const dt = new Date(r.reserved_at);
   const tz = rest?.timeZone || 'Asia/Kuala_Lumpur';
-  const canCancel = r.status === 'pending' || r.status === 'confirmed';
+  // 비회원은 취소·다시 보기가 서버에서 막히므로 취소 단추와 «Manage» 주소를 빼고 매장 연락처만 둔다
+  const canCancel = !guestReservation && (r.status === 'pending' || r.status === 'confirmed');
   const addressLine = rest ? [rest.address, rest.city].filter(Boolean).join(', ') : null;
-  const publicUrl = typeof window !== 'undefined' ? `${window.location.origin}/mobile/${slug}/reservations/${r.id}` : '';
+  const publicUrl = !guestReservation && typeof window !== 'undefined' ? `${window.location.origin}/mobile/${slug}/reservations/${r.id}` : '';
 
   const isTerminal = r.status === 'cancelled' || r.status === 'no_show';
   const currentIdx = STEPS.findIndex(s => s.key === r.status);

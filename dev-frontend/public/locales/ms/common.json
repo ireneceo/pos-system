@@ -1288,6 +1288,11 @@
   "ui.paymentSettings.paypalSecretPh": "Masukkan PayPal Client Secret",
   "ui.paymentSettings.notConfigured": "Belum dikonfigurasi",
   "ui.dateField.selectDate": "Pilih tarikh",
+  "mobileNoStore": {
+    "title": "Imbas kod QR restoran",
+    "body": "Untuk melihat menu atau membuat pesanan, imbas kod QR di meja atau kaunter dengan kamera telefon anda.",
+    "hint": "Setiap restoran mempunyai pautan sendiri. Jika kod QR tidak berfungsi, sila tanya kakitangan."
+  },
   "mobileList": {
     "filters": "Penapis",
     "clear": "Kosongkan",

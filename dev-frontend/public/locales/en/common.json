@@ -1288,6 +1288,11 @@
   "ui.paymentSettings.paypalSecretPh": "Enter PayPal Client Secret",
   "ui.paymentSettings.notConfigured": "Not configured",
   "ui.dateField.selectDate": "Select date",
+  "mobileNoStore": {
+    "title": "Scan the restaurant's QR code",
+    "body": "To see the menu or order, scan the QR code on your table or at the counter with your phone camera.",
+    "hint": "Each restaurant has its own link. If the QR code doesn't work, please ask the staff."
+  },
   "mobileList": {
     "filters": "Filters",
     "clear": "Clear",
