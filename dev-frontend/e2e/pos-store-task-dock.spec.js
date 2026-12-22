@@ -8,9 +8,10 @@ const { demoLogin, assertDemoContext } = require('./fixtures/demo-guard');
 
 const T = '/api/restaurants/38/tasks';
 const SIZES = [[1024, 768], [1280, 800], [1366, 768], [768, 1024]];
+const PHONES = [[320, 640], [360, 740], [390, 844], [430, 932], [599, 900]];   // 검색줄에 빈 칸이 없는 폭 — 숫자 단추만
 let auth; let token; let made = [];
 
-test.describe.configure({ mode: 'parallel' });   // 줄마다 자기 시험 업무만 보므로 같이 돌려도 섞이지 않는다. 단 /count 는 5줄까지라 작업자는 3개까지
+test.describe.configure({ mode: 'parallel' });   // 줄마다 자기 시험 업무만 보므로 같이 돌려도 섞이지 않는다. 단 /count 는 5줄까지이고 데모 매장에 원래 뜬 업무가 있어 작업자는 2개까지(3개면 «중요» 줄이 밀려남 — 2026-12-22 실측)
 test.beforeAll(async ({ playwright }, info) => {
   const baseURL = info.project.use.baseURL;
   const rq = await playwright.request.newContext({ baseURL });
@@ -76,6 +77,91 @@ for (const lng of ['en', 'ms']) for (const full of [false, true]) {
     }
   });
 }
+
+for (const lng of ['en', 'ms', 'ko', 'zh']) for (const full of [false, true]) {
+  test(`휴대폰 — ${lng} · ${full ? '전체화면' : '보통'} · 메뉴·주문 두 칸 모두 숫자 단추가 보이고 겹침 0`, async ({ page, request }) => {
+    test.setTimeout(90000);
+    await add(request, {});
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openPos(page, { lng, full });
+    for (const pane of ['menu', 'order']) {
+      await page.getByTestId(`pos-phone-pane-${pane}`).click();
+      for (const [width, height] of PHONES) {
+        await page.setViewportSize({ width, height }); await page.waitForTimeout(1300);
+        const at = `${pane} ${width}x${height}`;
+        await expect(page.getByTestId('pos-task-button'), at).toHaveText('1');
+        expect(await overlaps(page), at).toEqual([]);
+        const box = await page.getByTestId('pos-task-button').boundingBox();
+        expect(box.x >= 0 && box.x + box.width <= width, `${at} 화면 안`).toBe(true);
+        const cut = await page.getByTestId('pos-phone-pane-bar').locator('button').evaluateAll((bs) => bs.filter((b) => b.scrollWidth > b.clientWidth || b.offsetHeight > 46).length);
+        expect(cut, `${at} 막대 글자 잘림·두 줄`).toBe(0);
+      }
+    }
+    // 막대를 원래 폭으로 되돌리면 겹침이 잡혀야 한다 — 위 «겹침 0» 이 빈 검사가 아님을 보인다
+    await page.addStyleTag({ content: '[data-testid="pos-phone-pane-bar"] { padding-right: 12px !important; }' });
+    expect((await overlaps(page)).length).toBeGreaterThan(0);
+  });
+}
+
+for (const [width, height] of [[390, 844], [1024, 768]]) {
+  test(`윗줄 높이가 바뀌면 바로 따라감 — ${width}`, async ({ page, request }) => {
+    await add(request, {});
+    await page.setViewportSize({ width, height });
+    await openPos(page);
+    await page.waitForTimeout(1500);
+    // 윗줄을 60px 키우고 두 번 그린 뒤(1초 재기 전) 자리 차이
+    const moved = await page.evaluate(async () => {
+      const dock = document.querySelector('[data-testid="pos-task-dock"]'); const top = () => dock.getBoundingClientRect().top;
+      const frame = () => new Promise((r) => requestAnimationFrame(r)); const out = [];
+      for (const mb of ['60px', '0px', '60px']) {
+        const before = top();
+        document.querySelector('[data-testid="pos-phone-pane-bar"]').previousElementSibling.style.marginBottom = mb;
+        for (let i = 0; i < 4; i += 1) await frame();
+        out.push(Math.round(top() - before));
+      }
+      return out;
+    });
+    expect(moved).toEqual([60, -60, 60]);
+  });
+}
+
+test('휴대폰 — 단추로 서랍을 열어 끝내면 숫자가 사라지고 담은 주문은 그대로 · 창구가 고장 나면 막대는 원래 폭', async ({ page, request }) => {
+  test.setTimeout(90000);
+  const id = await add(request, {});
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openPos(page);
+  await page.getByText('Japchae').first().click();
+  const order = page.getByTestId('pos-phone-pane-order');
+  await expect(order).toHaveText('Order (1)');
+  await page.getByTestId('pos-task-button').click();
+  const drawer = page.getByTestId('pos-task-drawer');
+  const row = page.getByTestId(`task-${id}`);
+  await row.getByRole('button', { name: 'Mark done' }).click();
+  await expect(row.getByRole('button', { name: 'Undo' })).toBeVisible();
+  const d = await drawer.boundingBox();
+  expect(d.x >= 0 && d.x + d.width <= 390).toBe(true);
+  await drawer.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByTestId('pos-task-button')).toHaveText('≡');
+  await expect(order).toHaveText('Order (1)');
+  await order.click();
+  await expect(page.getByText('1 item', { exact: true })).toBeVisible();
+  // 결제 창은 단추 위를 덮는다
+  await page.getByRole('button', { name: 'Pay Now' }).click();
+  await page.waitForTimeout(800);
+  expect(await page.evaluate(() => {
+    const k = document.querySelector('[data-testid="pos-task-dock"]'); const r = k.getBoundingClientRect();
+    return !k.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+  }), '결제 창이 단추를 덮음').toBe(true);
+
+  await page.unroute('**/tasks/count');
+  await page.route('**/tasks/count', (r) => r.fulfill({ status: 500, json: { success: false } }));
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(order).toBeVisible({ timeout: 40000 });
+  await page.waitForTimeout(2500);
+  await expect(page.getByTestId('pos-task-dock')).toHaveCount(0);
+  const o = await order.boundingBox();
+  expect(Math.round(o.x + o.width)).toBe(378);
+});
 
 test('중요는 8초 뒤 접힘 · 숫자는 남음 · 새 긴급이 생기면 다시 펼쳐지고 저절로 안 접힘 · 접으면 갱신 뒤에도 그대로 · 소리 0', async ({ page, request }) => {
   test.setTimeout(150000);

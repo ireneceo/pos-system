@@ -5,12 +5,12 @@
  * 소리 없음 · 서랍은 저절로 열리지 않음 · 결제·PIN 창(z 1000 이상)보다 아래.
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import styled, { css, keyframes } from 'styled-components';
+import styled, { createGlobalStyle, css, keyframes } from 'styled-components';
 import { matchPath, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../UI/Button';
 import { Priority, tasksApi } from '../../pages/Todos/storeTasksApi';
-import { useToolbarGap } from './useToolbarGap';
+import { PHONE_BAR, PHONE_EDGE, PHONE_QUERY, useToolbarGap } from './useToolbarGap';
 
 const loadDrawer = () => import('./StoreTaskDrawer');
 const StoreTaskDrawer = React.lazy(loadDrawer);
@@ -41,6 +41,12 @@ const Box = styled.div`
   display: flex;
   height: ${SIZE}px;
   box-sizing: border-box;
+`;
+/** 휴대폰: «메뉴 | 주문» 두 단추를 그만큼 좁혀 숫자 단추 자리를 낸다. 부품이 사라지면 막대도 원래 폭으로 돌아간다 */
+const PhoneRoom = createGlobalStyle`
+  @media ${PHONE_QUERY} {
+    ${PHONE_BAR}${PHONE_BAR} { padding-right: ${PHONE_EDGE + SIZE + 8}px; }
+  }
 `;
 const Round = styled(Button).attrs({ variant: 'secondary' })<{ $bg: string; $idle: boolean; $pulse: boolean }>`
   &&, &&:hover:not(:disabled) {
@@ -195,6 +201,7 @@ const Dock: React.FC<{ storeId: string }> = ({ storeId }) => {
 
   return (
     <>
+      <PhoneRoom />
       <Box style={{ left: gap.left + Math.min(PAD, (gap.width - SIZE) / 2), top: gap.top, width: stretched ? width : SIZE }} data-testid="pos-task-dock">
         {!stretched ? (
           <Round

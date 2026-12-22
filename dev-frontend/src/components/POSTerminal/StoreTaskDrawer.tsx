@@ -6,6 +6,7 @@ import { Button } from '../UI/Button';
 import { IconButton } from '../UI/TableComponents';
 import { PeopleData, StoreTask, TodayData, tasksApi } from '../../pages/Todos/storeTasksApi';
 import { Card, Chip, ErrorLine, Hint, Section, SectionHead, SectionTitle, TaskLine, useAudienceLabel } from '../../pages/Todos/storeTasksUi';
+import { PHONE_QUERY } from './useToolbarGap';
 import TaskModal from '../../pages/Todos/TaskModal';
 
 const Panel = styled.aside`
@@ -35,6 +36,8 @@ const Body = styled.div`
   flex: 1;
   overflow-y: auto;
   padding: 16px;
+  /* 휴대폰은 서랍이 화면을 거의 다 덮어 왼쪽 아래 «프린터 미지정» 표시와 겹친다 — 끝까지 내리면 마지막 줄이 그 위로 올라오게 */
+  @media ${PHONE_QUERY} { padding-bottom: 88px; }
 `;
 const Foot = styled.div`
   padding: 12px 16px;
