@@ -96,7 +96,7 @@ To avoid "Allow this print?" prompts every time, the page sends RSA-signed
 requests to QZ Tray. The signing flow:
 
 - Generate the key pair: `node dev-backend/scripts/generate-qz-cert.js`
-- Backend serves: `GET /api/qz-tray/certificate(/download)` (public) + `POST /api/qz-tray/sign` (logged-in staff only — the app's shared fetch layer attaches the login token; demo/quick-login accounts get 403 so QZ falls back to the «Allow?» prompt · 2026-12-21)
+- Backend serves: `GET /api/qz-tray/certificate(/download)` + `POST /api/qz-tray/sign`
 - Frontend: `setupQZSecurity()` in `billPrint.js` calls those endpoints
 - Merchant installs the downloaded `override.crt` in QZ Tray's data folder
   once → prompts disappear forever.

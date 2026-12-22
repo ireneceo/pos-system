@@ -2,11 +2,12 @@
 
 > 옛 끝난 기록(2026-10-31 이전 · 상황판이 읽는 «답 기다림»·«나중에»·«할 일» 절은 여기 그대로): `.claude/archive/session-state-to-2026-10.md` — 정리 점검 amxwo1g419f-15 (2026-12-21)
 
-### ⏸ 답 기다림: 인쇄 서명 변경을 빼고 배포할지 · 종이 확인 먼저 할지 (작업방 cc5ec681 · 2026-12-22) [Claude Code]
-- 무엇: A 인쇄 서명 두 커밋(909399e7c·dc581f76b)만 되돌리고 배포 / B 실매장 계정 POS 에서 종이 1장 확인 뒤 같이 배포 · 왜: 인쇄 🔒 규칙 + Fable 조건 «운영 반영 전 실프린터 종이 1회»
-- 답이 오면: A → routes/qz-tray.js 와 health-check.js 의 그 검사만 되돌려 커밋(되돌리기 적용 시험은 qz-tray.js 전체·health-check 둘째 커밋분만 통과 확인, 첫 커밋분은 안 봄) · 점검 amxwpssvd69-4 는 다시 «남음» 으로 / B → 인쇄 결과 확인 뒤 막음 ② 해소 기록
-- DB 로그인 막힘(mysql2 3.27) 고침: config/database.js · sync-seed-data.js · scripts/mark-demo-accounts.js 에 allowPublicKeyRetrieval — 커밋함 · **Fable 조건부 PASS**(.claude/fable-gate-20261222-mysql2-public-key.md). 배포 때 조건: ① 운영 DB_HOST 를 읽기로 확인(localhost·사설망이면 진행, 공용망 원격 + TLS 꺼짐이면 Irene 에게 알림) ② 배포 직후 운영 백엔드 로그에서 DB 연결 성공 1줄 확인
-- 확인: 로그인 기억이 빈 서버를 흉내 낸 중계로 3파일 모두 고치기 전 거절 → 뒤 접속 · 개발 백엔드 재시작 정상 · health-check 613/613 · print-guard 8/8. 진짜로 기억을 비운 시험은 안 함(MySQL 을 PlanQ·Lingo 와 같이 씀)
+### ✅ 완료: 배포 막힘 풀기 — DB 로그인 고침 · 인쇄 서명 변경은 이번 배포에서 뺌 (작업방 cc5ec681 · 2026-12-22) [Claude Code]
+- DB 로그인(mysql2 3.27): config/database.js · sync-seed-data.js · scripts/mark-demo-accounts.js 에 allowPublicKeyRetrieval · 커밋 16176ac96 · Fable 조건부 PASS(.claude/fable-gate-20261222-mysql2-public-key.md)
+- 배포 때 조건(Fable): ① 운영 DB_HOST 읽기 확인(localhost·사설망이면 진행, 공용망 원격 + TLS 꺼짐이면 Irene 에게 알림) ② 배포 직후 운영 백엔드 로그에서 DB 연결 성공 1줄
+- 인쇄 서명(909399e7c·dc581f76b): Irene «권고대로 진행해 줘» → routes/qz-tray.js 를 바꾸기 전과 똑같이 되돌림 + health-check 그 검사 1건 뺌 · 배포 기록·점검 기록 문구 맞춤
+- 다음 할 일: 점검 amxwpssvd69-4 는 «남음» — 두 커밋 내용을 되살리고 실매장 계정 POS·데모 PC 종이 1회
+- 확인: 흉내 낸 빈 로그인 기억에서 3파일 전 거절 → 뒤 접속(진짜로 비운 시험은 안 함) · 되돌린 뒤 health-check 612/612(뺀 1건만큼 줄어듦) · print-guard 8/8
 
 ### ✅ 완료: 받은 주문(Incoming orders) 통계 금액 (작업방 2bd1cbda · 2026-12-22) [Claude Code]
 - 원인: 통계를 화면이 «지금 탭에 받아 둔 주문 최대 20건» 으로만 더함(첫 탭 «할 일» → 완료된 주문 빠짐 · 기간을 넓혀도 그대로)
