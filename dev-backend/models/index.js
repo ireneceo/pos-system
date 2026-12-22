@@ -21,6 +21,11 @@ const LeaveRequest = require('./LeaveRequest');
 const StoreHoliday = require('./StoreHoliday');
 // 근무표·지각 (2026-11-28 — .claude/fable-design-20261128-attendance-roster.md)
 const StaffShiftOverride = require('./StaffShiftOverride');
+// 매장 «오늘의 할 일»(2026-12-22 · docs/STORE_TASKS_DESIGN.md)
+const StoreDayPlan = require('./StoreDayPlan');
+const StoreDayPlanRow = require('./StoreDayPlanRow');
+const StoreTask = require('./StoreTask');
+const StoreTodoSetting = require('./StoreTodoSetting');
 const AttendanceLateNotice = require('./AttendanceLateNotice');
 // 출퇴근 고치기 요청 (2026-12-14 — .claude/fable-design-20261214-attendance-correction-request.md)
 const AttendanceCorrectionRequest = require('./AttendanceCorrectionRequest');
@@ -1103,6 +1108,10 @@ module.exports = {
   LeaveRequest,
   StoreHoliday,
   StaffShiftOverride,
+  StoreDayPlan,
+  StoreDayPlanRow,
+  StoreTask,
+  StoreTodoSetting,
   AttendanceLateNotice,
   AttendanceCorrectionRequest,
   StaffPaySetting,

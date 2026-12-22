@@ -1,0 +1,79 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>IOI 오늘의 할 일 미리보기</title>
+<meta name="claude:search" content="A clickable mock-up of a restaurant staff Today screen: who is on the opening and closing shift, what to do in the current time slot, floor work, a full daily prep schedule with checks, team tasks, and a POS screen with a quiet task button. A person picks a time of day and ticks tasks.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#14131f);--ink:light-dark(#1a1f36,#eceaf8);--mut:light-dark(#5b6478,#a9a7c0);--line:light-dark(#e3e6ee,#33314a);--p:#635bff;--ptx:light-dark(#4b42e0,#aaa5ff);--soft:light-dark(#efeeff,#25224a);--meal:light-dark(#fff3d6,#3d3319);--red:#c92f2f;--card:light-dark(#fff,#1c1a2c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,"Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+.top{background:var(--p);color:#fff;padding:22px 16px}.w{max-width:1120px;margin:auto}h1{font-size:32px;line-height:1.1;margin:0 0 6px}.top p{margin:0;max-width:65ch}
+.times{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}button{font:inherit;min-height:44px;border-radius:8px;cursor:pointer}button:focus-visible{outline:3px solid #ffb020;outline-offset:2px}
+.times button{background:transparent;color:#fff;border:1px solid #ffffff99;padding:0 14px}.times [aria-pressed=true]{background:#fff;color:#4b42e0;font-weight:700}
+main{padding:20px 16px 48px}h2{font-size:20px;margin:28px 0 10px}.duty{display:flex;flex-wrap:wrap;gap:8px 24px;font-size:15px}
+.now{background:var(--soft);border-radius:12px;padding:18px;margin-top:16px}.now h2{margin:0 0 10px;font-size:24px}.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.next{margin:12px 0 0;color:var(--mut);font-size:15px}
+.chip{display:inline-block;font-size:13px;font-weight:700;border:1px solid var(--ptx);color:var(--ptx);border-radius:6px;padding:1px 8px;margin-right:6px}.u{color:#fff;background:var(--red);border-color:var(--red)}
+.row{display:flex;gap:12px;align-items:center;border-bottom:1px solid var(--line);padding:10px 0}.row>span{flex:1}.row small{color:var(--mut);font-size:14px}
+.b{background:var(--card);color:var(--ptx);border:1px solid var(--ptx);padding:0 14px;white-space:nowrap}.done .t{text-decoration:line-through;color:var(--mut)}.done .b{border-color:var(--line);color:var(--mut)}
+table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid var(--line)}td:first-child{white-space:nowrap;font-weight:700;width:112px}.sec th{background:light-dark(#f4f5f9,#232136)}.past td{color:var(--mut)}.cur td{background:var(--soft)}.cur td.meal,.meal{background:var(--meal)}td .b,.now .b{margin-top:8px;margin-right:6px}
+.pos{background:#23263a;border-radius:12px;padding:14px;color:#fff;position:relative;min-height:330px;overflow:hidden}.items{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;width:62%}.items div{background:#383c56;border-radius:8px;padding:20px 8px;text-align:center;font-size:14px}.cart{position:absolute;right:14px;top:14px;width:32%;bottom:14px;background:#fff;color:#1a1f36;border-radius:8px;padding:12px;font-size:14px}
+#dock{position:absolute;left:14px;bottom:14px;width:48px;height:48px;border-radius:50%;border:0;color:#fff;font-weight:700;background:#6b7086}#dock.on{background:var(--p)}#dock.hot{background:var(--red)}
+#dr{position:absolute;right:0;top:0;bottom:0;width:min(340px,88%);background:var(--card);color:var(--ink);padding:14px;overflow:auto;box-shadow:-8px 0 24px #0006}#dr[hidden]{display:none}
+.note{color:var(--mut);font-size:14px}
+@media(max-width:640px){.two{grid-template-columns:1fr}table{font-size:13px}th,td{padding:8px 5px}td:first-child{width:58px;white-space:normal}td .b{white-space:normal;padding:4px 8px}h1{font-size:28px}}
+</style></head><body>
+<div class="top"><div class="w"><h1>IOI 오늘의 할 일</h1><p>직원이 보게 될 화면의 미리보기입니다. 시간을 눌러 보면 «지금 할 일»이 바뀝니다. 화면 글자는 매장 직원용이라 영어입니다.</p><div class="times" id="times"></div></div></div>
+<main class="w"><div class="duty" id="duty"></div><section class="now" id="now" aria-live="polite"></section>
+<h2>Needs attention</h2><div id="att"></div>
+<h2>Floor work</h2><div id="floor"></div>
+<h2>Tasks</h2><div id="tasks"></div>
+<h2>Schedule · Regular (from January 2027)</h2><table><thead><tr><th>Time</th><th>Opening (K1)</th><th>Closing (K2)</th></tr></thead><tbody id="sch"></tbody></table>
+<h2>POS 화면에서는</h2><p class="note">왼쪽 아래 동그란 단추 하나만 보입니다. «POS에 표시»를 켠 일이 있을 때만 색과 숫자가 켜지고, 눌러야 열립니다. 담아 둔 주문은 그대로입니다.</p>
+<div class="pos"><div class="items" id="items"></div><div class="cart"><b>Table 5</b><br>Bibimbap × 1<br>Jjajang × 2<br><br><b>Cart stays as it is</b></div><button id="dock" aria-label="Tasks"></button><div id="dr" hidden></div></div>
+<p class="note">사람 이름, 건수, 팀 업무, POS 메뉴는 보기용 예시입니다. 일정표는 «IOI Mall daily prep» 문서 그대로이고, «제안» 표시가 있는 저녁 두 줄만 새로 넣은 것입니다.</p></main>
+<script>{
+const $=i=>document.getElementById(i),M='MEAL';
+// [start,end,opening,closing,{both,note,chk,link,pos}]
+const S=[['Morning prep (done by 11:30)'],
+['09:30','09:40','Cook rice · Make barley tea · Put jjamppong, chicken, sundubu and yukgaejang (K-leek) soups on the fire · Heat the fryer',''],
+['09:40','10:00','Half-boiled egg · Make fried chicken (stir the soups while frying)',''],
+['10:00','','Store opens. Keep prepping between customers.','',{all:1}],
+['10:00','10:30','Make fried dumpling, fried seaweed roll and fried fish cake · Make tteokbokki',''],
+['10:30','11:00','Make doenjang base · Warm sundubu · Perilla powder · Ice','Make bulgogi · Make dakgalbi'],
+['11:00','11:15','Make japchae with vege','Make jjajang'],
+['11:15','11:30','Double check (together): bibimbap vege, noodle topping, rice setting / bar setting clear','',{all:1,team:1,c0:'dc'}],
+['Afternoon prep (14:00–17:00)'],
+['14:00','14:40','Chicken broth (base) on the fire · Make shredded chicken breast · Make shredded egg',M],
+['14:40','15:20',M,'Stir-fry vege (carrot, zucchini, onion, shiitake) · Prepare glass noodle for japchae'],
+['15:20','16:10','Make seokbakji · Finish chicken broth','Slice carrot, zucchini, cucumber, onion, K-leek and spring onion · Cut cabbage · Dice zucchini and onion · Soak shiitake mushrooms'],
+['16:10','16:40','Prep chicken, beef and seafood (together)','',{all:1,team:1}],
+['16:40','17:00','Stock check: ingredients, sauces, drinks and packaging · Place orders if needed',"Check tomorrow's prep items are ready (sliced vege, broth, meat)",{c0:'stock',c1:'tmr',l0:'Open stock take'}],
+['Evening (제안)'],
+['20:00','20:30',"(제안) Send today's orders",'',{c0:'send',l0:'Open PO drafts · 3'}],
+['21:00','21:30','','(제안) Closing check',{c1:'close'}]];
+const T=[{id:'t1',who:'Team',t:'Wipe the drinks fridge shelves',s:'Due today'},{id:'t2',who:'Closing',t:'Aircon in the kitchen is dripping: put the bucket under it',s:'Urgent · Show on POS',u:1,pos:1},{id:'t3',who:'Aina',t:'Learn the new sundubu portion size',s:'Due tomorrow'},{id:'t4',who:'Manager',t:'Packaging cups are running low',s:'Written by staff'}];
+const F=[['New orders','2 waiting'],['Purchase needed','4 items'],['PO drafts not sent','3 drafts']];
+let now='16:40';const D={dc:1};
+const rows=S.filter(r=>r.length>1),end=r=>r[1]||r[0],cur=r=>r[1]&&r[0]<=now&&now<r[1];
+const btn=id=>`<button class="b" data-d="${id}">${D[id]?'Done · Undo':'Mark done'}</button>`;
+const open=l=>`<button class="b" data-l="1">${l}</button>`;
+const cell=(r,i)=>{const v=r[2+i],o=r[4]||{};return v===M?'Meal 40 min':(o.team?'<span class="chip">Team</span>':'')+(v||'—')+(o['c'+i]||o['l'+i]?'<br>':'')+(o['l'+i]?open(o['l'+i]):'')+(o['c'+i]?btn(o['c'+i]):'')};
+const checks=[['dc','Team','Double check together','11:15'],['stock','Opening','Stock check, then add orders','16:40',1],['tmr','Closing',"Check tomorrow's prep items",'16:40'],['send','Opening',"(제안) Send today's orders",'20:00',1],['close','Closing','(제안) Closing check','21:00']];
+const line=(id,who,t,s,u)=>`<div class="row ${D[id]?'done':''}"><span><b class="chip">${who}</b>${u?'<b class="chip u">Urgent</b>':''}<span class="t">${t}</span><br><small>${s}</small></span>${btn(id)}</div>`;
+function draw(){
+ $('times').innerHTML=['09:30','10:30','11:15','14:00','16:40','20:00','21:00'].map(x=>`<button data-t="${x}" aria-pressed="${x===now}">${x}</button>`).join('');
+ $('duty').innerHTML=['<b class="chip">Opening</b>Aina · 09:30–20:30','<b class="chip">Closing</b>Wei · 10:30–21:30','<b class="chip">Also on duty</b>Min · 11:00–21:30'].map(x=>`<span>${x}</span>`).join('');
+ const c=rows.find(cur),n=rows.find(r=>r[0]>now);
+ $('now').innerHTML=`<h2>Now · ${c?c[0]+'–'+c[1]:now}</h2>`+(c?(c[4]&&c[4].all?`<div>${cell(c,0)}</div>`:`<div class="two"><div><b class="chip">Opening</b><br>${cell(c,0)}</div><div><b class="chip">Closing</b><br>${cell(c,1)}</div></div>`):'')+(n?`<p class="next">Next ${n[0]} · ${(n[2]&&n[2]!==M?n[2]:n[3]).split(' · ')[0]}</p>`:'');
+ const due=checks.filter(k=>k[3]<=now&&!D[k[0]]),urg=T.filter(t=>t.u&&!D[t.id]);
+ $('att').innerHTML=(urg.map(t=>line(t.id,t.who,t.t,t.s,1)).join('')+due.map(k=>line(k[0],k[1],k[2],'Since '+k[3]+(k[4]?' · Important · Show on POS':''))).join(''))||'<p class="note">Nothing waiting.</p>';
+ $('floor').innerHTML=F.map(f=>`<div class="row"><span><b>${f[0]}</b><br><small>${f[1]}</small></span>${open('Open')}</div>`).join('');
+ $('tasks').innerHTML=T.map(t=>line(t.id,t.who,t.t,t.s,t.u)).join('');
+ $('sch').innerHTML=S.map(r=>{if(r.length<2)return `<tr class="sec"><th colspan="3">${r[0]}</th></tr>`;const k=cur(r)?'cur':end(r)<=now?'past':'',tm=r[0]+(r[1]?'–'+r[1]:'');return `<tr class="${k}"><td>${tm}</td>`+(r[4]&&r[4].all?`<td colspan="2">${cell(r,0)}</td>`:[0,1].map(i=>`<td class="${r[2+i]===M?'meal':''}">${cell(r,i)}</td>`).join(''))+'</tr>'}).join('');
+ const p=due.filter(k=>k[4]).length+urg.length;$('dock').textContent=p||'✓';$('dock').className=urg.length?'hot':p?'on':'';
+ $('dr').innerHTML=`<button class="b" data-x="1">Close</button><h2>Tasks</h2>`+urg.map(t=>line(t.id,t.who,t.t,t.s,1)).join('')+due.filter(k=>k[4]).map(k=>line(k[0],k[1],k[2],'Since '+k[3])).join('')+T.filter(t=>!t.u).map(t=>line(t.id,t.who,t.t,t.s)).join('');
+}
+$('items').innerHTML=['Bibimbap','Jjajang','Jjamppong','Tteokbokki','Sundubu','Japchae','Bulgogi','Dakgalbi'].map(x=>`<div>${x}</div>`).join('');
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.t)now=d.t;else if(d.d)D[d.d]=!D[d.d];else if(d.x)$('dr').hidden=true;else if(b.id==='dock')$('dr').hidden=false;else if(d.l){const o=b.textContent;b.textContent='미리보기라 이동하지 않음';setTimeout(()=>b.textContent=o,1500);return}
+ draw()});
+draw()}
+</script></body></html>

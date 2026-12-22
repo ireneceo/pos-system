@@ -1,0 +1,128 @@
+{
+  "tabs": {
+    "today": "오늘",
+    "tasks": "업무",
+    "process": "처리할 일"
+  },
+  "who": {
+    "team": "함께",
+    "teamLong": "함께 (모두)",
+    "managers": "관리자",
+    "shift": "근무",
+    "person": "사람"
+  },
+  "priority": {
+    "normal": "보통",
+    "important": "중요",
+    "urgent": "긴급"
+  },
+  "due": {
+    "today": "오늘까지",
+    "on": "{{date}}까지"
+  },
+  "late": "늦음",
+  "doneBy": "{{name}} 완료 · {{at}}",
+  "markDone": "끝냄",
+  "undo": "되돌리기",
+  "doneUndo": "{{name}} 완료 · 되돌리기",
+  "newTask": "업무 추가",
+  "edit": "수정",
+  "remove": "삭제",
+  "removeTitle": "이 업무를 삭제할까요?",
+  "save": "저장",
+  "cancel": "취소",
+  "back": "오늘로 돌아가기",
+  "loading": "불러오는 중…",
+  "loadError": "불러오지 못했습니다. 다시 시도하세요.",
+  "saveError": "저장하지 못했습니다. 다시 시도하세요.",
+  "form": {
+    "editTitle": "업무 수정",
+    "title": "할 일",
+    "note": "설명",
+    "who": "누구 일",
+    "priority": "중요도",
+    "dueDate": "마감 날짜",
+    "dueTime": "마감 시각",
+    "needTitle": "할 일을 적어 주세요.",
+    "pos": "POS에 표시",
+    "posOnly": "중요·긴급만 POS 화면에 표시할 수 있습니다."
+  },
+  "filter": {
+    "label": "보기",
+    "open": "열린 업무 전체",
+    "done": "끝낸 업무 (7일)"
+  },
+  "emptyTasks": "열린 업무가 없습니다.",
+  "emptyDone": "지난 7일 동안 끝낸 업무가 없습니다.",
+  "nowRange": "지금 · {{range}}",
+  "nowNothing": "지금 시간에 정해진 일이 없습니다",
+  "next": "다음 {{time}}: {{what}}",
+  "attention": "확인할 것",
+  "attentionNone": "기다리는 일이 없습니다.",
+  "floor": "현장 할 일",
+  "tasksTitle": "업무",
+  "schedule": "하루 일정표",
+  "scheduleNamed": "하루 일정표 · {{name}}",
+  "noSchedule": "오늘 일정표가 없습니다.",
+  "noScheduleManager": "오늘 일정표가 없습니다. «일정표 고치기»에서 추가하세요.",
+  "time": "시간",
+  "meal": "식사",
+  "alsoOnDuty": "함께 근무",
+  "editSchedule": "일정표 고치기",
+  "link": {
+    "stock_take": "재고조사 열기",
+    "reorder": "발주 제안 열기",
+    "po_drafts": "안 보낸 발주 열기"
+  },
+  "settings": {
+    "open": "할 일 설정",
+    "title": "할 일에 보일 것",
+    "lead": "이 매장의 할 일에 보일 것을 체크하세요. 체크해도 권한이 없는 사람에게는 보이지 않습니다. 팀 업무는 늘 보입니다.",
+    "item": "항목",
+    "staff": "직원",
+    "managers": "관리자"
+  },
+  "storePick": {
+    "label": "매장의 하루 일정표와 업무",
+    "choose": "매장 선택",
+    "back": "내 할 일로 돌아가기"
+  },
+  "plans": {
+    "title": "하루 일정표",
+    "lead": "그 날짜와 요일에 맞는 일정표가 쓰입니다. 여러 개면 시작일이 가장 늦은 것을 씁니다.",
+    "new": "새 일정표",
+    "edit": "일정표 고치기",
+    "empty": "아직 일정표가 없습니다.",
+    "off": "꺼짐",
+    "everyDay": "매일",
+    "noEnd": "끝나는 날 없음",
+    "duplicate": "복사",
+    "removeTitle": "이 일정표를 삭제할까요?",
+    "name": "이름",
+    "from": "시작일",
+    "to": "끝나는 날",
+    "use": "사용",
+    "rowsHint": "꼭 확인해야 하는 줄에만 «확인 필요»를 체크하세요. 나머지는 안내로만 보입니다.",
+    "noShifts": "이 매장에는 이름 붙은 근무가 없습니다. 출퇴근의 «근무 규칙»에서 추가하면 근무마다 칸이 생깁니다."
+  },
+  "row": {
+    "type": "종류",
+    "types": {
+      "task": "일",
+      "meal": "식사",
+      "note": "안내",
+      "section": "구분 제목"
+    },
+    "start": "시작",
+    "end": "끝",
+    "what": "할 일",
+    "needsCheck": "확인 필요",
+    "link": "열 화면",
+    "noLink": "화면 연결 없음",
+    "goneShift": "근무표에서 없어진 근무",
+    "up": "위로",
+    "down": "아래로",
+    "addBelow": "아래에 줄 추가",
+    "add": "줄 추가"
+  }
+}

@@ -32,9 +32,20 @@ function kindsFor(user) {
   return KINDS.filter(k => k.roles.includes(user.role));
 }
 
-async function collectTodos(user, { preview = true } = {}) {
+/** 설정을 못 읽어도 «할 일» 은 살아 있게 — 기록하고 기본값으로 숨긴다(빈 집합으로 열어 주지 않는다). */
+async function hiddenFor(user) {
+  const S = require('../storeTasks/settings');
+  try { return await S.hiddenKindsFor(user); } catch (e) {
+    console.error('[todos] hidden settings failed:', e.message);
+    return S.hiddenByDefault(user);
+  }
+}
+
+async function collectTodos(user, { preview = true, only = null, includeHidden = false } = {}) {
   const ctx = { user };
-  const list = kindsFor(user).filter(k => { try { return k.applies(ctx); } catch (e) { return false; } });
+  // 매장이 «할 일» 에서 숨긴 종류(설정 · 2026-12-22) — 숨기기만 하고 권한은 넓히지 않는다
+  const hidden = includeHidden ? new Set() : await hiddenFor(user);
+  const list = kindsFor(user).filter(k => !hidden.has(k.kind) && (!only || only.includes(k.kind))).filter(k => { try { return k.applies(ctx); } catch (e) { return false; } });
 
   const results = await runLimited(list.map(k => async () => {
     try {

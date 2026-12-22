@@ -33,6 +33,11 @@
     }
   },
   "kinds": {
+    "team_tasks": {
+      "title": "팀 업무",
+      "open": "오늘 할 일 열기",
+      "urgent": "{{count}}건 확인 필요"
+    },
     "new_orders": {
       "title": "새 주문",
       "open": "Live Orders 열기",

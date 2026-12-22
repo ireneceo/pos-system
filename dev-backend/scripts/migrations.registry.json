@@ -164,7 +164,8 @@
     "migrate-invoice-detail-lines-br13261128001.js",
     "migrate-push-subscription-transport.js",
     "migrate-staff-meal-allowance.js",
-    "migrate-daily-stats-exclude-staff-meal.js"
+    "migrate-daily-stats-exclude-staff-meal.js",
+    "migrate-store-tasks.js"
   ],
   "manual": {
     "fix-ingredient-data-debt-20260917.js": "일회성 — 고아 셀러매핑 정리 · 코드 중복 재채번(2026-09-17 Fable 판정 ②④). 드라이런 기본 · --apply · --undo.",
@@ -209,6 +210,7 @@
     "migrate-unit-conversion-derivable-20260917.js": "일회성 — 판매자 링크 환산비 중 «기계가 정할 수 있는 것»만 고친다(2026-09-17 Fable 판정 ③). 규칙은 utils/unitConversionRule.js 하나이고 인스펙션 R-SC-007 과 같은 함수. 드라이런 기본 · --apply · --undo. 현재고·과거 원장·원가는 건드리지 않는다.",
     "sprint1-supply-chain-migration.js": "레거시 — Sprint 1 공급망 ENUM 확장(과거 적용, sprint4+ 로 이어짐).",
     "migrate-staff-meal-ingredients-20261007.js": "일회성 — 매장 10 직원식 재료 8개를 «Staff Meal» 분류로 이동(2026-10-07 Fable 판정 ⑪ B5). 드라이런 기본 · Irene 표 승인 뒤 --apply · --undo.",
+    "seed-day-plan.js": "수동 — 한 매장에 IOI «Regular» 하루 일정표를 넣는 시드(docs/STORE_TASKS_DESIGN.md §9·§10). 매장 번호를 인자로 받고 드라이런 기본 · --apply · 같은 이름의 장이 있으면 아무것도 안 함. 운영 매장 29 는 배포 뒤 Irene 지시로만.",
     "reconcile-ledger-drift.js": "일회성 — 장부 단일화(2026-10-08) 이전 누수로 «장부 합 ≠ 현재고» 인 대상에 adjustment 장부 1줄(reason_code ledger_reconcile)을 추가만. 현재고 불변. 드라이런 기본 · Irene 표 승인 뒤 --apply · --undo. 적용 후 인스펙션 LEDGER-001 을 차단으로 승격."
   }
 }

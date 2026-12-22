@@ -88,6 +88,21 @@ async function invoicePreview(where, n, link) {
 
 // ── 종류표 ─────────────────────────────────────────────────
 const KINDS = [
+  // ===== 팀 업무 (2026-12-22 · docs/STORE_TASKS_DESIGN.md) — 사람이 적은 일 + 시작 시각이 된 오늘 확인 줄. 숫자 = GET …/tasks/count 와 같은 함수 =====
+  {
+    kind: 'team_tasks', group: 'team', roles: R,
+    applies: () => true,                                     // 매장 업무는 매장 사람 모두가 본다(Irene «공통은 다 봐야지»)
+    guard: restaurantGuard,
+    async run(ctx, g, { preview }) {
+      const D = require('../storeTasks/day');
+      const { tz, today } = await storeToday(rid(ctx));
+      await D.ensureDaySafe(rid(ctx), today);
+      const c = await D.countNow(rid(ctx), today, D.nowTime(tz));
+      const link = `/restaurant/${rid(ctx)}/todos?tab=today`;
+      const items = preview ? c.list.slice(0, PREVIEW_N).map(t => ({ id: t.id, label: t.title, urgent: t.priority === 'urgent', link })) : [];
+      return { count: c.open, urgent: c.urgent, link, items };
+    },
+  },
   // ===== 주문·예약 =====
   {
     kind: 'new_orders', group: 'orders', roles: R,
@@ -413,6 +428,9 @@ function invoicesLink(ctx) {
   return null;
 }
 
-const GROUPS = ['orders', 'stock', 'money', 'people', 'system'];
+// «오늘» 화면·POS·출근 화면에 실을 수 있는 현장 일 — 관리 일(청구서·급여·휴가)은 여기 넣지 않는다(설계 §3-3)
+const FLOOR_KINDS = ['new_orders', 'reservations_pending', 'reorder_needed', 'po_drafts'];
 
-module.exports = { KINDS, GROUPS };
+const GROUPS = ['team', 'orders', 'stock', 'money', 'people', 'system'];
+
+module.exports = { KINDS, GROUPS, FLOOR_KINDS };

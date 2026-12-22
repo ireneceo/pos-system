@@ -22,6 +22,8 @@ export const MENU_GROUPS: { key: string; label: string; alwaysOn: boolean }[] = 
   { key: 'reports', label: 'Analytics (Reports / Activity History)', alwaysOn: false },
   { key: 'support', label: 'Communication (Notices / Manuals / Inquiries)', alwaysOn: false },
   { key: 'settings', label: 'Settings (Store / Company / Notifications)', alwaysOn: false },
+  // 2026-12-22 일정표·팀 업무 관리(docs/STORE_TASKS_DESIGN.md §5-3) — 서버 services/storeTasks/access.js 가 같은 키를 본다.
+  { key: 'task_manage', label: 'Tasks & Schedule (edit the daily schedule / choose what To-Do shows)', alwaysOn: false },
 ];
 
 // 작업 접근(운영 화면) — 직원이 보는 작업 화면 결정. docs/STAFF_ACCESS_AND_IDENTITY_DESIGN.md

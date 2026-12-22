@@ -18895,6 +18895,7 @@ async function runTests(allTests, category) {
   defineInternalSettlementTests();
   defineEvidenceExportTests();
   defineTodosTests();
+  defineStoreTaskTests();
 
   // 🔴 잔재 감시 — 검사 자체가 데모 매장에 **돈·재고 흔적을 남기는지** 실행 전후로 잰다.
   //   2026-09-18: 이 지문 함수는 **정의만 있고 호출이 0곳**이었다. 그래서 직접구매 계약이
@@ -19469,6 +19470,185 @@ function defineEvidenceExportTests() {
 }
 
 // ============================================
+// 매장 «오늘의 할 일» — 일정표·팀 업무·할 일 설정 (docs/STORE_TASKS_DESIGN.md §12)
+//   데모 매장 38 에서만 쓴다. 만든 업무는 지우고, 설정은 원래 줄로 되돌린다.
+// ============================================
+function defineStoreTaskTests() {
+  const jwtLib = require('jsonwebtoken');
+  const BASE_T = '/restaurants/38/tasks';
+  const authFor = async (email) => {
+    const { sequelize } = require('../config/database');
+    const [[u]] = await sequelize.query('SELECT id FROM users WHERE email = ? LIMIT 1', { replacements: [email] });
+    return u ? { Authorization: `Bearer ${jwtLib.sign({ userId: u.id }, process.env.JWT_SECRET, { expiresIn: '5m' })}` } : null;
+  };
+  const RA = 'demo-restaurant@purplehere.com';
+
+  test('security', '매장 업무 — 익명 401 · 다른 매장 403 · 다른 매장 업무·일정표 번호 404(내용 불변)', async () => {
+    const { StoreTask, StoreDayPlan } = require('../models');
+    const ra = await authFor(RA); if (!ra) return false;
+    const t = await StoreTask.create({ restaurant_id: 39, title: '[Check] other store task' });
+    const p = await StoreDayPlan.create({ restaurant_id: 39, name: '[Check] other store plan', weekdays: '0', valid_from: '2099-01-01', is_active: false });
+    try {
+      const plan = { name: 'x', weekdays: [0], valid_from: '2099-01-01', is_active: false };
+      const calls = [
+        ['익명', 401, 'GET', `${BASE_T}/today`, null, {}], ['익명 쓰기', 401, 'POST', BASE_T, { title: 'x' }, {}],
+        ['39 오늘', 403, 'GET', '/restaurants/39/tasks/today', null, ra], ['39 쓰기', 403, 'POST', '/restaurants/39/tasks', { title: 'x' }, ra],
+        ['done', 404, 'POST', `${BASE_T}/${t.id}/done`, {}, ra], ['cancel', 404, 'POST', `${BASE_T}/${t.id}/cancel`, {}, ra], ['put', 404, 'PUT', `${BASE_T}/${t.id}`, { title: 'x' }, ra],
+        ['plan get', 404, 'GET', `${BASE_T}/plans/${p.id}`, null, ra], ['plan put', 404, 'PUT', `${BASE_T}/plans/${p.id}`, plan, ra],
+        ['plan dup', 404, 'POST', `${BASE_T}/plans/${p.id}/duplicate`, {}, ra], ['plan del', 404, 'DELETE', `${BASE_T}/plans/${p.id}`, null, ra],
+      ];
+      const bad = [];
+      for (const [n, want, m, path, body, auth] of calls) { const r = await request(m, path, body, auth); if (r.status !== want) bad.push(`${n} ${r.status}≠${want}`); }
+      await t.reload(); const still = await StoreDayPlan.findByPk(p.id);
+      if (t.status !== 'open' || !still || still.name !== p.name) bad.push('다른 매장 줄이 바뀜');
+      if (bad.length) console.log('      ' + bad.join(' · '));
+      return bad.length === 0;
+    } finally { await t.destroy({ force: true }); await StoreDayPlan.destroy({ where: { id: p.id } }); }
+  });
+
+  test('security', '매장 업무 — 일정표·설정 고치기는 관리 자격만(직원 403 · task_manage 직원 200 · 브랜드 매니저 403)', async () => {
+    const { User } = require('../models');
+    const u = await User.findOne({ where: { restaurant_id: 38, role: 'Staff', is_active: true }, order: [['id', 'ASC']] });
+    if (!u) return false;
+    const before = u.permissions;
+    const auth = { Authorization: `Bearer ${jwtLib.sign({ userId: u.id }, process.env.JWT_SECRET, { expiresIn: '5m' })}` };
+    const bm = await authFor('test-brand-manager@example.com');
+    try {
+      await u.update({ permissions: ['access_pos'] });
+      const bad = [];
+      const see = await request('GET', `${BASE_T}/today`, null, auth);
+      if (see.status !== 200 || see.body.data.can_manage !== false) bad.push(`직원 보기 ${see.status}`);
+      for (const [m, path, body] of [['GET', '/settings', null], ['PUT', '/settings', { staff_hidden: [], manager_hidden: [] }], ['POST', '/plans', { name: 'x', weekdays: [0], valid_from: '2099-01-01', rows: [] }], ['PUT', '/plans/1', {}], ['DELETE', '/plans/999999999', null]]) {
+        const r = await request(m, BASE_T + path, body, auth); if (r.status !== 403) bad.push(`직원 ${m} ${path} ${r.status}`);
+      }
+      const b = await request('GET', '/restaurants/39/tasks/settings', null, bm); if (b.status !== 403) bad.push(`브랜드 매니저 ${b.status}`);
+      await u.update({ permissions: ['access_pos', 'task_manage'] });
+      const ok = await request('GET', `${BASE_T}/settings`, null, auth); if (ok.status !== 200) bad.push(`task_manage ${ok.status}`);
+      if (bad.length) console.log('      ' + bad.join(' · '));
+      return bad.length === 0;
+    } finally { await u.update({ permissions: before }); }
+  });
+
+  test('pos', '매장 업무 — 만들기→보기→끝내기→되돌리기→삭제 · 보통은 POS 표시 안 됨 · 남의 매장 사람·근무 거부', async () => {
+    const { StoreTask, User } = require('../models');
+    const ra = await authFor(RA); if (!ra) return false;
+    const bad = []; let id = null;
+    const outsider = await User.findOne({ where: { restaurant_id: 39 } });
+    try {
+      for (const body of [{ title: ' ' }, { title: 'x', audience: 'person', assignee_user_id: outsider ? outsider.id : 1 }, { title: 'x', audience: 'shift', shift_id: 'nope' }, { title: 'x', due_date: '2026-02-31' }]) {
+        const r = await request('POST', BASE_T, body, ra); if (r.status !== 400) { bad.push(`거부 안 됨 ${JSON.stringify(body)} ${r.status}`); if (r.body?.data?.id) await StoreTask.destroy({ where: { id: r.body.data.id } }); }
+      }
+      const c0 = (await request('GET', `${BASE_T}/count`, null, ra)).body.data.open;
+      const c = await request('POST', BASE_T, { title: '[Check] <b>health</b>', pos_alert: true, audience: 'shift', shift_id: 'open' }, ra);
+      id = c.body?.data?.id;
+      if (c.status !== 201 || c.body.data.pos_alert !== false || /[<>]/.test(c.body.data.title)) bad.push(`만들기 ${c.status} ${JSON.stringify(c.body?.data)}`);
+      if ((await request('GET', `${BASE_T}/count`, null, ra)).body.data.open !== c0 + 1) bad.push('숫자 +1 아님');
+      const l = (await request('GET', BASE_T, null, ra)).body.data.find(x => x.id === id);
+      if (!l || l.shift_id !== 'open' || l.audience !== 'shift') bad.push('목록 값');
+      const d = await request('POST', `${BASE_T}/${id}/done`, {}, ra);
+      if (d.body?.data?.status !== 'done' || !d.body.data.done_by) bad.push('끝내기');
+      if ((await request('GET', `${BASE_T}/count`, null, ra)).body.data.open !== c0) bad.push('끝낸 뒤 숫자');
+      const o = await request('POST', `${BASE_T}/${id}/reopen`, {}, ra); if (o.body?.data?.status !== 'open' || o.body.data.done_at) bad.push('되돌리기');
+      const u = await request('PUT', `${BASE_T}/${id}`, { title: '[Check] urgent', priority: 'urgent', pos_alert: true }, ra); if (u.body?.data?.pos_alert !== true) bad.push('긴급 POS 표시');
+      const x = await request('POST', `${BASE_T}/${id}/cancel`, {}, ra); if (x.body?.data?.status !== 'cancelled') bad.push('삭제');
+      const again = await request('POST', `${BASE_T}/${id}/done`, {}, ra); if (again.status !== 409) bad.push(`삭제된 것 끝내기 ${again.status}`);
+    } finally { if (id) await StoreTask.destroy({ where: { id } }); }
+    if (bad.length) console.log('      ' + bad.join(' · '));
+    return bad.length === 0;
+  });
+
+  test('pos', '매장 업무 — 오늘 확인 줄은 하루 한 번만 생김 · 못 한 어제 줄은 missed · 일정표에서 빠지면 닫힘', async () => {
+    const { StoreTask, StoreDayPlan, StoreDayPlanRow } = require('../models');
+    const D = require('../services/storeTasks/day');
+    const S = 990038;   // 실제로 없는 매장 번호 — 다른 데이터와 섞이지 않게
+    const row = { row_type: 'task', who: 'team', needs_check: true, start_time: '09:00', end_time: '10:00' };
+    const p = await StoreDayPlan.create({ restaurant_id: S, name: 'old', weekdays: '0,1,2,3,4,5,6', valid_from: '2026-01-01' });
+    const p2 = await StoreDayPlan.create({ restaurant_id: S, name: 'new', weekdays: '3', valid_from: '2026-02-01' });
+    const a = await StoreDayPlanRow.create({ ...row, plan_id: p.id, title: 'A', priority: 'normal', pos_alert: true });
+    const b = await StoreDayPlanRow.create({ ...row, plan_id: p.id, title: 'B', start_time: '20:00', end_time: '21:00', priority: 'important', pos_alert: true });
+    const w = await StoreDayPlanRow.create({ ...row, plan_id: p2.id, title: 'W' });
+    const bad = [];
+    const of = async (date) => StoreTask.findAll({ where: { restaurant_id: S, occurrence_date: date }, order: [['id', 'ASC']] });
+    try {
+      // 여러 기기가 같은 순간에 연 것 — 빈 상태에서 20번 × 3회 + 실제 /count 10번. 한 번이라도 던지거나 500 이면 실패(교착 · Fable gate 2026-12-22)
+      const ra = await authFor(RA); if (!ra) return false;
+      for (let n = 0; n < 3; n++) {
+        await StoreTask.destroy({ where: { restaurant_id: S } });
+        const hits = await Promise.all([
+          ...Array.from({ length: 20 }, () => D.ensureDay(S, '2026-03-02', { force: true }).then(() => 200, e => e.message)),   // 월요일
+          ...Array.from({ length: 10 }, () => request('GET', `${BASE_T}/count`, null, ra).then(r => r.status)),
+        ]);
+        const wrong = hits.filter(h => h !== 200); if (wrong.length) bad.push(`동시 ${n + 1}회차 ${wrong.length}건 ${wrong[0]}`);
+      }
+      let t = await of('2026-03-02');
+      if (t.length !== 2) bad.push(`월 ${t.length}줄`);
+      if (t.find(x => x.title === 'A')?.pos_alert || !t.find(x => x.title === 'B')?.pos_alert) bad.push('POS 표시');
+      const c = await D.countNow(S, '2026-03-02', '09:30'); if (c.open !== 1) bad.push(`09:30 숫자 ${c.open}`);
+      const e = await StoreDayPlanRow.create({ ...row, plan_id: p.id, title: 'E' });
+      await D.ensureDay(S, '2026-03-02', { force: true });
+      await StoreTask.update({ status: 'done' }, { where: { plan_row_id: e.id } });
+      await StoreDayPlanRow.update({ needs_check: false }, { where: { id: [b.id, e.id] } }); await D.ensureDay(S, '2026-03-02', { force: true });
+      const st = async (x) => (await StoreTask.findOne({ where: { plan_row_id: x.id, occurrence_date: '2026-03-02' } }))?.status;
+      if (await st(b) !== 'cancelled') bad.push(`빠진 줄 ${await st(b)}`);
+      if (await st(e) !== 'done') bad.push(`끝낸 줄이 바뀜 ${await st(e)}`);
+      await StoreDayPlanRow.update({ needs_check: true }, { where: { id: b.id } }); await D.ensureDay(S, '2026-03-02', { force: true });
+      if (await st(b) !== 'open') bad.push(`다시 넣은 줄 ${await st(b)}`);
+      await D.ensureDay(S, '2026-03-04', { force: true });   // 수요일 — 늦게 시작한 장
+      const wed = await of('2026-03-04'); if (wed.length !== 1 || wed[0].plan_row_id !== w.id) bad.push('수요일 장');
+      if ((await of('2026-03-02')).find(x => x.title === 'A')?.status !== 'missed') bad.push('missed');
+    } finally {
+      await StoreTask.destroy({ where: { restaurant_id: S } });
+      await StoreDayPlanRow.destroy({ where: { plan_id: [p.id, p2.id] } });
+      await StoreDayPlan.destroy({ where: { restaurant_id: S } });
+      D.forget(S);
+    }
+    if (bad.length) console.log('      ' + bad.join(' · '));
+    return bad.length === 0;
+  });
+
+  test('pos', '할 일 설정 — 기본(새 주문·예약 숨김, 직원 청구서 숨김) · 켜면 보임 · 권한은 넓히지 않음 · Today 현장 일 = 할 일 숫자 · 관리 일은 Today 에 없음', async () => {
+    const { StoreTodoSetting } = require('../models');
+    const { collectTodos } = require('../services/todos');
+    const ra = await authFor(RA); if (!ra) return false;
+    const orig = await StoreTodoSetting.findByPk(38);
+    const saved = orig ? { staff_hidden: orig.staff_hidden, manager_hidden: orig.manager_hidden } : null;
+    const bad = [];
+    const staff = (permissions) => collectTodos({ id: 0, role: 'Staff', restaurant_id: 38, permissions }, { preview: false });
+    const all = ['access_pos', 'purchasing', 'menu_management', 'support'];
+    try {
+      await StoreTodoSetting.destroy({ where: { restaurant_id: 38 } });
+      // 설정을 못 읽어도 할 일은 뜨고 기본 숨김이 지켜진다
+      const find = StoreTodoSetting.findByPk; StoreTodoSetting.findByPk = async () => { throw new Error('check: settings read failed'); };
+      try {
+        const f = (await staff(all)).available;
+        if (!f.includes('team_tasks') || ['new_orders', 'reservations_pending', 'invoices_to_pay'].some(k => f.includes(k))) bad.push(`설정 읽기 실패 때 ${f}`);
+      } catch (e) { bad.push(`설정 읽기 실패로 할 일 전체가 죽음: ${e.message}`); } finally { StoreTodoSetting.findByPk = find; }
+      const s1 = (await staff(all)).available; const m1 = (await request('GET', '/todos', null, ra)).body.data;
+      if (['new_orders', 'reservations_pending', 'invoices_to_pay'].some(k => s1.includes(k))) bad.push(`직원 기본 ${s1}`);
+      if (['new_orders', 'reservations_pending'].some(k => m1.available.includes(k)) || !m1.available.includes('invoices_to_pay')) bad.push(`관리자 기본 ${m1.available}`);
+      const today = (await request('GET', `${BASE_T}/today`, null, ra)).body.data;
+      const mgmt = today.floor.filter(f => ['invoices_to_pay', 'payroll_issues', 'leave_requests', 'staff_requests', 'brand_menu_updates', 'team_tasks'].includes(f.kind));
+      if (mgmt.length) bad.push(`Today 에 관리 일 ${mgmt.map(x => x.kind)}`);
+      for (const f of today.floor) if (m1.kinds.find(k => k.kind === f.kind)?.count !== f.count) bad.push(`숫자 ${f.kind}`);
+      const n = (await request('GET', `${BASE_T}/count`, null, ra)).body.data.open;
+      if (m1.kinds.find(k => k.kind === 'team_tasks')?.count !== n) bad.push('팀 업무 숫자');
+      const wrong = await request('PUT', `${BASE_T}/settings`, { staff_hidden: ['nope'], manager_hidden: [] }, ra); if (wrong.status !== 400) bad.push(`모르는 종류 ${wrong.status}`);
+      const put = await request('PUT', `${BASE_T}/settings`, { staff_hidden: [], manager_hidden: ['invoices_to_pay', 'reorder_needed'] }, ra); if (put.status !== 200) bad.push(`저장 ${put.status}`);
+      const s2 = (await staff(all)).available; const m2 = (await request('GET', '/todos', null, ra)).body.data.available;
+      if (!s2.includes('new_orders') || !s2.includes('invoices_to_pay')) bad.push(`직원 켬 ${s2}`);
+      if (m2.includes('invoices_to_pay') || !m2.includes('new_orders')) bad.push(`관리자 끔 ${m2}`);
+      if ((await request('GET', `${BASE_T}/today`, null, ra)).body.data.floor.some(f => f.kind === 'reorder_needed')) bad.push('Today 가 설정을 무시');
+      const none = (await staff(['access_kitchen'])).available; if (none.some(k => ['invoices_to_pay', 'reorder_needed', 'po_drafts'].includes(k))) bad.push(`권한 넓어짐 ${none}`);
+    } finally {
+      await StoreTodoSetting.destroy({ where: { restaurant_id: 38 } });
+      if (saved) await StoreTodoSetting.create({ restaurant_id: 38, ...saved });
+    }
+    if (bad.length) console.log('      ' + bad.join(' · '));
+    return bad.length === 0;
+  });
+}
+
+// ============================================
 // «할 일» 모아 보기 (2026-12-09 · .claude/fable-design-20261209-all-todos.md)
 //   읽기 전용. 익명 401 · 역할마다 실패 0 · 숫자(count) == 목록 합 · 역할 밖 종류 0 · 빨간 점과 같은 숫자.
 // ============================================
@@ -19482,7 +19662,8 @@ function defineTodosTests() {
   // 역할마다 나올 수 있는 종류(이 밖의 종류가 available 에 있으면 범위 새는 것)
   // 2026-12-14 Irene — 공지·문의·받을 배송(po_arriving)은 할 일이 아니다(처리할 업무만 · 배송했으면 끝). 나오면 실패.
   const ALLOWED = {
-    restaurant: ['new_orders', 'reservations_pending', 'reorder_needed', 'po_drafts', 'brand_menu_updates', 'invoices_to_pay', 'leave_requests', 'payroll_issues', 'staff_requests'],
+    // 2026-12-22 Irene — 새 주문·예약은 실시간 대응이라 할 일이 아니다: 매장 설정 기본값이 숨긴다. 보이면 실패(데모 매장은 기본값).
+    restaurant: ['team_tasks', 'reorder_needed', 'po_drafts', 'brand_menu_updates', 'invoices_to_pay', 'leave_requests', 'payroll_issues', 'staff_requests'],
     brand: ['reorder_needed', 'po_drafts', 'incoming_orders', 'orders_to_ship', 'stock_short', 'invoices_to_pay'],
     foodcourt: ['incoming_orders', 'orders_to_ship', 'invoices_to_pay'],
     owner: ['po_approvals', 'invoices_to_pay'],
@@ -19549,7 +19730,7 @@ function defineTodosTests() {
     };
     if (Object.values(who).some(v => !v)) return false;
     const get = async (path, auth) => { const r = await request('GET', path, null, auth); if (r.status !== 200) throw new Error(`${path} ${r.status}`); return r.body; };
-    const todo = async (auth) => { const d = (await get('/todos', auth)).data; return (kind) => { const k = d.kinds.find(x => x.kind === kind); if (!k) throw new Error(`종류 없음 ${kind}`); return k; }; };
+    const todo = async (auth) => { const d = (await get('/todos?include_hidden=1', auth)).data; return (kind) => { const k = d.kinds.find(x => x.kind === kind); if (!k) throw new Error(`종류 없음 ${kind}`); return k; }; };
     const poTotal = async (auth, st) => (await get(`/purchase-orders?status=${st}&limit=1`, auth)).pagination.total;
     const bad = [];
     const eq = (label, a, b) => { if (a !== b) bad.push(`${label} 할일 ${a} ≠ 화면 ${b}`); };
@@ -19609,7 +19790,7 @@ function defineTodosTests() {
 
   test('security', '할 일 — 발주·인보이스 권한 없는 매장 직원에게 그 종류가 안 내려옴 · 매장 없는 사용자 0종', async () => {
     const { collectTodos } = require('../services/todos');
-    const staff = await collectTodos({ id: 0, role: 'Staff', restaurant_id: 38, permissions: ['access_pos'] }, { preview: false });
+    const staff = await collectTodos({ id: 0, role: 'Staff', restaurant_id: 38, permissions: ['access_pos'] }, { preview: false, includeHidden: true });
     const money = staff.available.filter(k => ['reorder_needed', 'po_drafts', 'invoices_to_pay', 'leave_requests', 'payroll_issues'].includes(k));
     const none = await collectTodos({ id: 0, role: 'Restaurant Admin', restaurant_id: null, permissions: [] }, { preview: false });
     const ok = money.length === 0 && staff.available.includes('new_orders') && none.total === 0;

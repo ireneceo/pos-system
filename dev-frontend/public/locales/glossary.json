@@ -453,6 +453,16 @@
       "ko": "셀프픽업",
       "zh": "自取",
       "ms": "Ambil sendiri"
+    },
+    "Daily schedule": {
+      "ko": "하루 일정표",
+      "zh": "每日日程",
+      "ms": "Jadual harian"
+    },
+    "Team tasks": {
+      "ko": "팀 업무",
+      "zh": "团队任务",
+      "ms": "Tugas pasukan"
     }
   }
 }

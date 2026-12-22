@@ -33,6 +33,11 @@
     }
   },
   "kinds": {
+    "team_tasks": {
+      "title": "Tugas pasukan",
+      "open": "Buka tugas hari ini",
+      "urgent": "{{count}} perlu perhatian"
+    },
     "new_orders": {
       "title": "Pesanan baharu",
       "open": "Buka Live Orders",

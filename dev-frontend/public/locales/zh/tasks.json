@@ -1,0 +1,128 @@
+{
+  "tabs": {
+    "today": "今天",
+    "tasks": "任务",
+    "process": "待处理"
+  },
+  "who": {
+    "team": "全员",
+    "teamLong": "全员（所有人）",
+    "managers": "经理",
+    "shift": "班次",
+    "person": "个人"
+  },
+  "priority": {
+    "normal": "普通",
+    "important": "重要",
+    "urgent": "紧急"
+  },
+  "due": {
+    "today": "今天截止",
+    "on": "{{date}} 截止"
+  },
+  "late": "已逾期",
+  "doneBy": "{{name}} 已完成 · {{at}}",
+  "markDone": "标记完成",
+  "undo": "撤销",
+  "doneUndo": "{{name}} 已完成 · 撤销",
+  "newTask": "新任务",
+  "edit": "编辑",
+  "remove": "删除",
+  "removeTitle": "删除此任务？",
+  "save": "保存",
+  "cancel": "取消",
+  "back": "返回今天",
+  "loading": "加载中…",
+  "loadError": "无法加载，请重试。",
+  "saveError": "无法保存，请重试。",
+  "form": {
+    "editTitle": "编辑任务",
+    "title": "要做什么",
+    "note": "详情",
+    "who": "给谁",
+    "priority": "优先级",
+    "dueDate": "截止日期",
+    "dueTime": "截止时间",
+    "needTitle": "请填写要做的事。",
+    "pos": "在 POS 显示",
+    "posOnly": "只有重要或紧急任务可以显示在 POS 上。"
+  },
+  "filter": {
+    "label": "显示",
+    "open": "全部未完成",
+    "done": "已完成（近7天）"
+  },
+  "emptyTasks": "没有未完成的任务。",
+  "emptyDone": "近7天没有完成的任务。",
+  "nowRange": "现在 · {{range}}",
+  "nowNothing": "目前没有安排",
+  "next": "接下来 {{time}}：{{what}}",
+  "attention": "需要处理",
+  "attentionNone": "没有待处理事项。",
+  "floor": "现场工作",
+  "tasksTitle": "任务",
+  "schedule": "日程",
+  "scheduleNamed": "日程 · {{name}}",
+  "noSchedule": "今天没有日程。",
+  "noScheduleManager": "今天没有日程。请用“编辑日程”添加。",
+  "time": "时间",
+  "meal": "用餐",
+  "alsoOnDuty": "同班",
+  "editSchedule": "编辑日程",
+  "link": {
+    "stock_take": "打开盘点",
+    "reorder": "打开采购建议",
+    "po_drafts": "打开未发送采购单"
+  },
+  "settings": {
+    "open": "待办设置",
+    "title": "待办显示内容",
+    "lead": "勾选要在本店待办中显示的内容。没有权限的人仍然看不到。团队任务始终显示。",
+    "item": "项目",
+    "staff": "员工",
+    "managers": "经理"
+  },
+  "storePick": {
+    "label": "门店的每日日程与任务",
+    "choose": "选择门店",
+    "back": "返回我的待办"
+  },
+  "plans": {
+    "title": "每日日程",
+    "lead": "使用涵盖该日期和星期的日程。若有多个，则使用开始日期最晚的一个。",
+    "new": "新日程",
+    "edit": "编辑日程",
+    "empty": "还没有日程。",
+    "off": "已停用",
+    "everyDay": "每天",
+    "noEnd": "无结束日期",
+    "duplicate": "复制",
+    "removeTitle": "删除此日程？",
+    "name": "名称",
+    "from": "开始日期",
+    "to": "结束日期",
+    "use": "启用",
+    "rowsHint": "只在必须确认的行勾选“需要确认”，其余仅作为指引显示。",
+    "noShifts": "本店还没有命名班次。在考勤的“班次规则”中添加后，每个班次会有单独一列。"
+  },
+  "row": {
+    "type": "类型",
+    "types": {
+      "task": "工作",
+      "meal": "用餐",
+      "note": "提示",
+      "section": "标题"
+    },
+    "start": "开始",
+    "end": "结束",
+    "what": "要做什么",
+    "needsCheck": "需要确认",
+    "link": "要打开的页面",
+    "noLink": "无页面链接",
+    "goneShift": "排班表中已无此班次",
+    "up": "上移",
+    "down": "下移",
+    "addBelow": "在下方添加一行",
+    "add": "添加一行"
+  }
+}

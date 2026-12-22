@@ -33,6 +33,11 @@
     }
   },
   "kinds": {
+    "team_tasks": {
+      "title": "团队任务",
+      "open": "打开今日任务",
+      "urgent": "{{count}} 项需处理"
+    },
     "new_orders": {
       "title": "新订单",
       "open": "打开实时订单",

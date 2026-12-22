@@ -1,0 +1,128 @@
+{
+  "tabs": {
+    "today": "Hari ini",
+    "tasks": "Tugas",
+    "process": "Untuk diproses"
+  },
+  "who": {
+    "team": "Pasukan",
+    "teamLong": "Pasukan (semua)",
+    "managers": "Pengurus",
+    "shift": "Syif",
+    "person": "Individu"
+  },
+  "priority": {
+    "normal": "Biasa",
+    "important": "Penting",
+    "urgent": "Segera"
+  },
+  "due": {
+    "today": "Tamat hari ini",
+    "on": "Tamat {{date}}"
+  },
+  "late": "Lewat",
+  "doneBy": "Disiapkan oleh {{name}} · {{at}}",
+  "markDone": "Tanda siap",
+  "undo": "Buat asal",
+  "doneUndo": "Siap oleh {{name}} · Buat asal",
+  "newTask": "Tugas baharu",
+  "edit": "Sunting",
+  "remove": "Padam",
+  "removeTitle": "Padam tugas ini?",
+  "save": "Simpan",
+  "cancel": "Batal",
+  "back": "Kembali ke Hari ini",
+  "loading": "Memuatkan…",
+  "loadError": "Tidak dapat dimuatkan. Cuba lagi.",
+  "saveError": "Tidak dapat disimpan. Cuba lagi.",
+  "form": {
+    "editTitle": "Sunting tugas",
+    "title": "Apa yang perlu dibuat",
+    "note": "Butiran",
+    "who": "Untuk siapa",
+    "priority": "Keutamaan",
+    "dueDate": "Tarikh akhir",
+    "dueTime": "Masa akhir",
+    "needTitle": "Tulis apa yang perlu dibuat.",
+    "pos": "Papar di POS",
+    "posOnly": "Hanya tugas penting atau segera boleh dipaparkan di POS."
+  },
+  "filter": {
+    "label": "Papar",
+    "open": "Semua yang belum siap",
+    "done": "Siap (7 hari lepas)"
+  },
+  "emptyTasks": "Tiada tugas yang belum siap.",
+  "emptyDone": "Tiada yang disiapkan dalam 7 hari lepas.",
+  "nowRange": "Sekarang · {{range}}",
+  "nowNothing": "Tiada jadual sekarang",
+  "next": "Seterusnya {{time}}: {{what}}",
+  "attention": "Perlu perhatian",
+  "attentionNone": "Tiada yang menunggu.",
+  "floor": "Kerja kedai",
+  "tasksTitle": "Tugas",
+  "schedule": "Jadual",
+  "scheduleNamed": "Jadual · {{name}}",
+  "noSchedule": "Tiada jadual hari ini.",
+  "noScheduleManager": "Tiada jadual hari ini. Guna Sunting jadual untuk menambah.",
+  "time": "Masa",
+  "meal": "Waktu makan",
+  "alsoOnDuty": "Turut bertugas",
+  "editSchedule": "Sunting jadual",
+  "link": {
+    "stock_take": "Buka kiraan stok",
+    "reorder": "Buka cadangan pesanan",
+    "po_drafts": "Buka pesanan belum dihantar"
+  },
+  "settings": {
+    "open": "Tetapan Tugasan",
+    "title": "Paparan Tugasan",
+    "lead": "Tandakan apa yang dipaparkan dalam Tugasan kedai ini. Orang tanpa kebenaran tetap tidak nampak. Tugas pasukan sentiasa dipaparkan.",
+    "item": "Item",
+    "staff": "Staf",
+    "managers": "Pengurus"
+  },
+  "storePick": {
+    "label": "Jadual harian dan tugas kedai",
+    "choose": "Pilih kedai",
+    "back": "Kembali ke tugasan saya"
+  },
+  "plans": {
+    "title": "Jadual harian",
+    "lead": "Jadual yang meliputi tarikh dan hari itu digunakan. Jika ada beberapa, yang bermula paling lewat digunakan.",
+    "new": "Jadual baharu",
+    "edit": "Sunting jadual",
+    "empty": "Belum ada jadual.",
+    "off": "Dimatikan",
+    "everyDay": "Setiap hari",
+    "noEnd": "tiada tarikh tamat",
+    "duplicate": "Salin",
+    "removeTitle": "Padam jadual ini?",
+    "name": "Nama",
+    "from": "Bermula",
+    "to": "Tamat",
+    "use": "Digunakan",
+    "rowsHint": "Tandakan “Perlu disemak” hanya pada baris yang mesti disahkan. Yang lain dipaparkan sebagai panduan.",
+    "noShifts": "Kedai ini belum ada syif bernama. Tambah di Kehadiran, Peraturan syif, supaya setiap syif ada lajur sendiri."
+  },
+  "row": {
+    "type": "Jenis",
+    "types": {
+      "task": "Kerja",
+      "meal": "Waktu makan",
+      "note": "Nota",
+      "section": "Tajuk"
+    },
+    "start": "Mula",
+    "end": "Tamat",
+    "what": "Apa yang perlu dibuat",
+    "needsCheck": "Perlu disemak",
+    "link": "Skrin untuk dibuka",
+    "noLink": "Tiada pautan skrin",
+    "goneShift": "Syif tiada lagi dalam jadual",
+    "up": "Naik",
+    "down": "Turun",
+    "addBelow": "Tambah baris di bawah",
+    "add": "Tambah baris"
+  }
+}

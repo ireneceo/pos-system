@@ -7,10 +7,12 @@
  *  - 0건 종류는 그리지 않는다 · 못 불러온 종류는 0 으로 숨기지 않고 «불러오지 못함»
  *  - 종류표에 없는 종류는 조용히 사라지지 않게 «기타» 로 보인다(PlanQ 확인 필요 교훈)
  *  - 지난 응답으로 바로 그리고, 뒤에서 조용히 다시 받는다(깜빡임 없음)
+ * 매장 주소(/restaurant/:id/todos)에서는 «Today · Tasks · To process» 세 탭(2026-12-22 · docs/STORE_TASKS_DESIGN.md §6-1).
+ *   이 화면의 시스템 목록 = To process. ?tab=money 처럼 갈래로 온 옛 주소는 그대로 To process 안 갈래로 열린다.
  * 1차는 «그 화면으로 이동» 만 한다 — 그 자리 처리 버튼은 2차(예약 확인·휴가 승인·판매자 주문 확인 3가지).
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import styled from 'styled-components';
 import { Container, Header, Title, Content } from '../../components/UI/PageComponents';
@@ -19,9 +21,15 @@ import { Button } from '../../components/UI/Button';
 import { DataTableEmpty } from '../../components/UI/DataTable';
 import { useAuth } from '../../contexts/AuthContext';
 import { useStore } from '../../contexts/StoreContext';
-import { getAuthToken } from '../../utils/auth';
+import { getAuthHeaders, getAuthToken } from '../../utils/auth';
 import { formatDate, formatDateTime } from '../../utils/dateFormat';
 import { formatCurrency } from '../../utils/currency';
+import { StandardSelect } from '../../components/UI/SelectComponents';
+import StoreToday from './StoreToday';
+import StoreTaskList from './StoreTaskList';
+import ScheduleEditor from './ScheduleEditor';
+import TodoSettingsModal from './TodoSettingsModal';
+import { PeopleData, tasksApi } from './storeTasksApi';
 
 type Group = 'orders' | 'stock' | 'money' | 'people' | 'system';
 const GROUPS: Group[] = ['orders', 'stock', 'money', 'people', 'system'];
@@ -64,6 +72,7 @@ interface TodosData {
 // 화면이 아는 종류 → 갈래. 서버가 보낸 group 이 여기 없으면 «시스템» 칸 맨 아래로 보인다.
 // 공지·문의·받을 배송은 할 일이 아니라 뺐다(2026-12-14 Irene — 처리할 업무만 · 배송했으면 끝).
 const KNOWN_KINDS = [
+  'team_tasks',   // 팀 업무 — Today·Tasks 탭이 보여 준다(To process 목록에는 겹쳐 그리지 않음)
   'new_orders', 'reservations_pending', 'incoming_orders', 'orders_to_ship', 'stock_short',
   'reorder_needed', 'po_drafts', 'brand_menu_updates', 'po_approvals', 'supplier_low_stock',
   'invoices_to_pay', 'receivables_overdue', 'overdue_invoices_all',
@@ -74,14 +83,35 @@ const KNOWN_KINDS = [
 // 마지막 응답 — 다시 들어오면 바로 그린다(사용자별)
 const memo: { key: string; data: TodosData | null } = { key: '', data: null };
 
+type MainTab = 'today' | 'tasks' | 'process';
+
 const TodosPage: React.FC = () => {
-  const { t } = useTranslation(['todos', 'common']);
+  const { t, ready } = useTranslation(['todos', 'common', 'tasks']);
   const { user } = useAuth();
   const navigate = useNavigate();
   const store = useStore();
   const tz = (store as any)?.operationSettings?.timeZone || undefined;
   const [params, setParams] = useSearchParams();
-  const asked = params.get('tab') as TabKey | null;
+  const { restaurantId: routeStore } = useParams<{ restaurantId?: string }>();
+  // 주인·브랜드 본사 — 매장 주소로 가지 않고 자기 «할 일» 안에서 고른 매장을 그린다(?store= · 설계 §14 Fable 판단).
+  //   서버가 준 자기 매장 목록에 없는 번호는 무시한다.
+  const [stores, setStores] = useState<{ id: number; name: string }[]>([]);
+  const askedStore = params.get('store');
+  const storeId = routeStore || stores.find(x => String(x.id) === askedStore)?.id.toString();
+  const ownStore = user?.role === 'Restaurant Admin' || user?.role === 'Staff';
+  const askedMain = params.get('tab');
+  // 매장 주소에서만 세 탭 · 주인·브랜드 본사가 매장을 열면 Today·Tasks 두 탭(시스템 목록은 자기 «할 일» 에 있다)
+  const mainTabs: MainTab[] = !storeId ? [] : ownStore ? ['today', 'tasks', 'process'] : ['today', 'tasks'];
+  const main: MainTab | null = !storeId ? null
+    : askedMain === 'today' || askedMain === 'tasks' ? askedMain
+      : !ownStore ? 'today'
+        : askedMain || user?.role !== 'Staff' ? 'process' : 'today';
+  const ownOrNoStore = !storeId || ownStore;
+  const showProcess = !main || main === 'process';
+  const editing = main === 'today' && params.get('view') === 'schedule';
+  const [canManage, setCanManage] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const asked = askedMain as TabKey | null;
   const tab: TabKey = asked && TABS.includes(asked) ? asked : 'all';
 
   const cacheKey = `${user?.id || ''}|${user?.role || ''}|${(user as any)?.restaurant_id || (user as any)?.restaurantId || ''}`;
@@ -124,29 +154,60 @@ const TodosPage: React.FC = () => {
     };
   }, [load]);
 
+  useEffect(() => {
+    if (!storeId) { setCanManage(false); return; }
+    tasksApi<PeopleData>(storeId, '/people').then(r => setCanManage(r.ok && r.data.can_manage));
+  }, [storeId]);
+  // 주인·브랜드 본사 — 자기 매장의 일정표·팀 업무로 들어가는 길
+  useEffect(() => {
+    if (routeStore || !['Restaurant Owner', 'Brand General'].includes(user?.role || '')) { setStores([]); return; }
+    fetch('/api/todos/stores', { headers: getAuthHeaders() }).then(r => r.json()).then(j => setStores(j?.success ? j.data : [])).catch(() => setStores([]));
+  }, [routeStore, user?.role]);
+
+  const pickStore = (id: string) => {
+    const next = new URLSearchParams();
+    if (id) { next.set('store', id); next.set('tab', 'today'); }
+    setParams(next);
+  };
+  const openMain = (k: MainTab) => {
+    const next = new URLSearchParams(params);
+    next.set('tab', k); next.delete('view');
+    setParams(next, { replace: true });
+  };
+  const setView = (view: 'schedule' | null) => {
+    const next = new URLSearchParams(params);
+    next.set('tab', 'today');
+    if (view) next.set('view', view); else next.delete('view');
+    setParams(next);
+  };
+
   const groupOf = (k: KindRow): Group => (KNOWN_KINDS.includes(k.kind) && GROUPS.includes(k.group as Group) ? (k.group as Group) : 'system');
+
+  const systemKinds = useMemo(() => (data?.kinds || []).filter(k => k.kind !== 'team_tasks'), [data]);
 
   // 갈래별 건수(탭 숫자) — 실패 종류는 숫자에 넣지 않는다
   const groupCounts = useMemo(() => {
     const c: Record<TabKey, number> = { all: 0, orders: 0, stock: 0, money: 0, people: 0, system: 0 };
-    for (const k of data?.kinds || []) { c[groupOf(k)] += k.count; c.all += k.count; }
+    for (const k of systemKinds) { c[groupOf(k)] += k.count; c.all += k.count; }
     return c;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data]);
 
   // 보일 종류 — 0건은 숨기고, 급한 것이 위로
   const visibleKinds = useMemo(() => {
-    const rows = (data?.kinds || []).filter(k => k.count > 0 && (tab === 'all' || groupOf(k) === tab));
+    const rows = systemKinds.filter(k => k.count > 0 && (tab === 'all' || groupOf(k) === tab));
     return rows.sort((a, b) => (b.urgent > 0 ? 1 : 0) - (a.urgent > 0 ? 1 : 0)
       || GROUPS.indexOf(groupOf(a)) - GROUPS.indexOf(groupOf(b)));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, tab]);
 
-  // 이 사람에게 해당 종류가 하나도 없는 갈래 탭은 숨긴다(빈 탭 금지)
+  // 지금 할 일이 있는 갈래 탭만 보인다(0건 탭 숨김 · 2026-12-15 AI 테스트 «Money·People 0건인데 남음»)
+  // 불러오기 실패 종류가 있는 갈래는 그 안내를 볼 수 있게 남기고, 주소로 연 탭도 남긴다.
   const shownTabs = useMemo((): TabKey[] => {
     if (!data) return ['all'];
+    const failed = new Set(data.failed || []);
     const have = new Set<Group>();
-    for (const k of data.kinds || []) have.add(groupOf(k));
+    for (const k of systemKinds) if (k.count > 0 || failed.has(k.kind)) have.add(groupOf(k));
     return ['all', ...GROUPS.filter(g => have.has(g) || g === tab)];
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, tab]);
@@ -160,7 +221,7 @@ const TodosPage: React.FC = () => {
 
   const go = (k: TabKey) => {
     const next = new URLSearchParams(params);
-    if (k === 'all') next.delete('tab'); else next.set('tab', k);
+    if (k !== 'all') next.set('tab', k); else if (storeId) next.set('tab', 'process'); else next.delete('tab');
     setParams(next, { replace: true });
   };
 
@@ -187,10 +248,38 @@ const TodosPage: React.FC = () => {
       <Header>
         <Title>
           {t('title', 'To-Do')}
-          {data && data.total > 0 && <TotalPill>{data.total > 99 ? '99+' : data.total}</TotalPill>}
+          {data && ownOrNoStore && data.total > 0 && <TotalPill>{data.total > 99 ? '99+' : data.total}</TotalPill>}
         </Title>
+        {storeId && canManage && (
+          <Button type="button" variant="secondary" onClick={() => setSettingsOpen(true)} data-testid="todo-settings">{t('tasks:settings.open')}</Button>
+        )}
       </Header>
       <Content>
+        {stores.length > 0 && (
+          <StorePick>
+            <label htmlFor="todo-store">{t('tasks:storePick.label')}</label>
+            <StandardSelect id="todo-store" value={storeId || ''} onChange={e => pickStore(e.target.value)}>
+              <option value="">{storeId ? t('tasks:storePick.back') : t('tasks:storePick.choose')}</option>
+              {stores.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+            </StandardSelect>
+          </StorePick>
+        )}
+        {!ready ? <DataTableEmpty aria-busy="true">…</DataTableEmpty> : <>
+        {mainTabs.length > 0 && !editing && (
+          <TabContainer>
+            {mainTabs.map(k => (
+              <Tab key={k} active={main === k} onClick={() => openMain(k)} data-testid={`todos-main-${k}`}>{t(`tasks:tabs.${k}`)}</Tab>
+            ))}
+          </TabContainer>
+        )}
+        {storeId && editing && <ScheduleEditor storeId={storeId} onBack={() => setView(null)} />}
+        {storeId && main === 'today' && !editing && <StoreToday key={storeId} storeId={storeId} ownStore={ownStore} onEditSchedule={() => setView('schedule')} />}
+        {storeId && main === 'tasks' && <StoreTaskList key={storeId} storeId={storeId} />}
+        {storeId && settingsOpen && (
+          <TodoSettingsModal storeId={storeId} onClose={() => setSettingsOpen(false)} onSaved={() => { setSettingsOpen(false); load(); }} />
+        )}
+
+        {showProcess && <>
         <Lead>{t('lead', 'Everything waiting for you, in one place. Open an item to handle it.')}</Lead>
         <TabContainer>
           {shownTabs.map(k => (
@@ -263,6 +352,8 @@ const TodosPage: React.FC = () => {
             </KindCard>
           ))}
         </KindList>
+        </>}
+        </>}
       </Content>
     </Container>
   );
@@ -275,6 +366,16 @@ const Lead = styled.p`
   margin: 0 0 16px;
   color: #6B7280;
   font-size: 14px;
+`;
+const StorePick = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+  font-size: 14px;
+  color: #374151;
+  select { width: auto; max-width: 100%; }
 `;
 const TotalPill = styled.span`
   display: inline-block;

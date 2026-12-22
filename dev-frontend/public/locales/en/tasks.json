@@ -1,0 +1,128 @@
+{
+  "tabs": {
+    "today": "Today",
+    "tasks": "Tasks",
+    "process": "To process"
+  },
+  "who": {
+    "team": "Team",
+    "teamLong": "Team (everyone)",
+    "managers": "Manager",
+    "shift": "Shift",
+    "person": "Person"
+  },
+  "priority": {
+    "normal": "Normal",
+    "important": "Important",
+    "urgent": "Urgent"
+  },
+  "due": {
+    "today": "Due today",
+    "on": "Due {{date}}"
+  },
+  "late": "Late",
+  "doneBy": "Done by {{name}} · {{at}}",
+  "markDone": "Mark done",
+  "undo": "Undo",
+  "doneUndo": "Done by {{name}} · Undo",
+  "newTask": "New task",
+  "edit": "Edit",
+  "remove": "Delete",
+  "removeTitle": "Delete this task?",
+  "save": "Save",
+  "cancel": "Cancel",
+  "back": "Back to Today",
+  "loading": "Loading…",
+  "loadError": "Could not load. Try again.",
+  "saveError": "Could not save. Try again.",
+  "form": {
+    "editTitle": "Edit task",
+    "title": "What needs to be done",
+    "note": "Details",
+    "who": "Who is it for",
+    "priority": "Priority",
+    "dueDate": "Due date",
+    "dueTime": "Due time",
+    "needTitle": "Write what needs to be done.",
+    "pos": "Show on POS",
+    "posOnly": "Only important or urgent tasks can show on the POS screen."
+  },
+  "filter": {
+    "label": "Show",
+    "open": "All open",
+    "done": "Done (last 7 days)"
+  },
+  "emptyTasks": "No open tasks.",
+  "emptyDone": "Nothing finished in the last 7 days.",
+  "nowRange": "Now · {{range}}",
+  "nowNothing": "Nothing scheduled right now",
+  "next": "Next at {{time}}: {{what}}",
+  "attention": "Needs attention",
+  "attentionNone": "Nothing waiting.",
+  "floor": "Floor work",
+  "tasksTitle": "Tasks",
+  "schedule": "Schedule",
+  "scheduleNamed": "Schedule · {{name}}",
+  "noSchedule": "No schedule for today.",
+  "noScheduleManager": "No schedule for today. Use Edit schedule to add one.",
+  "time": "Time",
+  "meal": "Meal",
+  "alsoOnDuty": "Also on duty",
+  "editSchedule": "Edit schedule",
+  "link": {
+    "stock_take": "Open stock take",
+    "reorder": "Open order suggestions",
+    "po_drafts": "Open unsent orders"
+  },
+  "settings": {
+    "open": "To-Do settings",
+    "title": "What To-Do shows",
+    "lead": "Tick what should appear in this store’s To-Do. People still see only what their permissions allow. Team tasks always appear.",
+    "item": "Item",
+    "staff": "Staff",
+    "managers": "Managers"
+  },
+  "storePick": {
+    "label": "Daily schedule and tasks of a store",
+    "choose": "Choose a store",
+    "back": "Back to my to-dos"
+  },
+  "plans": {
+    "title": "Daily schedules",
+    "lead": "The schedule for a day is the one that covers that date and weekday. If several do, the one that starts latest is used.",
+    "new": "New schedule",
+    "edit": "Edit schedule",
+    "empty": "No schedule yet.",
+    "off": "Off",
+    "everyDay": "Every day",
+    "noEnd": "no end date",
+    "duplicate": "Duplicate",
+    "removeTitle": "Delete this schedule?",
+    "name": "Name",
+    "from": "Starts",
+    "to": "Ends",
+    "use": "In use",
+    "rowsHint": "Tick “Needs a check” only on the lines someone must confirm. The rest are shown as a guide.",
+    "noShifts": "This store has no named shifts yet. Add them under Attendance, Shift rules, to give each shift its own column."
+  },
+  "row": {
+    "type": "Type",
+    "types": {
+      "task": "Work",
+      "meal": "Meal",
+      "note": "Note",
+      "section": "Heading"
+    },
+    "start": "Start",
+    "end": "End",
+    "what": "What to do",
+    "needsCheck": "Needs a check",
+    "link": "Screen to open",
+    "noLink": "No screen link",
+    "goneShift": "Shift no longer in the roster",
+    "up": "Move up",
+    "down": "Move down",
+    "addBelow": "Add a line below",
+    "add": "Add a line"
+  }
+}

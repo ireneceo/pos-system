@@ -509,6 +509,8 @@ app.use('/api/categories', categoriesRouter);
 // router.use(authenticateToken) which would otherwise gate all /api/restaurants/* requests)
 // 직원 출퇴근·휴가·휴일 — 가드는 파일 안(정확한 경로 마운트, 다른 /api/restaurants 라우터보다 먼저) · .claude/fable-design-20261016-staff-attendance.md
 app.use('/api/restaurants/:restaurantId/attendance', require('./routes/attendance'));
+// 매장 «오늘의 할 일»(일정표·팀 업무) — 가드는 파일 안 · docs/STORE_TASKS_DESIGN.md §8
+app.use('/api/restaurants/:restaurantId/tasks', require('./routes/store-tasks'));
 // 급여 관리(출퇴근·휴가와 한 몸) — 가드는 파일 안(정확한 경로 마운트, 다른 /api/restaurants 라우터보다 먼저) · .claude/fable-design-20261205-payroll.md
 app.use('/api/restaurants/:restaurantId/payroll', require('./routes/payroll-me'), require('./routes/payroll-docs'), require('./routes/payroll'));
 // 수익성 분석(매장 1개 · 오너/브랜드 비교) — 가드는 파일 안(정확한 경로 마운트) · .claude/fable-design-20261029-brand-profitability.md

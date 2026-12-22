@@ -33,6 +33,11 @@
     }
   },
   "kinds": {
+    "team_tasks": {
+      "title": "Team tasks",
+      "open": "Open today's tasks",
+      "urgent": "{{count}} need attention"
+    },
     "new_orders": {
       "title": "New orders",
       "open": "Open Live Orders",

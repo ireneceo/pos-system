@@ -14,7 +14,8 @@ const { collectTodos } = require('../services/todos');
 
 router.get('/', authenticateToken, async (req, res) => {
   try {
-    const data = await collectTodos(req.user, { preview: true });
+    // include_hidden=1 — 설정으로 숨긴 종류까지(권한·가드는 그대로). 숫자 대조 검사가 쓴다.
+    const data = await collectTodos(req.user, { preview: true, includeHidden: req.query.include_hidden === '1' });
     res.json({ success: true, data });
   } catch (e) {
     console.error('[todos] GET / error:', e.message);
@@ -28,6 +29,20 @@ router.get('/count', authenticateToken, async (req, res) => {
     res.json({ success: true, data: { total: d.total, urgent: d.urgent, failed: d.failed, available: d.available.length } });
   } catch (e) {
     console.error('[todos] GET /count error:', e.message);
+    res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+});
+
+// 주인·브랜드 본사가 일정표·팀 업무를 볼 매장 고르기 — 자기 매장만(이름·번호)
+router.get('/stores', authenticateToken, async (req, res) => {
+  try {
+    let ids = [];
+    if (req.user.role === 'Restaurant Owner') ids = await require('../utils/poOwnerApproval').resolveOwnerRestaurantIds(req.user);
+    else if (req.user.role === 'Brand General') ids = await require('../utils/managerBrandScope').restaurantIdsForBrandUser(req.user);
+    const rows = ids.length ? await require('../models').Restaurant.findAll({ where: { id: ids }, attributes: ['id', 'name'], order: [['name', 'ASC']] }) : [];
+    res.json({ success: true, data: rows.map(r => ({ id: r.id, name: r.name })) });
+  } catch (e) {
+    console.error('[todos] GET /stores error:', e.message);
     res.status(500).json({ success: false, message: 'Internal server error' });
   }
 });
