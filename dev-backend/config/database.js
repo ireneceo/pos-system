@@ -64,6 +64,9 @@ const sequelize = new Sequelize(
     },
     dialectOptions: {
       connectTimeout: 60000, // 1분 타임아웃 (초기 연결)
+      // MySQL 이 재시작돼 로그인 기억(caching_sha2 캐시)이 비면 첫 로그인에 서버 공개키가 필요하다.
+      //   mysql2 3.27 부터 기본이 «받지 않음» 이라, 없으면 그 뒤 백엔드 재시작이 DB 로그인에서 막힌다(3.14 까지는 늘 받았음).
+      allowPublicKeyRetrieval: true,
       multipleStatements: true,
       // 타임존 설정
       timezone: '+00:00', // UTC 사용

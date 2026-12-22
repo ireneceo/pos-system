@@ -52,6 +52,7 @@ async function getSequelize() {
       host: process.env.DB_HOST || 'localhost',
       port: process.env.DB_PORT || 3306,
       dialect: 'mysql',
+      dialectOptions: { allowPublicKeyRetrieval: true }, // config/database.js 와 같은 까닭
       logging: false
     }
   );

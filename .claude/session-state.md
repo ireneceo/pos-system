@@ -2,6 +2,12 @@
 
 > 옛 끝난 기록(2026-10-31 이전 · 상황판이 읽는 «답 기다림»·«나중에»·«할 일» 절은 여기 그대로): `.claude/archive/session-state-to-2026-10.md` — 정리 점검 amxwo1g419f-15 (2026-12-21)
 
+### ⏸ 답 기다림: 인쇄 서명 변경을 빼고 배포할지 · 종이 확인 먼저 할지 (작업방 cc5ec681 · 2026-12-22) [Claude Code]
+- 무엇: A 인쇄 서명 두 커밋(909399e7c·dc581f76b)만 되돌리고 배포 / B 실매장 계정 POS 에서 종이 1장 확인 뒤 같이 배포 · 왜: 인쇄 🔒 규칙 + Fable 조건 «운영 반영 전 실프린터 종이 1회»
+- 답이 오면: A → routes/qz-tray.js 와 health-check.js 의 그 검사만 되돌려 커밋(되돌리기 적용 시험은 qz-tray.js 전체·health-check 둘째 커밋분만 통과 확인, 첫 커밋분은 안 봄) · 점검 amxwpssvd69-4 는 다시 «남음» 으로 / B → 인쇄 결과 확인 뒤 막음 ② 해소 기록
+- DB 로그인 막힘(mysql2 3.27) 고침: config/database.js · sync-seed-data.js · scripts/mark-demo-accounts.js 에 allowPublicKeyRetrieval — 커밋함 · **Fable 조건부 PASS**(.claude/fable-gate-20261222-mysql2-public-key.md). 배포 때 조건: ① 운영 DB_HOST 를 읽기로 확인(localhost·사설망이면 진행, 공용망 원격 + TLS 꺼짐이면 Irene 에게 알림) ② 배포 직후 운영 백엔드 로그에서 DB 연결 성공 1줄 확인
+- 확인: 로그인 기억이 빈 서버를 흉내 낸 중계로 3파일 모두 고치기 전 거절 → 뒤 접속 · 개발 백엔드 재시작 정상 · health-check 613/613 · print-guard 8/8. 진짜로 기억을 비운 시험은 안 함(MySQL 을 PlanQ·Lingo 와 같이 씀)
+
 ### ✅ 완료: 받은 주문(Incoming orders) 통계 금액 (작업방 2bd1cbda · 2026-12-22) [Claude Code]
 - 원인: 통계를 화면이 «지금 탭에 받아 둔 주문 최대 20건» 으로만 더함(첫 탭 «할 일» → 완료된 주문 빠짐 · 기간을 넓혀도 그대로)
 - 고침: 서버 /api/seller-orders/stats `period`(들어온 주문 전부 − 취소 · sellerPeriodTotals) · 목록 100건씩 + 쪽 넘김 · 브랜드·공급업체·푸드코트 공용 · DECISIONS D53(승인 대기로 되돌아간 주문도 포함)
@@ -10,7 +16,7 @@
 - 확인: health-check 613/613 · 실브라우저 훑기 포함 7/7 · 새 e2e 5종 3회 연속 · 고장주입(취소 제외 빼기) 잡힘
 - 낡은 시험(안 고침): e2e seller-hold 390px·seller-cancel-refund 390px 는 표 줄을 찾음(폰은 11-30 부터 카드) · CHK-CANCEL 확인용 주문이 11-29 결제됨으로 바뀌어 취소 단추 시험 실패
 
-### ⏸ 답 기다림: 배포 준비 — 인쇄 서명 변경의 실프린터 종이 확인 · 새 막음 2건 (작업방 363e982d · 2026-12-22) [Claude Code]
+### (이전) 답 기다림: 배포 준비 — 인쇄 서명 변경의 실프린터 종이 확인 · 새 막음 2건 (작업방 363e982d · 2026-12-22) [Claude Code]
 - 옛 막음 둘은 해소: rcc9b277d(health-check 11건) → 613/613 · rb40ea226(POS 화면 지문·628edd406 Fable 조건) → print-guard 작업 폴더·커밋 사본 8/8 · 고장주입·verify-all 은 de2396cd 가 끝냄
 - 새 막음 ① mysql2 3.14.1→3.27.0(3051d2c89): MySQL 로그인 기억이 비면 백엔드 재시작 때 DB 로그인 거절 · config/database.js 에 대비 없음 · 고침 = 연결 설정에서 허용(또는 판 되돌림) + DB 로그인 기억을 비운 재시작으로 증명 + Fable gate
 - 새 막음 ② 인쇄 서명(909399e7c·dc581f76b): Fable 조건 «운영 반영 전 실프린터 종이 1회» 안 됨 (.claude/fable-gate-20261221-amxwpssvd69-4.md)
