@@ -94,6 +94,8 @@
 - 남은 일: 같은 운영 문의 화면의 목록·통계 경로도 범위 판정을 같은 기준으로 바꿔야 함(Fable 지적 · 점검 기록 7절 끝에 적음) — 새 점검 항목으로
 - 운영 반영: 다음 배포 때
 - 2026-12-21 AI 테스트 후속(작업방 cc2743f6): 보고 «확인할 곳» 주소가 틀렸음(`/brand/operation-inquiry` → 없는 화면). 바른 주소 = `https://dev.purplehere.com/pos/brand/general/operation-inquiry`(App.tsx 라우트) — 문의 목록·상세·상태 고르기는 AI 테스트에서 데스크탑·휴대폰 정상 확인 · 코드 변경 없음
+- 2026-12-22 AI 테스트 후속 2(작업방 d3b372b2): 상황판의 옛 링크 `/brand/operation-inquiry` 를 누르면 실제 문의 화면으로 넘어가게 함(App.tsx 2줄) — 끝난 방 보고의 링크는 상황판이 고칠 길이 없음 · 확인: 서버 크롬 데스크탑·휴대폰 크기 목록 보임 · mount sweep 통과 · health-check 607/607 · 운영 반영: 다음 배포 때
+- 따로 발견(안 고침): 브랜드·푸드코트 대시보드 «Operation Inquiry» 알림 링크(`/pos/brand/operation-inquiry`·`/pos/foodcourt/operation-inquiry`)도 라우트에 없는 주소 — BrandGeneralDashboard.tsx 672줄 · FoodcourtGeneralDashboard.tsx 751줄
 
 ### ✅ 완료: 정리 점검 amxwo1g419f-12 (옛 안내 문서) (작업방 ac89c84b · 2026-12-21) [Claude Code]
 - 커밋 85e71b151 «정리: 점검 amxwo1g419f-12» — 문서만 (README·SETUP·.claude.md · 요약 3개 → docs/archive/2025-11-old-summaries/)

@@ -1138,6 +1138,8 @@ function App() {
                       {/* Legacy redirects — Categories / OptionGroups are now tabs inside /pos/brand-menus */}
                       <Route path="/pos/brand-menu-categories" element={<Navigate to="/pos/brand-menus?tab=categories" replace />} />
                       <Route path="/pos/brand-menu-option-groups" element={<Navigate to="/pos/brand-menus?tab=options" replace />} />
+                      {/* 옛 짧은 주소 — 지난 안내에 적혀 나간 링크를 실제 문의 화면으로 (2026-12-22) */}
+                      <Route path="/brand/operation-inquiry" element={<Navigate to="/pos/brand/general/operation-inquiry" replace />} />
 
                       {/* «할 일» — 역할마다 이미 열려 있는 주소 아래에 같은 화면(서버가 역할별 종류를 정한다) */}
                       <Route path="/restaurant/:restaurantId/todos" element={
