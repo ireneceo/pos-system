@@ -219,6 +219,7 @@ function cmdCheck() {
     '  다음 중 하나로 진행하세요:\n' +
     '   1) Fable 판정을 받고: node dev-backend/scripts/fable-gate.js pass --note "판정 요지"\n' +
     '   2) 의식적으로 넘기려면: touch .claude/.fable-gate-skip  (우회 사실이 기록됩니다)\n' +
+    '  상황판 머리글이 «검증은 묶어서 따로» 인 방: 민감 변경이 이 방 것이면 예외 없이 위대로 검증하고 [검증함], 다른 방의 미커밋 변경뿐이면 그렇게 적고 [검증 전] 으로 끝냅니다.\n' +
     '  (같은 지문에서는 이 정지가 1회만 발생합니다)\n\n'
   );
   process.exit(2);
