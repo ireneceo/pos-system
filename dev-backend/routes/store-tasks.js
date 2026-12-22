@@ -33,6 +33,7 @@ const wrap = (fn) => async (req, res) => {
 const AUDIENCES = ['team', 'shift', 'person', 'managers'];   // each(각자 확인) = 3단계
 const VIAS = ['todos', 'pos', 'clock'];
 const DONE_DAYS = 7;
+const POS_LIST_N = 5;   // POS 안내에 쓰는 줄 수
 
 async function storeNow(req, res) {
   const store = await loadStore(rid(req));
@@ -117,7 +118,10 @@ router.get('/count', member, wrap(async (req, res) => {
   const now = await storeNow(req, res); if (!now) return;
   await D.ensureDaySafe(rid(req), now.date);
   const c = await D.countNow(rid(req), now.date, now.time);
-  res.json({ success: true, data: { open: c.open, urgent: c.urgent, pos_alerts: c.pos_alerts } });
+  res.json({ success: true, data: {
+    open: c.open, urgent: c.urgent, pos_alerts: c.pos_alerts, date: now.date,
+    pos_list: c.pos.slice(0, POS_LIST_N).map(t => ({ id: t.id, title: t.title, priority: t.priority, late: D.isLate(t, now.date, now.time), due_date: t.due_date, due_time: t.due_time })),
+  } });
 }));
 
 router.get('/people', member, wrap(async (req, res) => {

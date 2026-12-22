@@ -23,6 +23,7 @@ import { OfflineProvider } from './contexts/OfflineContext';
 import OfflineBanner from './components/Offline/OfflineBanner';
 import OfflineLockOverlay from './components/Offline/OfflineLockOverlay';
 import NotificationToaster from './components/Common/NotificationToaster';
+import StoreTaskDock from './components/POSTerminal/StoreTaskDock';
 import NativePushOpenHandler from './components/Common/NativePushOpenHandler';
 import PwaInstallBanner from './components/Common/PwaInstallBanner';
 import NativeAppUpdateBanner from './components/Common/NativeAppUpdateBanner';
@@ -540,6 +541,7 @@ function App() {
                         <PageViewTracker />
                         <NotificationToaster />
                         <NativePushOpenHandler />
+                        <StoreTaskDock />
                         <PwaInstallBanner />
                         <NativeAppUpdateBanner />
                         <InstallGuideModal />

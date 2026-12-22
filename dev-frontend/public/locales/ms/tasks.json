@@ -45,7 +45,8 @@
     "dueTime": "Masa akhir",
     "needTitle": "Tulis apa yang perlu dibuat.",
     "pos": "Papar di POS",
-    "posOnly": "Hanya tugas penting atau segera boleh dipaparkan di POS."
+    "posOnly": "Hanya tugas penting atau segera boleh dipaparkan di POS.",
+    "posFrom": "Dipaparkan di POS mulai tarikh akhir."
   },
   "filter": {
     "label": "Papar",
@@ -103,7 +104,8 @@
     "to": "Tamat",
     "use": "Digunakan",
     "rowsHint": "Tandakan “Perlu disemak” hanya pada baris yang mesti disahkan. Yang lain dipaparkan sebagai panduan.",
-    "noShifts": "Kedai ini belum ada syif bernama. Tambah di Kehadiran, Peraturan syif, supaya setiap syif ada lajur sendiri."
+    "noShifts": "Kedai ini belum ada syif bernama. Tambah di Kehadiran, Peraturan syif, supaya setiap syif ada lajur sendiri.",
+    "posFrom": "Baris yang dipaparkan di POS muncul mulai masa mulanya."
   },
   "row": {
     "type": "Jenis",
@@ -124,5 +126,12 @@
     "down": "Turun",
     "addBelow": "Tambah baris di bawah",
     "add": "Tambah baris"
+  },
+  "dock": {
+    "button": "Tugas kedai",
+    "buttonCount": "Tugas kedai, {{count}} menunggu",
+    "hide": "Sembunyikan notis",
+    "close": "Tutup",
+    "justDone": "Baru selesai"
   }
 }

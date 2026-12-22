@@ -19554,6 +19554,38 @@ function defineStoreTaskTests() {
     return bad.length === 0;
   });
 
+  test('pos', '매장 업무 — POS 안내는 업무 날짜부터(내일 안 뜸 · 오늘 뜸 · 어제 늦음 · 날짜 없음 바로) · 표시 끔·끝냄이면 안 뜸', async () => {
+    const { StoreTask } = require('../models');
+    const addDays = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+    const ra = await authFor(RA); if (!ra) return false;
+    const bad = []; let id = null;
+    const read = async () => (await request('GET', `${BASE_T}/count`, null, ra)).body.data;
+    try {
+      const c0 = await read(); const today = c0.date;
+      const body = (over) => ({ title: '[Check] pos date', priority: 'urgent', pos_alert: true, due_date: null, due_time: null, ...over });
+      const c = await request('POST', BASE_T, body({ due_date: addDays(today, 1) }), ra); id = c.body?.data?.id;
+      const see = async (name, over, wantPos, wantLate) => {
+        if (over) { const p = await request('PUT', `${BASE_T}/${id}`, body(over), ra); if (p.status !== 200) bad.push(`${name} 저장 ${p.status}`); }
+        const d = await read(); const mine = (await StoreTask.findByPk(id)).pos_alert && d.pos_list.find(x => x.id === id);
+        if (d.open !== c0.open + 1) bad.push(`${name} open ${d.open}`);
+        if (d.pos_alerts !== c0.pos_alerts + (wantPos ? 1 : 0)) bad.push(`${name} 숫자 ${d.pos_alerts}`);
+        if (d.pos_list.length < 5 && !!mine !== wantPos) bad.push(`${name} 목록`);
+        if (mine && mine.late !== wantLate) bad.push(`${name} late ${mine.late}`);
+      };
+      await see('내일', null, false, false);
+      await see('오늘', { due_date: today }, true, false);
+      await see('어제', { due_date: addDays(today, -1) }, true, true);
+      await see('날짜 없음', {}, true, false);
+      await see('표시 끔', { pos_alert: false }, false, false);
+      await see('보통으로', { priority: 'normal', due_date: today }, false, false);
+      await see('다시 켬', { due_date: today }, true, false);
+      await request('POST', `${BASE_T}/${id}/done`, { via: 'pos' }, ra);
+      const e = await read(); if (e.pos_alerts !== c0.pos_alerts || (await StoreTask.findByPk(id)).done_via !== 'pos') bad.push('끝낸 뒤');
+    } finally { if (id) await StoreTask.destroy({ where: { id } }); }
+    if (bad.length) console.log('      ' + bad.join(' · '));
+    return bad.length === 0;
+  });
+
   test('pos', '매장 업무 — 오늘 확인 줄은 하루 한 번만 생김 · 못 한 어제 줄은 missed · 일정표에서 빠지면 닫힘', async () => {
     const { StoreTask, StoreDayPlan, StoreDayPlanRow } = require('../models');
     const D = require('../services/storeTasks/day');

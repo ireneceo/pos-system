@@ -206,7 +206,7 @@ const ScheduleEditor: React.FC<Props> = ({ storeId, onBack }) => {
         ))}
         <Check><input type="checkbox" checked={draft.is_active} onChange={() => setDraft({ ...draft, is_active: !draft.is_active })} />{t('plans.use')}</Check>
       </Days>
-      <Hint style={{ margin: '12px 0' }}>{people.shifts.length ? t('plans.rowsHint') : t('plans.noShifts')}</Hint>
+      <Hint style={{ margin: '12px 0' }}>{people.shifts.length ? t('plans.rowsHint') : t('plans.noShifts')} {t('plans.posFrom')}</Hint>
 
       {draft.rows.map((r, i) => {
         const heading = r.row_type === 'section';

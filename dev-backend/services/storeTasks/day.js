@@ -107,10 +107,17 @@ async function dueNow(restaurantId, date, time) {
   return rows.filter(r => !r.plan_row_id || (start.has(r.plan_row_id) && start.get(r.plan_row_id) <= time));
 }
 
+/** POS 에 뜨는 것 — «POS 에 표시» 를 켠 것 중 날짜가 없거나 그 날짜가 된 것. 늦음 → 긴급 → 중요 순 (설계 §15-2) */
+function posDue(list, date, time) {
+  const rank = (t) => (isLate(t, date, time) ? 0 : t.priority === 'urgent' ? 1 : 2);
+  return list.filter(t => t.pos_alert && (!t.due_date || t.due_date <= date)).sort((a, b) => rank(a) - rank(b));
+}
+
 async function countNow(restaurantId, date, time) {
   const list = await dueNow(restaurantId, date, time);
   const hot = list.filter(t => t.priority === 'urgent' || isLate(t, date, time));
-  return { open: list.length, urgent: hot.length, pos_alerts: list.filter(t => t.pos_alert).length, list };
+  const pos = posDue(list, date, time);
+  return { open: list.length, urgent: hot.length, pos_alerts: pos.length, pos, list };
 }
 
 module.exports = { ensureDay, ensureDaySafe, forget, nowTime, dueNow, countNow, isLate };

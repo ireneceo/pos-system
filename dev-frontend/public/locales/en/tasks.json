@@ -45,7 +45,8 @@
     "dueTime": "Due time",
     "needTitle": "Write what needs to be done.",
     "pos": "Show on POS",
-    "posOnly": "Only important or urgent tasks can show on the POS screen."
+    "posOnly": "Only important or urgent tasks can show on the POS screen.",
+    "posFrom": "Shows on POS from the due date."
   },
   "filter": {
     "label": "Show",
@@ -103,7 +104,8 @@
     "to": "Ends",
     "use": "In use",
     "rowsHint": "Tick “Needs a check” only on the lines someone must confirm. The rest are shown as a guide.",
-    "noShifts": "This store has no named shifts yet. Add them under Attendance, Shift rules, to give each shift its own column."
+    "noShifts": "This store has no named shifts yet. Add them under Attendance, Shift rules, to give each shift its own column.",
+    "posFrom": "Lines set to show on POS appear from their start time."
   },
   "row": {
     "type": "Type",
@@ -124,5 +126,12 @@
     "down": "Move down",
     "addBelow": "Add a line below",
     "add": "Add a line"
+  },
+  "dock": {
+    "button": "Store tasks",
+    "buttonCount": "Store tasks, {{count}} waiting",
+    "hide": "Hide this notice",
+    "close": "Close",
+    "justDone": "Just finished"
   }
 }

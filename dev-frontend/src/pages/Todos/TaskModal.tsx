@@ -5,6 +5,7 @@ import { Modal, FormGroup, FormInput, FormLabel, FormRow, FormTextArea, ModalWar
 import { Button } from '../../components/UI/Button';
 import { StandardSelect } from '../../components/UI/SelectComponents';
 import DateField from '../../components/Common/DateField';
+import OnScreenKeyboard from '../../components/POSTerminal/OnScreenKeyboard';
 import { PeopleData, Priority, StoreTask, tasksApi } from './storeTasksApi';
 import { Hint, PosAlertCheck, posDefault } from './storeTasksUi';
 
@@ -14,9 +15,10 @@ interface Props {
   task: StoreTask | null;
   onClose: () => void;
   onSaved: () => void;
+  onScreenKeyboard?: boolean;   // 물리 키보드가 없는 POS 에서 제목을 화면 키보드로
 }
 
-const TaskModal: React.FC<Props> = ({ storeId, people, task, onClose, onSaved }) => {
+const TaskModal: React.FC<Props> = ({ storeId, people, task, onClose, onSaved, onScreenKeyboard }) => {
   const { t } = useTranslation('tasks');
   const [title, setTitle] = useState(task?.title || '');
   const [note, setNote] = useState(task?.note || '');
@@ -59,6 +61,11 @@ const TaskModal: React.FC<Props> = ({ storeId, people, task, onClose, onSaved })
       <FormGroup>
         <FormLabel required htmlFor="task-title">{t('form.title')}</FormLabel>
         <FormInput id="task-title" value={title} maxLength={200} onChange={e => setTitle(e.target.value)} />
+        {onScreenKeyboard && (
+          <div style={{ marginTop: 8 }}>
+            <OnScreenKeyboard onKey={ch => setTitle(v => (v + ch).slice(0, 200))} onSpace={() => setTitle(v => `${v} `.slice(0, 200))} onBackspace={() => setTitle(v => v.slice(0, -1))} />
+          </div>
+        )}
       </FormGroup>
       <FormGroup>
         <FormLabel htmlFor="task-note">{t('form.note')}</FormLabel>
@@ -98,7 +105,7 @@ const TaskModal: React.FC<Props> = ({ storeId, people, task, onClose, onSaved })
         </FormGroup>
       </FormRow>
       <PosAlertCheck priority={priority} checked={pos} onChange={setPos} />
-      <Hint>{t('form.posOnly')}</Hint>
+      <Hint>{t('form.posOnly')} {t('form.posFrom')}</Hint>
       {error && <ModalWarning>{error}</ModalWarning>}
     </Modal>
   );
