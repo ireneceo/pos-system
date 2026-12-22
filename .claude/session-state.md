@@ -2,6 +2,11 @@
 
 > 옛 끝난 기록(2026-10-31 이전 · 상황판이 읽는 «답 기다림»·«나중에»·«할 일» 절은 여기 그대로): `.claude/archive/session-state-to-2026-10.md` — 정리 점검 amxwo1g419f-15 (2026-12-21)
 
+### ✅ 완료: 배포 준비 끝 (작업방 363e982d · 2026-12-22) [Claude Code]
+- Irene «권고대로 진행해 줘»(A = 인쇄 서명 변경만 빼고 배포) → cc5ec681 이 되돌림(qz-tray.js 는 바꾸기 전과 차이 0) · DB 로그인 고침 16176ac96 커밋됨 → 막음 3개 까닭 해소
+- 운영 DB 위치: 배포 스크립트가 운영 DB 를 -h 없이 덤프함 = 운영 서버 안 DB(직접 읽지는 않음)
+- 배포 기록에 받은 주문 통계(fa2da612c) 추가 · 화면 버전 6.40 · 배포 뒤 확인: 운영 백엔드 로그 DB 연결 성공 1줄
+
 ### ✅ 완료: 배포 막힘 풀기 — DB 로그인 고침 · 인쇄 서명 변경은 이번 배포에서 뺌 (작업방 cc5ec681 · 2026-12-22) [Claude Code]
 - DB 로그인(mysql2 3.27): config/database.js · sync-seed-data.js · scripts/mark-demo-accounts.js 에 allowPublicKeyRetrieval · 커밋 16176ac96 · Fable 조건부 PASS(.claude/fable-gate-20261222-mysql2-public-key.md)
 - 배포 때 조건(Fable): ① 운영 DB_HOST 읽기 확인(localhost·사설망이면 진행, 공용망 원격 + TLS 꺼짐이면 Irene 에게 알림) ② 배포 직후 운영 백엔드 로그에서 DB 연결 성공 1줄
