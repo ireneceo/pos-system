@@ -117,6 +117,13 @@ const BrandInvoicesPage: React.FC = () => {
   const [emailInvoice, setEmailInvoice] = useState<Invoice | null>(null);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
+  const [resultFailed, setResultFailed] = useState(false);
+  // 결과 안내 창 — 실패면 제목도 실패로 (성공·실패가 같은 창을 쓴다)
+  const showResult = (message: string, failed = false) => {
+    setSuccessMessage(message);
+    setResultFailed(failed);
+    setShowSuccessModal(true);
+  };
 
   // URL-based tab management
   const activeTab = (searchParams.get('tab') as TabType) || 'to_pay';
@@ -334,8 +341,7 @@ const BrandInvoicesPage: React.FC = () => {
         setSelectedInvoice(null);
         setPaymentData({ paymentMethod: 'bank_transfer', transactionId: '', notes: '', receiptImage: '' });
         setPaymentSubmitError(null);
-        setSuccessMessage('Payment submitted successfully! The issuer will review and confirm your payment.');
-        setShowSuccessModal(true);
+        showResult('Payment submitted successfully! The issuer will review and confirm your payment.');
         await fetchInvoicesToPay();
         await fetchPaidInvoices();
         window.dispatchEvent(new Event('refreshBadgeCounts'));
@@ -489,12 +495,10 @@ const BrandInvoicesPage: React.FC = () => {
         handleCloseCategoryModal();
         fetchInvoiceCategories();
       } else {
-        setSuccessMessage(getErrorMessage(data, 'Failed to save category'));
-        setShowSuccessModal(true);
+        showResult(getErrorMessage(data, 'Failed to save category'), true);
       }
     } catch (error) {
-      setSuccessMessage('Failed to save category');
-      setShowSuccessModal(true);
+      showResult('Failed to save category', true);
     } finally {
       setSavingCategory(false);
     }
@@ -514,13 +518,11 @@ const BrandInvoicesPage: React.FC = () => {
         setCategoryToDelete(null);
         fetchInvoiceCategories();
       } else {
-        setSuccessMessage(getErrorMessage(data, 'Failed to delete category'));
-        setShowSuccessModal(true);
+        showResult(getErrorMessage(data, 'Failed to delete category'), true);
       }
     } catch (error) {
       console.error('Failed to delete category:', error);
-      setSuccessMessage('Failed to delete category. Please try again.');
-      setShowSuccessModal(true);
+      showResult('Failed to delete category. Please try again.', true);
     }
   };
 
@@ -987,7 +989,7 @@ const BrandInvoicesPage: React.FC = () => {
 
   const generateInvoicePDF = async (invoice: Invoice) => {
     const hasCompanyInfo = ((activeTab === 'to_pay' || activeTab === 'paid') && invoice.issuerInfo) || companySettings;
-    if (!hasCompanyInfo) { setSuccessMessage('Company settings not loaded. Please try again.'); setShowSuccessModal(true); return; }
+    if (!hasCompanyInfo) { showResult('Company settings not loaded. Please try again.', true); return; }
     try {
       const invoiceHTML = generateInvoiceHTML(invoice);
       const iframe = document.createElement('iframe');
@@ -1000,13 +1002,13 @@ const BrandInvoicesPage: React.FC = () => {
       try { await renderIframeToPdf(iframe, `Invoice-${invoice.invoiceNumber}.pdf`); } finally { document.body.removeChild(iframe); }
     } catch (error) {
       console.error('Error generating PDF:', error);
-      setSuccessMessage('Failed to generate PDF. Please try again.'); setShowSuccessModal(true);
+      showResult('Failed to generate PDF. Please try again.', true);
     }
   };
 
   const handlePrintInvoice = (invoice: Invoice) => {
     const hasCompanyInfo = ((activeTab === 'to_pay' || activeTab === 'paid') && invoice.issuerInfo) || companySettings;
-    if (!hasCompanyInfo) { setSuccessMessage('Company settings not loaded. Please try again.'); setShowSuccessModal(true); return; }
+    if (!hasCompanyInfo) { showResult('Company settings not loaded. Please try again.', true); return; }
     printHTMLContent(generateInvoiceHTML(invoice), `Invoice ${invoice.invoiceNumber}`);
   };
 
@@ -1029,7 +1031,7 @@ const BrandInvoicesPage: React.FC = () => {
   };
 
   const handleSendInvoiceEmail = async () => {
-    if (!emailInvoice || !emailRecipient) { setSuccessMessage('Please enter a valid email address.'); setShowSuccessModal(true); return; }
+    if (!emailInvoice || !emailRecipient) { showResult('Please enter a valid email address.', true); return; }
     try {
       const token = getAuthToken();
       const response = await fetch(`/api/invoices/${emailInvoice.id}/send-email`, {
@@ -1038,16 +1040,15 @@ const BrandInvoicesPage: React.FC = () => {
         body: JSON.stringify({ recipientEmail: emailRecipient })
       });
       if (response.ok) {
-        setSuccessMessage(`Invoice sent successfully to ${emailRecipient}`);
+        showResult(`Invoice sent successfully to ${emailRecipient}`);
         setShowEmailModal(false); setEmailInvoice(null); setEmailRecipient('');
       } else {
         const data = await response.json();
-        setSuccessMessage(getErrorMessage(data, 'Failed to send invoice email.'));
+        showResult(getErrorMessage(data, 'Failed to send invoice email.'), true);
       }
-      setShowSuccessModal(true);
     } catch (error) {
       console.error('Error sending invoice email:', error);
-      setSuccessMessage('Failed to send invoice email. Please try again.'); setShowSuccessModal(true);
+      showResult('Failed to send invoice email. Please try again.', true);
     }
   };
 
@@ -1195,16 +1196,14 @@ const BrandInvoicesPage: React.FC = () => {
       });
       if (response.ok) {
         await fetchInvoices(); setShowLinkAccountModal(false); setShowViewModal(false);
-        setSuccessMessage('Invoice linked to member account successfully.'); setShowSuccessModal(true);
+        showResult('Invoice linked to member account successfully.');
       } else {
         const errorData = await response.json();
-        setSuccessMessage(`Failed to link account: ${errorData.message || 'Unknown error'}`);
-        setShowSuccessModal(true);
+        showResult(`Failed to link account: ${errorData.message || 'Unknown error'}`, true);
       }
     } catch (error) {
       console.error('Error linking account:', error);
-      setSuccessMessage('Error linking account. Please try again.');
-      setShowSuccessModal(true);
+      showResult('Error linking account. Please try again.', true);
     }
   };
 
@@ -1253,13 +1252,11 @@ const BrandInvoicesPage: React.FC = () => {
       if (response.ok) { await fetchInvoices(); setShowSendConfirmModal(false); setSelectedInvoice(null); }
       else {
         const errorData = await response.json();
-        setSuccessMessage(`Failed to send invoice: ${errorData.error || 'Unknown error'}`);
-        setShowSuccessModal(true);
+        showResult(`Failed to send invoice: ${errorData.error || 'Unknown error'}`, true);
       }
     } catch (error) {
       console.error('Error sending invoice:', error);
-      setSuccessMessage('Error sending invoice. Please try again.');
-      setShowSuccessModal(true);
+      showResult('Error sending invoice. Please try again.', true);
     }
   };
 
@@ -1273,7 +1270,7 @@ const BrandInvoicesPage: React.FC = () => {
   const handleSaveEdit = async () => {
     if (!selectedInvoice || !editInvoice) return;
     if (Array.isArray(editInvoice.groups) && validateGroups(editInvoice.groups).error) return;
-    if (selectedInvoice.type === 'automatic' && !editModificationReason.trim()) { setSuccessMessage('Please enter a reason for modifying this invoice.'); setShowSuccessModal(true); return; }
+    if (selectedInvoice.type === 'automatic' && !editModificationReason.trim()) { showResult('Please enter a reason for modifying this invoice.', true); return; }
     try {
       const token = getAuthToken();
       const response = await fetch(`/api/invoices/${selectedInvoice.id}`, {
@@ -1294,14 +1291,14 @@ const BrandInvoicesPage: React.FC = () => {
           modificationReason: editModificationReason.trim() || undefined
         }),
       });
-      if (response.ok) { await fetchInvoices(); setShowEditModal(false); setSelectedInvoice(null); setEditInvoice(null); setSuccessMessage('Invoice updated successfully!'); setShowSuccessModal(true); }
-      else { const errorData = await response.json(); setSuccessMessage(`Failed to update invoice: ${errorData.error || 'Unknown error'}`); setShowSuccessModal(true); }
-    } catch (error) { console.error('Error updating invoice:', error); setSuccessMessage('Error updating invoice. Please try again.'); setShowSuccessModal(true); }
+      if (response.ok) { await fetchInvoices(); setShowEditModal(false); setSelectedInvoice(null); setEditInvoice(null); showResult('Invoice updated successfully!'); }
+      else { const errorData = await response.json(); showResult(`Failed to update invoice: ${errorData.error || 'Unknown error'}`, true); }
+    } catch (error) { console.error('Error updating invoice:', error); showResult('Error updating invoice. Please try again.', true); }
   };
 
   const handleSubmitInvoice = async () => {
-    if (payerMode === 'member' && (!selectedTarget || !newInvoice.amount || !newInvoice.dueDate)) { setSuccessMessage('Please select a restaurant, enter amount, and set due date.'); setShowSuccessModal(true); return; }
-    if (payerMode === 'external' && (!externalPayer.name || !externalPayer.email || !newInvoice.amount || !newInvoice.dueDate)) { setSuccessMessage('Please fill in name, email, amount, and due date.'); setShowSuccessModal(true); return; }
+    if (payerMode === 'member' && (!selectedTarget || !newInvoice.amount || !newInvoice.dueDate)) { showResult('Please select a restaurant, enter amount, and set due date.', true); return; }
+    if (payerMode === 'external' && (!externalPayer.name || !externalPayer.email || !newInvoice.amount || !newInvoice.dueDate)) { showResult('Please fill in name, email, amount, and due date.', true); return; }
     try {
       const amount = parseFloat(newInvoice.amount);
       const discountVal = parseFloat(newInvoice.discountValue) || 0;
@@ -1359,8 +1356,8 @@ const BrandInvoicesPage: React.FC = () => {
       const token = getAuthToken();
       const response = await fetch('/api/invoices', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify({ invoice_data: invoiceData, items }) });
       if (response.ok) { await fetchInvoices(); setShowCreateInvoiceModal(false); resetInvoiceForm(); }
-      else { const errorData = await response.json(); setSuccessMessage(`Failed to create invoice: ${errorData.error || 'Unknown error'}`); setShowSuccessModal(true); }
-    } catch (error) { console.error('Error creating invoice:', error); setSuccessMessage('Error creating invoice. Please try again.'); setShowSuccessModal(true); }
+      else { const errorData = await response.json(); showResult(`Failed to create invoice: ${errorData.error || 'Unknown error'}`, true); }
+    } catch (error) { console.error('Error creating invoice:', error); showResult('Error creating invoice. Please try again.', true); }
   };
 
   const handleConfirmPayment = (invoice: Invoice) => { setSelectedInvoice(invoice); setShowPaymentConfirmModal(true); };
@@ -1374,8 +1371,8 @@ const BrandInvoicesPage: React.FC = () => {
         body: JSON.stringify({ status: 'paid', paid_at: new Date().toISOString() })
       });
       if (response.ok) { await fetchInvoices(); setShowPaymentConfirmModal(false); setSelectedInvoice(null); window.dispatchEvent(new Event('refreshBadgeCounts')); }
-      else { const errorData = await response.json(); setSuccessMessage(`Failed to update payment status: ${errorData.error || 'Unknown error'}`); setShowSuccessModal(true); }
-    } catch (error) { console.error('Error updating payment status:', error); setSuccessMessage('Error updating payment status. Please try again.'); setShowSuccessModal(true); }
+      else { const errorData = await response.json(); showResult(`Failed to update payment status: ${errorData.error || 'Unknown error'}`, true); }
+    } catch (error) { console.error('Error updating payment status:', error); showResult('Error updating payment status. Please try again.', true); }
   };
 
   const confirmResendInvoice = () => { if (!selectedInvoice) return; setShowResendConfirmModal(false); setSelectedInvoice(null); };
@@ -1391,8 +1388,8 @@ const BrandInvoicesPage: React.FC = () => {
         body: JSON.stringify({ status: 'cancelled' })
       });
       if (response.ok) { await fetchInvoices(); setShowCancelConfirmModal(false); setSelectedInvoice(null); window.dispatchEvent(new Event('refreshBadgeCounts')); }
-      else { const errorData = await response.json(); setSuccessMessage(`Failed to cancel invoice: ${errorData.error || 'Unknown error'}`); setShowSuccessModal(true); }
-    } catch (error) { console.error('Error cancelling invoice:', error); setSuccessMessage('Error cancelling invoice. Please try again.'); setShowSuccessModal(true); }
+      else { const errorData = await response.json(); showResult(`Failed to cancel invoice: ${errorData.error || 'Unknown error'}`, true); }
+    } catch (error) { console.error('Error cancelling invoice:', error); showResult('Error cancelling invoice. Please try again.', true); }
   };
 
   const confirmDeleteInvoice = async () => {
@@ -1403,8 +1400,8 @@ const BrandInvoicesPage: React.FC = () => {
         method: 'DELETE', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }
       });
       if (response.ok) { await fetchInvoices(); setShowDeleteConfirmModal(false); setSelectedInvoice(null); window.dispatchEvent(new Event('refreshBadgeCounts')); }
-      else { const errorData = await response.json(); setSuccessMessage(`Failed to delete invoice: ${errorData.error || 'Unknown error'}`); setShowSuccessModal(true); }
-    } catch (error) { console.error('Error deleting invoice:', error); setSuccessMessage('Error deleting invoice. Please try again.'); setShowSuccessModal(true); }
+      else { const errorData = await response.json(); showResult(`Failed to delete invoice: ${errorData.error || 'Unknown error'}`, true); }
+    } catch (error) { console.error('Error deleting invoice:', error); showResult('Error deleting invoice. Please try again.', true); }
   };
 
   // Render helper for invoice action buttons
@@ -1663,12 +1660,12 @@ const BrandInvoicesPage: React.FC = () => {
                   </div>
                 </div>
                 {paymentData.paymentMethod === 'stripe' && selectedInvoice && (
-                  <StripePaymentForm invoiceId={selectedInvoice.id} onSuccess={() => { setShowPaymentSubmitModal(false); setSelectedInvoice(null); setPaymentData({ paymentMethod: 'bank_transfer', transactionId: '', notes: '', receiptImage: '' }); setSuccessMessage('Payment submitted successfully! The issuer will review and confirm your payment.'); setShowSuccessModal(true); fetchInvoicesToPay(); fetchPaidInvoices(); window.dispatchEvent(new Event('refreshBadgeCounts')); }} onError={() => {}} />
+                  <StripePaymentForm invoiceId={selectedInvoice.id} onSuccess={() => { setShowPaymentSubmitModal(false); setSelectedInvoice(null); setPaymentData({ paymentMethod: 'bank_transfer', transactionId: '', notes: '', receiptImage: '' }); showResult('Payment submitted successfully! The issuer will review and confirm your payment.'); fetchInvoicesToPay(); fetchPaidInvoices(); window.dispatchEvent(new Event('refreshBadgeCounts')); }} onError={() => {}} />
                 )}
                 {/* 2026-07-07: PayPal render block was missing — selecting PayPal showed a blank area.
                     Mirrors the Stripe block so PayPal actually renders its checkout on this page. */}
                 {paymentData.paymentMethod === 'paypal' && selectedInvoice && (
-                  <PayPalPaymentForm invoiceId={selectedInvoice.id} onSuccess={() => { setShowPaymentSubmitModal(false); setSelectedInvoice(null); setPaymentData({ paymentMethod: 'bank_transfer', transactionId: '', notes: '', receiptImage: '' }); setSuccessMessage('Payment submitted successfully! The issuer will review and confirm your payment.'); setShowSuccessModal(true); fetchInvoicesToPay(); fetchPaidInvoices(); window.dispatchEvent(new Event('refreshBadgeCounts')); }} onError={() => {}} />
+                  <PayPalPaymentForm invoiceId={selectedInvoice.id} onSuccess={() => { setShowPaymentSubmitModal(false); setSelectedInvoice(null); setPaymentData({ paymentMethod: 'bank_transfer', transactionId: '', notes: '', receiptImage: '' }); showResult('Payment submitted successfully! The issuer will review and confirm your payment.'); fetchInvoicesToPay(); fetchPaidInvoices(); window.dispatchEvent(new Event('refreshBadgeCounts')); }} onError={() => {}} />
                 )}
                 {paymentData.paymentMethod === 'bank_transfer' && (() => { const m = availablePaymentMethods.find(m => m.id === 'bank_transfer'); return m ? (<div style={{ padding: '16px', background: '#EFF6FF', borderRadius: '8px', marginBottom: '16px', fontSize: '14px', lineHeight: '1.8' }}><h4 style={{ margin: '0 0 12px 0', fontSize: '14px', fontWeight: '600', color: '#1E40AF' }}>{t('brand:brandInvoicesPage.bankTransferDetails')}</h4><p style={{ margin: '0' }}><strong>Bank:</strong> {m.bankName}</p><p style={{ margin: '0' }}><strong>Account Number:</strong> {m.accountNumber}</p><p style={{ margin: '0' }}><strong>Account Name:</strong> {m.accountName}</p></div>) : null; })()}
                 {paymentData.paymentMethod === 'qr_payment' && (() => { const m = availablePaymentMethods.find(m => m.id === 'qr_payment'); return m ? (<div style={{ padding: '16px', background: '#EFF6FF', borderRadius: '8px', marginBottom: '16px', textAlign: 'center' }}><h4 style={{ margin: '0 0 12px 0', fontSize: '14px', fontWeight: '600', color: '#1E40AF' }}>{t('brand:brandInvoicesPage.qrPayment')}</h4>{m.qrImage && <img src={m.qrImage} alt="Payment QR Code" style={{ maxWidth: '200px', maxHeight: '200px', border: '1px solid #C7CED6', borderRadius: '8px' }} />}{m.qrDescription && <p style={{ margin: '8px 0 0 0', fontSize: '13px', color: '#4B5563' }}>{m.qrDescription}</p>}</div>) : null; })()}
@@ -1842,7 +1839,7 @@ const BrandInvoicesPage: React.FC = () => {
 
         {/* Success Modal */}
         {showSuccessModal && (
-          <CommonModal isOpen={true} onClose={() => setShowSuccessModal(false)} title="Success" footer={<><Button variant="primary" onClick={() => setShowSuccessModal(false)}> OK </Button></>}>
+          <CommonModal isOpen={true} onClose={() => setShowSuccessModal(false)} title={resultFailed ? t('common:error.title', 'Error') as string : 'Success'} footer={<><Button variant="primary" onClick={() => setShowSuccessModal(false)}> OK </Button></>}>
             <div style={{ textAlign: 'center', padding: '20px 0' }}><p style={{ fontSize: '16px', color: '#0A2540', marginBottom: '8px', fontWeight: '500' }}>{successMessage}</p></div>
           </CommonModal>
         )}
