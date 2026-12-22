@@ -156,6 +156,9 @@
 - AI 테스트 후속(작업방 21c870a7 → 1dba2e87 가 다시 바로잡음 · 2026-12-22): 보고 «확인할 곳» 주소가 틀렸음(`/purchase-orders` → 없는 화면 · 앞서 적은 `/pos/purchase-orders` 는 새 발주 화면이라 «발주서 인쇄» 없음). 인쇄 화면 자체는 AI 테스트에서 데스크탑·휴대폰 정상 확인 · 코드 변경 없음. 바른 확인할 곳:
 - https://dev.purplehere.com/pos/purchase-orders/history — 발주 하나에서 «발주서 인쇄»를 눌러 인쇄 화면이 전처럼 뜨는지 확인 [as=restaurant store=38]
 
+- AI 테스트 후속(작업방 73cc20ee · 2026-12-22): 보고 «확인할 곳» 주소가 틀렸음(`/brand/invoices` → 없는 화면) · 데모 브랜드 10 에 바깥 손님 청구서가 없어 단추를 볼 수 없었음 → [확인용] 청구서 «Link Test Guest A~D» 추가(A·B 는 연결 시험에 씀 · C·D 는 재시험용으로 남김). 코드 변경 없음
+- 확인: 서버 크롬 데스크탑·휴대폰에서 Issued Invoices → View → «Link to Member Account» → Gangnam Noodle House 선택 → 200 · DB 에 매장 39 로 저장 · 연결 뒤 단추 사라짐. 매장에 연결 안 된 [확인용] 청구서는 데모 자정 초기화가 지우지 않음(매장 번호로 고름) — 손으로 정리. 바른 확인할 곳:
+- https://dev.purplehere.com/pos/brand/invoices — «Issued Invoices» 탭 «Link Test Guest C» View → «Link to Member Account» [as=brand store=38]
 ### ✅ 완료: 점검 amxwo1g419f-11 — 문서 안 깨진 링크 고침 (작업방 56a52389 · 2026-12-21) [Claude Code]
 - 커밋 a6b8e3af5 «정리: 점검 amxwo1g419f-11» — 문서 4개만 고침(지운 파일 0)
 - README: BACKUP.md·docs/API·DATABASE·DEPLOYMENT → DEPLOYMENT.md·docs/SCHEMA-MIGRATION-GUIDE.md·docs/SERVER_BACKUP_GUIDE.md (없는 API·DB 문서 줄은 뺌)
