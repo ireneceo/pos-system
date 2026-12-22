@@ -2,6 +2,15 @@
 
 > 옛 끝난 기록(2026-10-31 이전 · 상황판이 읽는 «답 기다림»·«나중에»·«할 일» 절은 여기 그대로): `.claude/archive/session-state-to-2026-10.md` — 정리 점검 amxwo1g419f-15 (2026-12-21)
 
+### ✅ 완료: 손님 화면 — /mobile 빈 화면 안내 · 데모 매장 38 예약 켬 · 휴대폰 칸 삐져나옴 (작업방 e247e813 · 2026-12-22) [Claude Code]
+- /mobile(매장 이름 없음) = 새 안내 화면 NoStorePage(QR 찍기 안내 · 4언어 common.mobileNoStore)
+- 개발 DB 데모 매장 38 만 reservation_settings.enabled=true(직원이 확정하는 방식 · 원래 값은 NULL) — 다른 매장 변경 0
+- 비회원 예약은 저장되는데 확인 화면이 «Please sign in as a member» 로 떴던 것 고침(예약 응답을 그대로 넘김 · 서버 권한은 그대로) · 내 예약·계정은 계속 비어 보임
+- 전화번호 칸(PhoneInput — 로그인·가입·결제 공용)·날짜/시간 칸 320·390px 안으로
+- 찾은 것(안 고침): ① 예약 화면 안 회원 로그인(CustomerContext.loginCustomer)이 토큰을 저장하지 않아 바로 예약하면 로그인 화면으로 튕김 — 결제 화면도 같은 함수 ② 예약 시각을 매장이 아닌 손님 기기 시간대로 계산(ReservationPage submit)
+- 시험 데이터: 매장 38 예약 6917~6920·6924 «[확인용]» · 회원 +60100000744 · SW 버전은 안 올림(6.40 그대로)
+- 확인: health-check 전체 끝 코드 0 · print-guard 8/8 · design-guard·타입 신규 0 · Fable 안 씀(화면 문구·칸 폭, 서버 권한 변경 없음)
+
 ### ✅ 완료: 연결 매니저도 «회사 브랜드 전체(나중 브랜드 포함)» (작업방 8c0b80b1 · 2026-12-22) [Claude Code]
 - Irene «with MIN Cafe 아이디가 이 내용이 안나와. 다 관리해야 하는데» → Fable 설계 `.claude/fable-design-20261222-linked-manager-all-brands.md` · **Fable gate PASS**(이 방 범위만) `.claude/fable-gate-20261222-linked-manager-all-brands.md` · DECISIONS D52
 - 된 것: user_contexts.company_all_owner_id(마이그 deploy 등록 · 개발 적용) · 새 브랜드 때 모자 행 자동 · 수정 창 Brand Access · 메뉴 권한과 브랜드를 같이 바꿀 때 권한이 안 저장되던 것 고침 · SW 6.40
