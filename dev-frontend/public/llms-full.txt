@@ -2,11 +2,11 @@
 
 > PurpleHere is a cloud POS and restaurant management platform from Malaysia for restaurants, multi-outlet brands and franchises, food court operators, restaurant owners and food suppliers. POS terminal, QR mobile ordering, self-order kiosk, kitchen display and printing, inventory and purchasing, staff attendance, profitability and billing run in one system.
 
-Website: https://purplehere.com · Pricing: https://purplehere.com/pricing · Features: https://purplehere.com/features · FAQ: https://purplehere.com/faq · Sign up: https://purplehere.com/signup
+Website: https://purplehere.com · Pricing: https://purplehere.com/pricing · Features: https://purplehere.com/features · FAQ: https://purplehere.com/faq · Sign up: https://purplehere.com/signup · Security: https://purplehere.com/security
 
 ## Key facts
 
-- Free trial: 7 days of the paid plan you choose. Sign up yourself at https://purplehere.com/signup — the account is ready immediately and no credit card is required. The free Ordering plan has no trial because it is free.
+- Free trial: 7 days of the paid plan you choose. Sign up yourself at https://purplehere.com/signup — you are signed in as soon as the account is created and no credit card is required. The free Ordering plan has no trial because it is free.
 - Billing currency: Malaysian Ringgit (RM / MYR). Each store can set its own display currency.
 - Paying the subscription: monthly or annual invoices, paid by card (Stripe) or bank transfer with proof upload.
 - App languages: English, Bahasa Malaysia, Chinese and Korean.
@@ -249,6 +249,16 @@ For the POS terminal we recommend a tablet or PC with a screen of at least 10 in
 ### Do I need to buy hardware from PurpleHere to use the software?
 
 No. PurpleHere works on any modern tablet, PC, or smartphone with a web browser. You can subscribe to the software and use your own devices and printers. For printing and card terminals on the counter, install the free PurpleHere app for Android or Windows (purplehere.com/download). Hardware packages are also available if you prefer a ready-made setup.
+
+### Is PurpleHere made for restaurants in Malaysia?
+
+Yes. PurpleHere is built and run in Malaysia by GIT Consulting Sdn. Bhd., and it is built for restaurants, brands and food courts here.
+What that means day to day:
+• Plans are billed in Malaysian Ringgit (RM)
+• The app is available in English, Bahasa Malaysia and Chinese (and Korean)
+• Customers can pay with your e-wallet QR (Touch 'n Go, GrabPay, Boost and more) or on a GHL card terminal with card and DuitNow QR
+• Food courts and mall outlets can send daily sales to the mall's sales reporting system
+You can try it yourself: sign up at purplehere.com/signup for a 7-day free trial — no credit card required.
 
 ### How much does PurpleHere cost?
 
@@ -518,6 +528,38 @@ You can use your own tablet and printer, or choose a ready-made package at purpl
 
 The Setup Quote page (purplehere.com/packages) lets you configure a POS hardware package — tablets, printers, touchscreens, and accessories. Choose a package and any add-ons, optionally add a software plan, and submit a quote request. Our team reviews it and contacts you to proceed.
 
+### Can staff clock in and out with PurpleHere?
+
+Yes. Attendance is included in every restaurant plan, including the free Ordering plan.
+How it works:
+• Put a tablet at the store and open the Time Clock — staff clock in and out with their own PIN
+• Clock-in can be limited to your store's network, so staff can't clock in from home
+• Managers build the weekly roster, and each staff member sees their own schedule
+• Staff request leave in the app; managers approve it and leave balances update
+• Late notices, attendance records and a monthly summary are kept for you
+Set it up under Attendance in the restaurant menu.
+
+### Can I order from my suppliers in PurpleHere? Is there a free plan for that?
+
+Yes. You can run your purchasing in PurpleHere, and if ordering is all you need there is a free Ordering plan.
+What you can do:
+• Find suppliers in the supplier directory, or add your own suppliers who aren't on PurpleHere
+• Send purchase orders and track them until delivery
+• Set up standing orders that repeat every week instead of typing them again
+• Let the restaurant owner approve orders before they are sent
+• Receive deliveries into stock, then keep supplier invoices and payments in one place
+The free Ordering plan covers supplier ordering, staff attendance and profitability. Upgrade to a paid plan when you want the POS, kitchen display and mobile ordering.
+
+### Can I see how much profit each outlet makes?
+
+Yes. Profitability analysis shows what each outlet really earns, not just what it sells.
+What you see:
+• Net sales, food cost and contribution for any period
+• Contribution by menu item, using your recipe costs
+• Monthly operating costs such as rent, wages and utilities, entered once a month
+• A what-if simulator to test new prices or costs
+Who can see it: restaurant admins for their store, owners across all their restaurants, and brand HQs across their outlets (brand managers see ratios without amounts). It is included in every restaurant plan.
+
 ### Is my data secure with PurpleHere?
 
 Yes, we take data security seriously. Here's how we protect your data:
@@ -612,6 +654,8 @@ Need training for your team? Contact us via the Contact page or help@purplehere.
 - [News](https://purplehere.com/news): Latest product news, release notes, and announcements from PurpleHere POS.
 - [Contact Us](https://purplehere.com/contact): Contact PurpleHere for pricing, a demo, partnership, or technical support. We typically respond within 24 hours. Start a 7-day free trial yourself at purplehere.com/signup.
 - [Try Demo](https://purplehere.com/demo): Try PurpleHere POS system live with our interactive demo. Explore features for restaurants, brands, and food courts - no signup required.
+- [Start Your 7-Day Free Trial](https://purplehere.com/signup): Create a PurpleHere account and use the POS right away. 7-day free trial of any paid plan, no credit card. Add your menu, take a test order and switch on QR ordering.
+- [Security & Data](https://purplehere.com/security): How PurpleHere protects restaurant data: encrypted connections, hashed passwords, role-based access, store-level separation, daily backups and no stored card numbers.
 - [Referral Program](https://purplehere.com/referral-program): Tell other restaurant operators about Purple POS. They get 20% off their first month. You earn 15% commission every time they pay — for as long as they stay subscribed.
 - [Company Information](https://purplehere.com/company): GIT Consulting Sdn. Bhd. operates PurpleHere, a cloud-based POS platform for restaurants, brands, and food courts based in Malaysia.
 - [Privacy Policy](https://purplehere.com/privacy): PurpleHere's privacy policy. Learn how we collect, use, and protect your personal information.

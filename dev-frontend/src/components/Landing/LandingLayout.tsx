@@ -1,10 +1,13 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import styled from 'styled-components';
+import { useTranslation } from 'react-i18next';
 import LandingHeader from './LandingHeader';
 import LandingFooter from './LandingFooter';
 import { useIsNativeShell } from '../../hooks/useNativeShell';
 
-const LayoutContainer = styled.div`
+const LayoutContainer = styled.div<{ $ready: boolean }>`
+  /* 번역 파일이 오기 전에는 가려 둔다 — 처음 온 손님에게 «homePage.heroTitle» 같은 키가 그대로 보였다(2026-12-23 실측 0.3~4.5초) */
+  visibility: ${p => (p.$ready ? 'visible' : 'hidden')};
   min-height: 100vh;
   display: flex;
   flex-direction: column;
@@ -25,15 +28,23 @@ interface LandingLayoutProps {
 
 const LandingLayout: React.FC<LandingLayoutProps> = ({ children, bareInApp }) => {
   const inApp = useIsNativeShell();
+  const { ready: translated } = useTranslation('landing');
+  // 번역 요청이 실패하면 재시도로 10초 넘게 걸린다 — 3초가 지나면 번역이 안 왔어도 보인다
+  const [waitedEnough, setWaitedEnough] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => setWaitedEnough(true), 3000);
+    return () => clearTimeout(id);
+  }, []);
+  const ready = translated || waitedEnough;
   if (bareInApp && inApp) {
     return (
-      <LayoutContainer>
+      <LayoutContainer $ready={ready}>
         <main style={{ flex: 1 }}>{children}</main>
       </LayoutContainer>
     );
   }
   return (
-    <LayoutContainer>
+    <LayoutContainer $ready={ready}>
       <LandingHeader />
       <MainContent>
         {children}

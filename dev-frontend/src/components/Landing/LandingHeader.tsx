@@ -366,6 +366,12 @@ const LandingHeader: React.FC<LandingHeaderProps> = ({ logo }) => {
     setMobileMenuOpen(false);
   };
 
+  // 무료 체험 = 매장 가입으로 바로(계정 종류는 가입 화면에서 바꿀 수 있다)
+  const handleTrial = () => {
+    navigate('/signup', { state: { plan_target: 'restaurant' } });
+    setMobileMenuOpen(false);
+  };
+
   return (
     <>
       <Header>
@@ -411,8 +417,8 @@ const LandingHeader: React.FC<LandingHeaderProps> = ({ logo }) => {
 
         <HeaderRight>
           <LanguageSelector variant="globe" />
-          <SignUpButton onClick={() => handleNavigate('/demo')}>
-            {t('nav.tryDemo')}
+          <SignUpButton onClick={handleTrial}>
+            {t('nav.freeTrial')}
           </SignUpButton>
           <LoginButton onClick={() => window.open('/pos', '_blank')}>
             {t('nav.posSystem')}
@@ -462,8 +468,11 @@ const LandingHeader: React.FC<LandingHeaderProps> = ({ logo }) => {
           <MobileNavLink href="/contact" active={isActive('/contact')} onClick={(e: React.MouseEvent) => { e.preventDefault(); handleNavigate('/contact'); }}>
             {t('nav.contact')}
           </MobileNavLink>
-          <MobileSignUpButton onClick={() => handleNavigate('/demo')}>
+          <MobileNavLink href="/demo" active={isActive('/demo')} onClick={(e: React.MouseEvent) => { e.preventDefault(); handleNavigate('/demo'); }}>
             {t('nav.tryDemo')}
+          </MobileNavLink>
+          <MobileSignUpButton onClick={handleTrial}>
+            {t('nav.freeTrial')}
           </MobileSignUpButton>
           <MobileLoginButton onClick={() => window.open('/pos', '_blank')}>
             POS System

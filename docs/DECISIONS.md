@@ -91,6 +91,8 @@
 | D52 | 2026-12-22 | Irene(Fable 설계) | 연결(기존 아이디) 매니저도 주인이 고르면 «회사 브랜드 전체(나중 브랜드 포함)» — 모자 행을 채우는 방식(범위 계산은 그대로 행) · 안 고른 사람은 종전대로 자동 포함 없음 | «다 관리해야 하는데 … Aidan Min은 나오는데» | `dev-backend/services/userContexts.js` extendCompanyAllToBrand · `routes/brands-core.js` · 인스펙션 UC-012 | 살아 있음 | `.claude/fable-design-20261222-linked-manager-all-brands.md` |
 | D53 | 2026-12-22 | Irene | 판매자 «받은 주문» 통계 = 그 기간에 들어온 주문 **전부**, 취소만 뺀다 — 탭·쪽과 무관 · 완료·배송 포함 · 이미 받은 뒤 오너 승인 대기로 되돌아간 주문도 넣는다(2026-11-17 «확정 안 된 금액은 뺀다» 를 바꿈) · 반품 금액은 빼지 않음 | «주문 들어온 거 모두 계산해야지. 취소된거 빼고» | `dev-backend/routes/seller-orders.js` sellerPeriodTotals · health-check «받은 주문 기간 통계» | 살아 있음 | 작업방 2bd1cbda |
 | D54 | 2026-12-22 | Irene(Fable 설계) | POS 할 일 안내 = «POS 에 표시» 를 켠 업무가 **마감 날짜가 된 날부터** 뜬다(날짜 없으면 바로 · 지나면 Late). «요청일» 은 마감 날짜로 읽음 — 칸을 새로 만들지 않음. 단추 옆 안내 한 줄은 있음, 소리·저절로 열리는 창은 없음. 휴대폰(599 이하)은 Menu/Order 막대 끝에 숫자 단추만(12-22 «고쳐 줘» · 작업방 15766ea0) | «포스에 경고 안내 뜨게 할일/업무요청일아 연결할 수 있어?» | `services/storeTasks/day.js` posDue · `components/POSTerminal/StoreTaskDock.tsx` · docs/STORE_TASKS_DESIGN.md §15 | 살아 있음(개발서버 · 미배포) | D51 을 잇는다 · 작업방 afe69a6d |
+| D55 | 2026-12-23 | Fable 설계(Irene «가입해서 트라이얼 쓰고 바로 바로 사용할 수 있게») | 가입하면 화면이 기존 로그인을 불러 **바로 대시보드로** 들어간다 — 메일 인증은 로그인을 막지 않음(2026-06-01). 로그인이 안 되면 «메일 확인» 화면으로. 가입 응답에 토큰을 싣지 않는다 | 가입 끝이 막다른 화면이라 손님이 다시 로그인해야 했음 | `SignupPage.tsx` | 살아 있음 | `.claude/fable-design-20261223-signup-trial-seo.md` A1 |
+| D56 | 2026-12-23 | Fable 설계(같은 지시) | 새 매장 첫 화면 할 일은 **메뉴 → 시험 주문이 먼저, 회사 정보(사업자·세금번호)는 맨 끝** — 회사 정보가 다른 할 일을 막지 않는다 | 제품을 보기도 전에 서류를 요구하고 다음을 막았음 | `hooks/useSetupStatus.ts` · `locales/*/onboarding.json` | 살아 있음 | 같은 문서 B |
 
 ## 운영 지원
 

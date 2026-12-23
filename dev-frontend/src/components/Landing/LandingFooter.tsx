@@ -200,6 +200,7 @@ const LandingFooter: React.FC = () => {
               <li><FooterLink href="/features" onClick={(e: React.MouseEvent) => { e.preventDefault(); navigate('/features'); }}>{t('nav.features')}</FooterLink></li>
               <li><FooterLink href="/pricing" onClick={(e: React.MouseEvent) => { e.preventDefault(); navigate('/pricing'); }}>{t('nav.pricing')}</FooterLink></li>
               <li><FooterLink href="/demo" onClick={(e: React.MouseEvent) => { e.preventDefault(); navigate('/demo'); }}>{t('footer.demo')}</FooterLink></li>
+              <li><FooterLink href="/signup" onClick={(e: React.MouseEvent) => { e.preventDefault(); navigate('/signup'); }}>{t('footer.freeTrial')}</FooterLink></li>
               <li><FooterLink href="/referral-program" onClick={(e: React.MouseEvent) => { e.preventDefault(); navigate('/referral-program'); }}>{t('nav.referral', 'Referral')}</FooterLink></li>
             </LinkList>
           </FooterSection>
@@ -211,6 +212,7 @@ const LandingFooter: React.FC = () => {
               <li><FooterLink href="/faq" onClick={(e: React.MouseEvent) => { e.preventDefault(); navigate('/faq'); }}>{t('nav.faq')}</FooterLink></li>
               <li><FooterLink href="/blog" onClick={(e: React.MouseEvent) => { e.preventDefault(); navigate('/blog'); }}>{t('nav.blog')}</FooterLink></li>
               <li><FooterLink href="/contact" onClick={(e: React.MouseEvent) => { e.preventDefault(); navigate('/contact'); }}>{t('nav.contact')}</FooterLink></li>
+              <li><FooterLink href="/security" onClick={(e: React.MouseEvent) => { e.preventDefault(); navigate('/security'); }}>{t('footer.security')}</FooterLink></li>
             </LinkList>
           </FooterSection>
 

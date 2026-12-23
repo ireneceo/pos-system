@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useLocation, useSearchParams, Link } from 'react-router-dom';
 import styled from 'styled-components';
 import { LandingLayout } from '../../components/Landing';
-import SEOHead from '../../components/Common/SEOHead';
+import SEOHead, { generatePageSchema } from '../../components/Common/SEOHead';
 import PhoneInput from '../../components/Common/PhoneInput';
 import { useTranslation } from 'react-i18next';
 import { getErrorMessage } from '../../utils/apiError';
@@ -409,6 +409,7 @@ const ContactPage: React.FC = () => {
         description="Contact PurpleHere for pricing, a demo, partnership, or technical support. We typically respond within 24 hours. Start a 7-day free trial yourself at purplehere.com/signup."
         keywords="contact PurpleHere, POS free trial, POS demo request, restaurant POS support"
         canonicalUrl="https://purplehere.com/contact"
+        jsonLd={generatePageSchema('ContactPage', 'Contact Us - Get Started with PurpleHere', 'Contact PurpleHere for pricing, a demo, partnership, or technical support. We typically respond within 24 hours. Start a 7-day free trial yourself at purplehere.com/signup.', 'https://purplehere.com/contact')}
       />
       <PageContainer>
         <HeroSection>
@@ -625,7 +626,7 @@ const ContactPage: React.FC = () => {
                   <li>{t('landing:contactPage.dedicatedOnboardingSupport')}</li>
                   <li>{t('landing:contactPage.noCommitmentCancelAnytime')}</li>
                 </ul>
-                <TrialLink to="/signup">{t('landing:contactPage.startFreeTrialCta')}</TrialLink>
+                <TrialLink to="/signup" state={{ plan_target: 'restaurant' }}>{t('landing:contactPage.startFreeTrialCta')}</TrialLink>
               </InfoCard>
 
               <InfoCard>

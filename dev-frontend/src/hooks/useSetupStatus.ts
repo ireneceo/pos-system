@@ -1,8 +1,14 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { SetupItem } from '../components/Common/SetupGuide';
 
 import { getAuthToken } from '../utils/auth';
 import { isPlayApp } from '../utils/playApp';
+import { trackOnboarding } from '../utils/tracking';
+
+// 제목·설명은 locales/<언어>/onboarding.json 의 item.<key>.label / .description
+type SetupStep = Omit<SetupItem, 'label' | 'description'>;
+
 interface UseSetupStatusParams {
   role: string;
   restaurantId?: string | number | null;
@@ -55,7 +61,8 @@ function isCompanyInfoComplete(data: CompanyData | null): boolean {
 }
 
 export function useSetupStatus(params: UseSetupStatusParams) {
-  const [items, setItems] = useState<SetupItem[]>([]);
+  const { t } = useTranslation('onboarding');
+  const [items, setItems] = useState<SetupStep[]>([]);
   const [loading, setLoading] = useState(true);
 
   const { role, restaurantId, brandId, foodcourtId } = params;
@@ -67,13 +74,14 @@ export function useSetupStatus(params: UseSetupStatusParams) {
         const headers = getAuthHeaders();
 
         if ((role === 'Restaurant Admin' || role === 'Staff') && restaurantId) {
-          const [companyRes, settingsRes, categoriesRes, menuRes, kitchenStationsRes, notificationRes] = await Promise.all([
+          const [companyRes, settingsRes, categoriesRes, menuRes, kitchenStationsRes, notificationRes, ordersRes] = await Promise.all([
             fetch(`/api/restaurants/${restaurantId}/company-info`, { headers }),
             fetch(`/api/restaurants/${restaurantId}`, { headers }),
             fetch(`/api/categories?restaurantId=${restaurantId}`, { headers }),
             fetch(`/api/menu?restaurant_id=${restaurantId}&excludeImage=true`, { headers }),
             fetch(`/api/kitchen-stations?restaurant_id=${restaurantId}`, { headers }),
-            fetch(`/api/notification-settings/preferences`, { headers })
+            fetch(`/api/notification-settings/preferences`, { headers }),
+            fetch(`/api/orders?restaurantId=${restaurantId}&limit=1`, { headers })
           ]);
 
           let companyData: CompanyData | null = null;
@@ -113,6 +121,13 @@ export function useSetupStatus(params: UseSetupStatusParams) {
           if (notificationRes.ok) {
             const result = await notificationRes.json();
             hasNotificationSettings = !!(result.data?.preferences);
+          }
+
+          // 첫 주문: 이 매장 주문이 1건이라도 있으면 끝(POS·모바일 구분 없음)
+          let hasOrder = false;
+          if (ordersRes.ok) {
+            const result = await ordersRes.json();
+            hasOrder = Array.isArray(result.data) && result.data.length > 0;
           }
 
           // 1. Company Information
@@ -165,91 +180,88 @@ export function useSetupStatus(params: UseSetupStatusParams) {
           const tableSettings = settingsData?.table_settings;
           const hasQRCodes = !!(tableSettings?.qrCodeBaseUrl);
 
-          const setupItems: SetupItem[] = [
-            {
-              key: 'company_info',
-              label: 'Complete Company Information',
-              description: 'Add business registration, tax ID, and contact details for invoicing',
-              path: `/restaurant/${restaurantId}/company-information`,
-              completed: companyComplete
-            },
-            {
-              key: 'store_settings',
-              label: 'Set Currency & Timezone',
-              description: 'Configure your currency and timezone for accurate transactions',
-              path: `/restaurant/${restaurantId}/settings?tab=store`,
-              completed: storeComplete,
-              dependsOn: ['company_info']
-            },
-            {
-              key: 'operating_hours',
-              label: 'Set Operating Hours',
-              description: 'Configure opening/closing times for your restaurant',
-              path: `/restaurant/${restaurantId}/settings?tab=operations`,
-              completed: hasHours,
-              dependsOn: ['store_settings']
-            },
+          // 순서 = 제품을 먼저 써 보고(첫 주문 받기), 서류는 맨 끝(회사 정보) — 2026-12-23 D56
+          const setupItems: SetupStep[] = [
             {
               key: 'categories',
-              label: 'Add Categories',
-              description: 'Create menu categories to organize items and route to kitchen stations',
+              group: 'start',
               path: `/restaurant/${restaurantId}/categories`,
               completed: hasCategories
             },
             {
               key: 'menu_items',
-              label: 'Add Menu Items',
-              description: 'Register at least one menu item to start taking orders',
+              group: 'start',
               path: `/restaurant/${restaurantId}/menu`,
               completed: hasMenu,
               dependsOn: ['categories']
             },
             {
+              key: 'first_order',
+              group: 'start',
+              path: `/restaurant/${restaurantId}/pos-terminal`,
+              completed: hasOrder,
+              dependsOn: ['menu_items']
+            },
+            {
+              key: 'mobile_order',
+              group: 'start',
+              path: `/restaurant/${restaurantId}/settings?tab=mobileOrder`,
+              completed: hasMobileOrder,
+              dependsOn: ['menu_items']
+            },
+            {
               key: 'payment_methods',
-              label: 'Configure Payment Methods',
-              description: 'Enable at least one payment method for POS transactions',
+              group: 'ready',
               path: `/restaurant/${restaurantId}/settings?tab=payment`,
               completed: hasPayment
             },
             {
               key: 'kitchen_stations',
-              label: 'Set up Kitchen Stations',
-              description: 'Configure kitchen stations to route orders to the right preparation area',
+              group: 'ready',
               path: `/restaurant/${restaurantId}/settings?tab=kitchenStations`,
               completed: hasKitchenStations,
               dependsOn: ['categories']
             },
             {
               key: 'floor_plan',
-              label: 'Configure Floor Plan',
-              description: 'Set up your restaurant floor plan with tables for dine-in orders',
+              group: 'ready',
               path: `/restaurant/${restaurantId}/floor-plan-editor`,
               completed: hasFloorPlan
             },
             {
-              key: 'mobile_order',
-              label: 'Configure Mobile Order',
-              description: 'Enable order types (dine-in, takeaway, delivery) for your restaurant',
-              path: `/restaurant/${restaurantId}/settings?tab=mobileOrder`,
-              completed: hasMobileOrder,
-              dependsOn: ['menu_items']
+              key: 'qr_codes',
+              group: 'ready',
+              path: `/restaurant/${restaurantId}/settings?tab=operations`,
+              completed: hasQRCodes,
+              dependsOn: ['floor_plan']
+            },
+            {
+              key: 'operating_hours',
+              group: 'ready',
+              path: `/restaurant/${restaurantId}/settings?tab=operations`,
+              completed: hasHours,
+              dependsOn: ['store_settings']
+            },
+            {
+              key: 'store_settings',
+              group: 'ready',
+              path: `/restaurant/${restaurantId}/settings?tab=store`,
+              completed: storeComplete
             },
             {
               key: 'notifications',
-              label: 'Set up Notifications',
-              description: 'Configure notification preferences to stay informed about your restaurant',
+              group: 'ready',
               path: `/restaurant/${restaurantId}/notification-settings`,
               completed: hasNotifications
             },
             {
-              key: 'qr_codes',
-              label: 'Set up QR Codes',
-              description: 'Generate QR codes for tables to enable mobile ordering',
-              path: `/restaurant/${restaurantId}/settings?tab=operations`,
-              completed: hasQRCodes,
-              dependsOn: ['floor_plan']
+              key: 'company_info',
+              group: 'ready',
+              path: `/restaurant/${restaurantId}/company-information`,
+              completed: companyComplete
             }
           ];
+          trackOnboarding(restaurantId, { first_menu: hasMenu, first_order: hasOrder, mobile_order_on: hasMobileOrder });
           setItems(setupItems);
 
         } else if ((role === 'Brand General' || role === 'Brand Manager') && brandId) {
@@ -295,41 +307,30 @@ export function useSetupStatus(params: UseSetupStatusParams) {
 
           setItems([
             {
-              key: 'company_info',
-              label: 'Complete Company Information',
-              description: 'Add business registration, tax ID, and contact details for invoicing',
-              path: '/pos/brand/company-info',
-              completed: isCompanyInfoComplete(companyData)
-            },
-            {
               key: 'linked_restaurants',
-              label: 'Link Your First Restaurant',
-              description: 'Connect a restaurant location to your brand to start operating',
               path: '/pos/brand/general/management',
-              completed: hasLinkedRestaurants,
-              dependsOn: ['company_info']
+              completed: hasLinkedRestaurants
             },
             {
               key: 'brand_ingredients',
-              label: 'Add Brand Ingredients',
-              description: 'Define ingredients shared across all brand recipes',
               path: '/pos/brand-ingredients',
               completed: hasIngredients
             },
             {
               key: 'brand_products',
-              label: 'Add Brand Products',
-              description: 'Register your brand products to share across restaurant locations',
               path: '/pos/brand-products',
               completed: hasBrandProducts
             },
             {
               key: 'product_recipes',
-              label: 'Set up Product Recipes',
-              description: 'Define recipes for your brand products to track ingredient usage',
               path: '/pos/brand-product-recipes',
               completed: hasRecipes,
               dependsOn: ['brand_products', 'brand_ingredients']
+            },
+            {
+              key: 'company_info',
+              path: '/pos/brand/company-info',
+              completed: isCompanyInfoComplete(companyData)
             }
           ]);
 
@@ -366,35 +367,26 @@ export function useSetupStatus(params: UseSetupStatusParams) {
 
           setItems([
             {
-              key: 'company_info',
-              label: 'Complete Company Information',
-              description: 'Add business registration, tax ID, and contact details for invoicing',
-              path: '/pos/foodcourt/company-info',
-              completed: isCompanyInfoComplete(companyData)
-            },
-            {
               key: 'first_branch',
-              label: 'Add Your First Branch',
-              description: 'Register a foodcourt branch (location) to start managing tenants',
               path: '/pos/foodcourt/branches',
-              completed: hasBranch,
-              dependsOn: ['company_info']
+              completed: hasBranch
             },
             {
               key: 'fc_floor_plan',
-              label: 'Set up Floor Plan & Units',
-              description: 'Add units to your branch so tenants can be placed on the floor plan',
               path: '/pos/foodcourt/floor-plan',
               completed: hasFloorPlanFc,
               dependsOn: ['first_branch']
             },
             {
               key: 'tenant_restaurants',
-              label: 'Add Tenant Restaurants',
-              description: 'Link restaurants to your foodcourt to manage them together',
               path: '/pos/foodcourt/tenancy',
               completed: hasTenantRestaurants,
               dependsOn: ['first_branch']
+            },
+            {
+              key: 'company_info',
+              path: '/pos/foodcourt/company-info',
+              completed: isCompanyInfoComplete(companyData)
             }
           ]);
 
@@ -416,15 +408,11 @@ export function useSetupStatus(params: UseSetupStatusParams) {
           setItems([
             {
               key: 'first_restaurant',
-              label: 'Add Your First Restaurant',
-              description: 'Create the first restaurant under your account to start operating',
               path: '/pos/owner/restaurants',
               completed: hasRestaurant
             },
             {
               key: 'assign_admin',
-              label: 'Assign a Restaurant Admin',
-              description: 'Each restaurant needs an admin to manage day-to-day operations',
               path: '/pos/owner/restaurants',
               completed: hasAdmin,
               dependsOn: ['first_restaurant']
@@ -432,8 +420,6 @@ export function useSetupStatus(params: UseSetupStatusParams) {
             // 안드로이드 앱(Play) 안에서는 «구독 활성화» 항목을 빼 둔다 — 앱 안 구독 유도 금지 (2026-11-18 · utils/playApp)
             ...(isPlayApp() ? [] : [{
               key: 'activate_plan',
-              label: 'Activate a Subscription Plan',
-              description: 'Choose a plan so the restaurant can take live orders and invoices',
               path: '/pos/owner/subscriptions',
               completed: hasActivePlan,
               dependsOn: ['first_restaurant']
@@ -478,29 +464,21 @@ export function useSetupStatus(params: UseSetupStatusParams) {
           setItems([
             {
               key: 'admin_company',
-              label: 'Complete Platform Company Information',
-              description: 'Add the platform operator company details for invoices and emails',
               path: '/pos/admin/settings',
               completed: isCompanyInfoComplete(adminCompany)
             },
             {
               key: 'admin_smtp',
-              label: 'Configure SMTP / Email',
-              description: 'Set up the outbound email server so notifications and invoices can be sent',
               path: '/pos/admin/site-settings?tab=email',
               completed: hasSmtp
             },
             {
               key: 'admin_plan_templates',
-              label: 'Create Subscription Plan Templates',
-              description: 'Define at least one plan template that customers can subscribe to',
               path: '/pos/admin/plans',
               completed: hasPlanTemplate
             },
             {
               key: 'admin_payment',
-              label: 'Enable Platform Payment Channel',
-              description: 'Enable at least one payment channel (Stripe, bank transfer, etc.) for subscription billing',
               path: '/pos/admin/payment-settings',
               completed: hasPaymentChannel
             }
@@ -520,5 +498,11 @@ export function useSetupStatus(params: UseSetupStatusParams) {
     fetchStatus();
   }, [role, restaurantId, brandId, foodcourtId]);
 
-  return { items, loading };
+  const labelled = useMemo<SetupItem[]>(() => items.map(item => ({
+    ...item,
+    label: t(`item.${item.key}.label`),
+    description: t(`item.${item.key}.description`)
+  })), [items, t]);
+
+  return { items: labelled, loading };
 }

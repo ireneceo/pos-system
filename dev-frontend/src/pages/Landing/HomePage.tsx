@@ -79,6 +79,12 @@ const ButtonGroup = styled.div`
   }
 `;
 
+const TrialNote = styled.p`
+  margin: 16px 0 0;
+  font-size: 14px;
+  opacity: 0.9;
+`;
+
 const PrimaryButton = styled.button`
   display: inline-flex;
   align-items: center;
@@ -196,13 +202,17 @@ const HomePage: React.FC = () => {
           <Title dangerouslySetInnerHTML={{ __html: t('landing:homePage.heroTitle') }} />
           <Subtitle dangerouslySetInnerHTML={{ __html: t('landing:homePage.heroSubtitle') }} />
           <ButtonGroup>
-            <PrimaryButton onClick={() => navigate('/demo')}>
-              {t('landing:homePage.tryDemo')}
+            <PrimaryButton onClick={() => navigate('/signup', { state: { plan_target: 'restaurant' } })}>
+              {t('landing:homePage.startFreeTrial')}
             </PrimaryButton>
+            <SecondaryButton onClick={() => navigate('/demo')}>
+              {t('landing:homePage.tryDemo')}
+            </SecondaryButton>
             <SecondaryButton onClick={() => navigate('/pricing')}>
               {t('landing:homePage.viewPricing')}
             </SecondaryButton>
           </ButtonGroup>
+          <TrialNote>{t('landing:homePage.trialNote')}</TrialNote>
         </Hero>
 
         <HeroImage>

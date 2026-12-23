@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import styled from 'styled-components';
 import { LandingLayout } from '../../components/Landing';
-import SEOHead from '../../components/Common/SEOHead';
+import SEOHead, { generatePackagesSchema } from '../../components/Common/SEOHead';
 import PhoneInput from '../../components/Common/PhoneInput';
 import { useTranslation } from 'react-i18next';
 import { track } from '../../utils/tracking';
@@ -1359,6 +1359,7 @@ const PackagesPage: React.FC = () => {
         description="Choose the right POS hardware setup for your restaurant. Select a package, add extra equipment, and get an instant quote."
         keywords="POS hardware, restaurant hardware, tablet POS, kitchen display monitor, POS package"
         canonicalUrl="https://purplehere.com/packages"
+        jsonLd={packages.length ? generatePackagesSchema(packages.map(p => ({ name: p.name, description: p.description, priceMyr: p.currency_prices?.MYR }))) : undefined}
       />
       <PageContainer>
         <HeroSection>

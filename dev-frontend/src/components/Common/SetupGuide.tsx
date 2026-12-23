@@ -9,6 +9,8 @@ export interface SetupItem {
   description: string;
   path: string;
   completed: boolean;
+  /** 묶음 제목 아래로 모은다: start = 첫 주문 받기 · ready = 영업 준비. 없으면 제목 없이 한 줄 목록 */
+  group?: 'start' | 'ready';
   /**
    * Optional list of other setup-item keys that should be completed first.
    * If any dependency is not yet completed AND this item itself is not done,
@@ -25,7 +27,7 @@ interface SetupGuideProps {
 
 const SetupGuide: React.FC<SetupGuideProps> = ({ items, entityId }) => {
   const navigate = useNavigate();
-  const { t } = useTranslation('common');
+  const { t } = useTranslation(['common', 'onboarding']);
   const storageKey = `setup_guide_dismissed_${entityId || 'default'}`;
 
   const completedCount = items.filter(i => i.completed).length;
@@ -77,7 +79,8 @@ const SetupGuide: React.FC<SetupGuideProps> = ({ items, entityId }) => {
       </ProgressBar>
 
       <ItemList>
-        {incomplete.map(item => {
+        {incomplete.map((item, index) => {
+          const showHeading = !!item.group && incomplete[index - 1]?.group !== item.group;
           const deps = item.dependsOn || [];
           const blockingDeps = deps
             .map(k => items.find(i => i.key === k))
@@ -88,8 +91,9 @@ const SetupGuide: React.FC<SetupGuideProps> = ({ items, entityId }) => {
             : '';
           const isBlockedFlash = blockedKey === item.key;
           return (
+            <React.Fragment key={item.key}>
+            {showHeading && <GroupTitle>{t(`onboarding:group.${item.group}`)}</GroupTitle>}
             <Item
-              key={item.key}
               $locked={locked}
               $flash={isBlockedFlash}
               title={tooltip}
@@ -98,7 +102,7 @@ const SetupGuide: React.FC<SetupGuideProps> = ({ items, entityId }) => {
                 navigate(item.path);
               }}
             >
-              <ItemIcon>{locked ? '\u{1F512}' : '○'}</ItemIcon>
+              <ItemIcon>{locked ? '◌' : '○'}</ItemIcon>
               <ItemContent>
                 <ItemLabel>{item.label}</ItemLabel>
                 <ItemDesc>
@@ -109,6 +113,7 @@ const SetupGuide: React.FC<SetupGuideProps> = ({ items, entityId }) => {
               </ItemContent>
               <ItemArrow>&rarr;</ItemArrow>
             </Item>
+            </React.Fragment>
           );
         })}
       </ItemList>
@@ -182,6 +187,14 @@ const ProgressFill = styled.div`
   background: #635BFF;
   border-radius: 2px;
   transition: width 0.3s ease;
+`;
+
+const GroupTitle = styled.div`
+  margin: 8px 0 0;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #0A2540;
 `;
 
 const ItemList = styled.div`

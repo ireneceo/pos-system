@@ -13,6 +13,8 @@ interface WelcomeModalProps {
   items: SetupItem[];
   /** Optional role label shown under the name */
   roleLabel?: string;
+  /** 체험 중인 매장이면 «체험이 시작됐어요» 제목(무료 요금제는 일반 인사) */
+  isTrial?: boolean;
 }
 
 /**
@@ -21,18 +23,22 @@ interface WelcomeModalProps {
  * Visibility rule: only shows when ALL of the following hold —
  *   1. localStorage flag for this userKey is missing
  *   2. There are setup items at all
- *   3. NONE of them are completed yet (truly new user, not someone who has
- *      already started)
+ *   3. Truly new — 매장(묶음이 있는 목록)은 카테고리·첫 주문이 아직일 때(시간대·결제수단 등은 가입 때 기본값으로
+ *      이미 끝나 있어 «하나도 안 됨» 으로는 새 매장에 창이 한 번도 안 떴다), 다른 역할은 하나도 안 끝났을 때
  *
  * Skip / Start Setup both dismiss permanently for this user.
  */
-const WelcomeModal: React.FC<WelcomeModalProps> = ({ userKey, userName, items, roleLabel }) => {
-  const { t } = useTranslation('common');
+const WelcomeModal: React.FC<WelcomeModalProps> = ({ userKey, userName, items, roleLabel, isTrial = false }) => {
+  const { t } = useTranslation(['common', 'onboarding']);
   const navigate = useNavigate();
   const storageKey = `welcome_modal_seen_${userKey}`;
 
-  const completedCount = items.filter(i => i.completed).length;
-  const isTrulyNew = items.length > 0 && completedCount === 0;
+  const remaining = items.filter(i => !i.completed);
+  const firstOrderSteps = remaining.filter(i => i.group === 'start');
+  const isFirstOrderList = items.some(i => i.key === 'first_order');
+  const isTrulyNew = isFirstOrderList
+    ? ['categories', 'first_order'].every(k => items.some(i => i.key === k && !i.completed))
+    : items.length > 0 && remaining.length === items.length;
 
   const [open, setOpen] = useState(() => {
     try {
@@ -61,13 +67,14 @@ const WelcomeModal: React.FC<WelcomeModalProps> = ({ userKey, userName, items, r
 
   const startSetup = () => {
     dismiss();
-    const first = items.find(i => !i.completed && (!i.dependsOn || i.dependsOn.length === 0));
+    const first = remaining.find(i => !(i.dependsOn || []).some(k => remaining.some(r => r.key === k)));
     if (first) navigate(first.path);
   };
 
   if (!open) return null;
 
-  const preview = items.slice(0, 5);
+  const preview = isFirstOrderList ? firstOrderSteps : remaining.slice(0, 5);
+  const restCount = remaining.length - preview.length;
 
   return (
     <Backdrop role="dialog" aria-modal="true" aria-labelledby="welcome-modal-title">
@@ -75,11 +82,15 @@ const WelcomeModal: React.FC<WelcomeModalProps> = ({ userKey, userName, items, r
         <CloseBtn type="button" aria-label={t('button.close', 'Close')} onClick={dismiss}>×</CloseBtn>
         <Header>
           <Greeting id="welcome-modal-title">
-            {t('welcomeModal.greeting', 'Welcome')}{userName ? `, ${userName}` : ''}!
+            {isFirstOrderList && isTrial
+              ? t('onboarding:welcome.trialTitle')
+              : <>{t('welcomeModal.greeting', 'Welcome')}{userName ? `, ${userName}` : ''}!</>}
           </Greeting>
           {roleLabel && <RoleTag>{roleLabel}</RoleTag>}
           <Subtitle>
-            {t('welcomeModal.subtitle', "Let's get your account ready in a few quick steps.")}
+            {isFirstOrderList
+              ? t('onboarding:welcome.firstOrderSubtitle', { count: preview.length })
+              : t('welcomeModal.subtitle', "Let's get your account ready in a few quick steps.")}
           </Subtitle>
         </Header>
 
@@ -95,11 +106,11 @@ const WelcomeModal: React.FC<WelcomeModalProps> = ({ userKey, userName, items, r
           ))}
         </PreviewList>
 
-        {items.length > preview.length && (
+        {restCount > 0 && (
           <MoreNote>
-            {t('welcomeModal.moreSteps', '+ {{count}} more steps in your setup checklist below.', {
-              count: items.length - preview.length
-            })}
+            {isFirstOrderList
+              ? t('onboarding:welcome.later', { count: restCount })
+              : t('welcomeModal.moreSteps', '+ {{count}} more steps in your setup checklist below.', { count: restCount })}
           </MoreNote>
         )}
 
@@ -108,7 +119,7 @@ const WelcomeModal: React.FC<WelcomeModalProps> = ({ userKey, userName, items, r
             {t('welcomeModal.skip', 'I will explore on my own')}
           </SecondaryBtn>
           <PrimaryBtn type="button" onClick={startSetup}>
-            {t('welcomeModal.start', 'Start Setup →')}
+            {isFirstOrderList ? t('onboarding:welcome.start') : t('welcomeModal.start', 'Start Setup →')}
           </PrimaryBtn>
         </Actions>
       </ModalCard>
@@ -184,6 +195,7 @@ const Greeting = styled.h2`
   font-weight: 700;
   color: #0A2540;
   margin: 0 0 6px;
+  padding-right: 32px; /* 닫기(×) 자리 */
 `;
 
 const RoleTag = styled.span`

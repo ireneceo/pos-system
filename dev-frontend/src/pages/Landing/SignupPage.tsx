@@ -1,11 +1,11 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useLocation, useSearchParams, Link } from 'react-router-dom';
 import styled, { keyframes, css } from 'styled-components';
-import { Helmet } from 'react-helmet-async';
+import SEOHead from '../../components/Common/SEOHead';
 import { LandingLayout } from '../../components/Landing';
 import PhoneInput from '../../components/Common/PhoneInput';
 import { useTranslation } from 'react-i18next';
-import { setAuthToken } from '../../utils/auth';
+import { getDashboardPath } from '../../utils/dashboardPath';
 import { useAuth } from '../../contexts/AuthContext';
 import { roleKey, track } from '../../utils/tracking';
 
@@ -222,13 +222,32 @@ const loadDraft = (): { form: Partial<FormData>; step: number; currency: string 
 
 const clearDraft = () => { sessionStorage.removeItem(STORAGE_KEY); };
 
+// 아이디 자동 채움 — 이메일 앞부분을 서버 규칙(영숫자·밑줄 3~30자)에 맞춘다 (2026-12-23)
+const usernameFromEmail = (email: string): string => {
+  const base = (email.split('@')[0] || '').replace(/[^a-zA-Z0-9_]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 30);
+  if (!base) return '';
+  return base.length >= 3 ? base : `user_${base}`;
+};
+
+const LAST_STEP = 3;
+
+// 화면과 크롤러 HTML(config/seoPages.js)이 같은 제목·설명을 쓴다
+const SignupSeo: React.FC = () => (
+  <SEOHead
+    title="Start Your 7-Day Free Trial"
+    description="Create a PurpleHere account and use the POS right away. 7-day free trial of any paid plan, no credit card. Add your menu, take a test order and switch on QR ordering."
+    keywords="POS free trial, restaurant POS sign up, cloud POS Malaysia"
+    canonicalUrl="https://purplehere.com/signup"
+  />
+);
+
 // ─── Component ───────────────────────────────────────────────────
 const SignupPage: React.FC = () => {
-  const { t } = useTranslation('landing');
+  const { t, i18n } = useTranslation('landing');
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
-  const { user, logout } = useAuth();
+  const { user, logout, login, contexts, pendingInvitations, updateLanguage } = useAuth();
 
   const goToMyDashboard = useCallback(() => {
     if (!user) return;
@@ -245,7 +264,7 @@ const SignupPage: React.FC = () => {
   }, [user, navigate]);
   // Restore draft on mount
   const draft = loadDraft();
-  const [step, setStep] = useState(draft?.step || 1);
+  const [step, setStep] = useState(Math.min(draft?.step || 1, LAST_STEP));
   const [form, setForm] = useState<FormData>({ ...INITIAL_FORM, ...draft?.form });
   const [plans, setPlans] = useState<Plan[]>([]);
   const [currencies, setCurrencies] = useState<CurrencyInfo[]>([]);
@@ -256,6 +275,11 @@ const SignupPage: React.FC = () => {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  // 가입 직후 로그인해 대시보드로 넘어가는 중 — «이미 로그인됨» 화면이 끼어들지 않게 한다
+  const [entering, setEntering] = useState(false);
+  const signupLangRef = useRef<string>('');
+  // 손으로 아이디를 고친 뒤에는 이메일을 바꿔도 따라가지 않는다
+  const usernameTouchedRef = useRef(!!draft?.form.username && draft.form.username !== usernameFromEmail(draft.form.email || ''));
 
   // ─── Referral state ─────────────────────────────────────────
   const [refCodeStatus, setRefCodeStatus] = useState<'idle' | 'checking' | 'valid' | 'invalid'>('idle');
@@ -451,6 +475,43 @@ const SignupPage: React.FC = () => {
     }
   }, [location.state, plans]);
 
+  // 요금제를 미리 골라 둔다 — 계정 종류에 맞는 요금제가 아직 없으면 추천(요금 페이지의 «인기» 와 같은 규칙).
+  // 초대장이 정한 비공개 요금제(목록에 없음)는 건드리지 않는다.
+  useEffect(() => {
+    if (!form.role || plans.length === 0) return;
+    const target = ROLE_CONFIG[form.role as AccountRole]?.planTarget;
+    const candidates = plans.filter(p => p.plan_target === target);
+    const recommended = candidates.find(p => p.name.toLowerCase().includes('professional'))
+      || candidates.find(p => p.name !== 'buyer_free');
+    if (!recommended) return;
+    setForm(prev => {
+      const current = plans.find(p => p.id === prev.plan_id);
+      if (prev.plan_id && (!current || current.plan_target === target)) return prev;
+      return { ...prev, plan_id: recommended.id };
+    });
+  }, [form.role, plans]);
+
+  useEffect(() => {
+    if (usernameTouchedRef.current) return;
+    setForm(prev => {
+      const next = usernameFromEmail(prev.email);
+      return prev.username === next ? prev : { ...prev, username: next };
+    });
+  }, [form.email]);
+
+  // 로그인 화면(LoginPage)과 같은 이동 규칙
+  useEffect(() => {
+    if (!entering || !user) return;
+    // 로그인은 계정의 기본 언어(en)로 화면을 바꾼다 — 가입하며 보던 언어를 계정에 저장해 이어 준다
+    const lang = signupLangRef.current;
+    if (lang && lang !== (user.preferred_language || 'en')) updateLanguage(lang).catch(() => {});
+    const path = contexts.length >= 2 || pendingInvitations > 0
+      ? '/pos/select-context'
+      : getDashboardPath(user.role, { restaurantId: user.restaurantId });
+    navigate(path, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entering, user]);
+
   const filteredPlans = plans.filter(p => {
     if (!form.role) return false;
     return p.plan_target === ROLE_CONFIG[form.role as AccountRole]?.planTarget;
@@ -617,10 +678,12 @@ const SignupPage: React.FC = () => {
 
   // Auto-save draft on changes
   useEffect(() => {
+    if (entering || signupComplete) return;
     saveDraft(form, step, selectedCurrency);
-  }, [form, step, selectedCurrency]);
+  }, [form, step, selectedCurrency, entering, signupComplete]);
 
   const updateField = (field: keyof FormData, value: any) => {
+    if (field === 'username') usernameTouchedRef.current = value !== '';
     setForm(prev => ({ ...prev, [field]: value }));
     if (fieldErrors[field]) {
       setFieldErrors(prev => { const next = { ...prev }; delete next[field]; return next; });
@@ -629,18 +692,24 @@ const SignupPage: React.FC = () => {
 
   // ─── Submit ──────────────────────────────────────────────────
   const handleSubmit = async () => {
+    const missing = getMissingFields();
+    if (missing.length > 0) {
+      validateStep3();
+      focusFirstMissing(missing);
+      return;
+    }
     setIsSubmitting(true);
     setError('');
 
     try {
-      const res = await fetch('/api/auth/signup', {
+      const postSignup = (username: string) => fetch('/api/auth/signup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           role: form.role,
           full_name: form.full_name,
           email: form.email,
-          username: form.username,
+          username,
           password: form.password,
           phone: form.phone || undefined,
           restaurant_name: form.restaurant_name || undefined,
@@ -662,10 +731,22 @@ const SignupPage: React.FC = () => {
         })
       });
 
-      const result = await res.json();
+      let res = await postSignup(form.username);
+      let result = await res.json();
+      const errorText = () => result.error?.message || result.message || '';
+      // 자동으로 채운 아이디(info·admin 등)가 이미 있으면 숫자를 붙여 한 번 더 — 손님이 고른 아이디면 그대로 알린다
+      if (!res.ok && /username/i.test(errorText())) {
+        if (usernameTouchedRef.current) {
+          setStep(2);
+        } else {
+          const retry = `${form.username.slice(0, 25)}_${Math.floor(1000 + Math.random() * 9000)}`;
+          res = await postSignup(retry);
+          result = await res.json();
+        }
+      }
 
       if (!res.ok) {
-        throw new Error(result.error?.message || result.message || t('landing:signupPage.signupFailed'));
+        throw new Error(errorText() || t('landing:signupPage.signupFailed'));
       }
 
       clearDraft();
@@ -678,31 +759,20 @@ const SignupPage: React.FC = () => {
         has_referral: !!form.referral_code?.trim(),
       });
 
-      // Email verification required — show confirmation instead of auto-login
-      if (result.data?.email_verification_required) {
-        setSignupComplete(true);
-        setVerificationEmail(result.data.email || form.email);
-        return;
+      // 가입하면 바로 들어간다 (2026-12-23 Fable 설계 A1) — 기존 로그인을 그대로 부른다. 메일 인증은 로그인을 막지 않는다
+      // (2026-06-01 Irene). 어떤 이유로든 로그인이 안 되면 «메일 확인» 안내 화면으로.
+      signupLangRef.current = (i18n.language || '').slice(0, 2);
+      setEntering(true);
+      let loggedIn = false;
+      try {
+        loggedIn = await login(form.email, form.password);
+      } catch (e) {
+        console.error('Auto login after signup failed:', e);
       }
-
-      // Fallback: auto-login if token returned (for backward compat)
-      if (result.data?.token) {
-        setAuthToken(result.data.token);
-        const user = result.data.user;
-        if (user.role === 'Restaurant Admin' && user.restaurant_id) {
-          navigate(`/restaurant/${user.restaurant_id}/dashboard`, { replace: true });
-        } else if (user.role === 'Brand General') {
-          navigate('/pos/brand/general/dashboard', { replace: true });
-        } else if (user.role === 'Foodcourt General') {
-          navigate('/pos/foodcourt/general/dashboard', { replace: true });
-        } else if (user.role === 'Restaurant Owner') {
-          navigate('/pos/owner/dashboard', { replace: true });
-        } else if (user.role === 'Supplier Admin') {
-          navigate('/pos/supplier/dashboard', { replace: true });
-        } else {
-          navigate('/pos', { replace: true });
-        }
-        window.location.reload();
+      if (!loggedIn) {
+        setVerificationEmail(result.data?.email || form.email);
+        setSignupComplete(true);
+        setEntering(false);
       }
     } catch (err: any) {
       setError(err.message || t('landing:signupPage.somethingWentWrong'));
@@ -722,6 +792,7 @@ const SignupPage: React.FC = () => {
     return 0;
   };
 
+  const isFreePlan = selectedPlan?.name === 'buyer_free';
   const currencyInfo = getCurrencyInfo(selectedCurrency);
 
   const formatPrice = (price: number) => {
@@ -764,6 +835,14 @@ const SignupPage: React.FC = () => {
     <StepContent>
       <StepTitle>{t('landing:signupPage.accountInformation')}</StepTitle>
       <StepDescription>{t('landing:signupPage.createYourLoginCredentials')}</StepDescription>
+      {invitationStatus !== 'valid' && form.role && (
+        <AccountTypeLine>
+          <span>{t('landing:signupPage.signingUpAs')} <strong>{t(ROLE_CONFIG[form.role as AccountRole].titleKey)}</strong></span>
+          <a href="#account-type" onClick={e => { e.preventDefault(); setError(''); setFieldErrors({}); setStep(1); }}>
+            {t('landing:signupPage.changeAccountType')}
+          </a>
+        </AccountTypeLine>
+      )}
       <FormGrid>
         <FormGroup>
           <FormLabel required>{t('landing:signupPage.fullName')}</FormLabel>
@@ -810,7 +889,9 @@ const SignupPage: React.FC = () => {
             placeholder={t('landing:signupPage.phUsername')}
             hasError={!!fieldErrors.username}
           />
-          {fieldErrors.username && <FieldError>{fieldErrors.username}</FieldError>}
+          {fieldErrors.username
+            ? <FieldError>{fieldErrors.username}</FieldError>
+            : <RefHelpText>{t('landing:signupPage.usernameHint')}</RefHelpText>}
         </FormGroup>
 
         <FormGroup>
@@ -1077,7 +1158,7 @@ const SignupPage: React.FC = () => {
           </PlanTrialHint>
         )}
         {form.plan_id !== filteredPlans.find(p => p.name === 'buyer_free')?.id && (
-          <PlanTrialHint>{t('landing:signupPage.allPlansIncludeA7dayFreeTrialNoPaymentRequired')}</PlanTrialHint>
+          <PlanTrialHint>{t('landing:signupPage.allPlansIncludeA7dayFreeTrialNoPaymentRequired')} {t('landing:signupPage.changePlanAnytime')}</PlanTrialHint>
         )}
         {!form.plan_id && (
           <PlanHint>{t('landing:signupPage.choosePlanHint')}</PlanHint>
@@ -1167,100 +1248,35 @@ const SignupPage: React.FC = () => {
             );
           })}
         </PlanGrid>
-      </StepContent>
-    );
-  };
 
-  const renderStep4 = () => {
-    const role = form.role as AccountRole;
-    const price = selectedPlan
-      ? getPlanPrice(selectedPlan, form.billing_cycle === 'annual' ? 'annual' : 'monthly')
-      : 0;
-
-    return (
-      <StepContent>
-        <StepTitle>{t('landing:signupPage.reviewConfirm')}</StepTitle>
-        <StepDescription>{t('landing:signupPage.checkYourDetailsBeforeCreatingYourAccount')}</StepDescription>
-
-        <ReviewSection>
-          <ReviewGroup>
-            <ReviewLabel>{t('landing:signupPage.accountType')}</ReviewLabel>
-            <ReviewValue>{ROLE_CONFIG[role] ? t(ROLE_CONFIG[role].titleKey) : ''}</ReviewValue>
-          </ReviewGroup>
-
-          <ReviewDivider />
-
-          <ReviewGroup>
-            <ReviewLabel>{t('landing:signupPage.fullName')}</ReviewLabel>
-            <ReviewValue>{form.full_name}</ReviewValue>
-          </ReviewGroup>
-          <ReviewGroup>
-            <ReviewLabel>{t('landing:signupPage.email')}</ReviewLabel>
-            <ReviewValue>{form.email}</ReviewValue>
-          </ReviewGroup>
-          <ReviewGroup>
-            <ReviewLabel>{t('landing:signupPage.username')}</ReviewLabel>
-            <ReviewValue>{form.username}</ReviewValue>
-          </ReviewGroup>
-
-          <ReviewDivider />
-
-          {role === 'Restaurant Admin' && (
-            <ReviewGroup>
-              <ReviewLabel>{t('landing:signupPage.restaurant')}</ReviewLabel>
-              <ReviewValue>{form.restaurant_name}</ReviewValue>
-            </ReviewGroup>
-          )}
-          {role === 'Brand General' && (
-            <ReviewGroup>
-              <ReviewLabel>{t('landing:signupPage.brand')}</ReviewLabel>
-              <ReviewValue>{form.brand_name}</ReviewValue>
-            </ReviewGroup>
-          )}
-          {role === 'Foodcourt General' && (
-            <ReviewGroup>
-              <ReviewLabel>{t('landing:signupPage.foodCourt')}</ReviewLabel>
-              <ReviewValue>{form.foodcourt_name}</ReviewValue>
-            </ReviewGroup>
-          )}
-          {role === 'Restaurant Owner' && form.company_name && (
-            <ReviewGroup>
-              <ReviewLabel>{t('landing:signupPage.company')}</ReviewLabel>
-              <ReviewValue>{form.company_name}</ReviewValue>
-            </ReviewGroup>
-          )}
-          {role === 'Supplier Admin' && (
-            <ReviewGroup>
-              <ReviewLabel>{t('landing:signupPage.supplier')}</ReviewLabel>
-              <ReviewValue>{form.supplier_name}</ReviewValue>
-            </ReviewGroup>
-          )}
-
-          <ReviewDivider />
-
-          <ReviewGroup>
-            <ReviewLabel>{t('landing:signupPage.plan')}</ReviewLabel>
-            <ReviewValue>{selectedPlan?.display_name || selectedPlan?.name}</ReviewValue>
-          </ReviewGroup>
-          <ReviewGroup>
-            <ReviewLabel>{t('landing:signupPage.billing')}</ReviewLabel>
-            <ReviewValue>{form.billing_cycle === 'annual' ? t('landing:signupPage.annual') : t('landing:signupPage.monthly')}</ReviewValue>
-          </ReviewGroup>
-          <ReviewGroup>
-            <ReviewLabel>{t('landing:signupPage.price')}</ReviewLabel>
-            <ReviewValue highlight>{formatPrice(price)}{form.billing_cycle === 'annual' ? t('landing:signupPage.perYear') : t('landing:signupPage.perMonth')}</ReviewValue>
-          </ReviewGroup>
-        </ReviewSection>
-
-        <TrialBadge>
-          {t('landing:signupPage.trialIncludedNoPayment')}
-        </TrialBadge>
+        {selectedPlan && (
+          <TrialBadge>
+            <strong>{selectedPlan.display_name || selectedPlan.name}</strong>
+            {!isFreePlan && ` · ${formatPrice(getPlanPrice(selectedPlan, form.billing_cycle))}${form.billing_cycle === 'annual' ? t('landing:signupPage.perYear') : t('landing:signupPage.perMonth')}`}
+            {' — '}
+            {isFreePlan ? t('landing:signupPage.freePlanSummary') : t('landing:signupPage.trialIncludedNoPayment')}
+          </TrialBadge>
+        )}
       </StepContent>
     );
   };
 
   // ─── Main Render ─────────────────────────────────────────────
-  // 회원가입 완료 → 이메일 인증 안내
+  if (entering) {
+    return (
+      <LandingLayout>
+        <SignupSeo />
+        <ContentSection>
+          <SignupCard role="status" aria-live="polite" style={{ textAlign: 'center', maxWidth: 520 }}>
+            <StepTitle>{t('landing:signupPage.enteringTitle')}</StepTitle>
+            <StepDescription>{t('landing:signupPage.enteringBody')}</StepDescription>
+          </SignupCard>
+        </ContentSection>
+      </LandingLayout>
+    );
+  }
+
+  // 가입은 됐는데 바로 로그인이 안 됐을 때 → 이메일 인증 안내
   if (signupComplete) {
     return (
       <LandingLayout>
@@ -1297,9 +1313,7 @@ const SignupPage: React.FC = () => {
   if (user) {
     return (
       <LandingLayout>
-        <Helmet>
-          <title>{t('landing:signupPage.signUpPurplehere')}</title>
-        </Helmet>
+        <SignupSeo />
         <ContentSection>
           <SignupCard style={{ textAlign: 'center', maxWidth: 520 }}>
             <h2 style={{ fontSize: 22, color: '#0A2540', margin: '8px 0 12px' }}>
@@ -1335,10 +1349,7 @@ const SignupPage: React.FC = () => {
 
   return (
     <LandingLayout>
-      <Helmet>
-        <title>{t('landing:signupPage.signUpPurplehere')}</title>
-        <meta name="description" content="Create your PurpleHere POS account. Start with a 7-day free trial." />
-      </Helmet>
+      <SignupSeo />
 
       <HeroSection>
         <HeroTitle>{t('landing:signupPage.createYourAccount')}</HeroTitle>
@@ -1383,16 +1394,16 @@ const SignupPage: React.FC = () => {
 
           {/* Progress bar */}
           <ProgressBar>
-            {[1, 2, 3, 4].map(s => (
+            {[1, 2, 3].map(s => (
               <ProgressStep key={s} active={step >= s} current={step === s}>
                 <ProgressDot active={step >= s} current={step === s}>{step > s ? '✓' : s}</ProgressDot>
                 <ProgressLabel active={step >= s}>
-                  {s === 1 ? t('landing:signupPage.stepType') : s === 2 ? t('landing:signupPage.stepAccount') : s === 3 ? t('landing:signupPage.stepBusiness') : t('landing:signupPage.stepReview')}
+                  {s === 1 ? t('landing:signupPage.stepType') : s === 2 ? t('landing:signupPage.stepAccount') : t('landing:signupPage.stepBusiness')}
                 </ProgressLabel>
               </ProgressStep>
             ))}
             <ProgressLine>
-              <ProgressFill style={{ width: `${((step - 1) / 3) * 100}%` }} />
+              <ProgressFill style={{ width: `${((step - 1) / (LAST_STEP - 1)) * 100}%` }} />
             </ProgressLine>
           </ProgressBar>
 
@@ -1403,7 +1414,6 @@ const SignupPage: React.FC = () => {
           {step === 1 && renderStep1()}
           {step === 2 && renderStep2()}
           {step === 3 && renderStep3()}
-          {step === 4 && renderStep4()}
 
           {/* Navigation */}
           <ButtonRow>
@@ -1411,35 +1421,37 @@ const SignupPage: React.FC = () => {
               <BackButton onClick={handleBack} disabled={isSubmitting}>{t('landing:signupPage.back')}</BackButton>
             )}
             <ButtonSpacer />
-            {step < 4 ? (
-              <ButtonAndHint>
+            <ButtonAndHint>
+              {step < LAST_STEP ? (
                 <NextButton onClick={handleNext} $dim={!isStepComplete()}>
                   {t('landing:signupPage.continue')}
                 </NextButton>
-                {(() => {
-                  const missing = getMissingFields();
-                  if (missing.length === 0) {
-                    return (
-                      <HintRow $ready={true}>
-                        <HintCheck />{t('landing:signupPage.readyToContinue')}
-                      </HintRow>
-                    );
-                  }
-                  return (
-                    <HintRow $ready={false}>
-                      <HintLead>{t('landing:signupPage.stillNeeded')}:</HintLead>
-                      {missing.map(m => (
-                        <HintChip key={m.name}>{m.label}</HintChip>
-                      ))}
+              ) : (
+                <SubmitButton onClick={handleSubmit} disabled={isSubmitting}>
+                  {isSubmitting
+                    ? t('landing:signupPage.creatingAccount')
+                    : isFreePlan ? t('landing:signupPage.createFreeAccount') : t('landing:signupPage.startFreeTrialCta')}
+                </SubmitButton>
+              )}
+              {(() => {
+                const missing = getMissingFields();
+                if (missing.length === 0) {
+                  return step < LAST_STEP ? (
+                    <HintRow $ready={true}>
+                      <HintCheck />{t('landing:signupPage.readyToContinue')}
                     </HintRow>
-                  );
-                })()}
-              </ButtonAndHint>
-            ) : (
-              <SubmitButton onClick={handleSubmit} disabled={isSubmitting}>
-                {isSubmitting ? t('landing:signupPage.creatingAccount') : t('landing:signupPage.createAccountAndStartTrial')}
-              </SubmitButton>
-            )}
+                  ) : null;
+                }
+                return (
+                  <HintRow $ready={false}>
+                    <HintLead>{t('landing:signupPage.stillNeeded')}:</HintLead>
+                    {missing.map(m => (
+                      <HintChip key={m.name}>{m.label}</HintChip>
+                    ))}
+                  </HintRow>
+                );
+              })()}
+            </ButtonAndHint>
           </ButtonRow>
 
           <LoginLink>
@@ -2077,37 +2089,17 @@ const PlanSelected = styled.div`
   color: #635BFF;
 `;
 
-// ─── Step 4: Review ────────────────────────────────────────────
+// ─── Account type line · trial summary ─────────────────────────
 
-const ReviewSection = styled.div`
-  background: #F1F4F8;
-  border-radius: 12px;
-  padding: 24px;
-  border: 1px solid #C7CED6;
-`;
-
-const ReviewGroup = styled.div`
+const AccountTypeLine = styled.div`
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 8px 0;
-`;
-
-const ReviewLabel = styled.div`
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: -8px 0 20px;
   font-size: 14px;
   color: #4B5563;
-`;
 
-const ReviewValue = styled.div<{ highlight?: boolean }>`
-  font-size: 14px;
-  font-weight: 600;
-  color: ${({ highlight }) => highlight ? '#635BFF' : '#0A2540'};
-`;
-
-const ReviewDivider = styled.div`
-  height: 1px;
-  background: #C7CED6;
-  margin: 4px 0;
+  a { color: #635BFF; font-weight: 600; }
 `;
 
 const TrialBadge = styled.div`
@@ -2168,6 +2160,11 @@ const ButtonRow = styled.div`
   display: flex;
   align-items: center;
   gap: 12px;
+  /* 폰: 가입·계속 단추를 위에 한 줄 폭으로, 뒤로는 아래로(말레이어 문구가 나란히는 안 들어감) */
+  @media (max-width: 640px) {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
 `;
 
 const ButtonAndHint = styled.div`
@@ -2185,6 +2182,7 @@ const ButtonAndHint = styled.div`
 
 const ButtonSpacer = styled.div`
   flex: 1;
+  @media (max-width: 640px) { display: none; }
 `;
 
 const BackButton = styled.button`
@@ -2225,6 +2223,7 @@ const NextButton = styled.button<{ $dim?: boolean }>`
 
 const SubmitButton = styled.button`
   padding: 14px 32px;
+  @media (max-width: 640px) { padding: 14px 12px; }
   border: none;
   border-radius: 8px;
   background: #635BFF;

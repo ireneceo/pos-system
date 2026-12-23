@@ -1,0 +1,222 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 생성: dev-backend/scripts/generate-rss.js — 손으로 고치지 말 것 -->
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>PurpleHere — Blog and product news</title>
+    <link>https://purplehere.com/blog</link>
+    <atom:link href="https://purplehere.com/rss.xml" rel="self" type="application/rss+xml"/>
+    <description>PurpleHere is a cloud POS and restaurant management platform from Malaysia for restaurants, multi-outlet brands and franchises, food court operators, restaurant owners and food suppliers.</description>
+    <language>en</language>
+    <lastBuildDate>Sun, 11 Oct 2026 14:59:52 GMT</lastBuildDate>
+    <item>
+      <title>PurpleHere POS v3.110 Update</title>
+      <link>https://purplehere.com/news/release-v3.110</link>
+      <guid isPermaLink="true">https://purplehere.com/news/release-v3.110</guid>
+      <pubDate>Sun, 11 Oct 2026 14:59:52 GMT</pubDate>
+      <description>What's New Kiosk Full-screen kiosk layout: bigger menu and buttons, no side margins, with Home and Back at the top Faster checkout: on landscape tablets the cart, total, payment methods and Pay button</description>
+    </item>
+    <item>
+      <title>PurpleHere POS v3.109 Update</title>
+      <link>https://purplehere.com/news/release-v3.109</link>
+      <guid isPermaLink="true">https://purplehere.com/news/release-v3.109</guid>
+      <pubDate>Thu, 08 Oct 2026 01:05:07 GMT</pubDate>
+      <description>What's New Self-order kiosk with card terminal Turn any in-store tablet into a self-order kiosk: switch on Settings › Kiosk, then register the tablet with one tap. Only registered tablets act as kiosk</description>
+    </item>
+    <item>
+      <title>PurpleHere POS v3.108 Update</title>
+      <link>https://purplehere.com/news/release-v3.108</link>
+      <guid isPermaLink="true">https://purplehere.com/news/release-v3.108</guid>
+      <pubDate>Mon, 05 Oct 2026 23:54:07 GMT</pubDate>
+      <description>What's New Card terminal integration (GHL): send the amount from the POS to the card terminal and record the approval automatically. Safety guards prevent recording a card payment without an approval,</description>
+    </item>
+    <item>
+      <title>PurpleHere POS v3.107 Update</title>
+      <link>https://purplehere.com/news/release-v3.107</link>
+      <guid isPermaLink="true">https://purplehere.com/news/release-v3.107</guid>
+      <pubDate>Fri, 02 Oct 2026 03:42:01 GMT</pubDate>
+      <description>What's New Sellers can now pick any product they distributed to a store when editing an incoming order, even if the store has not added it to its own list yet, including service products. It works the</description>
+    </item>
+    <item>
+      <title>PurpleHere POS v3.106 Update</title>
+      <link>https://purplehere.com/news/release-v3.106</link>
+      <guid isPermaLink="true">https://purplehere.com/news/release-v3.106</guid>
+      <pubDate>Fri, 02 Oct 2026 02:32:06 GMT</pubDate>
+      <description>What's New Correct a paid purchase order by its total: when a cash purchase order from an external supplier has already been paid, you can now confirm the real invoice total in Cost Reconciliation wit</description>
+    </item>
+    <item>
+      <title>PurpleHere POS v3.105 Update</title>
+      <link>https://purplehere.com/news/release-v3.105</link>
+      <guid isPermaLink="true">https://purplehere.com/news/release-v3.105</guid>
+      <pubDate>Wed, 30 Sep 2026 13:43:17 GMT</pubDate>
+      <description>What's New Cash Management — reason required to delete: deleting a cash in/out entry now asks for a reason, and who deleted what and why is kept in the activity history. Purchase order payments in Cas</description>
+    </item>
+    <item>
+      <title>PurpleHere POS v3.104 Update</title>
+      <link>https://purplehere.com/news/release-v3.104</link>
+      <guid isPermaLink="true">https://purplehere.com/news/release-v3.104</guid>
+      <pubDate>Wed, 30 Sep 2026 00:33:37 GMT</pubDate>
+      <description>Monthly Statements (SOA) Restaurants on monthly billing now pay once through the monthly statement. Individual invoices show "Pay via SOA" instead of a Pay button. Downloading a statement now gives on</description>
+    </item>
+    <item>
+      <title>PurpleHere POS v3.103 Update</title>
+      <link>https://purplehere.com/news/release-v3.103</link>
+      <guid isPermaLink="true">https://purplehere.com/news/release-v3.103</guid>
+      <pubDate>Sat, 26 Sep 2026 01:10:03 GMT</pubDate>
+      <description>What's New One login, more places — including Owner: an administrator can now give an existing account the Owner role for a store. The account's "Choose where to work" screen shows an Owner card, so t</description>
+    </item>
+    <item>
+      <title>PurpleHere POS v3.102 Update</title>
+      <link>https://purplehere.com/news/release-v3.102</link>
+      <guid isPermaLink="true">https://purplehere.com/news/release-v3.102</guid>
+      <pubDate>Fri, 25 Sep 2026 00:46:32 GMT</pubDate>
+      <description>What's New Invoice check remembers item names much better When you match a line on a supplier invoice to one of your items, PurpleHere remembers that name for the next invoice. It now recognises the n</description>
+    </item>
+    <item>
+      <title>PurpleHere POS v3.100 Update</title>
+      <link>https://purplehere.com/news/release-v3.100</link>
+      <guid isPermaLink="true">https://purplehere.com/news/release-v3.100</guid>
+      <pubDate>Thu, 24 Sep 2026 13:27:32 GMT</pubDate>
+      <description>What's New Sellers can now edit incoming orders When a buyer orders the wrong item, you no longer have to reject the whole order. Open the order and choose Edit items to change a quantity, swap in a d</description>
+    </item>
+    <item>
+      <title>PurpleHere POS v3.87 Update</title>
+      <link>https://purplehere.com/news/release-v3.87</link>
+      <guid isPermaLink="true">https://purplehere.com/news/release-v3.87</guid>
+      <pubDate>Thu, 17 Sep 2026 02:16:32 GMT</pubDate>
+      <description>What's New One word for delivery, everywhere Purchase orders used three different words for the same step — Shipped, Dispatched and Delivered. From this release there is only one: When the seller send</description>
+    </item>
+    <item>
+      <title>PurpleHere POS v3.86 Update</title>
+      <link>https://purplehere.com/news/release-v3.86</link>
+      <guid isPermaLink="true">https://purplehere.com/news/release-v3.86</guid>
+      <pubDate>Tue, 08 Sep 2026 22:07:34 GMT</pubDate>
+      <description>What's New Page headers no longer get cut off on tablets On a tablet held upright, the title bar at the top of the screen used to clip whatever did not fit — the plan badge, the remaining-days label,</description>
+    </item>
+    <item>
+      <title>PurpleHere POS v3.85 Update</title>
+      <link>https://purplehere.com/news/release-v3.85</link>
+      <guid isPermaLink="true">https://purplehere.com/news/release-v3.85</guid>
+      <pubDate>Mon, 07 Sep 2026 15:50:00 GMT</pubDate>
+      <description>What's New Brand Revenue Report The Reports screen for brand owners now shows your own revenue instead of restaurant order figures. Revenue is grouped into three streams: Product sales — what your res</description>
+    </item>
+    <item>
+      <title>PurpleHere POS v3.81 Update</title>
+      <link>https://purplehere.com/news/release-v3.81</link>
+      <guid isPermaLink="true">https://purplehere.com/news/release-v3.81</guid>
+      <pubDate>Fri, 04 Sep 2026 00:32:52 GMT</pubDate>
+      <description>What's New Contact support from anywhere A Contact Support button now sits at the bottom of the sidebar on every screen, taking you straight to the inquiry page for your role. It is available on every</description>
+    </item>
+    <item>
+      <title>PurpleHere POS v3.79 Update</title>
+      <link>https://purplehere.com/news/release-v3.79</link>
+      <guid isPermaLink="true">https://purplehere.com/news/release-v3.79</guid>
+      <pubDate>Fri, 28 Aug 2026 17:39:15 GMT</pubDate>
+      <description>Bulk Link — set up stock, suppliers and products in one pass Until now, connecting a stock item to a supplier product meant doing it one row at a time. For a kitchen with hundreds of items that was a</description>
+    </item>
+    <item>
+      <title>PurpleHere POS v3.74 Update</title>
+      <link>https://purplehere.com/news/release-v3.74</link>
+      <guid isPermaLink="true">https://purplehere.com/news/release-v3.74</guid>
+      <pubDate>Thu, 20 Aug 2026 12:53:24 GMT</pubDate>
+      <description>What's New Bank transfer confirmation is fixed On the Live Orders screen, the Confirm Payment button for customer-submitted bank transfer proof was not responding at all. Tapping it did nothing — no r</description>
+    </item>
+    <item>
+      <title>PurpleHere POS v3.73 Update</title>
+      <link>https://purplehere.com/news/release-v3.73</link>
+      <guid isPermaLink="true">https://purplehere.com/news/release-v3.73</guid>
+      <pubDate>Fri, 31 Jul 2026 22:02:42 GMT</pubDate>
+      <description>What's New Payment time is now recorded Until now, completing a payment stored only the fact that it happened — never when the money was received. Every payment now records its time, amount, and the s</description>
+    </item>
+    <item>
+      <title>PurpleHere POS v3.71 Update</title>
+      <link>https://purplehere.com/news/release-v3.71</link>
+      <guid isPermaLink="true">https://purplehere.com/news/release-v3.71</guid>
+      <pubDate>Mon, 27 Jul 2026 00:05:36 GMT</pubDate>
+      <description>What's New Stronger protection for your store's data Other stores can no longer see your information. Previously, any logged-in account could look up another store's payment settings, printer settings</description>
+    </item>
+    <item>
+      <title>PurpleHere POS v3.70 Update</title>
+      <link>https://purplehere.com/news/release-v3.70</link>
+      <guid isPermaLink="true">https://purplehere.com/news/release-v3.70</guid>
+      <pubDate>Fri, 24 Jul 2026 21:44:20 GMT</pubDate>
+      <description>What's New Kitchen tickets for long-open tables If a table stayed open for more than a day, adding new items could silently skip the kitchen ticket for that round. Purple POS now decides by when print</description>
+    </item>
+    <item>
+      <title>PurpleHere POS v3.69 Update</title>
+      <link>https://purplehere.com/news/release-v3.69</link>
+      <guid isPermaLink="true">https://purplehere.com/news/release-v3.69</guid>
+      <pubDate>Thu, 16 Jul 2026 21:15:22 GMT</pubDate>
+      <description>What's New Printer Self-Check &amp; Remote Support One-tap printer self-check in Settings &gt; Printer. It checks your devices, printers and settings at once, then shows what's wrong, why, and how to</description>
+    </item>
+    <item>
+      <title>PurpleHere POS v3.68 Update</title>
+      <link>https://purplehere.com/news/release-v3.68</link>
+      <guid isPermaLink="true">https://purplehere.com/news/release-v3.68</guid>
+      <pubDate>Sun, 12 Jul 2026 01:26:02 GMT</pubDate>
+      <description>Reports and Subscriptions: Accuracy Overhaul This release focuses on one thing: every number you see is now the real number from your data. Reports show real data Manager dashboards and Owner / Foodco</description>
+    </item>
+    <item>
+      <title>PurpleHere POS v3.67 Update</title>
+      <link>https://purplehere.com/news/release-v3.67</link>
+      <guid isPermaLink="true">https://purplehere.com/news/release-v3.67</guid>
+      <pubDate>Mon, 06 Jul 2026 22:36:27 GMT</pubDate>
+      <description>What's New No more accidental double orders on mobile When a customer orders from their phone, the same order will never be created twice — even on a slow connection or a double tap. Each cart is now</description>
+    </item>
+    <item>
+      <title>PurpleHere POS v3.64 Update</title>
+      <link>https://purplehere.com/news/release-v3.64</link>
+      <guid isPermaLink="true">https://purplehere.com/news/release-v3.64</guid>
+      <pubDate>Mon, 29 Jun 2026 04:38:40 GMT</pubDate>
+      <description>What's New in v3.64 Staff Meals When taking a staff meal, you can now enter a staff name for each item (with autocomplete from names you've used before). New Staff Meal Settlement receipt that gathers</description>
+    </item>
+    <item>
+      <title>PurpleHere POS v3.63 Update</title>
+      <link>https://purplehere.com/news/release-v3.63</link>
+      <guid isPermaLink="true">https://purplehere.com/news/release-v3.63</guid>
+      <pubDate>Sat, 27 Jun 2026 14:21:35 GMT</pubDate>
+      <description>What's New Smoother mobile ordering — after you add an item, you're taken straight back to the menu, with a new "View cart" bar at the bottom showing your items and total. It's always clear what's in</description>
+    </item>
+    <item>
+      <title>PurpleHere POS v3.62 Update</title>
+      <link>https://purplehere.com/news/release-v3.62</link>
+      <guid isPermaLink="true">https://purplehere.com/news/release-v3.62</guid>
+      <pubDate>Tue, 23 Jun 2026 20:57:32 GMT</pubDate>
+      <description>What's New in v3.62 Cash Drawer Opening Mode — Choose whether each shift starts with the previous closing cash (carry over) or a fixed daily amount, under Settings → Operations. With "Fixed", every sh</description>
+    </item>
+    <item>
+      <title>PurpleHere POS v3.61 Update</title>
+      <link>https://purplehere.com/news/release-v3.61</link>
+      <guid isPermaLink="true">https://purplehere.com/news/release-v3.61</guid>
+      <pubDate>Tue, 23 Jun 2026 04:58:29 GMT</pubDate>
+      <description>What's New Purchase orders: items going to the same supplier now combine into a single PO instead of piling up as separate orders. Review pending POs, remove individual items, or discard an order — an</description>
+    </item>
+    <item>
+      <title>PurpleHere POS v3.60 Update</title>
+      <link>https://purplehere.com/news/release-v3.60</link>
+      <guid isPermaLink="true">https://purplehere.com/news/release-v3.60</guid>
+      <pubDate>Sun, 21 Jun 2026 00:03:24 GMT</pubDate>
+      <description>What's New Staff PIN login: staff sign in on a shared terminal with just a PIN on an on-screen keypad — no email or username. The terminal remembers your store, and repeated wrong PINs are throttled.</description>
+    </item>
+    <item>
+      <title>PurpleHere POS v3.59 Update</title>
+      <link>https://purplehere.com/news/release-v3.59</link>
+      <guid isPermaLink="true">https://purplehere.com/news/release-v3.59</guid>
+      <pubDate>Fri, 19 Jun 2026 15:12:17 GMT</pubDate>
+      <description>What's New Business Hours &amp; Last Order — Set opening hours per day and a last-order time. Mobile customers can order only during opening hours; after last order, ordering pauses with a clear "clos</description>
+    </item>
+    <item>
+      <title>PurpleHere POS v3.58 Update</title>
+      <link>https://purplehere.com/news/release-v3.58</link>
+      <guid isPermaLink="true">https://purplehere.com/news/release-v3.58</guid>
+      <pubDate>Thu, 18 Jun 2026 09:38:25 GMT</pubDate>
+      <description>What's New Drag to reorder brand menus — In Brand menu management, switch the sort to "Menu order" and drag each menu card by its handle to set the order. It saves instantly. The old hidden arrow cont</description>
+    </item>
+    <item>
+      <title>PurpleHere POS v3.57 Update</title>
+      <link>https://purplehere.com/news/release-v3.57</link>
+      <guid isPermaLink="true">https://purplehere.com/news/release-v3.57</guid>
+      <pubDate>Mon, 15 Jun 2026 14:15:46 GMT</pubDate>
+      <description>What's New Brand Menu Scope — choose which restaurants get each menu Head office can now decide, per menu, whether it applies to all restaurants or only selected ones. Trial a new dish at a flagship/d</description>
+    </item>
+  </channel>
+</rss>

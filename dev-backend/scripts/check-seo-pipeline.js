@@ -10,6 +10,7 @@
  *           ② seoPages.js title·description = 그 페이지 SEOHead 의 title·description
  *           ③ robots.txt 모든 User-agent 묶음이 같은 차단 목록 · Sitemap 줄
  *           ④ llms.txt·llms-full.txt 있음 · 개발 주소(dev.purplehere.com) 없음
+ *           ⑤ rss.xml 글 있음·index.html 이 가리킴 · IndexNow 열쇠 파일 · 정의 한 문장이 화면·llms 에서 같음 · /security 문구
  *   B 실호출(개발 백엔드 /seo-html) — 각 랜딩: 200 · canonical 1개 · JSON-LD 전부 파싱 · /logo.png 없음 · og:image 절대주소
  *           본문 글자 수 하한(홈·기능·요금·FAQ·About) · /faq FAQPage 질문 ≥ 10 · 홈 Organization+SoftwareApplication · /pricing Offer ≥ 1
  *   백엔드에 못 붙으면 **실패**(건너뛰고 통과 금지 — 판정 기계 고장 = 통과 아님).
@@ -17,8 +18,8 @@
  */
 const fs = require('fs');
 const path = require('path');
-const { STATIC_PAGES, SITE } = require('../config/seoPages');
-const { FEATURE_TABS } = require('../utils/seoLandingBody');
+const { STATIC_PAGES, SITE, SITE_DEFINITION, SITE_NAMES, INDEXNOW_KEY } = require('../config/seoPages');
+const { FEATURE_TABS, SECURITY_ITEMS } = require('../utils/seoLandingBody');
 
 const REPO = path.resolve(__dirname, '../..');
 const FE = path.join(REPO, 'dev-frontend');
@@ -70,8 +71,21 @@ for (const f of ['llms.txt', 'llms-full.txt']) {
   ok(s.length > 2000 && !s.includes('dev.purplehere.com'), `${f}: 있음(${s.length}자) · 개발 주소 없음`);
 }
 
+// ── A ⑤ RSS · IndexNow · 정의 한 문장 · 보안 페이지
+const read = (rel) => { const p = path.join(FE, rel); return fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : ''; };
+const rss = read('public/rss.xml');
+ok((rss.match(/<item>/g) || []).length >= 5 && !rss.includes('dev.purplehere.com'), `rss.xml: 글 ${(rss.match(/<item>/g) || []).length}개 · 개발 주소 없음`);
+ok(/type="application\/rss\+xml"[^>]*rss\.xml|rss\.xml[^>]*type="application\/rss\+xml"/.test(read('public/index.html')), 'index.html: RSS 링크');
+ok(read(`public/${INDEXNOW_KEY}.txt`).trim() === INDEXNOW_KEY, 'IndexNow 열쇠 파일 = 설정값');
+const headSrc = read('src/components/Common/SEOHead.tsx');
+ok(headSrc.includes(SITE_DEFINITION) && SITE_NAMES.every((n) => headSrc.includes(`'${n}'`)), '정의 한 문장·이름 목록: 화면 SEOHead = seoPages.js');
+ok(read('public/llms.txt').includes(SITE_DEFINITION), '정의 한 문장: llms.txt');
+const secMissing = SECURITY_ITEMS.filter((k) => !L[`securityPage.${k}.title`] || !L[`securityPage.${k}.body`]);
+const secScreen = [...(read('src/pages/Landing/SecurityPage.tsx').match(/SECURITY_ITEMS = \[([^\]]*)\]/) || ['', ''])[1].matchAll(/'(\w+)'/g)].map((m) => m[1]);
+ok(!secMissing.length && secScreen.join() === SECURITY_ITEMS.join(), `보안 페이지: 항목 ${SECURITY_ITEMS.length} 화면 = 크롤러${secMissing.length ? ` · 글 없음 ${secMissing}` : ''}`);
+
 // ── B 실호출
-const MIN_TEXT = { '/': 1500, '/features': 8000, '/pricing': 1200, '/faq': 6000, '/about': 2000 };
+const MIN_TEXT = { '/': 1500, '/features': 8000, '/pricing': 1200, '/faq': 6000, '/about': 2000, '/signup': 600, '/security': 1200 };
 const textOf = (html) => {
   const m = html.match(/<div id="root">([\s\S]*)<\/div>\s*<\/body>/);
   return (m ? m[1] : '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -103,7 +117,14 @@ const textOf = (html) => {
       [/^https:\/\//.test(og), `og:image 절대주소(${og || '없음'})`],
       [text.length >= (MIN_TEXT[p.loc] || 80), `본문 ${text.length}자 ≥ ${MIN_TEXT[p.loc] || 80}`],
     ];
-    if (p.loc === '/') checks.push([types.includes('Organization') && types.includes('SoftwareApplication'), `홈 구조화 ${types.join(',')}`]);
+    if (p.loc === '/') {
+      const org = parsed.find((o) => o['@type'] === 'Organization');
+      const names = org ? [org.name, ...(org.alternateName || [])] : [];
+      checks.push([org && org.description === SITE_DEFINITION && SITE_NAMES.every((n) => names.includes(n)), `회사 정보 이름 ${names.join('/')} · 정의 문장`]);
+      checks.push([types.includes('Organization') && types.includes('SoftwareApplication'), `홈 구조화 ${types.join(',')}`]);
+    }
+    const wantType = { '/about': 'AboutPage', '/contact': 'ContactPage', '/demo': 'WebPage', '/security': 'WebPage', '/signup': 'WebPage', '/packages': 'ItemList' }[p.loc];
+    if (wantType) checks.push([types.includes(wantType), `구조화 ${types.join(',')} (${wantType} 필요)`]);
     if (p.loc === '/faq') {
       const faq = parsed.find((o) => o['@type'] === 'FAQPage');
       checks.push([faq && faq.mainEntity.length >= 10, `FAQPage 질문 ${faq ? faq.mainEntity.length : 0}개 ≥ 10`]);

@@ -476,10 +476,14 @@ const RestaurantDashboard: React.FC = () => {
   const { defaultCurrency } = useBrandCurrency();
   const [selectedCurrency, setSelectedCurrency] = useState<string>('RM');
   const [badgeCounts, setBadgeCounts] = useState({ systemInquiry: 0, operationInquiry: 0, notices: 0, invoices: 0 });
-  const { items: setupItems } = useSetupStatus({ role: user?.role || '', restaurantId });
-  const { isRouteAllowed } = useAllowedRoutes(
+  const { items: allSetupItems } = useSetupStatus({ role: user?.role || '', restaurantId });
+  const { isRouteAllowed, loading: routesLoading } = useAllowedRoutes(
     user?.role ? { role: user.role, restaurantId: Number(restaurantId) || null, brandId: null, foodcourtId: null } : null
   );
+  // 요금제에 없는 화면으로 가는 할 일은 빼고 보인다(발주 전용 무료 플랜에 «POS 시험 주문» 이 나오지 않게).
+  //   회사 정보·알림 설정은 요금제와 무관하게 늘 열리는 화면이라 요금제 목록에 없다 — 거르지 않는다.
+  const alwaysOpen = ['company_info', 'notifications'];
+  const setupItems = routesLoading ? [] : allSetupItems.filter(i => alwaysOpen.includes(i.key) || isRouteAllowed(i.path.split('?')[0]));
 
   useEffect(() => {
     if (defaultCurrency) {
@@ -677,6 +681,7 @@ const RestaurantDashboard: React.FC = () => {
               userName={user.fullName || user.username}
               roleLabel={displayRole(user.role)}
               items={setupItems}
+              isTrial={restaurant.status === 'trial'}
             />
           )}
           {setupItems.length > 0 && (

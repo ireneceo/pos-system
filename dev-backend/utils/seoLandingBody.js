@@ -10,7 +10,7 @@
  *   - 요금: plan_templates + plan_prices(MYR) — /api/public/plans 와 같은 범위
  * 순수 함수만 둔다(DB·파일 읽기는 routes/seo-html.js). 테스트: tests/seo-landing-body.test.js
  */
-const SITE = 'https://purplehere.com';
+const { SITE, SITE_DEFINITION } = require('../config/seoPages');
 
 const esc = (s) => String(s == null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -208,8 +208,8 @@ function quickFactsHtml(L, plans) {
   const paid = (plans || []).filter((p) => p.plan_target === 'restaurant').map(planPrice).filter((x) => x.kind === 'paid').map((x) => x.monthly);
   const from = paid.length ? Math.min(...paid) : null;
   const facts = [
-    'What it is: a cloud POS and restaurant management platform — POS terminal, QR mobile ordering, kitchen display, inventory, purchasing, staff and billing in one system.',
-    'Who it is for: single restaurants, multi-outlet brands and franchises, food court operators, restaurant owners, and food suppliers.',
+    `What it is: ${SITE_DEFINITION}`,
+    'What it covers: POS terminal, QR mobile ordering, kitchen display, inventory, purchasing, staff and billing in one system.',
     from != null ? `Price: restaurant plans from RM ${money(from)} per month (billed in Malaysian Ringgit). See the pricing page for every plan.` : null,
     tx(L, 'pricingPage.freeTrialBadge') ? `Free trial: ${tx(L, 'pricingPage.freeTrialBadge')}.` : null,
     'Runs on: any modern web browser (installable as an app), plus Android and Windows apps for counter devices with printers.',
@@ -223,12 +223,41 @@ function homeHtml(L, plans) {
   h += `<h2>${esc(tx(L, 'homePage.heroTitle'))}</h2><p>${esc(tx(L, 'homePage.heroSubtitle'))}</p><ul>`;
   for (const i of [1, 2, 3]) h += `<li><strong>${esc(tx(L, `homePage.feature${i}Title`))}</strong> — ${esc(tx(L, `homePage.feature${i}Desc`))}</li>`;
   h += `</ul><h2>One platform for every role</h2>${rolesSummaryHtml(L)}`;
-  h += '<p><a href="/pricing">Pricing</a> · <a href="/faq">FAQ</a> · <a href="/demo">Try the demo</a> · <a href="/contact">Contact us</a></p>';
+  h += '<p><a href="/pricing">Pricing</a> · <a href="/faq">FAQ</a> · <a href="/demo">Try the demo</a> · <a href="/signup">Start a free trial</a> · <a href="/security">Security</a> · <a href="/contact">Contact us</a></p>';
   return h;
 }
 
+/** 가입 — 받는 것과 첫 주문까지 3단계 (첫 화면 할 일 목록 locales/en/onboarding.json 과 같은 순서) */
+function signupHtml(L, plans) {
+  const paid = (plans || []).filter((p) => p.plan_target === 'restaurant').map(planPrice).filter((x) => x.kind === 'paid').map((x) => x.monthly);
+  const roles = ['restaurant', 'brand', 'foodcourt', 'owner', 'supplier']
+    .map((r) => [tx(L, `signupPage.role.${r}.title`), tx(L, `signupPage.role.${r}.subtitle`)]).filter(([a]) => a);
+  return `<p>${esc(tx(L, 'signupPage.allPlansIncludeA7dayFreeTrialNoPaymentRequired'))} ${esc(tx(L, 'signupPage.changePlanAnytime'))}</p>`
+    + '<h2>From sign-up to first order</h2><ol>'
+    + '<li>Create your account — you are signed in straight away.</li>'
+    + '<li>Add a category and your first menu item.</li>'
+    + '<li>Take a test order on the POS, then share your QR menu.</li></ol>'
+    + `<h2>${esc(tx(L, 'signupPage.chooseYourAccountType'))}</h2><ul>${roles.map(([a, b]) => `<li><strong>${esc(a)}</strong> — ${esc(b)}</li>`).join('')}</ul>`
+    + (paid.length ? `<p>Restaurant plans start from RM ${money(Math.min(...paid))} per month after the trial. <a href="/pricing">See all plans</a></p>` : '')
+    + `<p>${esc(tx(L, 'signupPage.freeOrderingHint'))}</p>`;
+}
+
+/** 보안 — 화면 SecurityPage 와 같은 키(securityPage.<항목>.title/body) */
+const SECURITY_ITEMS = ['connection', 'passwords', 'roles', 'separation', 'payments', 'backups', 'ownership', 'report'];
+function securityHtml(L) {
+  return `<p>${esc(tx(L, 'securityPage.heroSubtitle'))}</p>`
+    + SECURITY_ITEMS.map((k) => `<h2>${esc(tx(L, `securityPage.${k}.title`))}</h2><p>${esc(tx(L, `securityPage.${k}.body`))}</p>`).join('')
+    + '<p><a href="/privacy">Privacy Policy</a> · <a href="/terms">Terms of Service</a> · <a href="/contact">Contact us</a></p>';
+}
+
+/** 장비 묶음 — /api/public/packages 와 같은 상품(이름·설명·MYR 가격) */
+function packagesHtml(packages) {
+  if (!packages || !packages.length) return '';
+  return `<h2>Packages</h2><ul>${packages.map((p) => `<li><strong>${esc(p.name)}</strong>${p.price ? ` — RM ${money(p.price)}` : ''}${p.description ? ` · ${esc(plain(p.description))}` : ''}</li>`).join('')}</ul>`;
+}
+
 /** 페이지 주소 → 본문(제목·설명 다음에 붙는 부분). 모르는 주소면 '' */
-function pageBodyHtml(loc, { L, plans, faqs, sanitize }) {
+function pageBodyHtml(loc, { L, plans, faqs, packages, sanitize }) {
   if (!L) return '';
   switch (loc) {
     case '/': return homeHtml(L, plans);
@@ -236,10 +265,13 @@ function pageBodyHtml(loc, { L, plans, faqs, sanitize }) {
     case '/pricing': return pricingHtml(L, plans);
     case '/faq': return faqHtml(L, faqs, sanitize || esc);
     case '/about': return aboutHtml(L);
+    case '/signup': return signupHtml(L, plans);
+    case '/security': return securityHtml(L);
+    case '/packages': return keysHtml(L, PAGE_KEYS[loc]) + packagesHtml(packages);
     default: return PAGE_KEYS[loc] ? keysHtml(L, PAGE_KEYS[loc]) : '';
   }
 }
 
 module.exports = {
-  pageBodyHtml, featureCatalog, faqSchema, planOffers, planPrice, plain, FEATURE_TABS, PAGE_KEYS,
+  pageBodyHtml, featureCatalog, faqSchema, planOffers, planPrice, plain, FEATURE_TABS, PAGE_KEYS, SECURITY_ITEMS,
 };

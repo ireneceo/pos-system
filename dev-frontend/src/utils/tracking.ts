@@ -28,7 +28,7 @@ export function getTrackingEnv(): TrackingEnv {
 // /referral/dashboard 등·/dev-login·/login)은 넣지 않는다 — 허용목록.
 export const MARKETING_PATHS = {
   exact: ['/', '/install', '/about', '/features', '/service', '/pricing', '/packages', '/contact', '/demo',
-    '/signup', '/forgot-password', '/reset-password', '/company', '/privacy', '/account-deletion',
+    '/signup', '/forgot-password', '/reset-password', '/company', '/security', '/privacy', '/account-deletion',
     '/terms', '/faq', '/referral-program', '/blog', '/docs', '/download', '/news',
     '/verify-email', '/referral/signup', '/referral/login'],
   prefix: ['/blog/', '/news/', '/docs/', '/shop/'],
@@ -175,6 +175,24 @@ function sendMetaEvent(event: string, entry: Record<string, unknown>): void {
   if (!fbq) return;
   if (event === 'cookie_consent') fbq('consent', 'grant');
   fbq(...call);
+}
+
+// 첫 설정 단계(first_menu · first_order · mobile_order_on) — 이 브라우저에서 «아직» 이었다가 «끝남» 으로 바뀐 순간
+// 매장당 한 번만 보낸다. 처음부터 끝나 있던 매장(기존 매장)은 보내지 않는다. (2026-12-23)
+export function trackOnboarding(restaurantId: string | number, steps: Record<string, boolean>): void {
+  try {
+    const key = `onboarding_steps_${restaurantId}`;
+    const saved: Record<string, 'open' | 'done'> = JSON.parse(localStorage.getItem(key) || '{}');
+    const next = { ...saved };
+    Object.entries(steps).forEach(([step, done]) => {
+      if (saved[step] === 'done') return;
+      if (done && saved[step] === 'open') track('onboarding_step', { step, restaurant_id: Number(restaurantId) });
+      next[step] = done ? 'done' : 'open';
+    });
+    localStorage.setItem(key, JSON.stringify(next));
+  } catch {
+    // 저장소를 못 쓰면 측정만 빠진다
+  }
 }
 
 const ROLE_KEYS: Record<string, string> = {

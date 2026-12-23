@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import { LandingLayout } from '../../components/Landing';
-import SEOHead from '../../components/Common/SEOHead';
+import SEOHead, { generatePageSchema } from '../../components/Common/SEOHead';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTranslation } from 'react-i18next';
 import { useRoleDisplayName } from '../../utils/roleDisplay';
@@ -333,6 +333,7 @@ const DemoPage: React.FC = () => {
         description="Try PurpleHere POS system live with our interactive demo. Explore features for restaurants, brands, and food courts - no signup required."
         keywords="POS demo, try POS system, restaurant POS demo, free POS trial"
         canonicalUrl="https://purplehere.com/demo"
+        jsonLd={generatePageSchema('WebPage', 'Try Demo - Experience PurpleHere POS', 'Try PurpleHere POS system live with our interactive demo. Explore features for restaurants, brands, and food courts - no signup required.', 'https://purplehere.com/demo')}
       />
       <PageContainer>
         <HeroSection>
@@ -378,10 +379,10 @@ const DemoPage: React.FC = () => {
         <CTASection>
           <CTATitle>{t('landing:demoPage.wantYourOwnAccount')}</CTATitle>
           <CTASubtitle>
-            {t('landing:demoPage.contactOurSalesTeamToSetUpYourPersonaliz')}
+            {t('landing:demoPage.startOwnTrial')}
           </CTASubtitle>
-          <CTAButton onClick={() => navigate('/contact')}>
-            {t('landing:demoPage.contactUs')}
+          <CTAButton onClick={() => navigate('/signup', { state: { plan_target: 'restaurant' } })}>
+            {t('landing:homePage.startFreeTrial')}
           </CTAButton>
         </CTASection>
       </PageContainer>

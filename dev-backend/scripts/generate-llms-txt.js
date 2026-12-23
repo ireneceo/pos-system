@@ -18,7 +18,7 @@
  */
 const fs = require('fs');
 const path = require('path');
-const { SITE, STATIC_PAGES } = require('../config/seoPages');
+const { SITE, SITE_DEFINITION, STATIC_PAGES } = require('../config/seoPages');
 const { featureCatalog, planPrice, plain, FEATURE_TABS } = require('../utils/seoLandingBody');
 
 const REPO = path.resolve(__dirname, '../..');
@@ -28,7 +28,7 @@ const LANDING = path.join(PUB, 'locales/en/landing.json');
 // 코드로 확인한 사실 (2026-12-06)
 const CORE_FACTS = [
   // services/subscriptionScheduler.js 7일 · services/authService.js 가입 즉시 trial(무료 플랜은 바로 active)
-  'Free trial: 7 days of the paid plan you choose. Sign up yourself at https://purplehere.com/signup — the account is ready immediately and no credit card is required. The free Ordering plan has no trial because it is free.',
+  'Free trial: 7 days of the paid plan you choose. Sign up yourself at https://purplehere.com/signup — you are signed in as soon as the account is created and no credit card is required. The free Ordering plan has no trial because it is free.',
   // plan_prices = MYR · routes/currencies.js = 매장 통화 설정
   'Billing currency: Malaysian Ringgit (RM / MYR). Each store can set its own display currency.',
   // 운영 FAQ «What payment methods do you accept?»
@@ -76,9 +76,9 @@ function build({ L, plans, faqs, blog, news }, full) {
   const out = [];
   out.push('# PurpleHere');
   out.push('');
-  out.push('> PurpleHere is a cloud POS and restaurant management platform from Malaysia for restaurants, multi-outlet brands and franchises, food court operators, restaurant owners and food suppliers. POS terminal, QR mobile ordering, self-order kiosk, kitchen display and printing, inventory and purchasing, staff attendance, profitability and billing run in one system.');
+  out.push(`> ${SITE_DEFINITION} POS terminal, QR mobile ordering, self-order kiosk, kitchen display and printing, inventory and purchasing, staff attendance, profitability and billing run in one system.`);
   out.push('');
-  out.push(`Website: ${SITE} · Pricing: ${SITE}/pricing · Features: ${SITE}/features · FAQ: ${SITE}/faq · Sign up: ${SITE}/signup`);
+  out.push(`Website: ${SITE} · Pricing: ${SITE}/pricing · Features: ${SITE}/features · FAQ: ${SITE}/faq · Sign up: ${SITE}/signup · Security: ${SITE}/security`);
   out.push('');
   out.push('## Key facts');
   out.push('');

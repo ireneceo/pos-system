@@ -4,7 +4,7 @@
  * 왜: 앱이 브라우저에서만 그려지는 구조라, 검색엔진이 처음 받는 HTML 이 모든 주소에서 똑같았다
  *     (홈 = /pricing 바이트 동일, 본문 46자, canonical 0개). 그래서 페이지 대부분이 «발견됨–색인 안 됨».
  *
- * 무엇을: nginx 가 마케팅 주소(랜딩 14 + /blog·/news 와 그 글)만 `/seo-html<주소>` 로 넘기면,
+ * 무엇을: nginx 가 마케팅 주소(랜딩 + /blog·/news 와 그 글)만 `/seo-html<주소>` 로 넘기면,
  *   지금 빌드된 index.html 을 **그대로 읽어** 그 페이지의 제목·설명·canonical·hreflang·og·JSON-LD 와
  *   #root 안 본문 텍스트를 채워 돌려준다. 브라우저에서는 지금과 똑같이 React 가 뜨고(createRoot 가 #root 를 교체),
  *   Helmet 이 data-rh="true" 붙은 태그를 같은 값으로 갈아 끼운다.
@@ -25,7 +25,8 @@ const ContentCategory = require('../models/ContentCategory');
 const CompanySettings = require('../models/CompanySettings');
 const PlanTemplate = require('../models/PlanTemplate');
 const PlanPrice = require('../models/PlanPrice');
-const { SITE, STATIC_PAGES, NEWS_CATEGORY_SLUGS } = require('../config/seoPages');
+const { SystemProduct, SystemProductPrice } = require('../models');
+const { SITE, SITE_DEFINITION, SITE_NAMES, STATIC_PAGES, NEWS_CATEGORY_SLUGS } = require('../config/seoPages');
 const { pageBodyHtml, featureCatalog, faqSchema, planOffers } = require('../utils/seoLandingBody');
 
 const router = express.Router();
@@ -108,6 +109,22 @@ async function getLandingData() {
     dataCache = { ...dataCache, at: Date.now() };
   }
   return dataCache;
+}
+
+// ── 장비 묶음: /api/public/packages 와 같은 상품(판매 중 세트)의 이름·설명·MYR 가격
+async function getPackages() {
+  try {
+    const rows = await SystemProduct.findAll({
+      where: { is_set: true, is_active: true },
+      attributes: ['id', 'name', 'description', 'set_group', 'set_display_order', 'sort_order'],
+      include: [{ model: SystemProductPrice, as: 'prices', where: { is_active: true, currency: 'MYR' }, required: false }],
+      order: [['set_group', 'ASC'], ['set_display_order', 'ASC'], ['sort_order', 'ASC']],
+    });
+    return rows.map((r) => ({ name: r.name, description: r.description, price: r.prices && r.prices[0] ? parseFloat(r.prices[0].price) : null }));
+  } catch (e) {
+    console.error('[seo-html] packages failed:', e.message);
+    return [];
+  }
 }
 
 // ── 사이트 이름: 화면 SEOHead 와 같은 규칙(`제목 | site_name`). 1분 캐시
@@ -219,7 +236,9 @@ function organizationLd(siteName) {
     '@type': 'Organization',
     '@id': `${SITE}/#organization`,
     name: siteName,
+    alternateName: SITE_NAMES.filter((n) => n !== siteName),
     legalName: 'GIT CONSULTING SDN. BHD.',
+    description: SITE_DEFINITION,
     url: SITE,
     logo: LOGO_URL,
     address: { '@type': 'PostalAddress', addressCountry: 'MY' },
@@ -239,10 +258,43 @@ function softwareLd(L, plans) {
     applicationSubCategory: 'Restaurant POS',
     operatingSystem: 'Web browser, Android, Windows',
     url: SITE,
-    description: 'Cloud POS and restaurant management platform for restaurants, multi-outlet brands, food courts, owners and suppliers — POS, QR mobile ordering, kitchen display, inventory, purchasing, staff and billing.',
+    description: SITE_DEFINITION,
     provider: { '@id': `${SITE}/#organization` },
     ...(featureList.length ? { featureList } : {}),
     ...(offers.length ? { offers } : {}),
+  };
+}
+
+// 페이지 성격 — 화면 SEOHead.generatePageSchema 와 같은 모양
+const PAGE_TYPES = { '/about': 'AboutPage', '/contact': 'ContactPage', '/demo': 'WebPage', '/security': 'WebPage', '/signup': 'WebPage' };
+function pageLd(page, canonical) {
+  return {
+    '@context': 'https://schema.org',
+    '@type': PAGE_TYPES[page.loc],
+    '@id': `${canonical}#webpage`,
+    url: canonical,
+    name: page.title,
+    description: page.description,
+    isPartOf: { '@id': `${SITE}/#website` },
+    about: { '@id': `${SITE}/#organization` },
+  };
+}
+function packagesLd(packages, canonical) {
+  if (!packages.length) return null;
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'ItemList',
+    name: 'POS hardware packages',
+    itemListElement: packages.map((p, i) => ({
+      '@type': 'ListItem',
+      position: i + 1,
+      item: {
+        '@type': 'Product',
+        name: p.name,
+        ...(p.description ? { description: String(p.description).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() } : {}),
+        ...(p.price ? { offers: { '@type': 'Offer', price: p.price.toFixed(2), priceCurrency: 'MYR', url: canonical } } : {}),
+      },
+    })),
   };
 }
 
@@ -250,9 +302,10 @@ async function renderStatic(page, tpl) {
   const siteName = await getSiteName();
   const canonical = page.loc === '/' ? SITE : SITE + page.loc;
   const L = readLanding();
-  const needsData = ['/', '/pricing', '/faq', '/features'].includes(page.loc);
+  const needsData = ['/', '/pricing', '/faq', '/features', '/signup'].includes(page.loc);
   const { plans, faqs } = needsData ? await getLandingData() : { plans: [], faqs: [] };
   const crumbs = breadcrumb([{ name: 'Home', url: SITE }, { name: page.title.split(/ [-—|] /)[0], url: canonical }]);
+  const packages = page.loc === '/packages' ? await getPackages() : [];
   let jsonLd;
   if (page.loc === '/') {
     jsonLd = [{ '@context': 'https://schema.org', '@type': 'WebSite', '@id': `${SITE}/#website`, name: siteName, url: SITE, publisher: { '@id': `${SITE}/#organization` } },
@@ -261,13 +314,17 @@ async function renderStatic(page, tpl) {
     jsonLd = [crumbs, organizationLd(siteName), softwareLd(L, plans)];
   } else if (page.loc === '/faq') {
     jsonLd = [crumbs, faqSchema(faqs)].filter(Boolean);
+  } else if (page.loc === '/packages') {
+    jsonLd = [crumbs, packagesLd(packages, canonical)].filter(Boolean);
+  } else if (PAGE_TYPES[page.loc]) {
+    jsonLd = [crumbs, pageLd(page, canonical), organizationLd(siteName)];
   } else {
     jsonLd = [crumbs];
   }
   let list = '';
   if (page.loc === '/blog') list = await postListHtml(false);
   if (page.loc === '/news') list = await postListHtml(true);
-  const extra = pageBodyHtml(page.loc, { L, plans, faqs, sanitize: sanitizeHtml });
+  const extra = pageBodyHtml(page.loc, { L, plans, faqs, packages, sanitize: sanitizeHtml });
   const body = `<header>${siteNav()}</header><main><h1>${esc(page.title)}</h1><p>${esc(page.description)}</p>${extra}${list}</main>`;
   return renderPage(tpl, {
     fullTitle: `${page.title} | ${siteName}`,

@@ -54,7 +54,7 @@
 
 ## 5-1. 크롤러용 페이지별 HTML (C1 · 2026-09-24 Fable 판정)
 
-- **구조**: nginx 가 마케팅 주소(`/` + 랜딩 13 + `/blog/:slug`·`/news/:slug`)만 백엔드 `/seo-html<주소>` 로 넘긴다 → 빌드된 `index.html` 을 요청 때 읽어(mtime 캐시) 제목·설명·canonical·hreflang·og·JSON-LD 와 `#root` 본문을 채운다. 주입 태그는 전부 `data-rh="true"`(화면이 뜨면 Helmet 이 교체). 봇 판별 없음(모두 같은 HTML). POS 안쪽 경로는 정적 그대로.
+- **구조**: nginx 가 마케팅 주소(`/` + 랜딩 — 목록은 `config/seoPages.js` + `/blog/:slug`·`/news/:slug`)만 백엔드 `/seo-html<주소>` 로 넘긴다 → 빌드된 `index.html` 을 요청 때 읽어(mtime 캐시) 제목·설명·canonical·hreflang·og·JSON-LD 와 `#root` 본문을 채운다. 주입 태그는 전부 `data-rh="true"`(화면이 뜨면 Helmet 이 교체). 봇 판별 없음(모두 같은 HTML). POS 안쪽 경로는 정적 그대로.
 - **실패 시**: 백엔드 502/503/504(정지·3초 연결 실패·10초 무응답) → nginx 가 정적 `index.html` 로 복귀. 없는 글·미공개 글은 **404**(예전엔 200 = soft 404).
 - **헤더**: 라우터는 helmet·securityHeaders·API 제한 **앞**에 마운트 — 백엔드 CSP·X-Frame-Options 가 붙으면 gtag·Fonts 가 막힌다(고장주입으로 확인: 뒤에 달면 X-Frame-Options: DENY 가 붙음).
 - **canonical 규칙**: 글은 **종류로** 정한다 — 뉴스 카테고리(`product-news`·`updates`)면 `/news/`, 나머지 `/blog/`. 화면 `BlogPostPage.tsx` 도 같은 규칙(예전엔 뉴스 글도 `/blog/` 를 선언해 sitemap 의 `/news/` 와 어긋났다).
@@ -77,7 +77,17 @@
 - **AI 요약**: `node dev-backend/scripts/generate-llms-txt.js` → `public/llms.txt`(요약)·`llms-full.txt`(기능 설명·FAQ 답 전문). 운영 공개 API 를 읽는다(sitemap 과 같은 이유). 사실 문장은 스크립트 `CORE_FACTS` 한 곳(근거 주석). `--check` 로 최신 여부.
 - **robots**: 모든 User-agent 묶음이 같은 차단 목록(AI 봇 15종 포함).
 - **자동 대조**: `node dev-backend/scripts/check-seo-pipeline.js` (verify-all `seo-pipeline`) — ① 기능 코드 화면↔글 ② seoPages↔SEOHead ③ robots 묶음 ④ llms 있음·개발 주소 없음 ⑤ /seo-html 실호출: canonical·JSON-LD 파싱·본문 길이·FAQPage ≥10·홈 Organization+SoftwareApplication·요금 Offer(MYR). 백엔드에 못 붙으면 실패.
-- **언제 다시 만드나**: 새 글·FAQ 를 운영에 올린 뒤, 랜딩 문구·요금·기능을 바꾼 뒤 → `generate-sitemap.js` + `generate-llms-txt.js` 를 함께 돌려 커밋 → `/배포`.
+- **언제 다시 만드나**: 새 글·FAQ 를 운영에 올린 뒤, 랜딩 문구·요금·기능을 바꾼 뒤 → `generate-sitemap.js` + `generate-llms-txt.js` + `generate-rss.js` 를 함께 돌려 커밋 → `/배포`.
+
+## 5-3. PlanQ 대조로 더한 것 (2026-12-23)
+
+- **정의 한 문장·이름**: `config/seoPages.js` `SITE_DEFINITION`·`SITE_NAMES` — Organization·SoftwareApplication·홈 «한눈에 보기»·llms 첫 줄·RSS 가 같은 문장. 화면 쪽 같은 값은 `SEOHead.tsx`(자동 대조). 공식 프로필 주소(`sameAs`)는 **확인된 주소가 생길 때만** 더한다.
+- **페이지 성격**: about=AboutPage · contact=ContactPage · demo·security·signup=WebPage · packages=ItemList(장비 상품 + MYR 가격).
+- **새 크롤러 주소**: `/signup`(가입) · `/security`(보안과 데이터). 운영 nginx 정규식에 `signup|security` 를 더해야 크롤러 HTML 이 나간다 — 순서는 §5-1(백엔드 배포 → `/seo-html/security` 200 확인 → nginx). 그 전에는 공통 HTML 이 나갈 뿐 깨지지 않는다.
+- **`/security` 문구 규칙**: 코드·운영 문서로 확인되는 것만. 인증서·가동률·저장 데이터 암호화는 근거가 생기기 전에는 쓰지 않는다.
+- **RSS**: `generate-rss.js` → `public/rss.xml`(영어 뉴스+블로그 최신 30 · 운영 공개 API).
+- **IndexNow**: `scripts/indexnow-ping.js` — 운영 sitemap 주소를 Bing 계열 색인에 알린다. 기본은 미리보기, `--send` 만 실제 전송. 열쇠 파일이 운영에 있어야 보낸다. 배포 끝에 자동 연결은 Irene 답 뒤.
+- **하지 않기로 한 것**: 언어별 주소(`/en/` 등)·`/compare/*` 새 주소 — 비교·업종 글은 `/blog/` 글로.
 
 ## 6. 기록
 
@@ -91,3 +101,4 @@
 | 2026-09-24 | 배포 SW 5.58 — C1 백엔드 페이지별 HTML(`/seo-html`) · M3 새 글 주소 · 뉴스 canonical /news/ · sitemap 117 (백업 `20260924_160526`, 스모크 10/10) + **운영 nginx 교체**(Irene sudo · 백업 `/etc/nginx/purplehere.com.bak-20260924` · 1월 사본 `sites-enabled/purplehere.com.bak` → `/etc/nginx/purplehere.com.bak-20260131`) | 운영 재검사: www /pricing → 301 apex · /pricing/ → 301 · Googlebot 로 /·/pricing·/features·/blog·/news·/news/release-v3.100 md5 전부 다름·canonical 각 1개 · 없는 글 404 · /pos·/restaurant/8/pos·/kitchen·/login·/api 200 · www /pos 200(그대로) · `health-check --host=https://purplehere.com` seo 3/3. **대기: 2026-10-15 전후 Search Console 재판독**(색인 수·미색인 이유). 개발 nginx 는 미적용(선택) |
 | 2026-10-18 | 마케팅 측정(GTM·GA4 이벤트·메타 픽셀)은 별도 문서 `docs/MARKETING_TRACKING.md` 로 분리 · 서치콘솔 사이트맵 제출·GA4 연결은 Irene 이미 해 둠(이 서버엔 서치콘솔 API 열쇠 없음 — 직접 확인 불가) | 개발서버·미배포 · GTM 번호 오면 index.html gtag 직접 삽입 제거(§5-1 «gtag 막히지 않게» 는 그때 «GTM» 으로 읽는다) |
 | 2026-12-06 | 개발 — §5-2 본문·구조화 데이터·llms 파이프라인 · 랜딩 문구 사실 보완(새 기능 7 · 틀린 문구 5) · FAQ 4문항(마이그 `migrate-faq-landing-aeo-20261206`) · robots AI 봇 통일 · sitemap 126 · 추천 페이지 SEOHead 추가 (작업방 e0ac775c) | 개발 검증: check-seo-pipeline 통과(고장주입 2 잡힘) · jest 7/7. 운영 반영: 다음 배포 — 배포 후 운영에서 `check-seo-pipeline.js --host=http://localhost:3002` 성격의 재검사(§4) |
+| 2026-12-23 | 개발 — §5-3 PlanQ 대조분(정의·이름·페이지 성격·/signup·/security·RSS·IndexNow 스크립트) + 가입→체험 바로 쓰기 (작업방 8e1bb31a) | 개발 검증은 작업기록 · 운영 반영은 다음 배포, 그 뒤 nginx `signup\|security` |

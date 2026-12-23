@@ -2,7 +2,7 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import { LandingLayout } from '../../components/Landing';
-import SEOHead from '../../components/Common/SEOHead';
+import SEOHead, { generatePageSchema } from '../../components/Common/SEOHead';
 import { useTranslation } from 'react-i18next';
 
 const PageContainer = styled.div`
@@ -376,6 +376,7 @@ const AboutPage: React.FC = () => {
         description={t('landing:aboutPage.seo.description')}
         keywords="restaurant POS, cloud POS, brand chain POS, foodcourt POS, supplier POS, multi-outlet management, mobile ordering"
         canonicalUrl="https://purplehere.com/about"
+        jsonLd={generatePageSchema('AboutPage', t('landing:aboutPage.seo.title'), t('landing:aboutPage.seo.description'), 'https://purplehere.com/about')}
       />
       <PageContainer>
         {/* HERO */}

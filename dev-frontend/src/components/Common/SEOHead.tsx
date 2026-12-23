@@ -128,6 +128,39 @@ const SEOHead: React.FC<SEOHeadProps> = ({
   );
 };
 
+// «PurpleHere 가 무엇인가» 한 문장·이름들 — dev-backend/config/seoPages.js 와 같은 값(check-seo-pipeline 이 대조)
+export const SITE_DEFINITION = 'PurpleHere is a cloud POS and restaurant management platform from Malaysia for restaurants, multi-outlet brands and franchises, food court operators, restaurant owners and food suppliers.';
+const SITE_NAMES = ['PurpleHere', 'PurpleHere POS', 'Purple POS'];
+
+// 페이지 성격(회사 소개·연락·보안 등) — 크롤러 HTML routes/seo-html.js pageLd 와 같은 모양
+export const generatePageSchema = (type: 'AboutPage' | 'ContactPage' | 'WebPage', name: string, description: string, url: string) => ({
+  '@context': 'https://schema.org',
+  '@type': type,
+  '@id': `${url}#webpage`,
+  url,
+  name,
+  description,
+  isPartOf: { '@id': 'https://purplehere.com/#website' },
+  about: { '@id': 'https://purplehere.com/#organization' },
+});
+
+// 장비 묶음 목록 — 크롤러 HTML routes/seo-html.js packagesLd 와 같은 모양(MYR 가격이 있는 것만 가격)
+export const generatePackagesSchema = (packages: Array<{ name: string; description?: string | null; priceMyr?: number }>) => ({
+  '@context': 'https://schema.org',
+  '@type': 'ItemList',
+  name: 'POS hardware packages',
+  itemListElement: packages.map((p, index) => ({
+    '@type': 'ListItem',
+    position: index + 1,
+    item: {
+      '@type': 'Product',
+      name: p.name,
+      ...(p.description ? { description: p.description.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() } : {}),
+      ...(p.priceMyr ? { offers: { '@type': 'Offer', price: p.priceMyr.toFixed(2), priceCurrency: 'MYR', url: 'https://purplehere.com/packages' } } : {}),
+    },
+  })),
+});
+
 // Helper function to generate Organization schema (now accepts settings)
 // 연락 메일은 사이트 설정(/api/site-settings)의 `email` 칸이 단일 소스. 모르면 지어내지 않고 빼고, 문의 페이지 주소만 둔다.
 export const generateOrganizationSchema = (settings?: {
@@ -141,10 +174,13 @@ export const generateOrganizationSchema = (settings?: {
   return {
     '@context': 'https://schema.org',
     '@type': 'Organization',
+    '@id': 'https://purplehere.com/#organization',
     name: settings?.site_name || 'PurpleHere',
+    alternateName: SITE_NAMES.filter(n => n !== (settings?.site_name || 'PurpleHere')),
+    legalName: 'GIT CONSULTING SDN. BHD.',
     url: baseUrl,
     logo: settings?.brand_logo_url || `${baseUrl}/logo512.png`,
-    description: 'Subscription-based cloud POS system for restaurants, brands, and food courts',
+    description: SITE_DEFINITION,
     contactPoint: {
       '@type': 'ContactPoint',
       contactType: 'sales',
@@ -269,7 +305,7 @@ export const generateLocalBusinessSchema = (offers?: Array<Record<string, unknow
   applicationSubCategory: 'Restaurant POS',
   operatingSystem: 'Web browser, Android, Windows',
   url: 'https://purplehere.com',
-  description: 'Cloud POS and restaurant management platform for restaurants, multi-outlet brands, food courts, owners and suppliers — POS, QR mobile ordering, kitchen display, inventory, purchasing, staff and billing.',
+  description: SITE_DEFINITION,
   featureList: [
     'POS terminal with split bill and multiple payments',
     'QR code mobile ordering',

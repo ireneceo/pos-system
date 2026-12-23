@@ -415,6 +415,13 @@ const CTASubtitle = styled.p`
   margin: 0 0 24px 0;
 `;
 
+const CTAButtons = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+`;
+
 const CTAButton = styled.button`
   background: white;
   color: #635BFF;
@@ -788,9 +795,14 @@ const FeaturesPage: React.FC = () => {
             <CTASubtitle>
               {t('landing:featuresPage.tryOurDemoAccountsOrContactUsToGetStarte')}
             </CTASubtitle>
-            <CTAButton onClick={() => navigate('/demo')}>
-              {t('landing:featuresPage.tryDemoNow')}
-            </CTAButton>
+            <CTAButtons>
+              <CTAButton onClick={() => navigate('/signup', { state: { plan_target: 'restaurant' } })}>
+                {t('landing:homePage.startFreeTrial')}
+              </CTAButton>
+              <CTAButton onClick={() => navigate('/demo')}>
+                {t('landing:featuresPage.tryDemoNow')}
+              </CTAButton>
+            </CTAButtons>
           </CTASection>
         </ContentSection>
       </PageContainer>

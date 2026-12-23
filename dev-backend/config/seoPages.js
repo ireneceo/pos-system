@@ -10,7 +10,15 @@
  */
 const SITE = 'https://purplehere.com';
 
-// App.tsx 공개 라우트 중 색인 대상(로그인·가입·비밀번호·/shop/:slug 제외)
+// «PurpleHere 가 무엇인가» 한 문장 — Organization·SoftwareApplication·홈 «한눈에 보기»·llms 첫 줄이 같은 문장을 쓴다
+// (2026-12-23 · 화면 쪽 같은 값은 components/Common/SEOHead.tsx SITE_DEFINITION — check-seo-pipeline 이 대조)
+const SITE_DEFINITION = 'PurpleHere is a cloud POS and restaurant management platform from Malaysia for restaurants, multi-outlet brands and franchises, food court operators, restaurant owners and food suppliers.';
+// 예전부터 섞여 쓰인 이름들. 검색·AI 가 같은 회사로 알아보게 한다. 공식 프로필 주소(sameAs)는 확인된 것이 생기면 더한다.
+const SITE_NAMES = ['PurpleHere', 'PurpleHere POS', 'Purple POS'];
+// IndexNow 열쇠 = dev-frontend/public/<열쇠>.txt (공개 파일 — 비밀 아님) · scripts/indexnow-ping.js
+const INDEXNOW_KEY = '188af510c65a26c7dc1586533e54dabc';
+
+// App.tsx 공개 라우트 중 색인 대상(로그인·비밀번호·/shop/:slug 제외)
 const STATIC_PAGES = [
   { loc: '/', file: 'HomePage.tsx', changefreq: 'weekly', priority: '1.0',
     title: 'Cloud POS System for Restaurants',
@@ -42,6 +50,12 @@ const STATIC_PAGES = [
   { loc: '/demo', file: 'DemoPage.tsx', changefreq: 'monthly', priority: '0.6',
     title: 'Try Demo - Experience PurpleHere POS',
     description: 'Try PurpleHere POS system live with our interactive demo. Explore features for restaurants, brands, and food courts - no signup required.' },
+  { loc: '/signup', file: 'SignupPage.tsx', changefreq: 'monthly', priority: '0.8',
+    title: 'Start Your 7-Day Free Trial',
+    description: 'Create a PurpleHere account and use the POS right away. 7-day free trial of any paid plan, no credit card. Add your menu, take a test order and switch on QR ordering.' },
+  { loc: '/security', file: 'SecurityPage.tsx', changefreq: 'yearly', priority: '0.5',
+    title: 'Security & Data - How PurpleHere Protects Your Restaurant',
+    description: 'How PurpleHere protects restaurant data: encrypted connections, hashed passwords, role-based access, store-level separation, daily backups and no stored card numbers.' },
   { loc: '/referral-program', file: 'ReferralLandingPage.tsx', changefreq: 'monthly', priority: '0.5',
     title: 'Referral Program - Earn 15% Recurring',
     description: 'Tell other restaurant operators about Purple POS. They get 20% off their first month. You earn 15% commission every time they pay — for as long as they stay subscribed.' },
@@ -59,4 +73,4 @@ const STATIC_PAGES = [
 // /news 에 모이고 /blog 목록에서 빠지는 카테고리 (routes/contents.js 목록 API 와 같은 기준)
 const NEWS_CATEGORY_SLUGS = ['product-news', 'updates'];
 
-module.exports = { SITE, STATIC_PAGES, NEWS_CATEGORY_SLUGS };
+module.exports = { SITE, SITE_DEFINITION, SITE_NAMES, INDEXNOW_KEY, STATIC_PAGES, NEWS_CATEGORY_SLUGS };

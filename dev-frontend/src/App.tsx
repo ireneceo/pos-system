@@ -53,6 +53,7 @@ const SignupPage = React.lazy(() => import('./pages/Landing/SignupPage'));
 const ForgotPasswordPage = React.lazy(() => import('./pages/Landing/ForgotPasswordPage'));
 const ResetPasswordPage = React.lazy(() => import('./pages/Landing/ResetPasswordPage'));
 const CompanyPage = React.lazy(() => import('./pages/Landing/CompanyPage'));
+const SecurityPage = React.lazy(() => import('./pages/Landing/SecurityPage'));
 const PrivacyPolicyPage = React.lazy(() => import('./pages/Landing/PrivacyPolicyPage'));
 const AccountDeletionPage = React.lazy(() => import('./pages/Landing/AccountDeletionPage'));
 const TermsOfServicePage = React.lazy(() => import('./pages/Landing/TermsOfServicePage'));
@@ -571,6 +572,7 @@ function App() {
                       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
                       <Route path="/reset-password" element={<ResetPasswordPage />} />
                       <Route path="/company" element={<CompanyPage />} />
+                      <Route path="/security" element={<SecurityPage />} />
                       <Route path="/privacy" element={<PrivacyPolicyPage />} />
                       <Route path="/account-deletion" element={<AccountDeletionPage />} />
                       <Route path="/terms" element={<TermsOfServicePage />} />
