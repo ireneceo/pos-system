@@ -675,7 +675,7 @@ const PricingPage: React.FC = () => {
     <LandingLayout>
       <SEOHead
         title="Pricing - Subscription Plans"
-        description="PurpleHere POS plans for restaurants, brands, food courts and owners, billed in Malaysian Ringgit. Free ordering plan and a 7-day free trial — no credit card."
+        description="PurpleHere POS plans for restaurants, brands, food courts and owners, billed in Malaysian Ringgit. Free ordering plan and a 14-day free trial — no credit card."
         keywords="POS pricing, restaurant POS cost, POS subscription, PurpleHere plans, free trial POS"
         canonicalUrl="https://purplehere.com/pricing"
         jsonLd={[breadcrumbSchema, generateLocalBusinessSchema(planOffers)]}

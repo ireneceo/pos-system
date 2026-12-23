@@ -57,5 +57,11 @@
   "item.admin_plan_templates.label": "Cipta Pelan Langganan",
   "item.admin_plan_templates.description": "Tambah sekurang-kurangnya satu pelan yang boleh dilanggan pelanggan",
   "item.admin_payment.label": "Hidupkan Saluran Pembayaran",
-  "item.admin_payment.description": "Stripe atau pindahan bank untuk bil langganan"
+  "item.admin_payment.description": "Stripe atau pindahan bank untuk bil langganan",
+  "sample.add": "Tambah menu contoh",
+  "sample.try": "Cuba dengan menu contoh",
+  "sample.failed": "Tidak berjaya. Sila cuba lagi.",
+  "sample.notice": "Menu anda mengandungi item contoh. Buang sebelum kedai anda dibuka.",
+  "sample.remove": "Buang item contoh",
+  "sample.removeConfirm": "Item contoh yang tidak digunakan akan dipadam. Item yang sudah dipesan akan dimatikan. Item yang anda ubah nama atau harganya kekal."
 }

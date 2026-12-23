@@ -1165,7 +1165,7 @@ function referralPartnerWelcomeEmail({ fullName, referralCode }) {
   const title = 'Welcome to the Purple Referral Program';
   const body = `
     <p style="margin:0 0 12px;">Hi <strong>${fullName || 'there'}</strong>,</p>
-    <p style="margin:0 0 16px;">You're now a Purple Referral Partner. Earn <strong>15% recurring commission</strong> on every Purple POS subscription you bring in — and your referral gets <strong>20% off their first month</strong>.</p>
+    <p style="margin:0 0 16px;">You're now a Purple Referral Partner. Earn <strong>15% recurring commission</strong> on every PurpleHere subscription you bring in — and your referral gets <strong>20% off their first month</strong>.</p>
     <div style="background:#F1F0FF;border-radius:8px;padding:18px;margin:0 0 20px;">
       <div style="font-size:11px;font-weight:600;color:#6B7C93;letter-spacing:0.4px;text-transform:uppercase;">Your code</div>
       <div style="font-family:'SFMono-Regular',Menlo,monospace;font-size:22px;font-weight:700;color:${BRAND_COLOR};margin:6px 0;">${referralCode}</div>
@@ -1184,7 +1184,7 @@ function referredSignupEmail({ referrerName, referredBusiness, referredRole }) {
   const title = `New referral: ${referredBusiness}`;
   const body = `
     <p style="margin:0 0 12px;">Hi <strong>${referrerName || 'there'}</strong>,</p>
-    <p style="margin:0 0 16px;">Good news — <strong>${referredBusiness}</strong> just signed up using your referral code as a ${referredRole || 'Purple POS user'}.</p>
+    <p style="margin:0 0 16px;">Good news — <strong>${referredBusiness}</strong> just signed up using your referral code as a ${referredRole || 'PurpleHere user'}.</p>
     <p style="margin:0 0 16px;color:#6B7C93;font-size:14px;">You'll start earning a 15% commission as soon as their first paid invoice clears.</p>
     ${ctaButton('See your referrals', dashboardUrl)}`;
   return withRenderMeta(
@@ -1205,7 +1205,7 @@ function commissionCreditedEmail({ referrerName, referredBusiness, amount, curre
       (invoiceNumber ? infoRow('Invoice', invoiceNumber) : '') +
       (referredBusiness ? infoRow('From', referredBusiness) : '')
     )}
-    <p style="margin:18px 0 0;color:#6B7C93;font-size:13px;">Apply your balance at checkout when paying any Purple POS invoice, or request a payout once you reach the minimum.</p>
+    <p style="margin:18px 0 0;color:#6B7C93;font-size:13px;">Apply your balance at checkout when paying any PurpleHere invoice, or request a payout once you reach the minimum.</p>
     <div style="margin-top:16px;">${ctaButton('Open wallet', walletUrl)}</div>`;
   return withRenderMeta(
     { subject: title, html: wrapTemplate(title, body) },

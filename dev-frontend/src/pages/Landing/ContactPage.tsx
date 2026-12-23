@@ -406,10 +406,10 @@ const ContactPage: React.FC = () => {
     <LandingLayout>
       <SEOHead
         title="Contact Us - Get Started with PurpleHere"
-        description="Contact PurpleHere for pricing, a demo, partnership, or technical support. We typically respond within 24 hours. Start a 7-day free trial yourself at purplehere.com/signup."
+        description="Contact PurpleHere for pricing, a demo, partnership, or technical support. We typically respond within 24 hours. Start a 14-day free trial yourself at purplehere.com/signup."
         keywords="contact PurpleHere, POS free trial, POS demo request, restaurant POS support"
         canonicalUrl="https://purplehere.com/contact"
-        jsonLd={generatePageSchema('ContactPage', 'Contact Us - Get Started with PurpleHere', 'Contact PurpleHere for pricing, a demo, partnership, or technical support. We typically respond within 24 hours. Start a 7-day free trial yourself at purplehere.com/signup.', 'https://purplehere.com/contact')}
+        jsonLd={generatePageSchema('ContactPage', 'Contact Us - Get Started with PurpleHere', 'Contact PurpleHere for pricing, a demo, partnership, or technical support. We typically respond within 24 hours. Start a 14-day free trial yourself at purplehere.com/signup.', 'https://purplehere.com/contact')}
       />
       <PageContainer>
         <HeroSection>

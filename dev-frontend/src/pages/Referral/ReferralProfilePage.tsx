@@ -339,7 +339,7 @@ const ReferralProfilePage: React.FC = () => {
 
       <Block>
         <BlockTitle>{t('profile.code.title', 'My referral code')}</BlockTitle>
-        <BlockHint>{t('profile.code.hint', 'Share this code or link with prospective Purple POS users.')}</BlockHint>
+        <BlockHint>{t('profile.code.hint', 'Share this code or link with prospective PurpleHere users.')}</BlockHint>
         <CodeRow>
           <CodeText>{profile.referral_code}</CodeText>
           <Btn onClick={copyCode}>{copied ? t('common.copied', 'Copied!') : t('common.copyCode', 'Copy code')}</Btn>
@@ -350,7 +350,7 @@ const ReferralProfilePage: React.FC = () => {
         <BlockTitle>{t('profile.pos.title', 'POS account')}</BlockTitle>
         {profile.pos_account.is_pos_user && profile.pos_account.role !== 'Referral Partner' ? (
           <>
-            <BlockHint>{t('profile.pos.alsoUser', 'You are also a Purple POS user.')}</BlockHint>
+            <BlockHint>{t('profile.pos.alsoUser', 'You are also a PurpleHere user.')}</BlockHint>
             <FieldRow>
               <FieldLabel>{t('profile.pos.role', 'Role')}</FieldLabel>
               <ReadValue>{profile.pos_account.role}</ReadValue>

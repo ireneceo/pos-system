@@ -534,6 +534,14 @@ function signupWelcomeEmail(data) {
 
   const brandColor = '#635BFF';
 
+  // 매장은 첫 화면 할 일 목록과 같은 순서(메뉴 → 시험 주문) — D56
+  const planNote = trialDays > 0
+    ? `Your ${trialDays}-day free trial has started — no payment required now.`
+    : 'Your plan is free. There is nothing to pay.';
+  const steps = role === 'Restaurant' && trialDays > 0
+    ? ['Add your menu, or add the sample menu with one tap', 'Take a test order on the POS', 'See the order arrive on the kitchen display']
+    : ['Open your dashboard', 'Follow the setup checklist at the top', 'Invite your team when you are ready'];
+
   const bodyContent = `
     <h2 style="margin:0 0 8px;color:#0A2540;font-size:20px;">Welcome to PurpleHere!</h2>
     <p style="color:#4B5563;font-size:15px;line-height:1.6;">
@@ -572,17 +580,13 @@ function signupWelcomeEmail(data) {
     <table width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px;">
       <tr><td style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:8px;padding:16px;text-align:center;">
         <p style="margin:0;color:#059669;font-size:14px;font-weight:600;">
-          Your ${trialDays}-day free trial has started — no payment required now.
+          ${planNote}
         </p>
       </td></tr>
     </table>
     <h3 style="margin:24px 0 12px;color:#0A2540;font-size:16px;">Getting Started</h3>
     <ol style="color:#4B5563;font-size:14px;line-height:1.8;padding-left:20px;">
-      <li>Log in to your dashboard</li>
-      <li>Complete your business profile</li>
-      <li>Set up your menu items and categories</li>
-      <li>Configure your settings</li>
-      <li>Start using PurpleHere POS!</li>
+      ${steps.map(x => `<li>${x}</li>`).join('\n      ')}
     </ol>
     <div style="text-align:center;margin:28px 0 12px;">
       <a href="${dashboardUrl}" style="display:inline-block;background:${brandColor};color:white;padding:12px 32px;border-radius:6px;text-decoration:none;font-weight:600;font-size:15px;">
@@ -606,14 +610,12 @@ function signupWelcomeEmail(data) {
     `Username: ${username}`,
     `Plan: ${planName} (${billingCycle})`,
     ``,
-    `Your ${trialDays}-day free trial has started.`,
+    planNote,
     ``,
     `Getting Started:`,
-    `1. Log in: ${dashboardUrl}`,
-    `2. Complete your business profile`,
-    `3. Set up menu items`,
-    `4. Configure settings`,
-    `5. Start using PurpleHere POS!`
+    ...steps.map((x, n) => `${n + 1}. ${x}`),
+    ``,
+    `Dashboard: ${dashboardUrl}`
   ].filter(Boolean).join('\n');
 
   return { subject, html: emailLayout(bodyContent), text };

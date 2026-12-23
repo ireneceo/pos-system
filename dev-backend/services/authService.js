@@ -1,4 +1,5 @@
 const jwt = require('jsonwebtoken');
+const { TRIAL_PERIOD_DAYS, trialEndFrom } = require('../config/trial');
 const bcrypt = require('bcrypt');
 const User = require('../models/User');
 const Brand = require('../models/Brand');
@@ -345,7 +346,7 @@ async function signup(data) {
 
       // Send welcome email (non-blocking)
       sendSignupWelcomeEmail({
-        user, role: 'Restaurant', entityName: data.restaurant_name,
+        user, role: 'Restaurant', entityName: data.restaurant_name, isFree: !(Number(plan.base_price_monthly) > 0),
         planName: plan.display_name || plan.name, billingCycle: data.billing_cycle || 'monthly',
         dashboardUrl: `https://purplehere.com/restaurant/${restaurant.id}/dashboard`
       });
@@ -354,8 +355,7 @@ async function signup(data) {
       return { email_verification_required: true, email: user.email };
 
     } else if (data.role === 'Brand General') {
-      const trialEndDate = new Date();
-      trialEndDate.setDate(trialEndDate.getDate() + 7);
+      const trialEndDate = trialEndFrom();
 
       const brand = await Brand.create({
         name: data.brand_name,
@@ -400,8 +400,7 @@ async function signup(data) {
       return { email_verification_required: true, email: user.email };
 
     } else if (data.role === 'Foodcourt General') {
-      const trialEndDate = new Date();
-      trialEndDate.setDate(trialEndDate.getDate() + 7);
+      const trialEndDate = trialEndFrom();
 
       const foodcourt = await Foodcourt.create({
         name: data.foodcourt_name,
@@ -447,8 +446,7 @@ async function signup(data) {
       return { email_verification_required: true, email: user.email };
 
     } else if (data.role === 'Restaurant Owner') {
-      const trialEndDate = new Date();
-      trialEndDate.setDate(trialEndDate.getDate() + 7);
+      const trialEndDate = trialEndFrom();
 
       userFields.company_name = data.company_name || null;
       userFields.plan_type = plan.display_name || plan.name;
@@ -483,8 +481,7 @@ async function signup(data) {
       return { email_verification_required: true, email: user.email };
 
     } else if (data.role === 'Supplier Admin') {
-      const trialEndDate = new Date();
-      trialEndDate.setDate(trialEndDate.getDate() + 7);
+      const trialEndDate = trialEndFrom();
 
       const supplierCompany = await SupplierCompany.create({
         name: data.supplier_name,
@@ -594,7 +591,7 @@ function generateSignupResponse(user, extras) {
 /**
  * Send signup welcome email (non-blocking, fire-and-forget)
  */
-function sendSignupWelcomeEmail({ user, role, entityName, planName, billingCycle, dashboardUrl }) {
+function sendSignupWelcomeEmail({ user, role, entityName, planName, billingCycle, dashboardUrl, isFree = false }) {
   try {
     const { sendPlatformEmail } = require('../utils/emailService');
     const { signupWelcomeEmail } = require('../utils/emailTemplates');
@@ -607,7 +604,7 @@ function sendSignupWelcomeEmail({ user, role, entityName, planName, billingCycle
       entityName: entityName || null,
       planName,
       billingCycle,
-      trialDays: 7,
+      trialDays: isFree ? 0 : TRIAL_PERIOD_DAYS, // 무료 요금제는 체험이 없다
       dashboardUrl
     });
 
@@ -666,7 +663,7 @@ function notifyAdminNewSignup({ user, role, entityName, planName, billingCycle }
 
       const adminEmails = admins.map(a => a.email).join(', ');
       const row = (label, value) => `<tr><td style="padding:10px 16px;font-size:14px;color:#6B7280;border-bottom:1px solid #E5E7EB;width:35%;">${label}</td><td style="padding:10px 16px;font-size:14px;color:#111827;border-bottom:1px solid #E5E7EB;">${value}</td></tr>`;
-      const trialEnds = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric', timeZone: siteTz });
+      const trialEnds = trialEndFrom().toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric', timeZone: siteTz });
 
       const bodyContent = `
     <h2 style="color:#0A2540;font-size:20px;font-weight:600;margin:0 0 16px;">New Signup</h2>

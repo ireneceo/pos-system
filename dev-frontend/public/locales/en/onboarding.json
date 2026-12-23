@@ -57,5 +57,11 @@
   "item.admin_plan_templates.label": "Create Subscription Plans",
   "item.admin_plan_templates.description": "Add at least one plan customers can subscribe to",
   "item.admin_payment.label": "Turn On a Payment Channel",
-  "item.admin_payment.description": "Stripe or bank transfer for subscription billing"
+  "item.admin_payment.description": "Stripe or bank transfer for subscription billing",
+  "sample.add": "Add sample menu",
+  "sample.try": "Try it with a sample menu",
+  "sample.failed": "That did not work. Please try again.",
+  "sample.notice": "Your menu has sample items. Remove them before you open.",
+  "sample.remove": "Remove sample items",
+  "sample.removeConfirm": "Unused sample items are deleted. Items already in an order are turned off. Items you renamed or repriced stay."
 }

@@ -17,9 +17,26 @@
 - 본 것(안 고침): 새 매장 첫 화면부터 «No printer chosen: Kitchen» 경고(🔒 인쇄) · 폰 가입 3번째 화면에 요금제 3장을 다 내려야 단추 · 320폭 말레이어 가입 단추 두 줄
 - 한계: 측정(onboarding_step)은 같은 브라우저에서 대시보드를 다시 열 때만 잡힘
 
-### 답 기다림 — 체험 14일 · 이름 · IndexNow · 비교 글 (작업방 8e1bb31a · 2026-12-23)
-- **체험 14일 · 이름 PurpleHere · IndexNow 배포 연결 · 비교 글 시작 — 권고대로 진행할까요?** (Fable 권고: 네 가지 모두 예)
-- 답이 오면: 14일은 2단계 방(상수 하나로 + Fable 검증) · 이름은 운영 관리자 화면 사이트 이름 변경 안내 · IndexNow 는 배포 스크립트 끝에 연결 · 비교 글은 `/글쓰기` 방
+### ⏸ 체험 14일 · 예시 메뉴 · 체험 안내 메일 · IndexNow (작업방 8e1bb31a 2단계 · 2026-12-23) [Claude Code]
+- Irene «권고대로 진행해 줘»(4가지) → 결정 D57·D58·D59. 상수 `config/trial.js` · `services/sampleMenu.js` · `utils/trialOnboarding.js` · 배포 끝 IndexNow
+- 확인: 5개 계정 종류 가입 실호출 모두 14일 · 매장 첫 청구서 기한 = 체험 끝 날 · 예시 메뉴 동시 2회 한 벌 · 빼기(지움 6·끔 1·남김 1) · 메일 0~14일 모의(하루 두 번 돌려도 3통) · 4언어 폰/PC 넘침 0 · 고장주입 2건 잡힘
+- Fable 검증: 조건부 통과 → 지적 3건 + 재판정 권고(15일째부터 안 보냄) 고침. 운영 체험 중 실매장 0곳(읽기)
+- 바로잡음: QR 주문은 Professional 부터 → 메일에서 뺌 · 무료 요금제 환영 메일이 «체험 시작» 이라 하던 것
+- 본 것(안 고침): 개발 DB 에만 products.category→categories.name 연결(ON UPDATE CASCADE)이 있어 한 매장이 카테고리 이름을 바꾸면 같은 이름을 쓰는 다른 매장 품목까지 바뀐다(되돌리는 거래로 9개 확인) · 운영에는 그 연결이 없음 · «No printer chosen» 이 새 매장 첫 화면을 덮음(🔒 인쇄)
+- 검사: verify-all --full 에서 health 를 뺀 게이트는 모두 통과(타임존 1건은 고친 뒤 통과). health-check 613건은 «한 번에 전부 통과» 를 못 얻음 — 실행마다 다른 1건이 떨어짐(입고 20건 동시 / 직원식 ④), 서버 기록 «Too many connections»(개발 MySQL 한도 50 · 최고 51). 항목마다 한 번 이상은 통과
+- Fable 판정 **통과**(표식 있음 · health 한 번에 전부 통과는 미충족이라고 note 에 적힘 · 실메일 수신은 미검증)
+
+#### 다음 할 일 (작업방 8e1bb31a)
+- 배포 뒤: `generate-sitemap.js`·`generate-llms-txt.js`·`generate-rss.js` 다시 → 다음 배포
+- 운영 관리자 화면 사이트 이름 «Purple Here» → «PurpleHere» (Irene · 상황판 카드)
+- 연결이 한가할 때 health-check 한 번 전부 통과 확인(배포 게이트도 같은 한도에 걸릴 수 있음)
+- 배포 뒤 운영 nginx 에 `signup|security` 추가(sudo) · /security 200 먼저 확인
+
+### ✅ 비교 글 5편 × 영·말·중 개발 발행 (작업방 8e1bb31a · 2026-12-23) [Claude Code]
+- Irene 답 «권고대로» → StoreHub·Loyverse·Eats365. 글 묶음 42~46(id 266~280 · 카테고리 Guides). 원고 `.claude/drafts-compare-20261223{,.ms,.zh}.md`
+- 가격은 같은 날 공식 화면에서 다시 대조 — Eats365 는 연간·월간 두 가격이 있어 둘 다 적음. 6개월쯤 뒤 가격 다시 확인
+- 발행 방법: 관리자 로그인 정보(`~/.purple-pos/creds.json`)가 없어 발행 API 대신 개발 DB 에 직접 등록
+- 배포 때 글은 저절로 운영에 복사됨(`sync-contents-to-prod --since=90d`). **사이트맵·llms·RSS 는 운영 글을 읽어 만드므로 배포 뒤 다시 만들어야** 새 글이 들어감
 
 ### ✅ 완료: AI 자동 테스트 1개 — 휴대폰 POS 할 일 숫자 단추 (작업방 3621731c · 2026-12-22) [Claude Code]
 - 통과 1/1: 390px «메뉴 | 주문» 오른쪽 숫자 단추 «2» → 서랍 열림·닫힘 · 담은 주문 유지 · 320~599 5폭과 768·1280 겹침 0(크롬 흉내 — 사파리 아님) · 코드 변경 없음 · 시험 데이터 안 만듦

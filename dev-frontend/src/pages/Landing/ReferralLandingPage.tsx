@@ -366,7 +366,7 @@ const ReferralLandingPage: React.FC = () => {
       {/* 검색용 제목·설명 — dev-backend/config/seoPages.js 와 같은 글(scripts/check-seo-pipeline.js 가 대조) */}
       <SEOHead
         title="Referral Program - Earn 15% Recurring"
-        description="Tell other restaurant operators about Purple POS. They get 20% off their first month. You earn 15% commission every time they pay — for as long as they stay subscribed."
+        description="Tell other restaurant operators about PurpleHere. They get 20% off their first month. You earn 15% commission every time they pay — for as long as they stay subscribed."
         canonicalUrl="https://purplehere.com/referral-program"
         jsonLd={[generateBreadcrumbSchema([
           { name: 'Home', url: 'https://purplehere.com' },
@@ -377,7 +377,7 @@ const ReferralLandingPage: React.FC = () => {
         <HeroBadge>{t('landing.heroBadge', 'REFER & EARN')}</HeroBadge>
         <HeroTitle>{t('landing.heroTitle', 'Earn 15% recurring on every referral.')}</HeroTitle>
         <HeroSub>
-          {t('landing.heroSub', 'Tell other restaurant operators about Purple POS. They get 20% off their first month. You earn 15% commission every time they pay — for as long as they stay subscribed.')}
+          {t('landing.heroSub', 'Tell other restaurant operators about PurpleHere. They get 20% off their first month. You earn 15% commission every time they pay — for as long as they stay subscribed.')}
         </HeroSub>
         <CTA>
           <PrimaryBtn type="button" onClick={() => navigate('/referral/signup')}>{t('landing.cta.becomePartner', 'Become a partner')}</PrimaryBtn>
@@ -430,7 +430,7 @@ const ReferralLandingPage: React.FC = () => {
           </Benefit>
           <Benefit>
             <BenefitTitle>{t('landing.why.noSubscription.title', 'No subscription required')}</BenefitTitle>
-            <BenefitBody>{t('landing.why.noSubscription.body', "You don't need to use Purple POS to refer it. Existing customers, consultants, and restaurant friends — anyone can earn.")}</BenefitBody>
+            <BenefitBody>{t('landing.why.noSubscription.body', "You don't need to use PurpleHere to refer it. Existing customers, consultants, and restaurant friends — anyone can earn.")}</BenefitBody>
           </Benefit>
         </BenefitGrid>
       </SectionAlt>
@@ -473,7 +473,7 @@ const ReferralLandingPage: React.FC = () => {
           </Result>
         </SimWrap>
         <Footer>
-          {t('landing.footer.alreadyUser', 'Already a Purple POS user?')}{' '}
+          {t('landing.footer.alreadyUser', 'Already a PurpleHere user?')}{' '}
           <a
             href="/referral/dashboard"
             onClick={(e) => { e.preventDefault(); navigate('/referral/dashboard'); }}

@@ -19,6 +19,7 @@ export * from './Modal';
 export { default as SetupGuide } from './SetupGuide';
 export type { SetupItem } from './SetupGuide';
 export { default as WelcomeModal } from './WelcomeModal';
+export { useSampleMenu, SampleMenuNotice } from './SampleMenu';
 
 // Language
 export { default as LanguageSelector } from './LanguageSelector';

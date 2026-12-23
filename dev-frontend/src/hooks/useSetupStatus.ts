@@ -64,6 +64,9 @@ export function useSetupStatus(params: UseSetupStatusParams) {
   const { t } = useTranslation('onboarding');
   const [items, setItems] = useState<SetupStep[]>([]);
   const [loading, setLoading] = useState(true);
+  const [reloadKey, setReloadKey] = useState(0);
+  // 매장만: 메뉴가 완전히 비었는지(브랜드 소속은 브랜드가 내려 주므로 제외) · 예시 메뉴(code SAMPLE-)가 남아 있는지
+  const [menuState, setMenuState] = useState({ empty: false, hasSample: false });
 
   const { role, restaurantId, brandId, foodcourtId } = params;
 
@@ -88,6 +91,7 @@ export function useSetupStatus(params: UseSetupStatusParams) {
           let settingsData: RestaurantSettingsData | null = null;
           let categoryCount = 0;
           let menuItemCount = 0;
+          let hasSample = false;
           let kitchenStationCount = 0;
           let hasNotificationSettings = false;
 
@@ -108,6 +112,7 @@ export function useSetupStatus(params: UseSetupStatusParams) {
             const result = await menuRes.json();
             const items = result.data?.items || result.data || [];
             menuItemCount = Array.isArray(items) ? items.length : 0;
+            hasSample = Array.isArray(items) && items.some((p: any) => /^SAMPLE-\d+$/.test(String(p.code || '')));
           }
           if (kitchenStationsRes.ok) {
             const result = await kitchenStationsRes.json();
@@ -263,6 +268,7 @@ export function useSetupStatus(params: UseSetupStatusParams) {
           ];
           trackOnboarding(restaurantId, { first_menu: hasMenu, first_order: hasOrder, mobile_order_on: hasMobileOrder });
           setItems(setupItems);
+          setMenuState({ empty: categoriesRes.ok && menuRes.ok && settingsRes.ok && !settingsData?.brand_id && !hasCategories && !hasMenu, hasSample });
 
         } else if ((role === 'Brand General' || role === 'Brand Manager') && brandId) {
           const [companyRes, brandProductsRes, recipesRes, ingredientsRes, restaurantsRes] = await Promise.all([
@@ -496,7 +502,7 @@ export function useSetupStatus(params: UseSetupStatusParams) {
     };
 
     fetchStatus();
-  }, [role, restaurantId, brandId, foodcourtId]);
+  }, [role, restaurantId, brandId, foodcourtId, reloadKey]);
 
   const labelled = useMemo<SetupItem[]>(() => items.map(item => ({
     ...item,
@@ -504,5 +510,5 @@ export function useSetupStatus(params: UseSetupStatusParams) {
     description: t(`item.${item.key}.description`)
   })), [items, t]);
 
-  return { items: labelled, loading };
+  return { items: labelled, loading, menuState, reload: () => setReloadKey(k => k + 1) };
 }

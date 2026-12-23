@@ -23,6 +23,7 @@ const NOTIFICATION_CATEGORIES = [
   { key: 'context_invite_result', label: 'Staff Invitation Result', description: 'When an account you invited accepts or declines', section: 'Inquiries & Tickets', roles: ['Restaurant Admin', 'System Admin'] },
   { key: 'hardware_quote', label: 'Hardware Quote Request', description: 'When a new hardware package quote is submitted', section: 'Inquiries & Tickets', roles: ['System Admin'] },
   { key: 'trial_expiry_reminder', label: 'Trial Expiry Reminder', description: 'Reminders before and after your trial period ends', section: 'Subscription', roles: ['Restaurant Admin', 'Restaurant Owner', 'Brand General', 'Foodcourt General'] },
+  { key: 'trial_onboarding', label: 'Getting Started Tips', description: 'A few short emails during your free trial to help you take your first order', section: 'Subscription', roles: ['Restaurant Admin'] },
   { key: 'supplier_contract', label: 'Supplier Contract Updates', description: 'Contract requests, approvals, rejections, and terminations between buyers and suppliers', section: 'Supply Chain', roles: ['Supplier Admin', 'Restaurant Admin', 'Restaurant Owner', 'Brand General', 'Brand Manager', 'Foodcourt General', 'Foodcourt Manager'] },
   // Sprint 4 — Supply Chain Order Lifecycle
   { key: 'seller_order_received', label: 'New Purchase Order Received', description: 'When a buyer submits a purchase order to your company', section: 'Supply Chain', roles: ['Supplier Admin', 'Brand General', 'Brand Manager', 'Foodcourt General', 'Foodcourt Manager'] },

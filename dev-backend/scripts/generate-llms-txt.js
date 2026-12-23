@@ -16,6 +16,7 @@
  *        node scripts/generate-llms-txt.js --check   # 쓰지 않고 비교만(다르면 exit 1)
  * 새 글·FAQ 를 운영에 올린 뒤, 랜딩 문구·요금을 바꾼 뒤 sitemap 과 함께 다시 만든다.
  */
+const { TRIAL_PERIOD_DAYS } = require('../config/trial');
 const fs = require('fs');
 const path = require('path');
 const { SITE, SITE_DEFINITION, STATIC_PAGES } = require('../config/seoPages');
@@ -27,8 +28,8 @@ const LANDING = path.join(PUB, 'locales/en/landing.json');
 
 // 코드로 확인한 사실 (2026-12-06)
 const CORE_FACTS = [
-  // services/subscriptionScheduler.js 7일 · services/authService.js 가입 즉시 trial(무료 플랜은 바로 active)
-  'Free trial: 7 days of the paid plan you choose. Sign up yourself at https://purplehere.com/signup — you are signed in as soon as the account is created and no credit card is required. The free Ordering plan has no trial because it is free.',
+  // 체험 기간 = config/trial.js · services/authService.js 가입 즉시 trial(무료 플랜은 바로 active)
+  `Free trial: ${TRIAL_PERIOD_DAYS} days of the paid plan you choose. Sign up yourself at https://purplehere.com/signup — you are signed in as soon as the account is created and no credit card is required. The free Ordering plan has no trial because it is free.`,
   // plan_prices = MYR · routes/currencies.js = 매장 통화 설정
   'Billing currency: Malaysian Ringgit (RM / MYR). Each store can set its own display currency.',
   // 운영 FAQ «What payment methods do you accept?»
@@ -167,7 +168,8 @@ async function main() {
 
   let bad = 0;
   for (const [file, full] of [['llms.txt', false], ['llms-full.txt', true]]) {
-    const next = build(data, full);
+    // FAQ 는 운영에 올라간 글을 읽는다 — 체험 기간이 바뀐 배포에서는 글보다 이 파일이 먼저 만들어지므로 날수를 상수로 맞춘다
+    const next = build(data, full).replace(/\b\d+-day free trial/g, `${TRIAL_PERIOD_DAYS}-day free trial`);
     const p = path.join(PUB, file);
     const cur = fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : '';
     if (check) {

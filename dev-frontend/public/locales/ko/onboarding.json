@@ -57,5 +57,11 @@
   "item.admin_plan_templates.label": "구독 플랜 만들기",
   "item.admin_plan_templates.description": "고객이 구독할 플랜을 하나 이상 만드세요",
   "item.admin_payment.label": "결제 채널 켜기",
-  "item.admin_payment.description": "구독료를 받을 Stripe 또는 계좌이체입니다"
+  "item.admin_payment.description": "구독료를 받을 Stripe 또는 계좌이체입니다",
+  "sample.add": "예시 메뉴 넣기",
+  "sample.try": "예시 메뉴로 해 보기",
+  "sample.failed": "처리하지 못했습니다. 다시 시도해 주세요.",
+  "sample.notice": "메뉴에 예시 품목이 있습니다. 영업 전에 빼 주세요.",
+  "sample.remove": "예시 품목 빼기",
+  "sample.removeConfirm": "안 쓴 예시 품목은 지우고, 이미 주문된 품목은 끕니다. 이름이나 가격을 바꾼 품목은 그대로 둡니다."
 }

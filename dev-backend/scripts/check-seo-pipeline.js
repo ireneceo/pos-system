@@ -79,6 +79,20 @@ ok(/type="application\/rss\+xml"[^>]*rss\.xml|rss\.xml[^>]*type="application\/rs
 ok(read(`public/${INDEXNOW_KEY}.txt`).trim() === INDEXNOW_KEY, 'IndexNow 열쇠 파일 = 설정값');
 const headSrc = read('src/components/Common/SEOHead.tsx');
 ok(headSrc.includes(SITE_DEFINITION) && SITE_NAMES.every((n) => headSrc.includes(`'${n}'`)), '정의 한 문장·이름 목록: 화면 SEOHead = seoPages.js');
+
+// 체험 기간 문구 = config/trial.js (2026-12-23 D57) — 다른 날수가 적힌 «무료 체험» 이 남아 있으면 실패
+{
+  const { TRIAL_PERIOD_DAYS } = require('../config/trial');
+  const root = require('path').join(__dirname, '../..');
+  const read = (f) => require('fs').readFileSync(require('path').join(root, f), 'utf8');
+  const files = ['dev-backend/config/seoPages.js', 'dev-backend/scripts/generate-llms-txt.js', 'dev-frontend/src/components/Common/SEOHead.tsx',
+    ...['HomePage', 'PricingPage', 'ContactPage', 'SignupPage', 'DemoPage'].map((n) => `dev-frontend/src/pages/Landing/${n}.tsx`),
+    ...['en', 'ko', 'zh', 'ms'].map((l) => `dev-frontend/public/locales/${l}/landing.json`)];
+  const re = /(\d+)[\s-]*(?:day|일|天|hari)[^".\n]{0,12}(?:free trial|무료|免费|percuma)|(?:free trial: |免费试用 ?|percubaan percuma )(\d+)/gi;
+  let hits = 0; const wrong = [];
+  for (const f of files) for (const m of read(f).matchAll(re)) { hits += 1; if (Number(m[1] || m[2]) !== TRIAL_PERIOD_DAYS) wrong.push(`${f}: ${m[0]}`); }
+  ok(hits >= 20 && wrong.length === 0, `체험 기간 문구 ${hits}곳 = ${TRIAL_PERIOD_DAYS}일${wrong.length ? ` — 다름: ${wrong.join(' · ')}` : ''}`);
+}
 ok(read('public/llms.txt').includes(SITE_DEFINITION), '정의 한 문장: llms.txt');
 const secMissing = SECURITY_ITEMS.filter((k) => !L[`securityPage.${k}.title`] || !L[`securityPage.${k}.body`]);
 const secScreen = [...(read('src/pages/Landing/SecurityPage.tsx').match(/SECURITY_ITEMS = \[([^\]]*)\]/) || ['', ''])[1].matchAll(/'(\w+)'/g)].map((m) => m[1]);

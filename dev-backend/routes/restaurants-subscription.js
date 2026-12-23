@@ -23,6 +23,26 @@ const jwt = require('jsonwebtoken');
 const { getTodayBounds, getRestaurantTimezone } = require('../utils/dateTimeHelper');
 const { deleteOldImages } = require('../utils/imageProcessor');
 
+// 예시 메뉴 — 빈 매장이 눌렀을 때만 (services/sampleMenu · D58)
+const { logActivity } = require('../utils/activityLogger');
+const sampleMenuRoute = (work, describe) => async (req, res) => {
+  try {
+    const restaurantId = Number(req.params.restaurantId);
+    const data = await work(restaurantId);
+    logActivity(req, { action_type: describe.type, entity_type: 'menu_item', entity_id: restaurantId, entity_name: 'Sample menu', description: describe.text(data), restaurant_id: restaurantId });
+    res.json({ success: true, data });
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ success: false, message: error.message, error: { message: error.message, code: error.code } });
+    console.error('[sample-menu]', error.message);
+    res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+};
+const sampleMenu = require('../services/sampleMenu');
+router.post('/:restaurantId/sample-menu', authenticateToken, requireRole('Restaurant Admin', 'System Admin'), checkRestaurantAccess,
+  sampleMenuRoute(sampleMenu.addSampleMenu, { type: 'create', text: (d) => `Added sample menu (${d.products} items)` }));
+router.delete('/:restaurantId/sample-menu', authenticateToken, requireRole('Restaurant Admin', 'System Admin'), checkRestaurantAccess,
+  sampleMenuRoute(sampleMenu.removeSampleMenu, { type: 'delete', text: (d) => `Removed ${d.removed} sample items (${d.turned_off} turned off — used in orders, ${d.kept} edited items kept)` }));
+
 router.get('/subscription-status', authenticateToken, async (req, res) => {
   try {
     const user = req.user;

@@ -234,8 +234,8 @@ const LAST_STEP = 3;
 // 화면과 크롤러 HTML(config/seoPages.js)이 같은 제목·설명을 쓴다
 const SignupSeo: React.FC = () => (
   <SEOHead
-    title="Start Your 7-Day Free Trial"
-    description="Create a PurpleHere account and use the POS right away. 7-day free trial of any paid plan, no credit card. Add your menu, take a test order and switch on QR ordering."
+    title="Start Your 14-Day Free Trial"
+    description="Create a PurpleHere account and use the POS right away. 14-day free trial of any paid plan, no credit card. Add your menu, take a test order and switch on QR ordering."
     keywords="POS free trial, restaurant POS sign up, cloud POS Malaysia"
     canonicalUrl="https://purplehere.com/signup"
   />

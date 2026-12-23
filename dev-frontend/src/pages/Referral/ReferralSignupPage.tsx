@@ -477,7 +477,7 @@ const ReferralSignupPage: React.FC = () => {
       <Card>
         <Section>
           <Title>{t('signup.title', 'Join the Referral Program')}</Title>
-          <Sub>{t('signup.subtitle', 'Earn 15% recurring on every Purple POS subscription you bring in.')}</Sub>
+          <Sub>{t('signup.subtitle', 'Earn 15% recurring on every PurpleHere subscription you bring in.')}</Sub>
           {error && <Error>{error}</Error>}
           {success && <Notice>{success}</Notice>}
           <form onSubmit={onSubmit} noValidate>

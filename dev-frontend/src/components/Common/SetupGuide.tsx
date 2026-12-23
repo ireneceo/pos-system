@@ -2,6 +2,7 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import { useTranslation } from 'react-i18next';
+import { Button } from '../UI/Button';
 
 export interface SetupItem {
   key: string;
@@ -18,6 +19,8 @@ export interface SetupItem {
    * — never block the user, just guide them to the natural order).
    */
   dependsOn?: string[];
+  /** 화면으로 가지 않고 그 자리에서 끝내는 지름길 단추(예: 예시 메뉴 넣기) */
+  quickAction?: { label: string; onClick: () => void; busy?: boolean; error?: string };
 }
 
 interface SetupGuideProps {
@@ -108,9 +111,19 @@ const SetupGuide: React.FC<SetupGuideProps> = ({ items, entityId }) => {
                 <ItemDesc>
                   {isBlockedFlash
                     ? t('common:ui.setupGuide.completeFirst', { items: blockingDeps.map(d => d.label).join(', ') })
-                    : item.description}
+                    : item.quickAction?.error || item.description}
                 </ItemDesc>
               </ItemContent>
+              {item.quickAction && (
+                <Button
+                  variant="secondary"
+                  size="small"
+                  disabled={item.quickAction.busy}
+                  onClick={(e: React.MouseEvent) => { e.stopPropagation(); item.quickAction?.onClick(); }}
+                >
+                  {item.quickAction.label}
+                </Button>
+              )}
               <ItemArrow>&rarr;</ItemArrow>
             </Item>
             </React.Fragment>
@@ -205,6 +218,7 @@ const ItemList = styled.div`
 
 const Item = styled.div<{ $locked?: boolean; $flash?: boolean }>`
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   padding: 10px 12px;
@@ -228,7 +242,7 @@ const ItemIcon = styled.span`
 `;
 
 const ItemContent = styled.div`
-  flex: 1;
+  flex: 1 1 150px;
   min-width: 0;
 `;
 

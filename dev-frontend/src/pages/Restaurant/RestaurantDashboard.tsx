@@ -6,7 +6,7 @@ import styled from 'styled-components';
 import { Header, Title } from '../../components/UI/PageComponents';
 import { DashboardStatsGrid, DashboardStatCard, DashboardStatLabel, DashboardStatValue, HeaderRight } from '../../components/UI';
 import { DataTable, DataTableHead, DataTableHeaderCell, DataTableRow, DataTableCell, DataTableEmpty } from '../../components/UI/DataTable';
-import { SetupGuide, WelcomeModal } from '../../components/Common';
+import { SetupGuide, WelcomeModal, SampleMenuNotice, useSampleMenu } from '../../components/Common';
 import { Walkthrough, TourTrigger, type TourStep } from '../../components/Walkthrough';
 import { useAuth } from '../../contexts/AuthContext';
 import { useStore } from '../../contexts/StoreContext';
@@ -463,7 +463,7 @@ const raTourSteps = (t: (k: string, fallback?: string) => string): TourStep[] =>
 
 const RestaurantDashboard: React.FC = () => {
   const ctxSwitchItem = useContextSwitchQuickAction();
-  const { t } = useTranslation('settings');
+  const { t } = useTranslation(['settings', 'onboarding']);
   const displayRole = useRoleDisplayName();
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -476,14 +476,26 @@ const RestaurantDashboard: React.FC = () => {
   const { defaultCurrency } = useBrandCurrency();
   const [selectedCurrency, setSelectedCurrency] = useState<string>('RM');
   const [badgeCounts, setBadgeCounts] = useState({ systemInquiry: 0, operationInquiry: 0, notices: 0, invoices: 0 });
-  const { items: allSetupItems } = useSetupStatus({ role: user?.role || '', restaurantId });
+  const { items: allSetupItems, menuState, reload: reloadSetup } = useSetupStatus({ role: user?.role || '', restaurantId });
   const { isRouteAllowed, loading: routesLoading } = useAllowedRoutes(
     user?.role ? { role: user.role, restaurantId: Number(restaurantId) || null, brandId: null, foodcourtId: null } : null
   );
   // 요금제에 없는 화면으로 가는 할 일은 빼고 보인다(발주 전용 무료 플랜에 «POS 시험 주문» 이 나오지 않게).
   //   회사 정보·알림 설정은 요금제와 무관하게 늘 열리는 화면이라 요금제 목록에 없다 — 거르지 않는다.
   const alwaysOpen = ['company_info', 'notifications'];
-  const setupItems = routesLoading ? [] : allSetupItems.filter(i => alwaysOpen.includes(i.key) || isRouteAllowed(i.path.split('?')[0]));
+  const allowedItems = routesLoading ? [] : allSetupItems.filter(i => alwaysOpen.includes(i.key) || isRouteAllowed(i.path.split('?')[0]));
+  // 예시 메뉴(D58): 메뉴가 완전히 비었고 POS 를 쓰는 요금제인 매장 관리자에게만. 넣으면 바로 POS 시험 주문으로.
+  const sampleMenu = useSampleMenu(restaurantId);
+  const posItem = allowedItems.find(i => i.key === 'first_order');
+  const canAddSample = user?.role === 'Restaurant Admin' && menuState.empty && !!posItem;
+  const addSample = async () => {
+    const { ok } = await sampleMenu.add();
+    if (ok && posItem) navigate(posItem.path);
+    return ok;
+  };
+  const setupItems = allowedItems.map(i => (i.key === 'categories' && canAddSample
+    ? { ...i, quickAction: { label: t('onboarding:sample.add'), onClick: addSample, busy: sampleMenu.busy, error: sampleMenu.failed ? t('onboarding:sample.failed') : undefined } }
+    : i));
 
   useEffect(() => {
     if (defaultCurrency) {
@@ -682,7 +694,11 @@ const RestaurantDashboard: React.FC = () => {
               roleLabel={displayRole(user.role)}
               items={setupItems}
               isTrial={restaurant.status === 'trial'}
+              sample={canAddSample ? { onAdd: addSample, busy: sampleMenu.busy, failed: sampleMenu.failed } : undefined}
             />
+          )}
+          {user?.role === 'Restaurant Admin' && menuState.hasSample && (
+            <SampleMenuNotice restaurantId={restaurantId} onRemoved={reloadSetup} />
           )}
           {setupItems.length > 0 && (
             <SetupGuide items={setupItems} entityId={restaurantId} />

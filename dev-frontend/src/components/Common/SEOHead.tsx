@@ -251,7 +251,7 @@ export const generateSoftwareSchema = (siteName?: string) => ({
     '@type': 'Offer',
     priceCurrency: 'MYR',
     url: 'https://purplehere.com/pricing',
-    description: 'Plans and prices are listed on the Pricing page (billed in Malaysian Ringgit). 7-day free trial with self-service signup at purplehere.com/signup — no credit card required.'
+    description: 'Plans and prices are listed on the Pricing page (billed in Malaysian Ringgit). 14-day free trial with self-service signup at purplehere.com/signup — no credit card required.'
   },
   featureList: [
     'Real-time order management',
@@ -336,7 +336,7 @@ export const generateLocalBusinessSchema = (offers?: Array<Record<string, unknow
     lowPrice: '0',
     priceCurrency: 'MYR',
     url: 'https://purplehere.com/pricing',
-    description: 'Plans and prices are listed on the Pricing page (billed in Malaysian Ringgit). Free ordering plan; 7-day free trial of paid plans with self-service signup at purplehere.com/signup — no credit card required.'
+    description: 'Plans and prices are listed on the Pricing page (billed in Malaysian Ringgit). Free ordering plan; 14-day free trial of paid plans with self-service signup at purplehere.com/signup — no credit card required.'
   }
 });
 
@@ -351,7 +351,7 @@ export const generateHowToSchema = () => ({
       '@type': 'HowToStep',
       position: 1,
       name: 'Start Your Free Trial',
-      text: 'Sign up yourself at purplehere.com/signup to start a 7-day free trial. No credit card required.',
+      text: 'Sign up yourself at purplehere.com/signup to start a 14-day free trial. No credit card required.',
       url: 'https://purplehere.com/signup'
     },
     {

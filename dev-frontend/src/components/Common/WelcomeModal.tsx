@@ -15,6 +15,8 @@ interface WelcomeModalProps {
   roleLabel?: string;
   /** 체험 중인 매장이면 «체험이 시작됐어요» 제목(무료 요금제는 일반 인사) */
   isTrial?: boolean;
+  /** 빈 매장이면 주 단추가 «예시 메뉴로 해 보기» 가 된다. true 를 돌려주면 창을 닫는다 */
+  sample?: { onAdd: () => Promise<boolean>; busy: boolean; failed: boolean };
 }
 
 /**
@@ -28,7 +30,7 @@ interface WelcomeModalProps {
  *
  * Skip / Start Setup both dismiss permanently for this user.
  */
-const WelcomeModal: React.FC<WelcomeModalProps> = ({ userKey, userName, items, roleLabel, isTrial = false }) => {
+const WelcomeModal: React.FC<WelcomeModalProps> = ({ userKey, userName, items, roleLabel, isTrial = false, sample }) => {
   const { t } = useTranslation(['common', 'onboarding']);
   const navigate = useNavigate();
   const storageKey = `welcome_modal_seen_${userKey}`;
@@ -114,13 +116,28 @@ const WelcomeModal: React.FC<WelcomeModalProps> = ({ userKey, userName, items, r
           </MoreNote>
         )}
 
+        {sample?.failed && <MoreNote role="alert">{t('onboarding:sample.failed')}</MoreNote>}
+
         <Actions>
-          <SecondaryBtn type="button" onClick={dismiss}>
-            {t('welcomeModal.skip', 'I will explore on my own')}
-          </SecondaryBtn>
-          <PrimaryBtn type="button" onClick={startSetup}>
-            {isFirstOrderList ? t('onboarding:welcome.start') : t('welcomeModal.start', 'Start Setup →')}
-          </PrimaryBtn>
+          {sample ? (
+            <>
+              <SecondaryBtn type="button" disabled={sample.busy} onClick={startSetup}>
+                {t('onboarding:welcome.start')}
+              </SecondaryBtn>
+              <PrimaryBtn type="button" disabled={sample.busy} onClick={async () => { if (await sample.onAdd()) dismiss(); }}>
+                {t('onboarding:sample.try')}
+              </PrimaryBtn>
+            </>
+          ) : (
+            <>
+              <SecondaryBtn type="button" onClick={dismiss}>
+                {t('welcomeModal.skip', 'I will explore on my own')}
+              </SecondaryBtn>
+              <PrimaryBtn type="button" onClick={startSetup}>
+                {isFirstOrderList ? t('onboarding:welcome.start') : t('welcomeModal.start', 'Start Setup →')}
+              </PrimaryBtn>
+            </>
+          )}
         </Actions>
       </ModalCard>
     </Backdrop>

@@ -2,7 +2,7 @@
  * Subscription Status Scheduler
  *
  * Handles automatic status transitions for restaurant subscriptions:
- * 1. Trial (7 days) -> Overdue (when trial expires without payment)
+ * 1. Trial (config/trial.js) -> Overdue (when trial expires without payment)
  * 2. Overdue (7-day grace period) -> Suspended (when grace period expires)
  * 3. Payment Complete -> Active (restoration)
  *
@@ -23,7 +23,7 @@ const { sendNotification } = require('../utils/notificationService');
 const { getRestaurantTimezone, getSiteTimezone } = require('../utils/dateTimeHelper');
 
 // Configuration
-const TRIAL_PERIOD_DAYS = 7;
+const { TRIAL_PERIOD_DAYS, trialEndFrom } = require('../config/trial');
 const GRACE_PERIOD_DAYS = 7;
 
 class SubscriptionScheduler {
@@ -591,8 +591,7 @@ class SubscriptionScheduler {
         return { success: true, trialStartDate: today, trialEndDate: null, free: true };
       }
 
-      const trialEndDate = new Date(today);
-      trialEndDate.setDate(trialEndDate.getDate() + TRIAL_PERIOD_DAYS);
+      const trialEndDate = trialEndFrom(today);
 
       await restaurant.update({
         status: 'trial',
@@ -1097,6 +1096,41 @@ class SubscriptionScheduler {
   }
 
   /**
+   * 체험 중 안내 1통(매장만) — 시점·본문 = utils/trialOnboarding (D59). 만료 알림과 같은 칸(last_trial_reminder_day)으로 중복을 막는다.
+   * 받는 사람은 매장 관리자 1명. 데모·시험·메일 미인증·수신 끔은 sendNotification 이 거른다.
+   */
+  async sendTrialOnboarding(restaurant, today = new Date()) {
+    try {
+      if (!restaurant.admin_id) return false;
+      const { onboardingStage, onboardingEmail, STAGE_MARK } = require('../utils/trialOnboarding');
+      const Product = require('../models/Product');
+      const Order = require('../models/Order');
+      const where = { restaurant_id: restaurant.id };
+      const timeZone = getRestaurantTimezone(restaurant) || 'Asia/Kuala_Lumpur';
+      const [menuCount, orderCount] = [await Product.count({ where }), await Order.count({ where })];
+      const stage = onboardingStage({ start: restaurant.subscription_start, end: restaurant.trial_end_date, menuCount, orderCount, lastMark: restaurant.last_trial_reminder_day, timeZone, today });
+      if (!stage) return false;
+      const base = process.env.FRONTEND_URL || (process.env.NODE_ENV === 'production' ? 'https://purplehere.com' : 'https://dev.purplehere.com');
+      const admin = await User.findByPk(restaurant.admin_id, { attributes: ['preferred_language'] });
+      const mail = onboardingEmail(stage, {
+        storeName: restaurant.name, menuCount, orderCount,
+        trialEnd: new Date(restaurant.trial_end_date).toLocaleDateString('en-CA', { timeZone }),
+        dashboardUrl: `${base}/restaurant/${restaurant.id}/dashboard`, demoUrl: `${base}/demo`, contactUrl: `${base}/contact`,
+      }, admin?.preferred_language || 'en');
+      const result = await sendNotification(restaurant.admin_id, 'trial_onboarding', {
+        ...mail, _addressee: { kind: 'store', entity_type: 'restaurant', entity_id: restaurant.id, entity_name: restaurant.name }
+      });
+      // 실제로 보냈을 때만 표식 — 미인증·발송 실패면 다음 날 다시 본다
+      if (result?.sent) await restaurant.update({ last_trial_reminder_day: STAGE_MARK[stage] });
+      console.log(`[TrialOnboarding] "${restaurant.name}" ${stage} → ${result?.sent ? 'sent' : `skip(${result?.reason || 'unknown'})`}`);
+      return !!result?.sent;
+    } catch (e) {
+      console.error(`[TrialOnboarding] failed for ${restaurant.name}:`, e.message);
+      return false;
+    }
+  }
+
+  /**
    * Trial-expiry reminders — sent at three thresholds:
    *   D-3 (3 days before trial ends — friendly heads-up)
    *   D-0 (the day trial ends — urgent)
@@ -1198,7 +1232,7 @@ class SubscriptionScheduler {
       });
       for (const r of restaurants) {
         const t = thresholdFor(r.trial_end_date);
-        if (t === null) continue;
+        if (t === null) { if (await this.sendTrialOnboarding(r)) { sent++; byThreshold.onboarding = (byThreshold.onboarding || 0) + 1; } continue; }
         if (r.last_trial_reminder_day === t) continue;
         await sendOne({
           entityType: 'Restaurant',

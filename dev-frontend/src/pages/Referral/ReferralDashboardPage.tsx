@@ -366,11 +366,11 @@ const ReferralDashboardPage: React.FC = () => {
   const share = async () => {
     if (!data) return;
     const url = getShareUrl(data.referral_code);
-    const text = t('dashboard.share.text', 'Join Purple POS with my code {{code}} and get 20% off your first month.', { code: data.referral_code });
+    const text = t('dashboard.share.text', 'Join PurpleHere with my code {{code}} and get 20% off your first month.', { code: data.referral_code });
     if (typeof navigator !== 'undefined' && (navigator as { share?: (data: { title?: string; text?: string; url?: string }) => Promise<void> }).share) {
       try {
         await (navigator as { share: (data: { title?: string; text?: string; url?: string }) => Promise<void> })
-          .share({ title: t('dashboard.share.title', 'Purple POS'), text, url });
+          .share({ title: t('dashboard.share.title', 'PurpleHere'), text, url });
         return;
       } catch { /* user cancelled or unsupported */ }
     }
@@ -422,7 +422,7 @@ const ReferralDashboardPage: React.FC = () => {
         </RulesItem>
         <RulesItem>
           <RulesValue>{t('dashboard.rules.discount.value', '20% off first month')}</RulesValue>
-          <RulesText>{t('dashboard.rules.discount.text', 'They get 20% off their first month of Purple POS.')}</RulesText>
+          <RulesText>{t('dashboard.rules.discount.text', 'They get 20% off their first month of PurpleHere.')}</RulesText>
         </RulesItem>
         <RulesItem>
           <RulesValue>{t('dashboard.rules.duration.value', 'Forever')}</RulesValue>

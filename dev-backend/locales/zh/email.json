@@ -443,5 +443,33 @@
     "subjectLabel": "主题",
     "yourMessage": "您的留言",
     "viewButton": "查看咨询"
+  },
+  "trialOnboarding": {
+    "demo": "查看演示",
+    "contact": "联系我们",
+    "first_steps": {
+      "subject": "{{store}}：3 步完成首单",
+      "heading": "3 步完成首单",
+      "body": "{{store}} 的免费试用正在进行。几分钟即可完成第一笔测试订单。",
+      "step1": "添加菜单，或一键添加示例菜单",
+      "step2": "打开 POS，下一笔测试订单",
+      "step3": "在厨房显示屏上查看这笔订单",
+      "cta": "打开仪表板"
+    },
+    "help": {
+      "subject": "{{store}}：需要帮忙开始吗？",
+      "heading": "需要帮忙开始吗？",
+      "body": "{{store}} 目前有 {{menus}} 个菜品、{{orders}} 笔订单。如果遇到问题，请通过联系页面告诉我们，我们会协助您完成设置。您也可以先浏览演示店铺。",
+      "cta": "继续设置"
+    },
+    "midway": {
+      "subject": "{{store}}：试用进度",
+      "heading": "试用进度",
+      "body": "{{store}} 目前有 {{menus}} 个菜品、{{orders}} 笔订单。免费试用至 {{date}}。在此之前，值得一试的三件事：",
+      "step1": "添加员工账户，让团队一起试用",
+      "step2": "在平板上打开厨房显示屏",
+      "step3": "完成几笔订单后查看销售报表",
+      "cta": "打开仪表板"
+    }
   }
 }

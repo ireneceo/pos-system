@@ -443,5 +443,33 @@
     "subjectLabel": "Subjek",
     "yourMessage": "Mesej anda",
     "viewButton": "Lihat Pertanyaan"
+  },
+  "trialOnboarding": {
+    "demo": "Lihat demo",
+    "contact": "Hubungi kami",
+    "first_steps": {
+      "subject": "{{store}}: 3 langkah ke pesanan pertama",
+      "heading": "3 langkah ke pesanan pertama",
+      "body": "Percubaan percuma {{store}} sedang berjalan. Pesanan ujian pertama hanya mengambil masa beberapa minit.",
+      "step1": "Tambah menu anda, atau tambah menu contoh dengan satu ketikan",
+      "step2": "Buka POS dan buat pesanan ujian",
+      "step3": "Lihat pesanan itu pada paparan dapur",
+      "cta": "Buka papan pemuka"
+    },
+    "help": {
+      "subject": "{{store}}: perlukan bantuan untuk bermula?",
+      "heading": "Perlukan bantuan untuk bermula?",
+      "body": "{{store}} mempunyai {{menus}} item menu dan {{orders}} pesanan setakat ini. Jika ada halangan, beritahu kami melalui halaman hubungi dan kami akan bantu. Anda juga boleh melihat kedai demo dahulu.",
+      "cta": "Teruskan persediaan"
+    },
+    "midway": {
+      "subject": "{{store}}: percubaan anda setakat ini",
+      "heading": "Percubaan anda setakat ini",
+      "body": "{{store}} mempunyai {{menus}} item menu dan {{orders}} pesanan. Percubaan percuma anda sehingga {{date}}. Tiga perkara yang patut dicuba sebelum itu:",
+      "step1": "Tambah akaun staf supaya pasukan anda boleh mencubanya",
+      "step2": "Buka paparan dapur pada tablet",
+      "step3": "Semak laporan jualan selepas beberapa pesanan",
+      "cta": "Buka papan pemuka"
+    }
   }
 }

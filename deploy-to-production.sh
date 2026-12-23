@@ -1389,6 +1389,12 @@ if [ -n "${RECORD_PATHS:-}" ]; then
     echo "  git -C /var/www add -A -- $RECORD_PATHS && git -C /var/www commit -m 'chore: 배포 기록 보관 (${DEPLOY_COMMIT:0:9})' -- $RECORD_PATHS"
 fi
 
+# IndexNow — 이미 공개된 sitemap 주소를 Bing 계열 색인에 알린다(2026-12-23 Irene «권고대로» · docs/SEO_OPERATIONS.md §5-3).
+# 배포는 끝난 뒤다: 스모크가 다 통과했을 때만 보내고, 실패해도 배포 결과를 바꾸지 않는다.
+if [ "${SMOKE_FAIL:-1}" -eq 0 ]; then
+    (cd $LOCAL_DEV_BACKEND && timeout 60 node scripts/indexnow-ping.js --send) || warn "IndexNow 알림 실패 (비치명 — 다시: cd dev-backend && node scripts/indexnow-ping.js --send)"
+fi
+
 # 배포 기록 적재 실패는 마지막에 다시 알리고 **exit 1** 로 끝낸다 — 위 요약만 보고
 # 성공으로 넘기지 않기 위해서다(코드 배포 자체는 이미 끝났다).
 if [ "${RECORD_LOAD_FAILED:-false}" = true ]; then

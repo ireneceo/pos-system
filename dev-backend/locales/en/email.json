@@ -443,5 +443,33 @@
     "subjectLabel": "Subject",
     "yourMessage": "Your message",
     "viewButton": "View Inquiry"
+  },
+  "trialOnboarding": {
+    "demo": "See the live demo",
+    "contact": "Talk to us",
+    "first_steps": {
+      "subject": "{{store}}: 3 steps to your first order",
+      "heading": "3 steps to your first order",
+      "body": "Your trial for {{store}} is running. Most stores take their first test order in a few minutes.",
+      "step1": "Add your menu, or add the sample menu with one tap",
+      "step2": "Open the POS and take a test order",
+      "step3": "See the order arrive on the kitchen display",
+      "cta": "Open my dashboard"
+    },
+    "help": {
+      "subject": "{{store}}: need a hand getting started?",
+      "heading": "Need a hand getting started?",
+      "body": "{{store}} has {{menus}} menu items and {{orders}} orders so far. If something is in the way, reply through the contact page and we will help you set it up. You can also look around the demo store first.",
+      "cta": "Continue my setup"
+    },
+    "midway": {
+      "subject": "{{store}}: your trial so far",
+      "heading": "Your trial so far",
+      "body": "{{store}} has {{menus}} menu items and {{orders}} orders. Your free trial runs until {{date}}. Three things worth trying before then:",
+      "step1": "Add a staff account so your team can try it",
+      "step2": "Open the kitchen display on a tablet",
+      "step3": "Check your sales report after a few orders",
+      "cta": "Open my dashboard"
+    }
   }
 }
