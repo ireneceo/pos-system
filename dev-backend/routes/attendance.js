@@ -455,6 +455,22 @@ router.get('/live', ...admin, async (req, res) => {
     });
     const pendingLeave = await LeaveRequest.count({ where: { restaurant_id: rid(req), status: 'pending' } });
     const pendingCorrections = await AttendanceCorrectionRequest.count({ where: { restaurant_id: rid(req), status: 'pending' } });
+    // 오늘 이미 퇴근한 사람 — 없으면 «퇴근 찍은 사람» 이 화면에서 통째로 사라진다(2026-12-23 · expected 의 'done' 은 화면에 안 나옴).
+    // 한 사람 한 줄(마지막 기록) · 다시 출근해 열린 기록이 있으면 «Working now» 에만. left_early_minutes = 그 구간 끝보다 일찍 나간 분(여유 분 안이면 0 · 근무표 없으면 null)
+    let finished = [];
+    try {
+      const closed = await AttendanceRecord.findAll({
+        where: { restaurant_id: rid(req), work_date: today, clock_out_at: { [Op.ne]: null } },
+        include: [{ model: User, as: 'user', attributes: ['id', 'full_name', 'username'] }],
+        order: [['clock_out_at', 'DESC']],
+      });
+      const seen = new Set(list.filter(r => !r.overdue).map(r => r.user_id));
+      const last = closed.filter(r => !seen.has(r.user_id) && seen.add(r.user_id));
+      finished = (await attachLateNotices(await recordViews(last, store.tz, AC.flagHoursOf(store)))).map(r => {
+        const early = r.scheduled_end_at ? Math.floor((new Date(r.scheduled_end_at) - new Date(r.clock_out_at)) / 60000) : null;
+        return { ...r, left_early_minutes: early == null ? null : (early > graceOf(store.settings) ? early : 0) };
+      });
+    } catch (e) { console.error('[attendance] live finished:', e.message); }
     // 근무표 기준 오늘 나올 사람(§3-3 /live.expected) — 근무 구간이 있는 직원만
     let expected = []; let scheduleInUse = false;
     try {
@@ -486,7 +502,7 @@ router.get('/live', ...admin, async (req, res) => {
       expected = expected.map(x => ({ ...x, place: x.place_id ? (pn.get(x.place_id) || null) : null }));
     } catch (e) { console.error('[attendance] live places:', e.message); }
     return res.json({ success: true, data: {
-      today, working: list.filter(r => !r.overdue), overdue: list.filter(r => r.overdue),
+      today, working: list.filter(r => !r.overdue), overdue: list.filter(r => r.overdue), finished,
       expected, schedule_in_use: scheduleInUse, grace: graceOf(store.settings),
       support_in: supportIn,
       on_leave: onLeave.map(l => ({ id: l.id, user_id: l.user_id, user_name: l.user?.full_name || l.user?.username, type: l.leaveType?.name, color: l.leaveType?.color, half_day: l.half_day })),

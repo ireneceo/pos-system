@@ -277,6 +277,8 @@
     "arriving": "~{{time}} 도착 예정",
     "lateBy": "근무 {{start}} · {{min}}분 늦음",
     "lateTitle": "늦었거나 아직 안 옴",
+    "finishedTitle": "오늘 퇴근한 사람",
+    "leftEarly": "예정보다 {{time}} 일찍 퇴근",
     "laterTitle": "오늘 나중에 올 사람",
     "missed": "출근 안 찍음 · 근무 {{hours}}",
     "noSchedule": "근무표에 시간을 넣으면 누가 늦었는지·아직 안 왔는지 보입니다.",

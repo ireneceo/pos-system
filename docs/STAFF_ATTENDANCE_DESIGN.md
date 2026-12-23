@@ -331,3 +331,8 @@ PIN 4자리 → 직원 이름·현재 상태 확인 → «출근»/«퇴근» �
 - 비-직원 계정(SA 하드 삭제): 활동 기록 있으면 409 `USER_HAS_HISTORY` · 댓글 읽음은 NULL 대신 줄 삭제 · DB 제약이면 409 `USER_HAS_RECORDS` · 그 밖 500 `REMOVE_FAILED` — DB 원문은 화면에 안 보냄(화면은 code 로 번역 문구).
 - 칸: `users.removed_at` DATETIME NULL (`scripts/migrate-user-removed-at.js` · registry deploy). 되살리기 화면 없음.
 - 검사: health-check «직원 퇴사 ·» 4건(security 3 · payment 1) · 고장주입 6/6.
+
+## 19. Today «오늘 퇴근한 사람» (2026-12-23 · [Claude Code] 작업방 ae734ebc)
+- Irene «오늘은 나얌이 출근일인데 스케줄하고 다르게 유키가 늦었다고 표시나와» — 나얌은 09:31 출근 → 10:10 퇴근을 찍었고, `/live.expected` 의 `done` 을 그리는 칸이 화면에 없어 사라져 보였다. 근무표와 Today 는 같은 하루의 답을 읽고 있었다(불일치 없음).
+- `/live.finished` = 오늘(work_date) 닫힌 기록, 한 사람 한 줄(마지막), 지금 일하는 사람 제외 · `left_early_minutes` = 구간 끝 − 퇴근(여유 분 이하면 0 · 근무표 없으면 null). 저장하지 않음. 화면 `TodayTab` 카드.
+- 고치지 않음: 지원 날(with MIN Cafe) 배정인 사람이 집 매장 태블릿에서 찍으면 그 배정 시간 기준으로 지각(§13 설계 그대로).

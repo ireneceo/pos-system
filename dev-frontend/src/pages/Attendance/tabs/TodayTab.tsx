@@ -26,6 +26,8 @@ interface LiveData {
   today: string;
   working: AttendanceRecord[];
   overdue: AttendanceRecord[];
+  /** 오늘 이미 퇴근한 사람(한 사람 한 줄) · left_early_minutes = 예정보다 일찍 나간 분 */
+  finished?: (AttendanceRecord & { left_early_minutes: number | null })[];
   on_leave: { id: number; user_id: number; user_name: string; type: string; color: string | null; half_day: string | null }[];
   pending_leave: number;
   pending_corrections?: number;
@@ -78,6 +80,7 @@ const TodayTab: React.FC<Props> = ({ restaurantId, timeZone, onOpenLeave, onOpen
     </PersonCard>
   );
 
+  const finished = data.finished || [];
   const expected = data.expected || [];
   const lateList = expected.filter(e => e.state === 'not_in' || e.state === 'missed');
   const later = expected.filter(e => e.state === 'upcoming' || e.state === 'due');
@@ -166,6 +169,31 @@ const TodayTab: React.FC<Props> = ({ restaurantId, timeZone, onOpenLeave, onOpen
           ? <Muted>{t('today.nobody', 'Nobody is clocked in.')}</Muted>
           : <PersonGrid>{data.working.map(r => person(r))}</PersonGrid>}
       </Card>
+
+      {finished.length > 0 && (
+        <Card data-testid="today-finished">
+          <CardTitle>{t('today.finishedTitle', 'Clocked out today')} ({finished.length})</CardTitle>
+          <PersonGrid>
+            {finished.map(r => (
+              <PersonCard key={r.id} data-testid={`today-finished-${r.user_id}`}>
+                <PersonName>{r.user_name || `#${r.user_id}`}</PersonName>
+                <Muted>{formatTime(r.clock_in_at, timeZone)}–{r.clock_out_at ? formatTime(r.clock_out_at, timeZone) : ''}{' · '}{formatMinutes(r.minutes)}</Muted>
+                {r.work_restaurant_id && (
+                  <Muted style={{ color: '#635BFF', fontWeight: 600 }}>{t('support.atStore', 'At {{name}}', { name: r.work_restaurant_name || `#${r.work_restaurant_id}` })}</Muted>
+                )}
+                {r.scheduled_start_at && (
+                  <Muted>{t('today.shiftLine', 'Shift {{hours}}', { hours: `${formatTime(r.scheduled_start_at, timeZone)}–${r.scheduled_end_at ? formatTime(r.scheduled_end_at, timeZone) : ''}` })}</Muted>
+                )}
+                <Row gap={6} style={{ marginTop: 8 }}>
+                  {(r.left_early_minutes || 0) > 0 && <Badge tone="amber">{t('today.leftEarly', 'Left {{time}} early', { time: formatMinutes(r.left_early_minutes || 0) })}</Badge>}
+                  <LateBadge r={r} />
+                  <HowBadges r={r} />
+                </Row>
+              </PersonCard>
+            ))}
+          </PersonGrid>
+        </Card>
+      )}
 
       {later.length > 0 && (
         <Card>

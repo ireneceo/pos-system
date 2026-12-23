@@ -277,6 +277,8 @@
     "arriving": "预计约 {{time}} 到",
     "lateBy": "班次 {{start}} · 迟到 {{min}} 分钟",
     "lateTitle": "迟到或尚未到",
+    "finishedTitle": "今天已下班",
+    "leftEarly": "提前 {{time}} 下班",
     "laterTitle": "今天稍后上班",
     "missed": "未打卡 · 班次 {{hours}}",
     "noSchedule": "在排班中设置工作时间，即可看到谁迟到或尚未到。",

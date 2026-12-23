@@ -18104,6 +18104,12 @@ function defineAttendanceTests() {
       const patch = await request('PATCH', `${P}/records/${rec.id}`, { clock_in_at: fixedIn, reason: '[확인용] hc' }, auth(m));
       const patchOk = patch.status === 200 && patch.body?.data?.late_minutes === 0;
       await request('POST', `${P}/clock`, { action: 'out' }, auth(a));
+      // 퇴근한 사람은 «오늘» 화면에서 사라지지 않고 finished 에 한 줄 · 일찍 나간 분(2026-12-23 나얌 사례)
+      const live3 = (await request('GET', `${P}/live`, null, auth(m))).body?.data || {};
+      const fin = (live3.finished || []).filter(x => x.user_id === a);
+      const early = startMin + 120 - n.min;
+      const finishedOk = fin.length === 1 && !(live3.working || []).some(w => w.user_id === a) && Math.abs(fin[0].left_early_minutes - early) <= 2
+        && !(live2.body?.data?.finished || []).some(x => x.user_id === a);
       const sum = await request('GET', `${P}/summary`, null, auth(m));
       const sumOk = (sum.body?.data?.staff || []).some(s => s.user_id === a && 'late_count' in s);
       // 근무표 없는 직원 = null
@@ -18119,7 +18125,7 @@ function defineAttendanceTests() {
       const lvIn = await request('POST', `${P}/clock`, { action: 'in' }, auth(a));
       const leaveOk = lvIn.status === 201 && lvIn.body?.data?.record?.late_minutes === null;
       await request('POST', `${P}/clock`, { action: 'out' }, auth(a));
-      return inn.status === 201 && lateNowOk && notInOk && lateOk && noteOk && workingOk && keptOk && lateFilterOk && patchOk && sumOk && nullOk && leaveOk;
+      return inn.status === 201 && lateNowOk && notInOk && lateOk && noteOk && workingOk && keptOk && lateFilterOk && patchOk && finishedOk && sumOk && nullOk && leaveOk;
     } finally {
       const n = await storeNow(m);
       await clearToday([a, b], n.today);

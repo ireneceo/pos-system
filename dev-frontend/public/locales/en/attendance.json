@@ -277,6 +277,8 @@
     "arriving": "Arriving ~{{time}}",
     "lateBy": "Shift {{start}} · {{min}} min late",
     "lateTitle": "Late or not in yet",
+    "finishedTitle": "Clocked out today",
+    "leftEarly": "Left {{time}} early",
     "laterTitle": "Coming later today",
     "missed": "Did not clock in · shift {{hours}}",
     "noSchedule": "Set work hours in Schedule to see who is late or not in yet.",

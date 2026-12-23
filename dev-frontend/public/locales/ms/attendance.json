@@ -277,6 +277,8 @@
     "arriving": "Tiba ~{{time}}",
     "lateBy": "Syif {{start}} · lewat {{min}} minit",
     "lateTitle": "Lewat atau belum masuk",
+    "finishedTitle": "Sudah keluar hari ini",
+    "leftEarly": "Keluar {{time}} lebih awal",
     "laterTitle": "Masuk kemudian hari ini",
     "missed": "Tidak daftar masuk · syif {{hours}}",
     "noSchedule": "Tetapkan waktu kerja dalam Jadual untuk melihat siapa lewat atau belum masuk.",
