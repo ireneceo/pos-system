@@ -29,10 +29,11 @@
 #### 다음 할 일 (작업방 8e1bb31a)
 - 배포 뒤: `generate-sitemap.js`·`generate-llms-txt.js`·`generate-rss.js` 다시 → 다음 배포
 - 운영 관리자 화면 사이트 이름 «Purple Here» → «PurpleHere» (Irene · 상황판 카드)
-- 연결이 한가할 때 health-check 한 번 전부 통과 확인(배포 게이트도 같은 한도에 걸릴 수 있음)
+- health-check 는 커밋 뒤 한 번에 전부 통과(연결 15/50 일 때). 개발 DB 연결이 50 에 차면 배포 게이트가 같은 까닭으로 막힐 수 있음
 - 배포 뒤 운영 nginx 에 `signup|security` 추가(sudo) · /security 200 먼저 확인
 
 ### ✅ 비교 글 5편 × 영·말·중 개발 발행 (작업방 8e1bb31a · 2026-12-23) [Claude Code]
+- (이전) 답 기다림 — 비교 글 발행: Irene 답 «권고대로 진행해 줘» 로 닫힘
 - Irene 답 «권고대로» → StoreHub·Loyverse·Eats365. 글 묶음 42~46(id 266~280 · 카테고리 Guides). 원고 `.claude/drafts-compare-20261223{,.ms,.zh}.md`
 - 가격은 같은 날 공식 화면에서 다시 대조 — Eats365 는 연간·월간 두 가격이 있어 둘 다 적음. 6개월쯤 뒤 가격 다시 확인
 - 발행 방법: 관리자 로그인 정보(`~/.purple-pos/creds.json`)가 없어 발행 API 대신 개발 DB 에 직접 등록
