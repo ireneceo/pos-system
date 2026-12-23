@@ -2,6 +2,14 @@
 
 > 옛 끝난 기록(2026-10-31 이전 · 상황판이 읽는 «답 기다림»·«나중에»·«할 일» 절은 여기 그대로): `.claude/archive/session-state-to-2026-10.md` — 정리 점검 amxwo1g419f-15 (2026-12-21)
 
+### ✅ 완료: 매장 «오늘의 할 일» 3단계(마지막) — 학습 미션·여러 매장 주인 (작업방 472f8e7c · 2026-12-23) [Claude Code]
+- 설계·구현 기록·설계와 다른 점 `docs/STORE_TASKS_DESIGN.md` §17 · Fable gate **통과** `.claude/fable-gate-20261223-store-tasks-stage3.md`
+- 운영 반영: 다음 배포 때 — 새 표 `store_task_checks` 1개(`migrate-store-tasks.js` 에 더함 · 이미 `deploy` 등록) · 화면 버전(sw.js)은 배포 준비 때 올림
+- 검사: 새 health-check 4개 · 고장주입 7곳 잡힘 · e2e `store-missions` 3회 21/21 · 기존 POS 할 일 18/18 · verify-all --full 25/26(남은 1건 «직원식 ④» 는 전체로 돌릴 때만 개발 MySQL 접속 50 상한 · 따로 통과)
+- 확인용 데이터(지우지 말 것): 데모 38 미션 2503·매뉴얼 153 «[Check] Fryer cleaning» · 데모 주인 매장 2·3 «[Check] Holiday opening hours»
+- 본 것(안 고침): 폰에서 «No printer» 알림이 창 아래 왼쪽 단추를 덮음(🔒 인쇄 쪽 · 모든 창 같음) · health-check «ZZ-HC-Q6» 가 가끔 0원 청구서 1장을 남김(12-21 것 id 90263 그대로)
+- 커밋에 안 넣은 것: 작업 폴더의 다른 방 미커밋 변경(그대로 둠)
+
 ### ✅ 완료: 매장 «오늘의 할 일» 2단계 — 출근 화면·관리 현황·정기 작업 (작업방 0245cde1 · 2026-12-24) [Claude Code]
 - 설계·구현 기록 `docs/STORE_TASKS_DESIGN.md` §16. POS 단추는 앞서 끝남(`e454484ab`·`01b6e1792`)
 - Fable gate **PASS**(`.claude/fable-gate-20261224-store-tasks-stage2.md`) · 운영 반영: 다음 배포 때 · DB 구조 변경 없음

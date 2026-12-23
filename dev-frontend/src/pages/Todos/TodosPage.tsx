@@ -29,6 +29,7 @@ import StoreToday from './StoreToday';
 import StoreTaskList from './StoreTaskList';
 import StoreBoard from './StoreBoard';
 import ScheduleEditor from './ScheduleEditor';
+import OwnerStores from './OwnerStores';
 import TodoSettingsModal from './TodoSettingsModal';
 import { PeopleData, tasksApi } from './storeTasksApi';
 
@@ -100,6 +101,7 @@ const TodosPage: React.FC = () => {
   const askedStore = params.get('store');
   const storeId = routeStore || stores.find(x => String(x.id) === askedStore)?.id.toString();
   const ownStore = user?.role === 'Restaurant Admin' || user?.role === 'Staff';
+  const isOwner = user?.role === 'Restaurant Owner';   // 매장별 한 줄 표에서 고른다(§6-6) · 본사는 고르는 칸
   const askedMain = params.get('tab');
   const [manage, setManage] = useState<boolean | null>(null);   // null = 아직 모름
   const canManage = manage === true;
@@ -259,7 +261,8 @@ const TodosPage: React.FC = () => {
         )}
       </Header>
       <Content>
-        {stores.length > 0 && (
+        {!storeId && stores.length > 0 && isOwner && ready && <OwnerStores stores={stores} onOpen={pickStore} />}
+        {stores.length > 0 && (storeId || !isOwner) && (
           <StorePick>
             <label htmlFor="todo-store">{t('tasks:storePick.label')}</label>
             <StandardSelect id="todo-store" value={storeId || ''} onChange={e => pickStore(e.target.value)}>
@@ -278,7 +281,7 @@ const TodosPage: React.FC = () => {
         )}
         {storeId && editing && <ScheduleEditor storeId={storeId} onBack={() => setView(null)} />}
         {storeId && main === 'today' && !editing && <StoreToday key={storeId} storeId={storeId} ownStore={ownStore} onEditSchedule={() => setView('schedule')} />}
-        {storeId && main === 'tasks' && <StoreTaskList key={storeId} storeId={storeId} />}
+        {storeId && main === 'tasks' && <StoreTaskList key={storeId} storeId={storeId} ownStore={ownStore} />}
         {storeId && main === 'board' && canManage && <StoreBoard key={storeId} storeId={storeId} />}
         {storeId && settingsOpen && (
           <TodoSettingsModal storeId={storeId} onClose={() => setSettingsOpen(false)} onSaved={() => { setSettingsOpen(false); load(); }} />

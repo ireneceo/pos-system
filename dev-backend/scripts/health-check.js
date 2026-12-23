@@ -19933,6 +19933,139 @@ function defineTodosTests() {
       eq('SA 심각 경고', T('system_alerts').count, (await get('/system-logs/alerts-summary', who.sa)).data.criticalCount);
     } catch (e) { bad.push(e.message); }
     if (bad.length) console.log('      ' + bad.join(' · '));
+  test('security', '학습 미션 — 만들기·고치기·닫기·누가 읽었나는 관리 자격만(직원 403) · 다른 매장 매뉴얼 거부 · 다른 매장 미션 404 · 익명 401', async () => {
+    const { StoreTask, User, WorkManual } = require('../models');
+    const ra = await authFor(RA); const u = await User.findOne({ where: { username: 'r38:chk-att-a' } }); if (!ra || !u) return false;
+    const staff = { Authorization: `Bearer ${jwtLib.sign({ userId: u.id }, process.env.JWT_SECRET, { expiresIn: '5m' })}` };
+    const before = u.permissions; const bad = []; const tasks = []; const manuals = [];
+    const man = async (restaurant_id, over) => { const m = await WorkManual.create({ title: '[Check] manual', content: 'read me', author_id: u.id, author_name: 'Check', author_role: 'Staff', restaurant_id, ...over }); manuals.push(m.id); return m; };
+    try {
+      await u.update({ permissions: ['access_pos'] });
+      const own = await man(38); const other = await man(39); const draft = await man(38, { status: 'draft' });
+      const mk = async (restaurant_id, over) => { const t = await StoreTask.create({ restaurant_id, title: '[Check] mission', audience: 'each', ...over }); tasks.push(t.id); return t; };
+      const m38 = await mk(38, { manual_id: own.id }); const m39 = await mk(39, { manual_id: other.id }); const team = await mk(38, { audience: 'team' });
+      const cross = await mk(38, { manual_id: other.id });   // 다른 매장 매뉴얼 번호가 박혀 있어도 글을 안 준다
+      const calls = [
+        ['직원 만들기', 403, 'POST', BASE_T, { title: 'x', audience: 'each' }, staff], ['직원 팀→미션', 403, 'PUT', `${BASE_T}/${team.id}`, { title: 'x', audience: 'each' }, staff],
+        ['직원 고치기', 403, 'PUT', `${BASE_T}/${m38.id}`, { title: 'x' }, staff], ['직원 닫기', 403, 'POST', `${BASE_T}/${m38.id}/done`, {}, staff], ['직원 삭제', 403, 'POST', `${BASE_T}/${m38.id}/cancel`, {}, staff],
+        ['직원 누가 읽었나', 403, 'GET', `${BASE_T}/${m38.id}/checks`, null, staff], ['직원 매뉴얼 목록', 403, 'GET', `${BASE_T}/manuals`, null, staff], ['직원 글 읽기', 200, 'GET', `${BASE_T}/${m38.id}/manual`, null, staff],
+        ['남의 매뉴얼', 400, 'POST', BASE_T, { title: 'x', audience: 'each', manual_id: other.id }, ra], ['초안 매뉴얼', 400, 'POST', BASE_T, { title: 'x', audience: 'each', manual_id: draft.id }, ra],
+        ['남의 매뉴얼 글', 404, 'GET', `${BASE_T}/${cross.id}/manual`, null, ra],
+        ['남의 미션 확인', 404, 'POST', `${BASE_T}/${m39.id}/check`, { pin_code: u.pin_code }, ra], ['남의 미션 글', 404, 'GET', `${BASE_T}/${m39.id}/manual`, null, ra], ['남의 미션 명단', 404, 'GET', `${BASE_T}/${m39.id}/checks`, null, ra],
+        ['팀 업무 확인', 404, 'POST', `${BASE_T}/${team.id}/check`, { pin_code: u.pin_code }, ra],
+        ['익명 확인', 401, 'POST', `${BASE_T}/${m38.id}/check`, { pin_code: u.pin_code }, {}], ['익명 글', 401, 'GET', `${BASE_T}/${m38.id}/manual`, null, {}],
+        ['관리자 명단', 200, 'GET', `${BASE_T}/${m38.id}/checks`, null, ra], ['관리자 닫기', 200, 'POST', `${BASE_T}/${m38.id}/done`, {}, ra], ['닫힌 미션 확인', 409, 'POST', `${BASE_T}/${m38.id}/check`, { pin_code: u.pin_code }, staff],
+      ];
+      for (const [n, want, m, path, body, auth] of calls) { const r = await request(m, path, body, auth); if (r.status !== want) bad.push(`${n} ${r.status}≠${want}`); if (m === 'POST' && path === BASE_T && r.body?.data?.id) tasks.push(r.body.data.id); }
+      const list = (await request('GET', `${BASE_T}/today`, null, staff)).body.data.tasks.find(t => t.id === cross.id);
+      if (!list || !list.mission || list.mission.unread || list.manual) bad.push(`직원에게 이름이 샘/남의 매뉴얼 제목 ${JSON.stringify(list?.mission)} ${JSON.stringify(list?.manual)}`);
+    } finally { await u.update({ permissions: before }); await StoreTask.destroy({ where: { id: tasks } }); await WorkManual.destroy({ where: { id: manuals } }); }
+    if (bad.length) console.log('      ' + bad.join(' · '));
+    return bad.length === 0;
+  });
+
+  test('pos', '학습 미션 — PIN 으로 각자 확인(두 번 = 한 줄·처음 시각) · 새 직원은 안 읽음 · 그만두면 분모에서 빠짐 · PIN 없는 직원은 따로 · 모두 읽으면 숫자에서 빠짐 · 틀린 PIN 막힘', async () => {
+    const { StoreTask, StoreTaskCheck, User } = require('../models');
+    const ra = await authFor(RA); const boss = await User.findOne({ where: { username: 'r38:chk-att-m' } }); if (!ra || !boss) return false;
+    const as = (x) => ({ Authorization: `Bearer ${jwtLib.sign({ userId: x.id }, process.env.JWT_SECRET, { expiresIn: '5m' })}` });
+    const bad = []; const people = []; let id = null;
+    const used = new Set((await User.findAll({ where: { restaurant_id: 38 }, attributes: ['pin_code'] })).map(x => x.pin_code));
+    const freePin = () => { let p; do { p = String(1000 + require('crypto').randomInt(9000)); } while (used.has(p)); used.add(p); return p; };
+    const hire = async (n, over) => { const x = await User.create({ username: `r38:chk-ms-${n}-${Date.now()}`, full_name: `Check mission ${n}`, role: 'Staff', permissions: ['access_pos'], restaurant_id: 38, is_active: true, is_test: true, email_verified: false, pin_code: freePin(), password: `Hc${require('crypto').randomBytes(8).toString('hex')}9A`, ...over }); people.push(x); return x; };
+    try {
+      const a = await hire('a'); const kitchen = await hire('k', { permissions: ['access_kitchen'] }); const nopin = await hire('n', { pin_code: null });
+      const c0 = (await request('GET', `${BASE_T}/count`, null, ra)).body.data;
+      const made = await request('POST', BASE_T, { title: '[Check] mission flow', note: 'read', audience: 'each', due_date: '2099-01-01' }, ra); id = made.body?.data?.id;
+      const who = async () => (await request('GET', `${BASE_T}/${id}/checks`, null, ra)).body.data; const has = (l, x) => l.some(y => y.id === x.id);
+      let w = await who();
+      if (made.status !== 201 || !has(w.unread, a) || !has(w.no_pin, nopin) || has(w.unread, nopin) || has(w.unread, boss) || w.total !== w.read.length + w.unread.length) bad.push(`처음 ${made.status} ${JSON.stringify(w)}`);
+      if ((await request('GET', `${BASE_T}/count`, null, ra)).body.data.open !== c0.open + 1) bad.push('숫자 +1 아님');
+      const check = (x, auth, over) => request('POST', `${BASE_T}/${id}/check`, { pin_code: x.pin_code, ...over }, auth);
+      const cv = async (x) => (await request('POST', `${BASE_T}/clock-view`, { pin_code: x.pin_code, user_id: x.id }, ra)).body?.data;
+      const v = await cv(a); if (!v?.missions.some(m => m.id === id) || v.tasks.some(t => t.id === id)) bad.push('출근 화면에 안 보임');
+      const one = await check(a, as(a)); const at1 = (await StoreTaskCheck.findOne({ where: { task_id: id, user_id: a.id } }))?.checked_at;
+      await new Promise(r => setTimeout(r, 1100));
+      const two = await check(a, as(a)); const rows = await StoreTaskCheck.findAll({ where: { task_id: id, user_id: a.id } });
+      if (one.status !== 200 || two.status !== 200 || rows.length !== 1 || String(rows[0].checked_at) !== String(at1)) bad.push(`두 번 확인 ${one.status} ${two.status} ${rows.length}줄`);
+      if ((await cv(a))?.missions.some(m => m.id === id)) bad.push('읽은 뒤에도 출근 화면에 뜸');
+      // 공용 기기 로그인이 아닌 직원은 본인 PIN 만
+      const peek = await check(boss, as(kitchen)); const steal = await check(a, as(kitchen)); const self = await check(kitchen, as(kitchen));
+      if (peek.body?.code !== 'INVALID_PIN' || steal.body?.code !== 'INVALID_PIN' || self.status !== 200) bad.push(`본인 PIN 만 ${peek.body?.code} ${steal.body?.code} ${self.status}`);
+      const adm = await check(boss, ra); if (adm.status !== 400 || adm.body?.code !== 'NOT_A_READER') bad.push(`관리자 PIN ${adm.status} ${adm.body?.code}`);
+      // 같은 PIN 두 사람 — 이름을 골라야 저장된다
+      const twin = await hire('t', { pin_code: a.pin_code }); const amb = await check(twin, as(a));
+      if (amb.status !== 409 || amb.body?.data?.candidates?.length !== 2 || await StoreTaskCheck.count({ where: { task_id: id, user_id: twin.id } })) bad.push(`같은 PIN ${amb.status}`);
+      if ((await check(twin, as(a), { user_id: twin.id })).status !== 200) bad.push('이름 고른 뒤');
+      const late = await hire('new'); if (!has((await who()).unread, late)) bad.push('새 직원이 안 읽은 사람에 없음');
+      await late.update({ is_active: false }); await a.update({ is_active: false }); w = await who();
+      if (has(w.unread, late) || has(w.read, a)) bad.push('그만둔 직원이 남음');
+      const board = (await request('GET', `${BASE_T}/board`, null, ra)).body.data; const bm = board.missions.find(m => m.id === id);
+      if (!bm || bm.mission.unread.length !== w.unread.length || board.unread_people < w.unread.length || board.tasks.some(t => t.id === id)) bad.push(`현황 ${JSON.stringify(bm?.mission)} ${board.unread_people}`);
+      await StoreTaskCheck.bulkCreate(w.unread.map(x => ({ task_id: id, user_id: x.id, checked_at: new Date() })));
+      const c1 = (await request('GET', `${BASE_T}/count`, null, ra)).body.data.open; const seen = (await request('GET', `${BASE_T}/today`, null, ra)).body.data.tasks.some(t => t.id === id);
+      const still = (await request('GET', BASE_T, null, ra)).body.data.find(t => t.id === id);
+      if (c1 !== c0.open || seen || still?.status !== 'open' || still.mission.read !== still.mission.total) bad.push(`모두 읽은 뒤 ${c1}/${c0.open} ${seen} ${JSON.stringify(still?.mission)}`);
+      await hire('after'); if ((await request('GET', `${BASE_T}/count`, null, ra)).body.data.open !== c0.open + 1) bad.push('새 직원이 오면 다시 떠야 함');
+      const guess = await hire('g'); const wrong = []; for (let i = 0; i < 6; i++) wrong.push((await request('POST', `${BASE_T}/${id}/check`, { pin_code: '0001' }, as(guess))).status);
+      if (wrong.slice(0, 5).some(x => x !== 400) || wrong[5] !== 429) bad.push(`틀린 PIN 횟수 ${wrong}`);
+    } finally { if (id) { await StoreTaskCheck.destroy({ where: { task_id: id } }); await StoreTask.destroy({ where: { id } }); } for (const x of people) await x.destroy({ force: true }); }
+    if (bad.length) console.log('      ' + bad.join(' · '));
+    return bad.length === 0;
+  });
+
+  test('security', '여러 매장 주인 — 자기 매장만(남의 매장이 섞이면 전체 거부·0줄) · 다른 역할 403 · 익명 401 · 남의 일정표 복사 404', async () => {
+    const { StoreTask, StoreDayPlan } = require('../models');
+    const { resolveOwnerRestaurantIds } = require('../utils/poOwnerApproval'); const { User } = require('../models');
+    const own = await authFor('demo-owner@purplehere.com'); const ra = await authFor(RA); const ou = await User.findOne({ where: { email: 'demo-owner@purplehere.com' } }); if (!own || !ra) return false;
+    const mine = await resolveOwnerRestaurantIds(ou); if (mine.length < 2 || mine.includes(38)) return false;
+    const title = `[Check] owner ${Date.now()}`; const bad = [];
+    const p38 = await StoreDayPlan.create({ restaurant_id: 38, name: title, weekdays: '0', valid_from: '2099-01-01', is_active: false });
+    const pm = await StoreDayPlan.create({ restaurant_id: mine[0], name: title, weekdays: '0', valid_from: '2099-01-01', is_active: false });
+    try {
+      const T = '/owner/tasks'; const C = '/owner/plans/copy'; const body = { title, audience: 'team' };
+      const calls = [
+        ['익명 현황', 401, 'GET', `${T}/overview`, null, {}], ['매장 관리자 현황', 403, 'GET', `${T}/overview`, null, ra], ['매장 관리자 보내기', 403, 'POST', T, { ...body, restaurant_ids: [38] }, ra], ['매장 관리자 복사', 403, 'POST', C, { plan_id: p38.id, restaurant_ids: [39] }, ra],
+        ['남의 매장 섞임', 403, 'POST', T, { ...body, restaurant_ids: [mine[0], 38] }, own], ['매장 없음', 400, 'POST', T, { ...body, restaurant_ids: [] }, own], ['글자 번호', 400, 'POST', T, { ...body, restaurant_ids: [`${mine[0]}`] }, own],
+        ['한 매장만 되는 근무', 400, 'POST', T, { ...body, audience: 'shift', shift_id: 'nope', restaurant_ids: mine }, own],
+        ['남의 일정표', 404, 'POST', C, { plan_id: p38.id, restaurant_ids: [mine[0]] }, own], ['남의 매장으로', 403, 'POST', C, { plan_id: pm.id, restaurant_ids: [38] }, own], ['같은 매장으로', 400, 'POST', C, { plan_id: pm.id, restaurant_ids: [mine[0]] }, own],
+      ];
+      for (const [n, want, m, path, b, auth] of calls) { const r = await request(m, path, b, auth); if (r.status !== want) bad.push(`${n} ${r.status}≠${want}`); }
+      if (await StoreTask.count({ where: { title } })) bad.push('거부했는데 업무가 생김');
+      if (await StoreDayPlan.count({ where: { name: title } }) !== 2) bad.push('거부했는데 일정표가 생김');
+    } finally { await StoreTask.destroy({ where: { title } }); await StoreDayPlan.destroy({ where: { name: title } }); }
+    if (bad.length) console.log('      ' + bad.join(' · '));
+    return bad.length === 0;
+  });
+
+  test('pos', '여러 매장 주인 — 매장마다 한 줄씩 보내기 · 현황 숫자 = 그 매장 Board · 일정표 복사는 꺼진 채 · 근무는 이름으로 맞춤(없으면 함께)', async () => {
+    const { StoreTask, StoreDayPlan, StoreDayPlanRow } = require('../models'); const O = require('../services/storeTasks/owner');
+    const own = await authFor('demo-owner@purplehere.com'); if (!own) return false;
+    const title = `[Check] owner ${Date.now()}`; const bad = []; const S = 990041;
+    try {
+      const o0 = (await request('GET', '/owner/tasks/overview', null, own)).body.data; const ids = o0.map(x => x.id);
+      const r = await request('POST', '/owner/tasks', { title, audience: 'managers', restaurant_ids: ids }, own);
+      const m = await request('POST', '/owner/tasks', { title, audience: 'each', restaurant_ids: ids }, own);
+      if (r.status !== 201 || m.status !== 201 || await StoreTask.count({ where: { title } }) !== ids.length * 2) bad.push(`보내기 ${r.status} ${m.status}`);
+      for (const x of (await request('GET', '/owner/tasks/overview', null, own)).body.data) {
+        const b = (await request('GET', `/restaurants/${x.id}/tasks/board`, null, own)).body.data; const was = o0.find(y => y.id === x.id);
+        if (x.manager_tasks !== was.manager_tasks + 1 || x.missions !== was.missions + 1) bad.push(`${x.id} 늘지 않음`);
+        if (x.checks_done !== b.checks_done || x.checks_total !== b.checks_total || x.late_tasks !== b.late_tasks || x.manager_tasks !== b.manager_tasks || x.unread_people !== b.unread_people || x.missions !== b.missions.length) bad.push(`${x.id} Board 와 다름`);
+      }
+      const p = await StoreDayPlan.create({ restaurant_id: S, name: title, weekdays: '1,2', valid_from: '2026-01-01' });
+      const row = (sort, over) => StoreDayPlanRow.create({ plan_id: p.id, sort, row_type: 'task', title: `r${sort}`, start_time: '09:00', end_time: '10:00', needs_check: true, ...over });
+      await row(0, { who: 'shift', shift_id: 's1' }); await row(1, { who: 'shift', shift_id: 's2' }); await row(2, { who: 'team' });
+      const store = (name, presets) => ({ row: { name }, settings: { shift_presets: presets.map(([id, label]) => ({ id, label })) } });
+      const [c] = await O.copyPlan(p, store('a', [['s1', 'Open'], ['s2', 'Close']]), [{ id: S + 1, store: store('b', [['s1', 'Mid'], ['x9', 'OPEN']]) }], null);
+      const q = await StoreDayPlan.findByPk(c.plan_id); const rows = await StoreDayPlanRow.findAll({ where: { plan_id: q.id }, order: [['sort', 'ASC']] });
+      if (q.restaurant_id !== S + 1 || q.is_active || q.weekdays !== '1,2' || c.to_team !== 1 || rows.map(x => `${x.who}:${x.shift_id}:${x.needs_check}`).join() !== 'shift:x9:true,team:null:true,team:null:true') bad.push(`복사 ${JSON.stringify(c)} ${rows.map(x => `${x.who}:${x.shift_id}`)}`);
+    } finally {
+      await StoreTask.destroy({ where: { title } }); const ps = await StoreDayPlan.findAll({ where: { name: title } });
+      await StoreDayPlanRow.destroy({ where: { plan_id: ps.map(x => x.id) } }); await StoreDayPlan.destroy({ where: { name: title } });
+    }
+    if (bad.length) console.log('      ' + bad.join(' · '));
+    return bad.length === 0;
+  });
+
     return bad.length === 0;
   });
 

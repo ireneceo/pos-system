@@ -130,10 +130,11 @@ interface TaskLineProps {
   tz: string;
   busy?: boolean;
   onToggle?: (task: StoreTask) => void;   // 없으면 단추 없음(지난 날 못 한 줄)
+  onRead?: (task: StoreTask) => void;     // 학습 미션 «읽고 확인» — 매장 기기·매장 사람에게만 넘긴다
   extra?: React.ReactNode;
 }
 
-export const TaskLine: React.FC<TaskLineProps> = ({ task, shifts, today, tz, busy, onToggle, extra }) => {
+export const TaskLine: React.FC<TaskLineProps> = ({ task, shifts, today, tz, busy, onToggle, onRead, extra }) => {
   const { t, i18n } = useTranslation('tasks');
   const label = useAudienceLabel(shifts);
   const done = task.status === 'done';
@@ -142,23 +143,27 @@ export const TaskLine: React.FC<TaskLineProps> = ({ task, shifts, today, tz, bus
     task.due_time,
   ].filter(Boolean).join(' ');
   const sub = done
-    ? t('doneBy', { name: task.done_by || '—', at: formatDateTime(task.done_at || '', tz) })
+    ? t(task.audience === 'each' ? 'mission.closedBy' : 'doneBy', { name: task.done_by || '—', at: formatDateTime(task.done_at || '', tz) })
     : [task.late && t('late'), when].filter(Boolean).join(' · ');
   return (
     <Line data-testid={`task-${task.id}`}>
       <Main>
         <Chips>
-          <Chip>{label(task)}</Chip>
+          <Chip>{label(task)}{task.mission ? ` ${task.mission.read}/${task.mission.total}` : ''}</Chip>
           {!done && task.priority !== 'normal' && <Chip $tone={task.priority}>{t(`priority.${task.priority}`)}</Chip>}
         </Chips>
         <Text $done={done}>{task.title}</Text>
         {task.note && <Sub>{task.note}</Sub>}
+        {task.manual && <Sub>{t('mission.manualLine', { title: task.manual.title })}</Sub>}
         {sub && <Sub $late={!done && task.late}>{sub}</Sub>}
       </Main>
       {extra}
+      {onRead && task.audience === 'each' && !done && (
+        <Button type="button" variant="primary" size="small" onClick={() => onRead(task)}>{t('mission.read')}</Button>
+      )}
       {onToggle && (
         <Button type="button" variant="secondary" size="small" disabled={busy} onClick={() => onToggle(task)}>
-          {done ? t('undo') : t('markDone')}
+          {done ? t('undo') : task.audience === 'each' ? t('mission.close') : t('markDone')}
         </Button>
       )}
     </Line>

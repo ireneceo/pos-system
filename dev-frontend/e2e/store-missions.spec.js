@@ -1,0 +1,178 @@
+// @ts-check
+/**
+ * 학습 미션 · 여러 매장 주인 (docs/STORE_TASKS_DESIGN.md §17). 데모 매장 38 · 데모 주인(매장 2·3)에서만. 시험 줄 «[Check]» 는 끝나면 지운다.
+ * 출근 화면은 찍기 응답만 흉내 낸다(출퇴근 기록을 만들지 않게) — PIN 확인·오늘 요약·미션 확인은 실제 서버.
+ */
+const { execFileSync } = require('child_process');
+const { test, expect } = require('@playwright/test');
+const { assertDevBaseURL } = require('./fixtures/demo-guard');
+
+const SHOTS = process.env.SHOTS || '';
+const db = (code) => execFileSync('node', ['-e', `(async () => { require('dotenv').config({ path: '/var/www/dev-backend/.env', quiet: true }); console.log = () => {};
+  const M = require('/var/www/dev-backend/models'); const jwt = require('/var/www/dev-backend/node_modules/jsonwebtoken'); const S = (u) => jwt.sign({ userId: u.id }, process.env.JWT_SECRET, { expiresIn: '30m' });
+  const out = await (async () => { ${code} })(); process.stdout.write('@@' + JSON.stringify(out ?? null)); process.exit(0); })().catch(e => { process.stderr.write(e.stack); process.exit(1); })`],
+{ encoding: 'utf8', cwd: '/var/www/dev-backend' }).split('@@').pop();
+const MARK = `[Check] e2e ${Date.now()}`;
+let who; let owned = [];
+
+test.describe.configure({ mode: 'serial' });
+test.beforeAll(async ({}, info) => {
+  assertDevBaseURL(info.project.use.baseURL);
+  who = JSON.parse(db(`
+    const by = (w) => M.User.findOne({ where: w });
+    const ra = await by({ email: 'demo-restaurant@purplehere.com' }); const a = await by({ username: 'r38:chk-att-a' }); const ow = await by({ email: 'demo-owner@purplehere.com' });
+    const m = await M.WorkManual.create({ title: ${JSON.stringify(`${MARK} manual`)}, content: Array.from({ length: 30 }, (_, i) => 'Step ' + (i + 1) + ': keep the fryer clean and dry').join('\\n'), author_id: ra.id, author_name: 'Check', author_role: 'Restaurant Admin', restaurant_id: 38 });
+    return { ra: S(ra), staff: S(a), owner: S(ow), a: { id: a.id, name: a.full_name, pin: a.pin_code }, manual: m.id };`));
+});
+test.afterAll(() => {
+  db(`const { Op } = require('sequelize'); const like = { [Op.like]: ${JSON.stringify(`${MARK}%`)} };
+    const t = await M.StoreTask.findAll({ where: { title: like } }); await M.StoreTaskCheck.destroy({ where: { task_id: t.map(x => x.id) } }); await M.StoreTask.destroy({ where: { title: like } });
+    const p = await M.StoreDayPlan.findAll({ where: { name: like } }); await M.StoreDayPlanRow.destroy({ where: { plan_id: p.map(x => x.id) } }); await M.StoreDayPlan.destroy({ where: { name: like } }); await M.WorkManual.destroy({ where: { title: like } });`);
+});
+
+// 화면을 옮기는 순간 브라우저가 끊은 인쇄 폴러 요청(net::ERR_ABORTED · 녹화로 확인) — 이 문구만 오류로 세지 않는다
+const CUT = /^\[poll\] cycle error: TypeError: Failed to fetch/;
+async function login(page, token, role, lng = 'en') {
+  const errors = []; page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error' && !CUT.test(m.text()) && !/fonts|status of (400|409|404)|net::/.test(m.text())) errors.push(m.text()); });
+  await page.addInitScript(([t, r, l]) => { localStorage.setItem('auth_token', t); localStorage.setItem('currentUserRole', r); localStorage.setItem('i18nextLng', l); localStorage.setItem('cd.autoOpen', '0'); localStorage.setItem('pos.pwa-install.dismissed_until', String(Date.now() + 86400000)); }, [token, role, lng]);
+  return errors;
+}
+const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
+/** 화면 밖으로 나간 것 · 옆으로 밀리는 폭 */
+const spill = (page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+const typePin = async (page, pin) => { for (const d of pin) await page.getByTestId('mission-reader').getByRole('button', { name: d, exact: true }).click(); };
+
+test('관리자가 매뉴얼을 붙여 만들고 → 직원이 PIN 으로 읽고 확인 → 현황에서 안 읽은 사람에서 빠짐 → 닫기', async ({ page, browser }) => {
+  test.setTimeout(120000);
+  const errors = await login(page, who.ra, 'Restaurant Admin');
+  await page.goto('/restaurant/38/todos?tab=tasks', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: 'New task' }).click({ timeout: 40000 });
+  await page.locator('#task-title').fill(`${MARK} read fryer rules`);
+  await page.locator('#task-who').selectOption('each');
+  await page.locator('#task-manual').selectOption(String(who.manual));
+  await shot(page, 'form');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  const row = page.locator('[data-testid^="task-"]', { hasText: `${MARK} read fryer rules` });
+  await expect(row).toContainText(/Everyone 0\/\d+/);
+  await shot(page, 'tasks');
+  await page.goto('/restaurant/38/todos?tab=board', { waitUntil: 'domcontentloaded' });
+  const missions = page.getByTestId('board-missions');
+  await expect(missions).toContainText(who.a.name, { timeout: 40000 });
+  await shot(page, 'board-before');
+
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } }); const phone = await ctx.newPage();
+  const staffErrors = await login(phone, who.staff, 'Staff');
+  await phone.goto(new URL('/restaurant/38/todos?tab=today', page.url()).href, { waitUntil: 'domcontentloaded' });
+  const mine = phone.locator('[data-testid^="task-"]', { hasText: `${MARK} read fryer rules` });
+  await expect(mine).toBeVisible({ timeout: 40000 });
+  await expect(mine.getByRole('button', { name: /Close|Mark done|Edit/ })).toHaveCount(0);
+  expect(await spill(phone)).toBeLessThanOrEqual(0);
+  await mine.getByRole('button', { name: 'Read & confirm' }).click();
+  await expect(phone.getByTestId('mission-reader')).toContainText('Step 30'); await shot(phone, 'reader-phone');
+  await phone.getByTestId('mission-read').click();
+  await typePin(phone, who.a.pin === '0001' ? '0002' : '0001');
+  await expect(phone.getByTestId('mission-reader')).toContainText('PIN not recognised');
+  await typePin(phone, who.a.pin);
+  await expect(phone.getByTestId('mission-done')).toContainText(who.a.name); await shot(phone, 'reader-done-phone');
+  await phone.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(mine).toContainText(/Everyone 1\/\d+/);
+  expect(staffErrors).toEqual([]); await ctx.close();
+
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  const line = missions.locator('div', { has: page.locator('[data-testid^="task-"]', { hasText: `${MARK} read fryer rules` }) }).last();
+  await expect(line).toContainText('Not read yet', { timeout: 40000 }); await expect(line).not.toContainText(who.a.name);
+  await line.getByRole('button', { name: 'Who read it' }).click();
+  await expect(page.getByTestId('mission-people')).toContainText(who.a.name); await shot(page, 'people');
+  await page.getByRole('button', { name: 'Close', exact: true }).last().click();
+  await line.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(line).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('출근 화면 — 찍은 사람이 PIN 을 다시 안 치고 읽고 확인', async ({ page, request, baseURL }) => {
+  test.setTimeout(90000);
+  const r = await request.post(`${baseURL}/api/restaurants/38/tasks`, { headers: { Authorization: `Bearer ${who.ra}` }, data: { title: `${MARK} clock mission`, note: 'Wash hands first', audience: 'each' } }); expect(r.status()).toBe(201);
+  const { id } = (await r.json()).data;
+  const errors = await login(page, who.ra, 'Restaurant Admin');
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await page.route('**/attendance/clock', (route) => route.fulfill({ json: { success: true, data: { record: { id: 1, clock_in_at: new Date().toISOString(), clock_out_at: new Date().toISOString(), minutes: 1 } } } }));
+  await page.goto('/restaurant/38/time-clock', { waitUntil: 'domcontentloaded' });
+  for (const d of who.a.pin) await page.getByRole('button', { name: d, exact: true }).click({ timeout: 40000 });
+  // 앞 시험이 남긴 열린 기록이 있으면 단추가 «오늘 출근» 이다
+  await page.route('**/tasks/clock-view', async (route) => { const res = await route.fetch(); expect(res.status()).toBe(200); await route.fulfill({ response: res }); });
+  await page.locator('[data-testid="clock-action"], [data-testid="clock-in-today"]').first().waitFor();
+  const late = page.getByTestId('clock-late'); if (await late.count()) await late.getByRole('button').first().click();
+  await page.locator('[data-testid="clock-action"], [data-testid="clock-in-today"]').first().click();
+  await page.getByTestId(`clock-mission-${id}`).click(); await shot(page, 'clock-reader');
+  await expect(page.getByTestId('mission-reader')).toContainText('Wash hands first');
+  await page.getByTestId('mission-read').click();
+  await expect(page.getByTestId('mission-reader')).toHaveCount(0);
+  await expect(page.getByText(`${who.a.name}, confirmed`)).toBeVisible();
+  await expect(page.getByTestId(`clock-mission-${id}`)).toHaveCount(0);
+  const w = await (await request.get(`${baseURL}/api/restaurants/38/tasks/${id}/checks`, { headers: { Authorization: `Bearer ${who.ra}` } })).json();
+  expect(w.data.read.map((x) => x.id)).toContain(who.a.id);
+  expect(errors).toEqual([]);
+});
+
+test('POS 서랍 — 미션은 «읽고 확인» 만(끝내기 없음)', async ({ page }) => {
+  test.setTimeout(90000);
+  const errors = await login(page, who.ra, 'Restaurant Admin');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/restaurant/38/pos-terminal', { waitUntil: 'domcontentloaded' });
+  await page.getByTestId('pos-task-button').or(page.getByTestId('pos-task-strip').getByRole('button').first()).first().click({ timeout: 40000 });
+  const row = page.getByTestId('pos-task-drawer').locator('[data-testid^="task-"]', { hasText: `${MARK} clock mission` });
+  await expect(row.getByRole('button')).toHaveText(['Read & confirm']);
+  await row.getByRole('button').click(); await page.getByTestId('mission-read').click(); await shot(page, 'pos-pin');
+  await expect(page.getByRole('button', { name: 'Done', exact: true })).toHaveCount(0);   // PIN 전에는 «끝» 이 없다
+  await typePin(page, '000');
+  const top = await page.evaluate(() => { const b = [...document.querySelectorAll('[data-testid="mission-reader"] button')].pop().getBoundingClientRect(); return !!document.elementFromPoint(b.left + 5, b.top + 5)?.closest('[data-testid="mission-reader"]'); });
+  expect(top, 'PIN 판이 서랍 위').toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('주인 — 매장별 한 줄 · 여러 매장에 보내기 · 일정표 복사 · 매장 열기', async ({ page, request, baseURL }) => {
+  test.setTimeout(120000);
+  const auth = { Authorization: `Bearer ${who.owner}` };
+  owned = (await (await request.get(`${baseURL}/api/todos/stores`, { headers: auth })).json()).data; expect(owned.length).toBeGreaterThan(1);
+  const plan = await request.post(`${baseURL}/api/restaurants/${owned[0].id}/tasks/plans`, { headers: auth, data: { name: `${MARK} plan`, weekdays: [0], valid_from: '2099-01-01', is_active: false, rows: [{ row_type: 'task', who: 'team', start_time: '09:00', title: 'Open up' }] } }); expect(plan.status()).toBe(201);
+  const errors = await login(page, who.owner, 'Restaurant Owner');
+  await page.goto('/pos/owner/todos', { waitUntil: 'domcontentloaded' });
+  const box = page.getByTestId('owner-stores');
+  await expect(box.locator('[data-testid^="owner-store-"]')).toHaveCount(owned.length, { timeout: 40000 });
+  await box.getByRole('button', { name: 'Send to stores' }).click();
+  await page.locator('#task-title').fill(`${MARK} all stores`); await page.locator('#task-who').selectOption('each');
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(page.getByText('Choose at least one store.')).toBeVisible();
+  await page.getByText('All stores', { exact: true }).click(); await shot(page, 'owner-send');
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(box.getByText('Sent.')).toBeVisible(); await shot(page, 'owner');
+  for (const s of owned) { const l = (await (await request.get(`${baseURL}/api/restaurants/${s.id}/tasks`, { headers: auth })).json()).data; expect(l.filter((x) => x.title === `${MARK} all stores`)).toHaveLength(1); }
+  await box.getByRole('button', { name: 'Copy a schedule' }).click();
+  await page.locator('#copy-from').selectOption(String(owned[0].id));
+  await page.locator('#copy-plan').selectOption({ label: `${MARK} plan (2099-01-01) · Off` });
+  await page.getByText('Copy to', { exact: false }).count(); await page.getByRole('group', { name: 'To' }).getByText(owned[1].name).click(); await shot(page, 'owner-copy');
+  await page.getByTestId('owner-copy-go').click();
+  await expect(page.getByTestId('owner-copy-result')).toContainText(owned[1].name);
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(400); expect(await spill(page)).toBeLessThanOrEqual(0); await shot(page, 'owner-phone');
+  await box.getByTestId(`owner-store-${owned[1].id}`).getByRole('button', { name: 'Open' }).click();
+  await expect(page.getByTestId('store-today')).toContainText(`${MARK} all stores`, { timeout: 20000 });
+  await expect(page.getByRole('button', { name: 'Read & confirm' })).toHaveCount(0);   // 주인은 읽을 사람이 아니다
+  expect(errors).toEqual([]);
+});
+
+for (const lng of ['ko', 'zh', 'ms']) {
+  test(`글자 — ${lng} 주인 화면·현황에 번역 안 된 열쇠 없음 · 폰 넘침 0`, async ({ page, browser }) => {
+    test.setTimeout(90000);
+    await page.setViewportSize({ width: 360, height: 740 });
+    await login(page, who.owner, 'Restaurant Owner', lng);
+    await page.goto('/pos/owner/todos', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByTestId('owner-stores').locator('[data-testid^="owner-store-"]').first()).toBeVisible({ timeout: 40000 });
+    expect(await page.getByTestId('owner-stores').innerText()).not.toMatch(/owner\.|mission\.|\{\{/); expect(await spill(page)).toBeLessThanOrEqual(0); await shot(page, `owner-${lng}`);
+    const ctx = await browser.newContext({ viewport: { width: 360, height: 740 } }); const p2 = await ctx.newPage(); await login(p2, who.ra, 'Restaurant Admin', lng);
+    await p2.goto(new URL('/restaurant/38/todos?tab=board', page.url()).href, { waitUntil: 'domcontentloaded' });
+    await expect(p2.getByTestId('board-missions')).toBeVisible({ timeout: 40000 });
+    expect(await p2.getByTestId('store-board').innerText()).not.toMatch(/board\.|mission\.|who\.|\{\{/); expect(await spill(p2)).toBeLessThanOrEqual(0);
+    await p2.getByTestId('board-missions').scrollIntoViewIfNeeded(); await shot(p2, `board-${lng}`); await ctx.close();
+  });
+}

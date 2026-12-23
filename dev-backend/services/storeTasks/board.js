@@ -8,6 +8,7 @@ const P = require('./plans');
 const D = require('./day');
 const { dutyToday, presetsOf } = require('./duty');
 const { canManage } = require('./access');
+const M = require('./missions');
 
 const CLOCK_TASKS_N = 5;
 const dayBefore = (date) => new Date(Date.parse(`${date}T00:00:00Z`) - 86400000).toISOString().slice(0, 10);
@@ -28,13 +29,16 @@ const started = (starts, t, time) => starts.has(t.plan_row_id) && starts.get(t.p
 
 /**
  * 하루 현황 — now = 매장의 { date, time }.
- * 오늘: 시작 시각이 된 안 끝난 확인 줄 + 늦은 업무 + 열린 «Manager» 업무. 지난 날: 그날 안 끝난 확인 줄만(업무는 «지금» 것이라 그날 몫이 아니다).
+ * 오늘: 시작 시각이 된 안 끝난 확인 줄 + 늦은 업무 + 열린 «Manager» 업무 + 열린 미션(모두 읽었어도 닫을 때까지). 지난 날: 그날 안 끝난 확인 줄만(업무는 «지금» 것이라 그날 몫이 아니다).
  */
 async function boardFor(restaurantId, date, now) {
   const isToday = date === now.date;
-  const [checks, prev, tasks] = await Promise.all([
+  const [checks, prev, open] = await Promise.all([
     checksOf(restaurantId, date), checksOf(restaurantId, dayBefore(date)), isToday ? openTeamTasks(restaurantId) : [],
   ]);
+  const missions = open.filter(M.isMission);
+  const tasks = open.filter(t => !M.isMission(t));
+  const unread = new Set([...(await M.progressOf(restaurantId, missions)).values()].flatMap(p => p.unread.map(u => u.id)));
   const undone = checks.filter(t => t.status !== 'done');
   const starts = isToday ? await startsOf(undone) : null;
   const notDone = isToday ? undone.filter(t => started(starts, t, now.time)) : undone;
@@ -43,7 +47,8 @@ async function boardFor(restaurantId, date, now) {
   return {
     is_today: isToday, checks_total: checks.length, checks_done: checks.length - undone.length,
     late_tasks: isToday ? late.length : null, manager_tasks: isToday ? managers.length : null,
-    notDone, tasks: [...new Set([...late, ...managers])],
+    unread_people: isToday ? unread.size : null,
+    notDone, tasks: [...new Set([...late, ...managers])], missions,
     prev_date: dayBefore(date), prev: prev.filter(t => t.status !== 'done'),
   };
 }
@@ -59,7 +64,10 @@ async function clockSummary(restaurantId, store, person, now) {
   const nextStart = rows.filter(r => r.start_time > now.time).map(r => r.start_time).sort()[0];
   const boss = canManage(person);
   const rank = (t) => (t.priority === 'urgent' ? 0 : D.isLate(t, now.date, now.time) ? 1 : t.priority === 'important' ? 2 : 3);
-  const mine = (await openTeamTasks(restaurantId))
+  const open = await openTeamTasks(restaurantId);
+  // 미션은 이 매장 직원만 읽는다 — 마감 전이라도 바로 보인다
+  const missions = person.role === 'Staff' && Number(person.restaurant_id) === Number(restaurantId) ? await M.unreadBy(person.id, open) : [];
+  const mine = open
     .filter(t => !t.due_date || t.due_date <= now.date)
     .filter(t => t.audience === 'team' || (t.audience === 'person' && t.assignee_user_id === person.id)
       || (t.audience === 'shift' && shiftIds.has(t.shift_id)) || (t.audience === 'managers' && boss))
@@ -71,6 +79,7 @@ async function clockSummary(restaurantId, store, person, now) {
     now_rows: rows.filter(r => r.end_time && r.start_time <= now.time && now.time < r.end_time).map(view),
     next_rows: rows.filter(r => r.start_time === nextStart).map(view),
     tasks: mine.slice(0, CLOCK_TASKS_N), more: Math.max(0, mine.length - CLOCK_TASKS_N),
+    missions,
     checks_open: undone.filter(t => started(starts, t, now.time)).length,
   };
 }

@@ -18,6 +18,7 @@ import LateReasonPicker from './LateReasonPicker';
 import NetworkStatus from './NetworkStatus';
 import ClockTasks, { hasClockTasks } from './ClockTasks';
 import { ClockView, tasksApi } from '../Todos/storeTasksApi';
+import MissionReader from '../Todos/MissionReader';
 
 const Screen = styled.div<{ $long?: boolean }>`
   min-height: 100vh;
@@ -133,6 +134,7 @@ const TimeClockPage: React.FC = () => {
   const [disabled, setDisabled] = useState(false);
   const [onStoreNetwork, setOnStoreNetwork] = useState<boolean | null>(null);
   const [tasks, setTasks] = useState<{ action: 'in' | 'out'; view: ClockView } | null>(null);
+  const [reading, setReading] = useState<ClockView['missions'][number] | null>(null);   // 읽는 중인 미션
   const visit = useRef(0);   // 처음으로 돌아간 뒤 늦게 온 앞 사람의 답은 버린다
   const resetTimer = useRef<number | null>(null);
 
@@ -146,18 +148,18 @@ const TimeClockPage: React.FC = () => {
 
   const reset = useCallback(() => {
     if (resetTimer.current) window.clearTimeout(resetTimer.current);
-    visit.current += 1; setTasks(null);
+    visit.current += 1; setTasks(null); setReading(null);
     setStep('pin'); setPin(''); setAdminPin(''); setPerson(null); setMessage(null); setLateReason(null); setCandidates([]);
   }, []);
 
   const readTasks = tasks?.action === 'in' && hasClockTasks(tasks.view);
-  // 아무 것도 안 하면 20초 뒤 처음으로(다음 직원이 남의 이름을 보지 않게). 오늘 할 일이 떠 있으면 «OK» 까지 — 그냥 가 버려도 1분 뒤엔 닫힌다
+  // 아무 것도 안 하면 20초 뒤 처음으로(다음 직원이 남의 이름을 보지 않게). 오늘 할 일이 떠 있으면 «OK» 까지 — 그냥 가 버려도 1분 뒤엔 닫힌다(미션 글을 읽는 중이면 5분)
   useEffect(() => {
     if (step === 'pin' && !pin) return;
     if (resetTimer.current) window.clearTimeout(resetTimer.current);
-    resetTimer.current = window.setTimeout(reset, step === 'done' ? (readTasks ? 60000 : tasks?.view.checks_open ? 6000 : 3000) : 20000);
+    resetTimer.current = window.setTimeout(reset, step === 'done' ? (reading ? 300000 : readTasks ? 60000 : tasks?.view.checks_open ? 6000 : 3000) : 20000);
     return () => { if (resetTimer.current) window.clearTimeout(resetTimer.current); };
-  }, [step, pin, adminPin, lateReason, tasks, readTasks, reset]);
+  }, [step, pin, adminPin, lateReason, tasks, readTasks, reading, reset]);
 
   const lookup = async (code: string, userId?: number) => {
     const r = await attendanceApi<{ user: { id: number; name: string; home_store?: StoreRef | null }; work_place?: StoreRef | null; open: AttendanceRecord | null; shift?: ShiftInfo | null; late_notice?: LateNotice | null; candidates?: Candidate[] }>(restaurantId, '/pin-lookup', { method: 'POST', body: { pin_code: code, ...(userId ? { user_id: userId } : {}) } });
@@ -351,13 +353,23 @@ const TimeClockPage: React.FC = () => {
             )}
             {step === 'done' && readTasks && tasks && person && (
               <>
-                <ClockTasks view={tasks.view} name={person.name} />
+                <ClockTasks view={tasks.view} name={person.name} onRead={setReading} />
                 <BigAction variant="primary" onClick={reset} data-testid="clock-ok">{t('tasks:clock.ok')}</BigAction>
               </>
             )}
           </>
         )}
       </Panel>
+      {reading && person && (
+        <MissionReader
+          storeId={restaurantId} task={reading} known={{ pin, userId: person.id }} onClose={() => setReading(null)}
+          onConfirmed={() => {
+            setTasks(v => v && ({ ...v, view: { ...v.view, missions: v.view.missions.filter(m => m.id !== reading.id) } }));
+            setMessage({ tone: 'ok', text: t('tasks:mission.thanks', { name: person.name }) });
+            setReading(null);
+          }}
+        />
+      )}
     </Screen>
   );
 };

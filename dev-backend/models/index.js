@@ -26,6 +26,7 @@ const StoreDayPlan = require('./StoreDayPlan');
 const StoreDayPlanRow = require('./StoreDayPlanRow');
 const StoreTask = require('./StoreTask');
 const StoreTodoSetting = require('./StoreTodoSetting');
+const StoreTaskCheck = require('./StoreTaskCheck');
 const AttendanceLateNotice = require('./AttendanceLateNotice');
 // 출퇴근 고치기 요청 (2026-12-14 — .claude/fable-design-20261214-attendance-correction-request.md)
 const AttendanceCorrectionRequest = require('./AttendanceCorrectionRequest');
@@ -1113,6 +1114,7 @@ module.exports = {
   StoreTask,
   StoreTodoSetting,
   AttendanceLateNotice,
+  StoreTaskCheck,
   AttendanceCorrectionRequest,
   StaffPaySetting,
   PayrollMonth,

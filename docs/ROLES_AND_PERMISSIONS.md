@@ -358,7 +358,7 @@ Staff의 권한은 **메뉴 보이기/숨기기**로 제어됨. Restaurant Admin
 | `reports` | Analytics | Reports / Activity History |
 | `support` | Support | Invoices / Inquiries |
 | `settings` | Settings | Store / Company / Notifications |
-| `task_manage` | Tasks & Schedule | 할 일 화면의 하루 일정표 고치기 · 할 일에 보일 것 설정 · 현황(Board) 보기 (2026-12-22 · 현황 12-23). 업무 보기·쓰기·끝내기는 이 키 없이 매장 사람 모두. 서버 `services/storeTasks/access.js` · `docs/STORE_TASKS_DESIGN.md` §5-3 |
+| `task_manage` | Tasks & Schedule | 할 일 화면의 하루 일정표 고치기 · 할 일에 보일 것 설정 · 현황(Board) 보기 · 학습 미션 만들기/닫기·누가 안 읽었나 (2026-12-22 · 현황·미션 12-23). 업무 보기·쓰기·끝내기는 이 키 없이 매장 사람 모두. 서버 `services/storeTasks/access.js` · `docs/STORE_TASKS_DESIGN.md` §5-3 |
 
 **저장 방식**: `User.permissions` 필드에 JSON 배열 (`["menu_management", "reports"]`)
 

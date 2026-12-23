@@ -11,7 +11,8 @@ import { StatsGridComponent } from '../../components/UI/StatCard';
 import DateField from '../../components/Common/DateField';
 import { formatCalendarDate } from '../../components/Common/CalendarPicker';
 import { BoardData, StoreTask, tasksApi } from './storeTasksApi';
-import { Card, ErrorLine, Section, SectionHead, SectionTitle, TaskLine } from './storeTasksUi';
+import { Card, ErrorLine, Hint, Section, SectionHead, SectionTitle, TaskLine } from './storeTasksUi';
+import MissionPeople from './MissionPeople';
 
 const Bar = styled.div`
   display: flex;
@@ -22,6 +23,11 @@ const Bar = styled.div`
   font-size: 14px;
   color: #374151;
   > div { width: 230px; max-width: 100%; }
+`;
+
+const Mission = styled.div`
+  padding-bottom: 10px;
+  & + & { border-top: 1px solid #F3F4F6; }
 `;
 
 // 아래 여백 — 왼쪽 아래 «프린터 안내» 단추가 마지막 단추를 가리지 않게 더 내릴 수 있게
@@ -35,6 +41,7 @@ const StoreBoard: React.FC<{ storeId: string }> = ({ storeId }) => {
   const [data, setData] = useState<BoardData | null>(null);
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [showing, setShowing] = useState<StoreTask | null>(null);
   const [showPrev, setShowPrev] = useState(false);
   const seq = useRef(0);
 
@@ -72,6 +79,7 @@ const StoreBoard: React.FC<{ storeId: string }> = ({ storeId }) => {
     ...(data.is_today ? [
       { label: t('board.late'), value: data.late_tasks ?? 0, color: data.late_tasks ? '#EF4444' : '#10B981' },
       { label: t('board.managers'), value: data.manager_tasks ?? 0, color: '#635BFF' },
+      { label: t('board.unread'), value: data.unread_people ?? 0, color: data.unread_people ? '#635BFF' : '#10B981' },
     ] : []),
   ];
 
@@ -94,6 +102,25 @@ const StoreBoard: React.FC<{ storeId: string }> = ({ storeId }) => {
           <Card>{data.tasks.map(line)}</Card>
         </Section>
       )}
+      {data.missions.length > 0 && (
+        <Section data-testid="board-missions">
+          <SectionHead><SectionTitle>{t('board.missions')}</SectionTitle></SectionHead>
+          <Card>
+            {data.missions.map(x => {
+              const names = (x.mission?.unread || []).map(p => p.name).join(', ');
+              const noPin = (x.mission?.no_pin || []).map(p => p.name).join(', ');
+              return (
+                <Mission key={x.id}>
+                  <TaskLine task={x} shifts={data.shifts} today={data.today} tz={data.tz} busy={busyId === x.id} onToggle={finish}
+                    extra={<Button type="button" variant="secondary" size="small" onClick={() => setShowing(x)}>{t('mission.who')}</Button>} />
+                  <Hint style={{ color: names ? '#B91C1C' : '#047857' }}>{names ? t('mission.notReadNames', { names }) : x.mission?.total ? t('mission.allRead') : t('mission.noReaders')}</Hint>
+                  {noPin && <Hint>{t('mission.noPinNames', { names: noPin })}</Hint>}
+                </Mission>
+              );
+            })}
+          </Card>
+        </Section>
+      )}
       {data.prev_not_done.length > 0 && (
         <Section data-testid="board-prev">
           <Button type="button" variant="secondary" aria-expanded={showPrev} onClick={() => setShowPrev(v => !v)}>
@@ -103,6 +130,7 @@ const StoreBoard: React.FC<{ storeId: string }> = ({ storeId }) => {
           {showPrev && <Card style={{ marginTop: 8 }}>{data.prev_not_done.map(line)}</Card>}
         </Section>
       )}
+      {showing && <MissionPeople storeId={storeId} task={showing} tz={data.tz} onClose={() => setShowing(null)} />}
     </Wrap>
   );
 };

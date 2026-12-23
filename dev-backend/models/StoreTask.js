@@ -13,7 +13,7 @@ const StoreTask = sequelize.define('StoreTask', {
   restaurant_id: { type: DataTypes.INTEGER, allowNull: false },
   title: { type: DataTypes.STRING(500), allowNull: false },
   note: { type: DataTypes.TEXT, allowNull: true },
-  audience: { type: DataTypes.STRING(10), allowNull: false, defaultValue: 'team' },   // team | shift | person | managers (each = 3단계)
+  audience: { type: DataTypes.STRING(10), allowNull: false, defaultValue: 'team' },   // team | shift | person | managers | each(각자 읽고 확인 — store_task_checks)
   shift_id: { type: DataTypes.STRING(12), allowNull: true },
   assignee_user_id: { type: DataTypes.INTEGER, allowNull: true },
   priority: { type: DataTypes.STRING(10), allowNull: false, defaultValue: 'normal' },
@@ -25,7 +25,7 @@ const StoreTask = sequelize.define('StoreTask', {
   done_by_user_id: { type: DataTypes.INTEGER, allowNull: true },
   done_at: { type: DataTypes.DATE, allowNull: true },
   done_via: { type: DataTypes.STRING(8), allowNull: true },                           // todos | pos | clock
-  manual_id: { type: DataTypes.INTEGER, allowNull: true },                            // 학습 미션(3단계)
+  manual_id: { type: DataTypes.INTEGER, allowNull: true },                            // 학습 미션의 매뉴얼(그 매장 것만)
   plan_row_id: { type: DataTypes.INTEGER, allowNull: true },
   occurrence_date: dateCol('occurrence_date'),
 }, {

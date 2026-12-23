@@ -616,6 +616,7 @@ app.use('/api/notices', noticesRouter);  // Notices (공지) system
 app.use('/api/inbox', inboxRouter);  // Unified inbox (Notice + Tickets)
 app.use('/api/admin/scheduler-runs', schedulerRunsRouter);  // Scheduler monitoring
 app.use('/api/sales-integrations', salesIntegrationsRouter);  // 입점몰 매출보고 API 연동 설정
+app.use('/api/owner', require('./routes/owner-tasks'));  // 여러 매장 주인의 할 일 — 가드는 라우트마다 · docs/STORE_TASKS_DESIGN.md §6-6
 app.use('/api/work-manuals', workManualsRouter);  // Work Manuals (업무매뉴얼) system
 app.use('/api/badge-counts', badgeCountsRouter);  // Sidebar badge counts
 app.use('/api/todos', require('./routes/todos'));  // «할 일» 모아 보기 (.claude/fable-design-20261209-all-todos.md)

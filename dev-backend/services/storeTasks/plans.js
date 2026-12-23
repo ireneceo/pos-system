@@ -85,13 +85,14 @@ async function saveRows(planId, rows, transaction) {
   if (gone.length) await StoreDayPlanRow.destroy({ where: { id: gone, plan_id: planId }, transaction });
 }
 
-async function savePlan(restaurantId, plan, planValue, rows, userId) {
-  return sequelize.transaction(async (transaction) => {
+async function savePlan(restaurantId, plan, planValue, rows, userId, outer) {
+  const save = async (transaction) => {
     const p = plan ? await plan.update(planValue, { transaction })
       : await StoreDayPlan.create({ ...planValue, restaurant_id: restaurantId, created_by_user_id: userId || null }, { transaction });
     if (rows) await saveRows(p.id, rows, transaction);
     return p;
-  });
+  };
+  return outer ? save(outer) : sequelize.transaction(save);
 }
 
 async function deletePlan(plan) {

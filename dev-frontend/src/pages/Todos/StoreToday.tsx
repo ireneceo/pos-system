@@ -13,6 +13,7 @@ import { formatCalendarDate } from '../../components/Common/CalendarPicker';
 import { LinkKind, PeopleData, StoreTask, TodayData, TodayRow, tasksApi } from './storeTasksApi';
 import { Card, Chip, ErrorLine, Hint, Section, SectionHead, SectionTitle, TaskLine } from './storeTasksUi';
 import TaskModal from './TaskModal';
+import MissionReader from './MissionReader';
 
 const DutyLine = styled.div`
   display: flex;
@@ -128,6 +129,7 @@ const StoreToday: React.FC<Props> = ({ storeId, ownStore, onEditSchedule }) => {
   const [data, setData] = useState<TodayData | null>(null);
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [reading, setReading] = useState<StoreTask | null>(null);
   const [people, setPeople] = useState<PeopleData | null>(null);
 
   const load = useCallback(async () => {
@@ -156,6 +158,12 @@ const StoreToday: React.FC<Props> = ({ storeId, ownStore, onEditSchedule }) => {
     const r = await tasksApi<PeopleData>(storeId, '/people');
     if (r.ok) setPeople(r.data); else setError(r.message || t('tasks:loadError'));
   };
+
+  // 미션은 읽기만 — 닫기는 Tasks·Board(관리 자격)에서
+  const line = (x: StoreTask) => data && (
+    <TaskLine key={x.id} task={x} shifts={data.shifts} today={data.date} tz={data.tz} busy={busyId === x.id}
+      onToggle={x.audience === 'each' ? undefined : toggle} onRead={ownStore ? setReading : undefined} />
+  );
 
   const slots = useMemo(() => toSlots(data?.rows || []), [data]);
   const cols = useMemo(() => {
@@ -235,7 +243,7 @@ const StoreToday: React.FC<Props> = ({ storeId, ownStore, onEditSchedule }) => {
       <Section>
         <SectionHead><SectionTitle>{t('tasks:attention')}</SectionTitle></SectionHead>
         {attention.length === 0 ? <Hint>{t('tasks:attentionNone')}</Hint> : (
-          <Card>{attention.map(x => <TaskLine key={x.id} task={x} shifts={data.shifts} today={data.date} tz={data.tz} busy={busyId === x.id} onToggle={toggle} />)}</Card>
+          <Card>{attention.map(line)}</Card>
         )}
       </Section>
 
@@ -256,7 +264,7 @@ const StoreToday: React.FC<Props> = ({ storeId, ownStore, onEditSchedule }) => {
       {calm.length > 0 && (
         <Section>
           <SectionHead><SectionTitle>{t('tasks:tasksTitle')}</SectionTitle></SectionHead>
-          <Card>{calm.map(x => <TaskLine key={x.id} task={x} shifts={data.shifts} today={data.date} tz={data.tz} busy={busyId === x.id} onToggle={toggle} />)}</Card>
+          <Card>{calm.map(line)}</Card>
         </Section>
       )}
 
@@ -293,6 +301,7 @@ const StoreToday: React.FC<Props> = ({ storeId, ownStore, onEditSchedule }) => {
           </Grid>
         )}
       </Section>
+      {reading && <MissionReader storeId={storeId} task={reading} onClose={() => setReading(null)} onConfirmed={load} />}
       {people && <TaskModal storeId={storeId} people={people} task={null} onClose={() => setPeople(null)} onSaved={() => { setPeople(null); load(); }} />}
     </div>
   );

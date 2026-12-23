@@ -9,6 +9,8 @@ import ConfirmDialog from '../../components/Common/ConfirmDialog';
 import { PeopleData, StoreTask, tasksApi } from './storeTasksApi';
 import { Card, ErrorLine, TaskLine } from './storeTasksUi';
 import TaskModal from './TaskModal';
+import MissionReader from './MissionReader';
+import MissionPeople from './MissionPeople';
 
 const Bar = styled.div`
   display: flex;
@@ -25,13 +27,15 @@ const Actions = styled.div`
   button { min-height: 40px; }
 `;
 
-const StoreTaskList: React.FC<{ storeId: string }> = ({ storeId }) => {
+const StoreTaskList: React.FC<{ storeId: string; ownStore: boolean }> = ({ storeId, ownStore }) => {
   const { t } = useTranslation('tasks');
   const [list, setList] = useState<StoreTask[] | null>(null);
   const [people, setPeople] = useState<PeopleData | null>(null);
   const [filter, setFilter] = useState('open');
   const [editing, setEditing] = useState<StoreTask | 'new' | null>(null);
   const [removing, setRemoving] = useState<StoreTask | null>(null);
+  const [reading, setReading] = useState<StoreTask | null>(null);
+  const [showing, setShowing] = useState<StoreTask | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState('');
 
@@ -71,6 +75,7 @@ const StoreTaskList: React.FC<{ storeId: string }> = ({ storeId }) => {
           <option value="open">{t('filter.open')}</option>
           <option value="team">{t('who.team')}</option>
           <option value="managers">{t('who.managers')}</option>
+          <option value="each">{t('who.each')}</option>
           {people.shifts.map(s => <option key={s.id} value={`shift:${s.id}`}>{s.label}</option>)}
           {people.people.map(p => <option key={p.id} value={`person:${p.id}`}>{p.name}</option>)}
           <option value="done">{t('filter.done')}</option>
@@ -82,9 +87,11 @@ const StoreTaskList: React.FC<{ storeId: string }> = ({ storeId }) => {
           {rows.map(x => (
             <TaskLine
               key={x.id} task={x} shifts={people.shifts} today={people.today} tz={people.tz} busy={busyId === x.id}
-              onToggle={k => act(k, k.status === 'done' ? 'reopen' : 'done')}
-              extra={x.status === 'open' && (
+              onRead={ownStore ? setReading : undefined}
+              onToggle={x.audience === 'each' && !people.can_manage ? undefined : k => act(k, k.status === 'done' ? 'reopen' : 'done')}
+              extra={x.status === 'open' && (x.audience !== 'each' || people.can_manage) && (
                 <Actions>
+                  {x.audience === 'each' && <Button type="button" variant="secondary" size="small" onClick={() => setShowing(x)}>{t('mission.who')}</Button>}
                   <Button type="button" variant="secondary" size="small" onClick={() => setEditing(x)}>{t('edit')}</Button>
                   <Button type="button" variant="danger-outline" size="small" onClick={() => setRemoving(x)}>{t('remove')}</Button>
                 </Actions>
@@ -96,6 +103,8 @@ const StoreTaskList: React.FC<{ storeId: string }> = ({ storeId }) => {
       {editing && (
         <TaskModal storeId={storeId} people={people} task={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />
       )}
+      {reading && <MissionReader storeId={storeId} task={reading} onClose={() => setReading(null)} onConfirmed={load} />}
+      {showing && <MissionPeople storeId={storeId} task={showing} tz={people.tz} onClose={() => setShowing(null)} />}
       <ConfirmDialog
         isOpen={!!removing} variant="danger" title={t('removeTitle')} message={removing?.title || ''}
         confirmText={t('remove')} cancelText={t('cancel')} onClose={() => setRemoving(null)}

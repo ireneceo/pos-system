@@ -7,6 +7,7 @@ import { IconButton } from '../UI/TableComponents';
 import { PeopleData, StoreTask, TodayData, tasksApi } from '../../pages/Todos/storeTasksApi';
 import { Card, Chip, ErrorLine, Hint, Section, SectionHead, SectionTitle, TaskLine, useAudienceLabel } from '../../pages/Todos/storeTasksUi';
 import { PHONE_QUERY } from './useToolbarGap';
+import MissionReader from '../../pages/Todos/MissionReader';
 import TaskModal from '../../pages/Todos/TaskModal';
 
 const Panel = styled.aside`
@@ -62,6 +63,7 @@ const StoreTaskDrawer: React.FC<Props> = ({ storeId, zIndex, onChanged, onClose 
   const [done, setDone] = useState<StoreTask[]>([]);   // 이 서랍에서 방금 끝낸 것 — 잘못 눌렀을 때 되돌리게 닫을 때까지 남긴다
   const [people, setPeople] = useState<PeopleData | null>(null);
   const [error, setError] = useState('');
+  const [reading, setReading] = useState<StoreTask | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const label = useAudienceLabel(data?.shifts || []);
 
@@ -98,7 +100,7 @@ const StoreTaskDrawer: React.FC<Props> = ({ storeId, zIndex, onChanged, onClose 
   const group = (title: string, list: StoreTask[]) => list.length > 0 && data && (
     <Section>
       <SectionHead><SectionTitle>{title}</SectionTitle></SectionHead>
-      <Card>{list.map(x => <TaskLine key={x.id} task={x} shifts={data.shifts} today={data.date} tz={data.tz} busy={busyId === x.id} onToggle={toggle} />)}</Card>
+      <Card>{list.map(x => <TaskLine key={x.id} task={x} shifts={data.shifts} today={data.date} tz={data.tz} busy={busyId === x.id} onToggle={x.audience === 'each' ? undefined : toggle} onRead={setReading} />)}</Card>
     </Section>
   );
 
@@ -132,6 +134,7 @@ const StoreTaskDrawer: React.FC<Props> = ({ storeId, zIndex, onChanged, onClose 
         </Body>
         <Foot><Button type="button" variant="primary" onClick={openNew}>{t('newTask')}</Button></Foot>
       </Panel>
+      {reading && <MissionReader storeId={storeId} task={reading} onClose={() => setReading(null)} onConfirmed={() => { load(); onChanged(); }} />}
       {people && <TaskModal storeId={storeId} people={people} task={null} onScreenKeyboard onClose={() => setPeople(null)} onSaved={() => { setPeople(null); load(); onChanged(); }} />}
     </>
   );

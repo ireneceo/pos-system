@@ -2,7 +2,9 @@
 
 > **옛 완료 기록(2026-10-31 이전):** [docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md](docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md) — 정리 점검 amxwo1g419f-15 (2026-12-21) 로 옮김. 새 기록은 이 파일에 계속 쓴다.
 
-> **최종 업데이트:** 2026-12-23 — [Claude Code] 작업방 0245cde1: 매장 «오늘의 할 일» 2단계 끝 — 출근 화면·현황·«안 함» 정기 작업 (`docs/STORE_TASKS_DESIGN.md` §16 · 개발서버만)
+> **최종 업데이트:** 2026-12-23 — [Claude Code] /개발완료(작업방 472f8e7c): 매장 «오늘의 할 일» 3단계(마지막) — 학습 미션·여러 매장 주인 (`docs/STORE_TASKS_DESIGN.md` §17 · 개발서버만)
+
+> **이전:** 2026-12-23 — [Claude Code] 작업방 0245cde1: 매장 «오늘의 할 일» 2단계 끝 — 출근 화면·현황·«안 함» 정기 작업 (`docs/STORE_TASKS_DESIGN.md` §16 · 개발서버만)
 
 > **이전:** 2026-12-23 — [Claude Code] /개발완료(작업방 8e1bb31a): 가입 → 체험 바로 쓰기 · SEO/GEO/AEO 보강 1단계 (개발서버만)
 
@@ -529,6 +531,17 @@
 | 목록 | 20건에서 잘리던 것 → 100건씩 + 쪽 넘김 · «전체» 의 취소 제외를 서버로 | ✅ 완료 |
 
 수정: `dev-backend/routes/seller-orders.js` · `dev-frontend/src/pages/IncomingOrders/IncomingOrdersView.tsx` · health-check «받은 주문 기간 통계» · e2e `incoming-orders-period-stats` · DECISIONS D53
+
+---
+
+## ✅ 완료: 매장 «오늘의 할 일» 3단계 — 학습 미션·여러 매장 주인 (2026-12-23, 개발서버만) [Claude Code · 작업방 472f8e7c]
+
+| 작업 | 설명 | 상태 |
+|------|------|:----:|
+| 학습 미션 | 관리자가 글·매뉴얼을 내면 직원이 각자 PIN 으로 «읽고 확인»(할 일·POS·출근 화면) · 현황에 안 읽은 사람 이름 | ✅ 완료 |
+| 여러 매장 주인 | 매장별 한 줄 숫자 · 여러 매장에 보내기 · 일정표 복사(꺼진 채) | ✅ 완료 |
+
+수정: `routes/{store-tasks,owner-tasks}.js` · `services/storeTasks/*` · 새 표 `store_task_checks` · `pages/Todos/*` · `pages/Attendance/{ClockTasks,TimeClockPage}` · `StoreTaskDrawer` · e2e `store-missions` · 설계 `docs/STORE_TASKS_DESIGN.md` §17
 
 ---
 

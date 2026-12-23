@@ -8,8 +8,7 @@ const express = require('express');
 const router = express.Router({ mergeParams: true });
 const { Op } = require('sequelize');
 const { authenticateToken, checkRestaurantAccess } = require('../middleware/auth');
-const { sanitizeString } = require('../middleware/validation');
-const { StoreTask, StoreDayPlan, User } = require('../models');
+const { StoreTask, StoreDayPlan, StoreTaskCheck, WorkManual } = require('../models');
 const rateLimit = require('express-rate-limit');
 const A = require('./attendance-shared');
 const { loadStore, localDate } = A;
@@ -20,9 +19,13 @@ const P = require('../services/storeTasks/plans');
 const D = require('../services/storeTasks/day');
 const S = require('../services/storeTasks/settings');
 const B = require('../services/storeTasks/board');
+const M = require('../services/storeTasks/missions');
+const { taskViews, cleanTask } = require('../services/storeTasks/tasks');
 
+const NEED_MANAGE = 'You need permission to manage tasks & schedule';
 const member = [authenticateToken, checkRestaurantAccess];
-const manage = [...member, (req, res, next) => (canManage(req.user) ? next() : fail(res, 403, 'You need permission to manage tasks & schedule'))];
+const managersOnly = (req, res, next) => (canManage(req.user) ? next() : fail(res, 403, NEED_MANAGE));
+const manage = [...member, managersOnly];
 
 const rid = (req) => Number(req.params.restaurantId);
 const fail = (res, status, message) => res.status(status).json({ success: false, message });
@@ -33,7 +36,6 @@ const wrap = (fn) => async (req, res) => {
   }
 };
 
-const AUDIENCES = ['team', 'shift', 'person', 'managers'];   // each(각자 확인) = 3단계
 const VIAS = ['todos', 'pos', 'clock'];
 const DONE_DAYS = 7;
 const POS_LIST_N = 5;   // POS 안내에 쓰는 줄 수
@@ -44,46 +46,10 @@ async function storeNow(req, res) {
   return { store, date: localDate(new Date(), store.tz), time: D.nowTime(store.tz) };
 }
 
-async function taskViews(tasks, now) {
-  const ids = [...new Set(tasks.flatMap(t => [t.assignee_user_id, t.done_by_user_id]).filter(Boolean))];
-  const names = new Map(ids.length ? (await User.findAll({ where: { id: ids }, attributes: ['id', 'full_name', 'username'] })).map(u => [u.id, u.full_name || u.username]) : []);
-  return tasks.map(t => ({
-    id: t.id, title: t.title, note: t.note, audience: t.audience, shift_id: t.shift_id,
-    assignee: t.assignee_user_id ? { id: t.assignee_user_id, name: names.get(t.assignee_user_id) || null } : null,
-    priority: t.priority, pos_alert: !!t.pos_alert, due_date: t.due_date, due_time: t.due_time, status: t.status,
-    late: t.status === 'open' && D.isLate(t, now.date, now.time),
-    done_at: t.done_at, done_by: names.get(t.done_by_user_id) || null, plan_row_id: t.plan_row_id, occurrence_date: t.occurrence_date,
-  }));
-}
-
-/** 업무 칸 검사 → { value } | { error } */
-async function cleanTask(b, restaurantId, store) {
-  const title = sanitizeString(String(b?.title || ''));
-  if (!title) return { error: 'Write what needs to be done' };
-  if (title.length > 200) return { error: 'Keep the title within 200 characters' };
-  const note = b.note ? sanitizeString(String(b.note)) : null;
-  if (note && note.length > 2000) return { error: 'Keep the note within 2000 characters' };
-  const audience = b.audience || 'team';
-  if (!AUDIENCES.includes(audience)) return { error: 'Choose who this is for' };
-  let shift_id = null; let assignee_user_id = null;
-  if (audience === 'shift') {
-    if (!presetsOf(store).some(p => p.id === b.shift_id)) return { error: "Choose a shift from this store's roster" };
-    shift_id = b.shift_id;
-  }
-  if (audience === 'person') {
-    const id = Number(b.assignee_user_id);
-    if (!(await storePeople(restaurantId)).some(p => p.id === id)) return { error: 'Choose a person who works at this store' };
-    assignee_user_id = id;
-  }
-  const priority = b.priority || 'normal';
-  if (!P.PRIORITIES.includes(priority)) return { error: 'Unknown priority' };
-  const due_date = b.due_date || null; const due_time = b.due_time || null;
-  if (due_date && !isValidDate(due_date)) return { error: 'Choose a valid date' };
-  if (due_time && (!due_date || !P.isTime(due_time))) return { error: 'Choose a date with the time' };
-  return { value: { title, note, audience, shift_id, assignee_user_id, priority, pos_alert: priority !== 'normal' && b.pos_alert === true, due_date, due_time } };
-}
-
 const findTask = (req) => (/^\d+$/.test(req.params.id) ? StoreTask.findOne({ where: { id: req.params.id, restaurant_id: rid(req) } }) : null);
+// 미션은 관리 자격만 고치고 닫는다 — 직원은 «읽고 확인»(/:id/check)만
+const missionLocked = (req, t) => M.isMission(t) && !canManage(req.user);
+const dayBefore = (date) => new Date(Date.parse(`${date}T00:00:00Z`) - 86400000).toISOString().slice(0, 10);
 const findPlan = (req) => (/^\d+$/.test(req.params.id) ? StoreDayPlan.findOne({ where: { id: req.params.id, restaurant_id: rid(req) } }) : null);
 
 // ── 오늘 한 장 ─────────────────────────────────────────────
@@ -112,7 +78,7 @@ router.get('/today', member, wrap(async (req, res) => {
     date, now: now.time, tz: now.store.tz, store_name: now.store.row.name, is_today: isToday, can_manage: canManage(req.user), shifts: presetsOf(now.store), duty,
     plan: plan ? P.planView(plan) : null,
     rows: rows.map(r => ({ ...P.rowView(r), check: checks.get(r.id) || null })),
-    tasks: await taskViews(open, now), floor,
+    tasks: await taskViews(await M.pendingOnly(rid(req), open), now), floor,
   } });
 }));
 
@@ -138,32 +104,77 @@ router.get('/board', manage, wrap(async (req, res) => {
   const date = req.query.date || now.date;
   if (!isValidDate(date) || date > now.date) return fail(res, 400, 'Choose today or an earlier date');
   await D.ensureDaySafe(rid(req), now.date);
-  const { notDone, tasks, prev, ...b } = await B.boardFor(rid(req), date, now);
+  const { notDone, tasks, prev, missions, ...b } = await B.boardFor(rid(req), date, now);
   res.json({ success: true, data: {
     ...b, date, today: now.date, now: now.time, tz: now.store.tz, shifts: presetsOf(now.store),
     not_done: await taskViews(notDone, now), tasks: await taskViews(tasks, now), prev_not_done: await taskViews(prev, now),
+    missions: await taskViews(missions, now, { names: true }),
   } });
 }));
 
 // ── 출근 화면 — 방금 PIN 을 찍은 사람의 오늘 ───────────────
 // 틀린 PIN 만 센다: 맞는 PIN 은 바로 앞 찍기에서 이미 세었고, 여기서 또 세면 교대 시간에 출근 찍기가 막힌다. PIN 오류는 400(401 이면 태블릿이 로그아웃).
-const clockViewLimiter = rateLimit({
+// «읽고 확인» 도 같은 통으로 센다 — 두 곳을 번갈아 써서 PIN 을 더 많이 맞혀 보지 못하게.
+const pinLimiter = rateLimit({
   windowMs: 60 * 1000, max: 5, skipSuccessfulRequests: true,
   keyGenerator: (req) => `task-clock:u${req.user?.id || 0}:${req.params.restaurantId}`,
   message: { success: false, code: 'TOO_MANY_PIN_ATTEMPTS', message: 'Too many PIN attempts, wait a minute' },
 });
-router.post('/clock-view', ...A.common, clockViewLimiter, wrap(async (req, res) => {
+router.post('/clock-view', ...A.common, pinLimiter, wrap(async (req, res) => {
   if (!A.isClockSession(req.user, rid(req))) return fail(res, 403, 'The time clock needs a POS session');
   const pin = String(req.body?.pin_code || '');
   if (!/^\d{4}$/.test(pin)) return fail(res, 400, 'Invalid PIN');
   const now = await storeNow(req, res); if (!now) return;
   if (!now.store.settings.allow_pos_pin_clock) return fail(res, 403, 'Time clock on the store tablet is turned off');
-  const yesterday = new Date(Date.parse(`${now.date}T00:00:00Z`) - 86400000).toISOString().slice(0, 10);
-  const person = (await A.findClockTarget(rid(req), pin, now.date, yesterday)).find(u => u.id === Number(req.body?.user_id));
+  const person = (await A.findClockTarget(rid(req), pin, now.date, dayBefore(now.date))).find(u => u.id === Number(req.body?.user_id));
   if (!person) return fail(res, 400, 'Invalid PIN');
   await D.ensureDaySafe(rid(req), now.date);
-  const { tasks, ...v } = await B.clockSummary(rid(req), now.store, person, now);
-  res.json({ success: true, data: { ...v, tasks: (await taskViews(tasks, now)).map(t => ({ id: t.id, title: t.title, audience: t.audience, shift_id: t.shift_id, priority: t.priority, late: t.late })) } });
+  const { tasks, missions, ...v } = await B.clockSummary(rid(req), now.store, person, now);
+  res.json({ success: true, data: { ...v, tasks: (await taskViews(tasks, now)).map(t => ({ id: t.id, title: t.title, audience: t.audience, shift_id: t.shift_id, priority: t.priority, late: t.late })),
+    missions: (await taskViews(missions, now)).map(t => ({ id: t.id, title: t.title, note: t.note, manual: t.manual, late: t.late })) } });
+}));
+
+// ── 학습 미션 — 각자 읽고 확인 ─────────────────────────────
+// 미션에 붙일 매뉴얼 고르기(그 매장 것만)
+router.get('/manuals', manage, wrap(async (req, res) => {
+  const list = await WorkManual.findAll({ where: M.manualWhere(rid(req)), attributes: ['id', 'title'], order: [['title', 'ASC']] });
+  res.json({ success: true, data: list.map(m => ({ id: m.id, title: m.title })) });
+}));
+
+// 읽을 글 — 매뉴얼 화면 권한과 상관없이 그 매장 사람이면 읽는다(본사 계정은 매장 매뉴얼을 못 여는 규칙이라 여기서 준다)
+router.get('/:id/manual', ...member, wrap(async (req, res) => {
+  const t = await findTask(req); if (!t) return fail(res, 404, 'Task not found');
+  const m = t.manual_id ? await M.findManual(rid(req), t.manual_id) : null;
+  if (!m) return fail(res, 404, 'Manual not found');
+  res.json({ success: true, data: { id: m.id, title: m.title, content: m.content, attachments: m.attachments } });
+}));
+
+router.get('/:id/checks', ...member, managersOnly, wrap(async (req, res) => {
+  const t = await findTask(req); if (!t || !M.isMission(t)) return fail(res, 404, 'Task not found');
+  res.json({ success: true, data: (await M.progressOf(rid(req), [t])).get(t.id) });
+}));
+
+/**
+ * 읽고 확인 — 사람은 PIN 으로 정한다(출근 PIN 과 같은 함수). 그 매장 직원만 · 같은 사람은 한 줄(처음 시각이 남는다).
+ * 공용 기기 로그인이 아니면(자기 휴대폰 등) **로그인한 본인** PIN 만 — 남의 PIN 을 맞혀 보는 창구가 되지 않게.
+ * PIN 오류는 400(401 이면 태블릿이 로그아웃).
+ */
+router.post('/:id/check', ...member, pinLimiter, wrap(async (req, res) => {
+  const t = await findTask(req); if (!t || !M.isMission(t)) return fail(res, 404, 'Task not found');
+  if (t.status !== 'open') return fail(res, 409, 'This task is already closed');
+  const bad = (code, message, status = 400, data) => res.status(status).json({ success: false, code, message, ...(data ? { data } : {}) });
+  const pin = String(req.body?.pin_code || '');
+  if (!/^\d{4}$/.test(pin)) return bad('INVALID_PIN', 'Invalid PIN');
+  const now = await storeNow(req, res); if (!now) return;
+  let list = (await A.findClockTarget(rid(req), pin, now.date, dayBefore(now.date))).filter(u => Number(u.restaurant_id) === rid(req));
+  if (!A.isClockSession(req.user, rid(req))) list = list.filter(u => u.id === req.user.id);
+  if (req.body?.user_id) list = list.filter(u => u.id === Number(req.body.user_id));
+  if (!list.length) return bad('INVALID_PIN', 'Invalid PIN');
+  const readers = list.filter(u => u.role === 'Staff');
+  if (!readers.length) return bad('NOT_A_READER', 'Only staff of this store confirm this');
+  if (readers.length > 1) return bad('PIN_AMBIGUOUS', 'More than one person uses this PIN here — pick your name', 409, { candidates: readers.map(u => ({ user_id: u.id, name: u.full_name || u.username })) });
+  await StoreTaskCheck.bulkCreate([{ task_id: t.id, user_id: readers[0].id, checked_at: new Date() }], { ignoreDuplicates: true });
+  res.json({ success: true, data: { name: readers[0].full_name || readers[0].username, task: (await taskViews([t], now))[0] } });
 }));
 
 // ── «할 일» 에 무엇을 보일지 ────────────────────────────────
@@ -238,7 +249,7 @@ router.get('/', member, wrap(async (req, res) => {
 
 router.post('/', member, wrap(async (req, res) => {
   const now = await storeNow(req, res); if (!now) return;
-  const c = await cleanTask(req.body, rid(req), now.store); if (c.error) return fail(res, 400, c.error);
+  const c = await cleanTask(req.body, rid(req), now.store, { manager: canManage(req.user) }); if (c.error) return fail(res, c.status || 400, c.error);
   const t = await StoreTask.create({ ...c.value, restaurant_id: rid(req), created_by_user_id: req.user.id });
   res.status(201).json({ success: true, data: (await taskViews([t], now))[0] });
 }));
@@ -247,8 +258,9 @@ router.put('/:id', ...member, wrap(async (req, res) => {
   const now = await storeNow(req, res); if (!now) return;
   const t = await findTask(req); if (!t) return fail(res, 404, 'Task not found');
   if (t.plan_row_id) return fail(res, 400, 'This comes from the daily schedule. Change it there');
+  if (missionLocked(req, t)) return fail(res, 403, NEED_MANAGE);
   if (t.status !== 'open' && !canManage(req.user)) return fail(res, 403, 'Only open tasks can be changed');
-  const c = await cleanTask(req.body, rid(req), now.store); if (c.error) return fail(res, 400, c.error);
+  const c = await cleanTask(req.body, rid(req), now.store, { manager: canManage(req.user) }); if (c.error) return fail(res, c.status || 400, c.error);
   await t.update(c.value);
   res.json({ success: true, data: (await taskViews([t], now))[0] });
 }));
@@ -256,6 +268,7 @@ router.put('/:id', ...member, wrap(async (req, res) => {
 router.post('/:id/done', ...member, wrap(async (req, res) => {
   const now = await storeNow(req, res); if (!now) return;
   const t = await findTask(req); if (!t) return fail(res, 404, 'Task not found');
+  if (missionLocked(req, t)) return fail(res, 403, NEED_MANAGE);
   // 두 기기가 같이 눌러도 먼저 끝낸 기록이 남는다
   await StoreTask.update(
     { status: 'done', done_at: new Date(), done_by_user_id: req.user.id, done_via: VIAS.includes(req.body?.via) ? req.body.via : 'todos' },
@@ -268,6 +281,7 @@ router.post('/:id/done', ...member, wrap(async (req, res) => {
 router.post('/:id/reopen', ...member, wrap(async (req, res) => {
   const now = await storeNow(req, res); if (!now) return;
   const t = await findTask(req); if (!t) return fail(res, 404, 'Task not found');
+  if (missionLocked(req, t)) return fail(res, 403, NEED_MANAGE);
   if (t.status !== 'done' || (t.plan_row_id && t.occurrence_date !== now.date)) return fail(res, 409, 'This task cannot be reopened');
   await t.update({ status: 'open', done_at: null, done_by_user_id: null, done_via: null });
   res.json({ success: true, data: (await taskViews([t], now))[0] });
@@ -277,6 +291,7 @@ router.post('/:id/cancel', ...member, wrap(async (req, res) => {
   const now = await storeNow(req, res); if (!now) return;
   const t = await findTask(req); if (!t) return fail(res, 404, 'Task not found');
   if (t.plan_row_id) return fail(res, 400, 'This comes from the daily schedule. Change it there');
+  if (missionLocked(req, t)) return fail(res, 403, NEED_MANAGE);
   if (t.status !== 'open' && !canManage(req.user)) return fail(res, 403, 'Only open tasks can be removed');
   await t.update({ status: 'cancelled' });
   res.json({ success: true, data: (await taskViews([t], now))[0] });

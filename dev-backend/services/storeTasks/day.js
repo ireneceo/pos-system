@@ -4,6 +4,7 @@
 const { Op } = require('sequelize');
 const { StoreTask, StoreDayPlanRow } = require('../../models');
 const P = require('./plans');
+const { pendingOnly } = require('./missions');
 
 const TTL_MS = 60 * 1000;
 const memo = new Map();   // restaurantId → { date, at }
@@ -96,7 +97,7 @@ async function ensureDaySafe(restaurantId, date, opts) {
 
 const isLate = (t, date, time) => !!t.due_date && (t.due_date < date || (t.due_date === date && !!t.due_time && t.due_time <= time));
 
-/** 지금 해야 할 업무 — 열린 팀 업무 + 시작 시각이 된 오늘 확인 줄. 사이드바 숫자와 GET /count 가 같이 쓴다. */
+/** 지금 해야 할 업무 — 열린 팀 업무(모두 읽은 미션은 뺌) + 시작 시각이 된 오늘 확인 줄. 사이드바 숫자와 GET /count 가 같이 쓴다. */
 async function dueNow(restaurantId, date, time) {
   const rows = await StoreTask.findAll({
     where: { restaurant_id: restaurantId, status: 'open', [Op.or]: [{ plan_row_id: null }, { occurrence_date: date }] },
@@ -104,7 +105,7 @@ async function dueNow(restaurantId, date, time) {
   });
   const planIds = rows.filter(r => r.plan_row_id).map(r => r.plan_row_id);
   const start = new Map(planIds.length ? (await StoreDayPlanRow.findAll({ where: { id: planIds }, attributes: ['id', 'start_time'] })).map(r => [r.id, r.start_time]) : []);
-  return rows.filter(r => !r.plan_row_id || (start.has(r.plan_row_id) && start.get(r.plan_row_id) <= time));
+  return pendingOnly(restaurantId, rows.filter(r => !r.plan_row_id || (start.has(r.plan_row_id) && start.get(r.plan_row_id) <= time)));
 }
 
 /** POS 에 뜨는 것 — «POS 에 표시» 를 켠 것 중 날짜가 없거나 그 날짜가 된 것. 늦음 → 긴급 → 중요 순 (설계 §15-2) */
