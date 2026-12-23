@@ -28,13 +28,11 @@
 
 #### 다음 할 일 (작업방 8e1bb31a)
 - 배포 뒤: `generate-sitemap.js`·`generate-llms-txt.js`·`generate-rss.js` 다시 → 다음 배포
-- 운영 관리자 화면 사이트 이름 «Purple Here» → «PurpleHere» (Irene · 상황판 카드)
 - health-check 는 커밋 뒤 한 번에 전부 통과(연결 15/50 일 때). 개발 DB 연결이 50 에 차면 배포 게이트가 같은 까닭으로 막힐 수 있음
 - 배포 뒤 운영 nginx 에 `signup|security` 추가(sudo) · /security 200 먼저 확인
 
-### 답 기다림 — 운영 사이트 이름 PurpleHere (작업방 8e1bb31a · 2026-12-23)
-- Irene «했어요» 뒤 읽어 보니 운영 값이 아직 «Purple Here»(수정 시각 2026-09-22). 이 화면은 저장 단추가 없고 고친 뒤 2초 지나 저절로 저장 — 그 전에 나가면 저장 안 됨(처음 안내가 «저장합니다» 라고 틀림)
-- **Site Name 을 다시 고치고 칸 옆 체크 표시까지 본 뒤 «했어요» 라고 답해 주실래요?** · 답이 오면: 운영 `company_settings.site_name` 읽기 확인 → 끝
+### ✅ 운영 사이트 이름 PurpleHere (작업방 8e1bb31a · 2026-12-23)
+- Irene «이름 안바꿨는데 너가 해» → 운영 `company_settings` id 1 의 site_name 한 칸만 «Purple Here» → «PurpleHere»(1줄). 되돌리려면 그 칸만 옛 값으로
 
 ### ✅ 비교 글 5편 × 영·말·중 개발 발행 (작업방 8e1bb31a · 2026-12-23) [Claude Code]
 - (이전) 답 기다림 — 비교 글 발행: Irene 답 «권고대로 진행해 줘» 로 닫힘
