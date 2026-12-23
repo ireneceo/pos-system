@@ -24,6 +24,9 @@ const rid = (req) => Number(req.params.restaurantId);
 const fail = (res, status, code, message) => res.status(status).json({ success: false, code, message });
 const isAdmin = (u) => ADMIN_ROLES.includes(u?.role);
 const belongs = (u, restaurantId) => STAFF_ROLES.includes(u?.role) && Number(u.restaurant_id) === Number(restaurantId);
+// 공용 태블릿 출퇴근 화면을 쓸 수 있는 로그인 — 찍기·PIN 확인·출근 뒤 «오늘 할 일» 이 같이 쓴다(2026-12-23)
+const isClockSession = (u, restaurantId) => u?.role === 'System Admin'
+  || (belongs(u, restaurantId) && (u.role === 'Restaurant Admin' || (u.permissions || []).includes('access_pos')));
 const isActiveUser = (u) => !(u.is_active === false || u.is_active === 0);
 
 function serverError(res, e, where) {
@@ -155,7 +158,7 @@ async function attachLateNotices(views) {
 }
 
 module.exports = {
-  ADMIN_ROLES, STAFF_ROLES, common, admin, rid, fail, isAdmin, belongs, isActiveUser, serverError,
+  ADMIN_ROLES, STAFF_ROLES, common, admin, rid, fail, isAdmin, belongs, isClockSession, isActiveUser, serverError,
   loadStore, localDate, findStoreStaff, requireOwnStaff, graceOf, loadDayContext, loadTodayShifts, attachLateNotices,
 };
 

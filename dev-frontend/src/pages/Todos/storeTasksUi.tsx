@@ -129,7 +129,7 @@ interface TaskLineProps {
   today: string;
   tz: string;
   busy?: boolean;
-  onToggle: (task: StoreTask) => void;
+  onToggle?: (task: StoreTask) => void;   // 없으면 단추 없음(지난 날 못 한 줄)
   extra?: React.ReactNode;
 }
 
@@ -156,9 +156,11 @@ export const TaskLine: React.FC<TaskLineProps> = ({ task, shifts, today, tz, bus
         {sub && <Sub $late={!done && task.late}>{sub}</Sub>}
       </Main>
       {extra}
-      <Button type="button" variant="secondary" size="small" disabled={busy} onClick={() => onToggle(task)}>
-        {done ? t('undo') : t('markDone')}
-      </Button>
+      {onToggle && (
+        <Button type="button" variant="secondary" size="small" disabled={busy} onClick={() => onToggle(task)}>
+          {done ? t('undo') : t('markDone')}
+        </Button>
+      )}
     </Line>
   );
 };

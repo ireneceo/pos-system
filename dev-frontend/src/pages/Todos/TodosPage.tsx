@@ -7,7 +7,7 @@
  *  - 0건 종류는 그리지 않는다 · 못 불러온 종류는 0 으로 숨기지 않고 «불러오지 못함»
  *  - 종류표에 없는 종류는 조용히 사라지지 않게 «기타» 로 보인다(PlanQ 확인 필요 교훈)
  *  - 지난 응답으로 바로 그리고, 뒤에서 조용히 다시 받는다(깜빡임 없음)
- * 매장 주소(/restaurant/:id/todos)에서는 «Today · Tasks · To process» 세 탭(2026-12-22 · docs/STORE_TASKS_DESIGN.md §6-1).
+ * 매장 주소(/restaurant/:id/todos)에서는 «Today · Tasks · (관리 자격만) Board · To process» 탭(2026-12-22 · docs/STORE_TASKS_DESIGN.md §6-1).
  *   이 화면의 시스템 목록 = To process. ?tab=money 처럼 갈래로 온 옛 주소는 그대로 To process 안 갈래로 열린다.
  * 1차는 «그 화면으로 이동» 만 한다 — 그 자리 처리 버튼은 2차(예약 확인·휴가 승인·판매자 주문 확인 3가지).
  */
@@ -27,6 +27,7 @@ import { formatCurrency } from '../../utils/currency';
 import { StandardSelect } from '../../components/UI/SelectComponents';
 import StoreToday from './StoreToday';
 import StoreTaskList from './StoreTaskList';
+import StoreBoard from './StoreBoard';
 import ScheduleEditor from './ScheduleEditor';
 import TodoSettingsModal from './TodoSettingsModal';
 import { PeopleData, tasksApi } from './storeTasksApi';
@@ -83,7 +84,7 @@ const KNOWN_KINDS = [
 // 마지막 응답 — 다시 들어오면 바로 그린다(사용자별)
 const memo: { key: string; data: TodosData | null } = { key: '', data: null };
 
-type MainTab = 'today' | 'tasks' | 'process';
+type MainTab = 'today' | 'tasks' | 'board' | 'process';
 
 const TodosPage: React.FC = () => {
   const { t, ready } = useTranslation(['todos', 'common', 'tasks']);
@@ -100,16 +101,18 @@ const TodosPage: React.FC = () => {
   const storeId = routeStore || stores.find(x => String(x.id) === askedStore)?.id.toString();
   const ownStore = user?.role === 'Restaurant Admin' || user?.role === 'Staff';
   const askedMain = params.get('tab');
+  const [manage, setManage] = useState<boolean | null>(null);   // null = 아직 모름
+  const canManage = manage === true;
   // 매장 주소에서만 세 탭 · 주인·브랜드 본사가 매장을 열면 Today·Tasks 두 탭(시스템 목록은 자기 «할 일» 에 있다)
-  const mainTabs: MainTab[] = !storeId ? [] : ownStore ? ['today', 'tasks', 'process'] : ['today', 'tasks'];
+  const mainTabs: MainTab[] = !storeId ? [] : ['today', 'tasks', ...(canManage ? ['board' as const] : []), ...(ownStore ? ['process' as const] : [])];
   const main: MainTab | null = !storeId ? null
     : askedMain === 'today' || askedMain === 'tasks' ? askedMain
+      : askedMain === 'board' ? (manage === false ? 'today' : 'board')
       : !ownStore ? 'today'
         : askedMain || user?.role !== 'Staff' ? 'process' : 'today';
   const ownOrNoStore = !storeId || ownStore;
   const showProcess = !main || main === 'process';
   const editing = main === 'today' && params.get('view') === 'schedule';
-  const [canManage, setCanManage] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const asked = askedMain as TabKey | null;
   const tab: TabKey = asked && TABS.includes(asked) ? asked : 'all';
@@ -155,8 +158,9 @@ const TodosPage: React.FC = () => {
   }, [load]);
 
   useEffect(() => {
-    if (!storeId) { setCanManage(false); return; }
-    tasksApi<PeopleData>(storeId, '/people').then(r => setCanManage(r.ok && r.data.can_manage));
+    setManage(null);
+    if (!storeId) return;
+    tasksApi<PeopleData>(storeId, '/people').then(r => setManage(r.ok && r.data.can_manage));
   }, [storeId]);
   // 주인·브랜드 본사 — 자기 매장의 일정표·팀 업무로 들어가는 길
   useEffect(() => {
@@ -275,6 +279,7 @@ const TodosPage: React.FC = () => {
         {storeId && editing && <ScheduleEditor storeId={storeId} onBack={() => setView(null)} />}
         {storeId && main === 'today' && !editing && <StoreToday key={storeId} storeId={storeId} ownStore={ownStore} onEditSchedule={() => setView('schedule')} />}
         {storeId && main === 'tasks' && <StoreTaskList key={storeId} storeId={storeId} />}
+        {storeId && main === 'board' && canManage && <StoreBoard key={storeId} storeId={storeId} />}
         {storeId && settingsOpen && (
           <TodoSettingsModal storeId={storeId} onClose={() => setSettingsOpen(false)} onSaved={() => { setSettingsOpen(false); load(); }} />
         )}

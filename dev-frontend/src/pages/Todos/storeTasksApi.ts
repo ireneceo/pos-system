@@ -28,6 +28,16 @@ export interface TodayData {
   date: string; now: string; tz: string; store_name: string; is_today: boolean; can_manage: boolean;
   shifts: Shift[]; duty: Duty[]; plan: Plan | null; rows: TodayRow[]; tasks: StoreTask[]; floor: FloorItem[];
 }
+export interface BoardData {
+  date: string; today: string; now: string; tz: string; is_today: boolean; shifts: Shift[];
+  checks_total: number; checks_done: number; late_tasks: number | null; manager_tasks: number | null;
+  not_done: StoreTask[]; tasks: StoreTask[]; prev_date: string; prev_not_done: StoreTask[];
+}
+export type ClockRow = Pick<PlanRow, 'start_time' | 'end_time' | 'who' | 'shift_id' | 'row_type' | 'title'> & { id: number };
+export interface ClockView {
+  shifts: { id: string; label: string }[]; now_rows: ClockRow[]; next_rows: ClockRow[];
+  tasks: Pick<StoreTask, 'id' | 'title' | 'audience' | 'shift_id' | 'priority' | 'late'>[]; more: number; checks_open: number;
+}
 export interface PeopleData { people: Person[]; shifts: Shift[]; tz: string; today: string; can_manage: boolean }
 export interface TodoSettings {
   staff_hidden: string[]; manager_hidden: string[];

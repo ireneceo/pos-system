@@ -2,6 +2,7 @@
   "tabs": {
     "today": "今天",
     "tasks": "任务",
+    "board": "概况",
     "process": "待处理"
   },
   "who": {
@@ -133,5 +134,25 @@
     "hide": "收起提示",
     "close": "关闭",
     "justDone": "刚完成"
+  },
+  "board": {
+    "checks": "已完成检查",
+    "late": "逾期任务",
+    "managers": "待经理处理",
+    "backToday": "回到今天",
+    "notDone": "未完成的检查",
+    "tasks": "逾期或待经理处理",
+    "noChecks": "这一天没有检查项。",
+    "noneYet": "没有逾期项。下一项检查尚未开始。",
+    "allDone": "所有检查都已完成。",
+    "yesterday": "昨天未完成：{{count}}",
+    "dayBefore": "{{date}} 未完成：{{count}}"
+  },
+  "clock": {
+    "now": "现在",
+    "next": "接下来 {{time}}",
+    "more": "待办中还有 {{count}} 项",
+    "checksOpen": "本班次未完成的检查：{{count}}",
+    "ok": "好的"
   }
 }

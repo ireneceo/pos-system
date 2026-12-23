@@ -2,6 +2,7 @@
   "tabs": {
     "today": "Hari ini",
     "tasks": "Tugas",
+    "board": "Papan",
     "process": "Untuk diproses"
   },
   "who": {
@@ -133,5 +134,25 @@
     "hide": "Sembunyikan notis",
     "close": "Tutup",
     "justDone": "Baru selesai"
+  },
+  "board": {
+    "checks": "Semakan siap",
+    "late": "Tugas lewat",
+    "managers": "Untuk Pengurus",
+    "backToday": "Kembali ke hari ini",
+    "notDone": "Semakan belum siap",
+    "tasks": "Lewat atau untuk pengurus",
+    "noChecks": "Tiada semakan pada tarikh ini.",
+    "noneYet": "Tiada yang tertunggak. Semakan seterusnya belum bermula.",
+    "allDone": "Semua semakan sudah siap.",
+    "yesterday": "Semalam, belum siap: {{count}}",
+    "dayBefore": "{{date}}, belum siap: {{count}}"
+  },
+  "clock": {
+    "now": "Sekarang",
+    "next": "Seterusnya {{time}}",
+    "more": "{{count}} lagi dalam Tugasan",
+    "checksOpen": "Semakan belum siap pada syif anda: {{count}}",
+    "ok": "OK"
   }
 }

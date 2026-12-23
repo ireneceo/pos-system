@@ -10,13 +10,16 @@ const { Op } = require('sequelize');
 const { authenticateToken, checkRestaurantAccess } = require('../middleware/auth');
 const { sanitizeString } = require('../middleware/validation');
 const { StoreTask, StoreDayPlan, User } = require('../models');
-const { loadStore, localDate } = require('./attendance-shared');
+const rateLimit = require('express-rate-limit');
+const A = require('./attendance-shared');
+const { loadStore, localDate } = A;
 const { isValidDate } = require('../utils/leaveDays');
 const { canManage } = require('../services/storeTasks/access');
 const { dutyToday, presetsOf, storePeople } = require('../services/storeTasks/duty');
 const P = require('../services/storeTasks/plans');
 const D = require('../services/storeTasks/day');
 const S = require('../services/storeTasks/settings');
+const B = require('../services/storeTasks/board');
 
 const member = [authenticateToken, checkRestaurantAccess];
 const manage = [...member, (req, res, next) => (canManage(req.user) ? next() : fail(res, 403, 'You need permission to manage tasks & schedule'))];
@@ -127,6 +130,40 @@ router.get('/count', member, wrap(async (req, res) => {
 router.get('/people', member, wrap(async (req, res) => {
   const now = await storeNow(req, res); if (!now) return;
   res.json({ success: true, data: { people: await storePeople(rid(req)), shifts: presetsOf(now.store), tz: now.store.tz, today: now.date, can_manage: canManage(req.user) } });
+}));
+
+// ── 관리 현황 ──────────────────────────────────────────────
+router.get('/board', manage, wrap(async (req, res) => {
+  const now = await storeNow(req, res); if (!now) return;
+  const date = req.query.date || now.date;
+  if (!isValidDate(date) || date > now.date) return fail(res, 400, 'Choose today or an earlier date');
+  await D.ensureDaySafe(rid(req), now.date);
+  const { notDone, tasks, prev, ...b } = await B.boardFor(rid(req), date, now);
+  res.json({ success: true, data: {
+    ...b, date, today: now.date, now: now.time, tz: now.store.tz, shifts: presetsOf(now.store),
+    not_done: await taskViews(notDone, now), tasks: await taskViews(tasks, now), prev_not_done: await taskViews(prev, now),
+  } });
+}));
+
+// ── 출근 화면 — 방금 PIN 을 찍은 사람의 오늘 ───────────────
+// 틀린 PIN 만 센다: 맞는 PIN 은 바로 앞 찍기에서 이미 세었고, 여기서 또 세면 교대 시간에 출근 찍기가 막힌다. PIN 오류는 400(401 이면 태블릿이 로그아웃).
+const clockViewLimiter = rateLimit({
+  windowMs: 60 * 1000, max: 5, skipSuccessfulRequests: true,
+  keyGenerator: (req) => `task-clock:u${req.user?.id || 0}:${req.params.restaurantId}`,
+  message: { success: false, code: 'TOO_MANY_PIN_ATTEMPTS', message: 'Too many PIN attempts, wait a minute' },
+});
+router.post('/clock-view', ...A.common, clockViewLimiter, wrap(async (req, res) => {
+  if (!A.isClockSession(req.user, rid(req))) return fail(res, 403, 'The time clock needs a POS session');
+  const pin = String(req.body?.pin_code || '');
+  if (!/^\d{4}$/.test(pin)) return fail(res, 400, 'Invalid PIN');
+  const now = await storeNow(req, res); if (!now) return;
+  if (!now.store.settings.allow_pos_pin_clock) return fail(res, 403, 'Time clock on the store tablet is turned off');
+  const yesterday = new Date(Date.parse(`${now.date}T00:00:00Z`) - 86400000).toISOString().slice(0, 10);
+  const person = (await A.findClockTarget(rid(req), pin, now.date, yesterday)).find(u => u.id === Number(req.body?.user_id));
+  if (!person) return fail(res, 400, 'Invalid PIN');
+  await D.ensureDaySafe(rid(req), now.date);
+  const { tasks, ...v } = await B.clockSummary(rid(req), now.store, person, now);
+  res.json({ success: true, data: { ...v, tasks: (await taskViews(tasks, now)).map(t => ({ id: t.id, title: t.title, audience: t.audience, shift_id: t.shift_id, priority: t.priority, late: t.late })) } });
 }));
 
 // ── «할 일» 에 무엇을 보일지 ────────────────────────────────

@@ -2,7 +2,9 @@
 
 > **옛 완료 기록(2026-10-31 이전):** [docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md](docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md) — 정리 점검 amxwo1g419f-15 (2026-12-21) 로 옮김. 새 기록은 이 파일에 계속 쓴다.
 
-> **최종 업데이트:** 2026-12-23 — [Claude Code] /개발완료(작업방 8e1bb31a): 가입 → 체험 바로 쓰기 · SEO/GEO/AEO 보강 1단계 (개발서버만)
+> **최종 업데이트:** 2026-12-23 — [Claude Code] 작업방 0245cde1: 매장 «오늘의 할 일» 2단계 끝 — 출근 화면·현황·«안 함» 정기 작업 (`docs/STORE_TASKS_DESIGN.md` §16 · 개발서버만)
+
+> **이전:** 2026-12-23 — [Claude Code] /개발완료(작업방 8e1bb31a): 가입 → 체험 바로 쓰기 · SEO/GEO/AEO 보강 1단계 (개발서버만)
 
 > **이전:** 2026-12-22 — [Claude Code] 작업방 15766ea0: 휴대폰 크기 POS 에도 할 일 안내 (개발서버만)
 

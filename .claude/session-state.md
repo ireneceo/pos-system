@@ -2,6 +2,15 @@
 
 > 옛 끝난 기록(2026-10-31 이전 · 상황판이 읽는 «답 기다림»·«나중에»·«할 일» 절은 여기 그대로): `.claude/archive/session-state-to-2026-10.md` — 정리 점검 amxwo1g419f-15 (2026-12-21)
 
+### ✅ 완료: 매장 «오늘의 할 일» 2단계 — 출근 화면·관리 현황·정기 작업 (작업방 0245cde1 · 2026-12-24) [Claude Code]
+- 설계·구현 기록 `docs/STORE_TASKS_DESIGN.md` §16. POS 단추는 앞서 끝남(`e454484ab`·`01b6e1792`)
+- Fable gate **PASS**(`.claude/fable-gate-20261224-store-tasks-stage2.md`) · 운영 반영: 다음 배포 때 · DB 구조 변경 없음
+- 검사: 매장 업무 9/9 · 고장주입 6곳 잡힘 · verify-all 25/26 — 남은 1건 «직원식 ④ 분류 표시» 는 전체로 돌릴 때만 개발 MySQL 접속 50개 상한에 걸림(따로 1/1)
+- 다음 단계(3/3): 학습 미션(사람별 PIN 확인) · 여러 매장 주인 보기 — 설계 §12 3단계
+- 새 파일: `dev-backend/services/storeTasks/board.js`(현황·출근 요약) · `dev-backend/services/storeTaskScheduler.js`(매시 12분 — 개발 백엔드에서 이미 돎) · `dev-frontend/src/pages/Todos/StoreBoard.tsx` · `dev-frontend/src/pages/Attendance/ClockTasks.tsx`
+- 고친 파일: `routes/store-tasks.js`(GET /board · POST /clock-view) · `routes/attendance.js`+`attendance-shared.js`(태블릿 로그인 판정을 `isClockSession` 한 곳으로 — 조건 같음) · `server.js`(정기 작업 시작 3줄) · `TodosPage`·`storeTasksApi`·`storeTasksUi`·`TimeClockPage` · `tasks.json` 4언어
+- 설계와 다른 점(Fable 승인): 정기 작업이 닫기만 아니라 오늘 줄도 만듦(아무도 안 연 날이 «0줄» 로 숨지 않게) · 출근 화면 «OK» 안 누르면 60초 뒤 닫힘 · clock-view 는 틀린 PIN 만 1분 5회
+
 ### ✅ 완료: 근태 «오늘» 화면에 퇴근한 사람이 안 보이던 것 (작업방 ae734ebc · 2026-12-23) [Claude Code]
 - Irene «오늘은 나얌이 출근일인데 … 유키가 늦었다고 표시나와»(운영 매장 29) → 운영은 읽기만
 - 원인: 나얌은 09:31 출근 → 10:10 퇴근(태블릿 PIN)을 찍었고 «오늘» 화면에 퇴근한 사람 칸이 없어 사라짐. 근무표 = 화면 같은 값(불일치 없음)
@@ -989,6 +998,13 @@
 - 알림 health-check 2건이 시작 때 데모 기기 알림 스위치를 켰다 되돌리게(85fcc822)
 
 ### 작업방별 기록
+### ✅ 완료 (2026-12-24 00:00 점검 · 실행 2026-12-23 16:00 UTC) — 정기 점검 12/24 /개발시작 (개발완료 건너뜀) [Claude Code · 백그라운드 작업방 10b5f598]
+- 개발완료 안 함 — 미완 변경 있음(커밋·푸시·백업 안 함): 시작 때 0245cde1 이 일하는 중 → 점검 도중 일시정지로 멈춤 · 그 방 2단계 코드(빌드·실동작 검증·Fable gate 전, «커밋에 넣지 않는다»)와 앞선 «진행 중» 일들(70b8e14a · 8d9b6959 · cbb2a649 등)이 미커밋 · 어제 점검 뒤 끝난 일(ae734ebc · 8e1bb31a 등)은 각 방이 이미 커밋·푸시(안 올린 커밋 0)
+- 운영 문의(확인 2026-12-23 16:00 UTC · 읽기만): inquiry-probe 0건 · 시스템 문의 전체 25 · 열린 것 0 · 14일 새 글·후속 글 0 · 랜딩 전체 3 · 미처리·14일 새 것 0 · 매장↔브랜드 in-progress 1·closed 4(같음) · 상황판 «들어온 문의» 0건 올림(200)
+- 인쇄 지킴이(마지막 15:07 UTC success): 새 0 · 계속 5 · 풀림 1
+  - 계속: 28 print_failures critical(PRINTER_NOT_FOUND «기본 프린터» 6 · 04:30~10:04 UTC · 주문 28 · 확인 28 · 앱 성공 111 · 마지막 성공 11:57 UTC) · 28·29 old_app 0.3.4 · 29 multi_auto_print(기기 3) · 8 multi_auto_print(오탐 후보)
+  - 풀림: 28 multi_auto_print(12-23 13:07) · unprinted_orders 없음 · still_waiting 0 → 손님 주문 누락 근거 없음
+- 개발시작 분기 A: 진행 중 = 위 미커밋 일들 · 매장 «오늘의 할 일» 2단계 나머지(0245cde1 일시정지) · 앱 알림(폰 확인 → 배포 뒤 Data safety) · 다음 확정 작업 = 분류 옮기기 화면 고장주입 1회 · 배포 준비 방 운영 읽기 2건 · 매니저 «수정» 길이 초과 500 → 400
 ### ✅ 완료 (2026-12-23 00:00 점검 · 실행 2026-12-22 16:00 UTC) — 정기 점검 12/23 /개발시작 (개발완료 건너뜀) [Claude Code · 백그라운드 작업방 682b7a8a]
 - 개발완료 안 함 — 미완 변경 있음(커밋·푸시·백업 안 함): 같은 폴더 일하는 방 없음 · 어제 점검 뒤 코드 커밋은 각 방이 이미 커밋 · 미커밋 = 작업기록 «진행 중» 일들(70b8e14a POS 고객 화면 자동 열기 · 8d9b6959 매장 메뉴 발주 빼기 · cbb2a649 매니저 보기만/수정까지 · 메뉴 할인 · 문의 답글 길) 그대로 · 마지막 기록 커밋 42b9e5429 는 아직 푸시 안 됨
 - 운영 문의(확인 2026-12-22 16:01 UTC · 읽기만): inquiry-probe 0건 · 시스템 문의 전체 25(closed 13·resolved 12 · 열린 것 0) · 14일 새 글·후속 글 0 · 랜딩 전체 3 · 미처리·14일 새 것 0 · 매장↔브랜드 in-progress 1·closed 4(같음) · 상황판 «들어온 문의» 0건 올림(200)

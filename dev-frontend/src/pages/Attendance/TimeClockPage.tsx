@@ -4,6 +4,7 @@
  * 로그인 세션(관리자 또는 POS 권한 직원) 위에서 돈다 — PIN 은 토큰을 새로 만들지 않고 «누가 찍나» 만 정한다.
  * 설계 .claude/fable-design-20261016-staff-attendance.md §4-3 (Q1=A).
  * 근무표 연동(2026-11-28 · fable-design-20261128-attendance-roster §4-3): 오늘 근무 시간 · 늦었으면 큰 터치 버튼으로 사유(글 입력 없음).
+ * 오늘 할 일(2026-12-23 · docs/STORE_TASKS_DESIGN.md §6-5): 찍기가 끝난 뒤 따로 읽는다 — 출근이면 그 근무의 일정·업무(볼 것이 있으면 «OK»), 퇴근이면 안 끝난 확인 수.
  * 근무지원(2026-11-29 · fable-design-20261129-attendance-support §4): 같은 PIN 이 둘이면 이름 단추로 고름(키보드 없음) · «Support from 매장».
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -15,8 +16,10 @@ import { formatTime } from '../../utils/dateFormat';
 import { attendanceApi, AttendanceRecord, formatMinutes, ShiftInfo, LateNotice, StoreRef, formatSegments, dayText, lateNowMinutes, clockInBlockedByReason } from './attendanceApi';
 import LateReasonPicker from './LateReasonPicker';
 import NetworkStatus from './NetworkStatus';
+import ClockTasks, { hasClockTasks } from './ClockTasks';
+import { ClockView, tasksApi } from '../Todos/storeTasksApi';
 
-const Screen = styled.div`
+const Screen = styled.div<{ $long?: boolean }>`
   min-height: 100vh;
   background: var(--pos-bg, #F6F9FC);
   color: var(--pos-text, #0A2540);
@@ -24,7 +27,7 @@ const Screen = styled.div`
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 24px 16px;
+  padding: ${p => (p.$long ? '64px 16px 72px' : '24px 16px')};   /* 할 일이 떠서 길어지면 위 줄(제목·닫기)·아래 안내 단추와 겹치지 않게 */
   user-select: none;
 `;
 const TopBar = styled.div`
@@ -115,7 +118,7 @@ type Step = 'pin' | 'pick' | 'confirm' | 'admin' | 'done';
 interface Candidate { user_id: number; name: string; home_store: StoreRef | null; }
 
 const TimeClockPage: React.FC = () => {
-  const { t } = useTranslation('attendance');
+  const { t } = useTranslation(['attendance', 'tasks']);
   const { restaurantId = '' } = useParams<{ restaurantId: string }>();
   const navigate = useNavigate();
   const [tz, setTz] = useState('Asia/Kuala_Lumpur');
@@ -129,6 +132,8 @@ const TimeClockPage: React.FC = () => {
   const [message, setMessage] = useState<{ tone?: 'ok' | 'err'; text: string } | null>(null);
   const [disabled, setDisabled] = useState(false);
   const [onStoreNetwork, setOnStoreNetwork] = useState<boolean | null>(null);
+  const [tasks, setTasks] = useState<{ action: 'in' | 'out'; view: ClockView } | null>(null);
+  const visit = useRef(0);   // 처음으로 돌아간 뒤 늦게 온 앞 사람의 답은 버린다
   const resetTimer = useRef<number | null>(null);
 
   useEffect(() => {
@@ -141,16 +146,18 @@ const TimeClockPage: React.FC = () => {
 
   const reset = useCallback(() => {
     if (resetTimer.current) window.clearTimeout(resetTimer.current);
+    visit.current += 1; setTasks(null);
     setStep('pin'); setPin(''); setAdminPin(''); setPerson(null); setMessage(null); setLateReason(null); setCandidates([]);
   }, []);
 
-  // 아무 것도 안 하면 20초 뒤 처음으로(다음 직원이 남의 이름을 보지 않게)
+  const readTasks = tasks?.action === 'in' && hasClockTasks(tasks.view);
+  // 아무 것도 안 하면 20초 뒤 처음으로(다음 직원이 남의 이름을 보지 않게). 오늘 할 일이 떠 있으면 «OK» 까지 — 그냥 가 버려도 1분 뒤엔 닫힌다
   useEffect(() => {
     if (step === 'pin' && !pin) return;
     if (resetTimer.current) window.clearTimeout(resetTimer.current);
-    resetTimer.current = window.setTimeout(reset, step === 'done' ? 3000 : 20000);
+    resetTimer.current = window.setTimeout(reset, step === 'done' ? (readTasks ? 60000 : tasks?.view.checks_open ? 6000 : 3000) : 20000);
     return () => { if (resetTimer.current) window.clearTimeout(resetTimer.current); };
-  }, [step, pin, adminPin, lateReason, reset]);
+  }, [step, pin, adminPin, lateReason, tasks, readTasks, reset]);
 
   const lookup = async (code: string, userId?: number) => {
     const r = await attendanceApi<{ user: { id: number; name: string; home_store?: StoreRef | null }; work_place?: StoreRef | null; open: AttendanceRecord | null; shift?: ShiftInfo | null; late_notice?: LateNotice | null; candidates?: Candidate[] }>(restaurantId, '/pin-lookup', { method: 'POST', body: { pin_code: code, ...(userId ? { user_id: userId } : {}) } });
@@ -222,6 +229,9 @@ const TimeClockPage: React.FC = () => {
         : t('clock.outDone', '{{name}} clocked out at {{time}} · {{hours}}', { name: person.name, time: formatTime(rec.clock_out_at, tz), hours: formatMinutes(rec.minutes) })) + monthLine + openLine,
     });
     setStep('done');
+    const mine = visit.current;
+    tasksApi<ClockView>(restaurantId, '/clock-view', 'POST', { pin_code: pin, user_id: person.id })
+      .then(v => { if (v.ok && v.data && mine === visit.current) setTasks({ action, view: v.data }); });
   };
 
   const showPad = step === 'pin' || step === 'admin';
@@ -234,7 +244,7 @@ const TimeClockPage: React.FC = () => {
   const value = step === 'admin' ? adminPin : pin;
 
   return (
-    <Screen>
+    <Screen $long={readTasks}>
       <TopBar>
         <span>{t('clock.title', 'Time Clock')}</span>
         <Button size="small" variant="secondary" onClick={() => navigate(-1)}>{t('actions.close', 'Close')}</Button>
@@ -336,6 +346,15 @@ const TimeClockPage: React.FC = () => {
             )}
 
             {message && <Msg tone={message.tone}>{message.text}</Msg>}
+            {step === 'done' && tasks?.action === 'out' && tasks.view.checks_open > 0 && (
+              <Msg style={{ color: '#B45309', fontWeight: 600 }} data-testid="clock-checks-open">{t('tasks:clock.checksOpen', { count: tasks.view.checks_open })}</Msg>
+            )}
+            {step === 'done' && readTasks && tasks && person && (
+              <>
+                <ClockTasks view={tasks.view} name={person.name} />
+                <BigAction variant="primary" onClick={reset} data-testid="clock-ok">{t('tasks:clock.ok')}</BigAction>
+              </>
+            )}
           </>
         )}
       </Panel>

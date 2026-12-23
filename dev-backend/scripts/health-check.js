@@ -19641,6 +19641,119 @@ function defineStoreTaskTests() {
     return bad.length === 0;
   });
 
+  test('security', '매장 업무 — 현황은 관리 자격만 · 출근 요약은 태블릿 로그인만 · 틀린 PIN 400(로그아웃 안 됨) · 남의 PIN 거부 · 미래 날짜 거부', async () => {
+    const { User } = require('../models');
+    const ra = await authFor(RA); if (!ra) return false;
+    const u = await User.findOne({ where: { username: 'r38:chk-att-a' } }); const k = await User.findOne({ where: { username: 'r38:chk-att-b' } });
+    if (!u || !k) return false;
+    const as = (x) => ({ Authorization: `Bearer ${jwtLib.sign({ userId: x.id }, process.env.JWT_SECRET, { expiresIn: '5m' })}` });
+    const cv = `${BASE_T}/clock-view`; const good = { pin_code: u.pin_code, user_id: u.id };
+    // 횟수 제한은 로그인 사람마다 센다 — 1분 안에 다시 돌려도 앞 회차 것이 안 섞이게 매번 새 임시 직원
+    const tmp = await User.create({ username: `r38:chk-cv-${Date.now()}`, full_name: 'Check clock view', role: 'Staff', permissions: ['access_pos'], restaurant_id: 38, is_active: true, is_test: true, email_verified: false, password: `Hc${require('crypto').randomBytes(8).toString('hex')}9A` });
+    const bad = [];
+    try {
+    const calls = [
+      ['현황 익명', 401, 'GET', `${BASE_T}/board`, null, {}], ['현황 직원', 403, 'GET', `${BASE_T}/board`, null, as(u)], ['현황 다른 매장', 403, 'GET', '/restaurants/39/tasks/board', null, ra],
+      ['현황 관리자', 200, 'GET', `${BASE_T}/board`, null, ra], ['현황 지난 날', 200, 'GET', `${BASE_T}/board?date=2026-01-05`, null, ra], ['현황 미래', 400, 'GET', `${BASE_T}/board?date=2099-01-01`, null, ra], ['현황 엉터리', 400, 'GET', `${BASE_T}/board?date=x`, null, ra],
+      ['요약 익명', 401, 'POST', cv, good, {}], ['요약 주방 로그인', 403, 'POST', cv, good, as(k)], ['요약 다른 매장', 403, 'POST', '/restaurants/39/tasks/clock-view', good, ra],
+      ['요약 남의 PIN', 400, 'POST', cv, { pin_code: k.pin_code, user_id: u.id }, as(tmp)], ['요약 맞음', 200, 'POST', cv, good, ra],
+    ];
+    for (const [n, want, m, path, body, auth] of calls) { const r = await request(m, path, body, auth); if (r.status !== want) bad.push(`${n} ${r.status}≠${want}`); }
+    // 맞는 PIN 은 세지 않는다 — 교대 시간에 여럿이 찍어도 막히지 않음 · 틀린 PIN 은 1분 5번에서 막힘(위의 남의 PIN 1번 포함)
+    for (let i = 0; i < 8; i++) { const r = await request('POST', cv, good, as(tmp)); if (r.status !== 200) { bad.push(`맞는 PIN ${i + 1}번째 ${r.status}`); break; } }
+    const wrong = []; for (let i = 0; i < 5; i++) wrong.push((await request('POST', cv, { pin_code: '0001', user_id: u.id }, as(tmp))).status);
+    if (wrong.slice(0, 4).some(x => x !== 400) || wrong[4] !== 429) bad.push(`틀린 PIN 횟수 ${wrong}`);
+    } finally { await tmp.destroy({ force: true }); }
+    if (bad.length) console.log('      ' + bad.join(' · '));
+    return bad.length === 0;
+  });
+
+  test('pos', '매장 업무 — 현황 숫자(끝남 n/m · 시작 전 줄 제외 · 늦음 · 관리자 앞 · 어제 안 한 것) · 지난 날은 확인 줄만', async () => {
+    const { StoreTask, StoreDayPlan, StoreDayPlanRow } = require('../models');
+    const B = require('../services/storeTasks/board');
+    const S = 990039; const D1 = '2026-03-02'; const D0 = '2026-03-01';   // 없는 매장 번호
+    const bad = [];
+    const p = await StoreDayPlan.create({ restaurant_id: S, name: 'b', weekdays: '0', valid_from: '2026-01-01', is_active: false });
+    const row = async (title, start_time) => StoreDayPlanRow.create({ plan_id: p.id, row_type: 'task', who: 'team', needs_check: true, title, start_time, end_time: null });
+    const [a, b, c, d] = [await row('A', '08:00'), await row('B', '09:00'), await row('C', '20:00'), await row('D', '08:30')];
+    const chk = (r, date, status) => StoreTask.create({ restaurant_id: S, title: r.title, audience: 'team', plan_row_id: r.id, occurrence_date: date, due_date: date, due_time: r.start_time, status });
+    try {
+      await chk(a, D1, 'done'); await chk(b, D1, 'open'); await chk(c, D1, 'open'); await chk(d, D1, 'cancelled'); await chk(a, D0, 'missed'); await chk(b, D0, 'done');
+      const T = (title, over) => StoreTask.create({ restaurant_id: S, title, audience: 'team', status: 'open', ...over });
+      await T('late', { due_date: D0 }); await T('mgr', { audience: 'managers' }); await T('mgr late', { audience: 'managers', due_date: D0 }); await T('later', { due_date: '2026-03-09' }); await T('plain', {});
+      const names = (l) => l.map(x => x.title).sort().join();
+      const x = await B.boardFor(S, D1, { date: D1, time: '10:00' });
+      if (x.checks_total !== 3 || x.checks_done !== 1 || names(x.notDone) !== 'B') bad.push(`확인 ${x.checks_done}/${x.checks_total} ${names(x.notDone)}`);
+      if (x.late_tasks !== 2 || x.manager_tasks !== 2 || names(x.tasks) !== 'late,mgr,mgr late') bad.push(`업무 ${x.late_tasks} ${x.manager_tasks} ${names(x.tasks)}`);
+      if (names(x.prev) !== 'A') bad.push(`어제 ${names(x.prev)}`);
+      const y = await B.boardFor(S, D0, { date: D1, time: '10:00' });
+      if (y.checks_total !== 2 || y.checks_done !== 1 || names(y.notDone) !== 'A' || y.tasks.length || y.late_tasks !== null) bad.push('지난 날');
+    } finally { await StoreTask.destroy({ where: { restaurant_id: S } }); await StoreDayPlanRow.destroy({ where: { plan_id: p.id } }); await StoreDayPlan.destroy({ where: { restaurant_id: S } }); }
+    if (bad.length) console.log('      ' + bad.join(' · '));
+    return bad.length === 0;
+  });
+
+  test('pos', '매장 업무 — 출근 요약은 그 사람 근무의 지금·다음 줄과 본인·근무·공통 앞 업무만(남의 앞·관리자 앞·날짜 전 제외) · 안 끝난 확인 수', async () => {
+    const { StoreTask, StoreDayPlan, StoreDayPlanRow, StaffShiftOverride, User } = require('../models');
+    const { loadStore } = require('../routes/attendance-shared');
+    const B = require('../services/storeTasks/board');
+    const day = '2099-03-02';   // 데모 38 의 먼 미래 — 오늘 화면에 안 섞인다
+    const u = await User.findOne({ where: { username: 'r38:chk-att-a' } }); const k = await User.findOne({ where: { username: 'r38:chk-att-b' } });
+    const m = await User.findOne({ where: { username: 'r38:chk-att-m' } }); const store = await loadStore(38);
+    const ids = (store.settings.shift_presets || []).map(s => s.id); if (!u || !k || !m || ids.length < 2) return false;
+    const bad = []; const made = [];
+    const p = await StoreDayPlan.create({ restaurant_id: 38, name: '[Check] clock', weekdays: '0,1,2,3,4,5,6', valid_from: day, valid_to: day });
+    const ov = await StaffShiftOverride.create({ restaurant_id: 38, user_id: u.id, date: day, is_off: false, segments: [{ start: '09:30', end: '20:30', shift: ids[0] }] });
+    const row = (title, start_time, end_time, over) => StoreDayPlanRow.create({ plan_id: p.id, row_type: 'task', who: 'shift', shift_id: ids[0], needs_check: true, title, start_time, end_time, ...over });
+    const T = async (title, over) => { made.push((await StoreTask.create({ restaurant_id: 38, title, audience: 'team', status: 'open', ...over })).id); };
+    try {
+      const r1 = await row('mine now', '09:00', '11:00'); const r2 = await row('mine next', '11:00', '12:00'); await row('mine later', '13:00', '14:00');
+      const r3 = await row('other shift', '09:00', '11:00', { shift_id: ids[1] }); await row('together', '10:00', '11:00', { who: 'team', shift_id: null });
+      for (const [r, s] of [[r1, ids[0]], [r2, ids[0]], [r3, ids[1]]]) await T(`chk ${r.title}`, { audience: 'shift', shift_id: s, plan_row_id: r.id, occurrence_date: day, due_date: day });
+      await T('[Check] for me', { audience: 'person', assignee_user_id: u.id, priority: 'urgent' }); await T('[Check] for other', { audience: 'person', assignee_user_id: k.id, priority: 'urgent' });
+      await T('[Check] my shift', { audience: 'shift', shift_id: ids[0], priority: 'urgent' }); await T('[Check] other shift', { audience: 'shift', shift_id: ids[1], priority: 'urgent' });
+      await T('[Check] managers', { audience: 'managers', priority: 'urgent' }); await T('[Check] tomorrow', { due_date: '2099-03-03', priority: 'urgent' });
+      const names = (l) => l.map(x => x.title).sort().join();
+      const v = await B.clockSummary(38, store, u, { date: day, time: '10:30' });
+      if (v.shifts.map(s => s.id).join() !== ids[0]) bad.push(`근무 ${JSON.stringify(v.shifts)}`);
+      if (names(v.now_rows) !== 'mine now,together' || names(v.next_rows) !== 'mine next') bad.push(`일정 ${names(v.now_rows)} / ${names(v.next_rows)}`);
+      const seen = v.tasks.map(t => t.title);
+      if (!seen.includes('[Check] for me') || !seen.includes('[Check] my shift') || ['for other', 'other shift', 'managers', 'tomorrow'].some(x => seen.includes(`[Check] ${x}`)) || seen.length > 5) bad.push(`업무 ${seen}`);
+      if (v.checks_open !== 1) bad.push(`안 끝난 확인 ${v.checks_open}`);
+      const boss = await B.clockSummary(38, store, m, { date: day, time: '10:30' });
+      if (!boss.tasks.some(t => t.title === '[Check] managers')) bad.push('관리자에게 관리자 앞 업무가 안 보임');
+    } finally {
+      await StoreTask.destroy({ where: { id: made } }); await StoreDayPlanRow.destroy({ where: { plan_id: p.id } }); await p.destroy(); await ov.destroy();
+    }
+    if (bad.length) console.log('      ' + bad.join(' · '));
+    return bad.length === 0;
+  });
+
+  test('pos', '매장 업무 정기 작업 — 아무도 안 연 날도 줄이 생기고 다음 날 «안 함» · 한 번짜리 업무는 그대로 · 매장 시간 기준 · 실행 기록', async () => {
+    const { StoreTask, StoreDayPlan, StoreDayPlanRow, SchedulerRun } = require('../models');
+    const J = require('../services/storeTaskScheduler'); const D = require('../services/storeTasks/day');
+    const S = 39; const bad = []; const runs = [];
+    const p = await StoreDayPlan.create({ restaurant_id: S, name: '[Check] job', weekdays: '0,1,2,3,4,5,6', valid_from: '2026-03-02', valid_to: '2026-03-02' });
+    const r = await StoreDayPlanRow.create({ plan_id: p.id, row_type: 'task', who: 'team', needs_check: true, title: '[Check] job row', start_time: '09:00', end_time: '10:00' });
+    const once = await StoreTask.create({ restaurant_id: S, title: '[Check] job once', audience: 'team', status: 'open', due_date: '2026-03-01' });
+    const tick = async (iso) => { D.forget(S); const top = (await SchedulerRun.max('id')) || 0; const s = await J.tick(new Date(iso), { storeIds: [S] }); runs.push(await SchedulerRun.findOne({ where: { job_name: 'store_tasks_hourly', id: { [require('sequelize').Op.gt]: top } }, order: [['id', 'DESC']] })); return s; };
+    const status = async () => (await StoreTask.findAll({ where: { plan_row_id: r.id } })).map(t => `${t.occurrence_date}:${t.status}`).join();
+    try {
+      await tick('2026-03-01T15:30:00Z'); if (await status() !== '') bad.push(`매장 3-1 23:30 ${await status()}`);
+      await tick('2026-03-01T16:30:00Z'); if (await status() !== '2026-03-02:open') bad.push(`매장 3-2 00:30 ${await status()}`);
+      await tick('2026-03-02T15:30:00Z'); if (await status() !== '2026-03-02:open') bad.push(`같은 날 끝 ${await status()}`);
+      const s = await tick('2026-03-02T16:30:00Z'); if (await status() !== '2026-03-02:missed') bad.push(`다음 날 ${await status()}`);
+      if (!s || s.stores !== 1 || s.failed) bad.push(`결과 ${JSON.stringify(s)}`);
+      await once.reload(); if (once.status !== 'open') bad.push('한 번짜리가 닫힘');
+      if (runs.some(x => !x || x.status !== 'success' || !x.finished_at)) bad.push('실행 기록');
+    } finally {
+      await StoreTask.destroy({ where: { plan_row_id: r.id } }); await once.destroy(); await StoreDayPlanRow.destroy({ where: { plan_id: p.id } }); await p.destroy();
+      for (const x of runs) if (x) await x.destroy(); D.forget(S);
+    }
+    if (bad.length) console.log('      ' + bad.join(' · '));
+    return bad.length === 0;
+  });
+
   test('pos', '할 일 설정 — 기본(새 주문·예약 숨김, 직원 청구서 숨김) · 켜면 보임 · 권한은 넓히지 않음 · Today 현장 일 = 할 일 숫자 · 관리 일은 Today 에 없음', async () => {
     const { StoreTodoSetting } = require('../models');
     const { collectTodos } = require('../services/todos');

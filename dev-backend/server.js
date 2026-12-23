@@ -817,6 +817,9 @@ async function startServer() {
       // 인쇄 지킴이 — 매시 7분, 전 매장 인쇄 문제 규칙 6개 점검 → print_watch_findings (2026-11-13 Fable 설계)
       require('./services/printWatchScheduler').start();
 
+      // 매장 확인 줄 — 매시 12분, 오늘 줄 만들기 · 지난 날 못 한 줄 «안 함» 닫기 (docs/STORE_TASKS_DESIGN.md)
+      require('./services/storeTaskScheduler').start();
+
       // Start base64 image sweep — weekly Sunday 04:00 UTC, detects inline base64
       // images in DB columns and alerts System Admins (v3.30 perf incident guard).
       base64ImageSweep.start();

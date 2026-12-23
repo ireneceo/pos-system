@@ -2,6 +2,7 @@
   "tabs": {
     "today": "Today",
     "tasks": "Tasks",
+    "board": "Board",
     "process": "To process"
   },
   "who": {
@@ -133,5 +134,25 @@
     "hide": "Hide this notice",
     "close": "Close",
     "justDone": "Just finished"
+  },
+  "board": {
+    "checks": "Checks done",
+    "late": "Late tasks",
+    "managers": "Open for Manager",
+    "backToday": "Back to today",
+    "notDone": "Checks not done",
+    "tasks": "Late or for the manager",
+    "noChecks": "No checks on this day.",
+    "noneYet": "Nothing overdue. The next checks have not started yet.",
+    "allDone": "All checks are done.",
+    "yesterday": "Yesterday, not done: {{count}}",
+    "dayBefore": "{{date}}, not done: {{count}}"
+  },
+  "clock": {
+    "now": "Now",
+    "next": "Next {{time}}",
+    "more": "+ {{count}} more in To-Do",
+    "checksOpen": "Checks not done on your shift: {{count}}",
+    "ok": "OK"
   }
 }

@@ -25,7 +25,7 @@ const { computeLeaveDays, isValidDate } = require('../utils/leaveDays');
 const W = require('../utils/workSchedule');
 // 가드·헬퍼는 attendance-shared.js 한 곳(근무표 라우트 attendance-schedule.js 와 같이 씀 · 2026-11-28)
 const {
-  STAFF_ROLES, common, admin, rid, fail, isAdmin, belongs, isActiveUser, serverError,
+  STAFF_ROLES, common, admin, rid, fail, isAdmin, belongs, isClockSession, isActiveUser, serverError,
   loadStore, localDate, findStoreStaff, requireOwnStaff, graceOf, loadDayContext, loadTodayShifts, attachLateNotices, saveWeekly, shiftFor, noticeView, dateRange,
   resolvePlace, placeNames, findClockTarget, weeklyGuests,
 } = require('./attendance-shared');
@@ -191,9 +191,7 @@ router.post('/clock', ...common, pinLimiter, async (req, res) => {
       target = await findStoreStaff(restaurantId, { id: req.user.id });
     } else {
       if (!store.settings.allow_pos_pin_clock) return fail(res, 403, 'METHOD_DISABLED', 'Time clock on the store tablet is turned off');
-      const sessionOk = req.user.role === 'System Admin'
-        || (belongs(req.user, restaurantId) && (req.user.role === 'Restaurant Admin' || (req.user.permissions || []).includes('access_pos')));
-      if (!sessionOk) return fail(res, 403, 'FORBIDDEN', 'The time clock needs a POS session');
+      if (!isClockSession(req.user, restaurantId)) return fail(res, 403, 'FORBIDDEN', 'The time clock needs a POS session');
       if (!/^\d{4}$/.test(String(pin_code || ''))) return fail(res, 400, 'INVALID_PIN', 'Invalid PIN');
       // 태블릿 PIN 후보 — 이 매장 소속 + 오늘(어제) 이 매장으로 지원 온 직원(근무지원 §3-4)
       const picked = await pickPinTarget(res, restaurantId, store, String(pin_code), req.body?.user_id);
@@ -318,9 +316,7 @@ router.post('/clock', ...common, pinLimiter, async (req, res) => {
 router.post('/pin-lookup', ...common, pinLimiter, async (req, res) => {
   const restaurantId = rid(req);
   try {
-    const sessionOk = req.user.role === 'System Admin'
-      || (belongs(req.user, restaurantId) && (req.user.role === 'Restaurant Admin' || (req.user.permissions || []).includes('access_pos')));
-    if (!sessionOk) return fail(res, 403, 'FORBIDDEN', 'The time clock needs a POS session');
+    if (!isClockSession(req.user, restaurantId)) return fail(res, 403, 'FORBIDDEN', 'The time clock needs a POS session');
     const pin = String(req.body?.pin_code || '');
     if (!/^\d{4}$/.test(pin)) return fail(res, 400, 'INVALID_PIN', 'Invalid PIN');
     const store = await loadStore(restaurantId);
