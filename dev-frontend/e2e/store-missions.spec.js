@@ -200,3 +200,55 @@ for (const lng of ['ko', 'zh', 'ms']) {
     await p2.getByTestId('board-missions').scrollIntoViewIfNeeded(); await shot(p2, `board-${lng}`); await ctx.close();
   });
 }
+
+// 빈칸·서버 실패 안내가 창 본문 맨 아래(스크롤 밖)에 떠서 «저장» 이 안 눌린 것처럼 보이던 것(2026-12-24 AI 테스트) — 글자가 아니라 위치를 잰다
+const words = (lng) => require(`../public/locales/${lng}/tasks.json`);
+/** 안내의 네 귀퉁이가 화면 안에 있고 다른 것에 가리지 않는가 */
+async function seen(page, text, name) {
+  const note = page.getByText(text, { exact: true }); await expect(note).toBeVisible(); await shot(page, name);
+  const r = await note.evaluate((el) => {
+    const b = el.getBoundingClientRect(); const at = (x, y) => { const h = document.elementFromPoint(x, y); return !!h && (h === el || el.contains(h)); };
+    return { top: Math.round(b.top), bottom: Math.round(b.bottom), screen: window.innerHeight, clear: [[b.left + 12, b.top + 6], [b.right - 12, b.top + 6], [b.left + 12, b.bottom - 6], [b.right - 12, b.bottom - 6]].every(([x, y]) => at(x, y)) };
+  });
+  expect(r.clear, `${name} ${JSON.stringify(r)}`).toBe(true);
+}
+const refuse = (page) => page.route(/\/api\/(restaurants\/\d+|owner)\/tasks\/?$/, (route) => (route.request().method() === 'POST' ? route.fulfill({ status: 400, json: { success: false, message: 'Refused by the check' } }) : route.fallback()));
+const toEnd = (page) => page.locator('#task-title').evaluate((el) => { let b = el.parentElement; while (getComputedStyle(b).overflowY !== 'auto') b = b.parentElement; b.scrollTop = b.scrollHeight; });
+
+for (const [lng, width, height] of [['en', 1280, 800], ['en', 390, 844], ['ko', 390, 844], ['zh', 360, 740], ['ms', 360, 740], ['ko', 1280, 800]]) {
+  test(`업무 창 안내가 화면 안에 보임 — ${lng} ${width}px`, async ({ page, browser }) => {
+    test.setTimeout(120000);
+    const w = words(lng); const at = `${lng}-${width}`;
+    await page.setViewportSize({ width, height });
+    const errors = await login(page, who.ra, 'Restaurant Admin', lng);
+    await page.goto('/restaurant/38/todos?tab=tasks', { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: w.newTask }).first().click({ timeout: 40000 });
+    const save = page.getByRole('button', { name: w.save, exact: true });
+    await save.click(); await seen(page, w.form.needTitle, `note-team-${at}`);
+    await page.locator('#task-who').selectOption('each'); await save.click(); await seen(page, w.form.needTitle, `note-each-${at}`);
+    await toEnd(page); await save.click(); await seen(page, w.form.needTitle, `note-end-${at}`); await expect(page.locator('#task-title')).toBeInViewport();
+    await page.locator('#task-title').fill(`${MARK} refused`); await refuse(page); await save.click(); await seen(page, 'Refused by the check', `note-server-${at}`);
+    expect(errors).toEqual([]);
+
+    const ctx = await browser.newContext({ viewport: { width, height } }); const p2 = await ctx.newPage(); const e2 = await login(p2, who.owner, 'Restaurant Owner', lng);
+    await p2.goto(new URL('/pos/owner/todos', page.url()).href, { waitUntil: 'domcontentloaded' });
+    await p2.getByTestId('owner-stores').getByRole('button', { name: w.owner.send }).click({ timeout: 40000 });
+    const go = p2.getByRole('button', { name: w.owner.sendGo, exact: true });
+    await p2.locator('#task-who').selectOption('each'); await go.click(); await seen(p2, w.form.needTitle, `note-owner-title-${at}`);
+    await p2.locator('#task-title').fill(`${MARK} refused`); await toEnd(p2); await go.click(); await seen(p2, w.owner.needStore, `note-owner-store-${at}`);
+    await expect(p2.getByText(w.owner.all, { exact: true })).toBeInViewport();
+    await p2.getByText(w.owner.all, { exact: true }).click(); await refuse(p2); await go.click(); await seen(p2, 'Refused by the check', `note-owner-server-${at}`);
+    expect(e2).toEqual([]); await ctx.close();
+  });
+}
+
+test('POS 서랍 «업무 추가» — 안내가 화면 안에 보임', async ({ page }) => {
+  test.setTimeout(90000);
+  const errors = await login(page, who.ra, 'Restaurant Admin');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/restaurant/38/pos-terminal', { waitUntil: 'domcontentloaded' });
+  await page.getByTestId('pos-task-button').or(page.getByTestId('pos-task-strip').getByRole('button').first()).first().click({ timeout: 40000 });
+  await page.getByTestId('pos-task-drawer').getByRole('button', { name: 'New task' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click(); await seen(page, words('en').form.needTitle, 'note-pos');
+  expect(errors).toEqual([]);
+});

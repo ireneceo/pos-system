@@ -1,5 +1,6 @@
 /** 팀 업무 한 건 적기·고치기 — 누구 앞 · 마감 · 중요도 (docs/STORE_TASKS_DESIGN.md §6-1). stores 를 주면 여러 매장에 한 번에 보낸다(주인 · §6-6) */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import styled from 'styled-components';
 import { useTranslation } from 'react-i18next';
 import { Modal, FormGroup, FormInput, FormLabel, FormRow, FormTextArea, ModalWarning } from '../../components/UI/Modal';
 import { Button } from '../../components/UI/Button';
@@ -9,6 +10,13 @@ import OnScreenKeyboard from '../../components/POSTerminal/OnScreenKeyboard';
 import { Manual, PeopleData, Priority, StoreTask, ownerTasksApi, tasksApi } from './storeTasksApi';
 import { Hint, PosAlertCheck, posDefault } from './storeTasksUi';
 import StorePicker from './StorePicker';
+
+// 본문이 길어도 단추 줄 바로 위에 붙어 있게 — 흐름대로 두면 스크롤 밖에 떠서 «저장» 이 안 눌린 것처럼 보인다
+const StickyWarning = styled(ModalWarning)`
+  position: sticky;
+  bottom: -12px;   /* 본문 안쪽 여백(24·폰 16) 안으로 — 아래 틈으로 뒤 글자가 비치지 않게 */
+  z-index: 2;
+`;
 
 interface Props {
   storeId?: string;       // 한 매장 — people 과 같이
@@ -37,6 +45,10 @@ const TaskModal: React.FC<Props> = ({ storeId = '', people, stores, task, onClos
   const [manuals, setManuals] = useState<Pick<Manual, 'id' | 'title'>[]>([]);
   const canMission = !!stores || !!people?.can_manage;
   const each = who === 'each';
+  const titleRef = useRef<HTMLDivElement>(null);
+  const storesRef = useRef<HTMLDivElement>(null);
+  /** 빈칸 — 안내를 띄우고 채울 칸으로 올려 준다 */
+  const missing = (text: string, field: React.RefObject<HTMLDivElement | null>) => { setError(text); field.current?.scrollIntoView({ block: 'nearest' }); };
 
   useEffect(() => {
     if (!each || !storeId) return;
@@ -44,8 +56,8 @@ const TaskModal: React.FC<Props> = ({ storeId = '', people, stores, task, onClos
   }, [each, storeId]);
 
   const save = async () => {
-    if (!title.trim()) { setError(t('form.needTitle')); return; }
-    if (stores && !to.length) { setError(t('owner.needStore')); return; }
+    if (!title.trim()) { missing(t('form.needTitle'), titleRef); return; }
+    if (stores && !to.length) { missing(t('owner.needStore'), storesRef); return; }
     setBusy(true); setError('');
     const [audience, ref] = who.split(':');
     const body = {
@@ -73,8 +85,8 @@ const TaskModal: React.FC<Props> = ({ storeId = '', people, stores, task, onClos
         <Button type="button" variant="primary" disabled={busy} onClick={save}>{stores ? t('owner.sendGo') : t('save')}</Button>
       </>}
     >
-      {stores && <StorePicker label={t('owner.sendTo')} stores={stores} value={to} onChange={setTo} />}
-      <FormGroup>
+      {stores && <div ref={storesRef}><StorePicker label={t('owner.sendTo')} stores={stores} value={to} onChange={setTo} /></div>}
+      <FormGroup ref={titleRef}>
         <FormLabel required htmlFor="task-title">{t('form.title')}</FormLabel>
         <FormInput id="task-title" value={title} maxLength={200} onChange={e => setTitle(e.target.value)} />
         {onScreenKeyboard && (
@@ -136,7 +148,7 @@ const TaskModal: React.FC<Props> = ({ storeId = '', people, stores, task, onClos
       )}
       <PosAlertCheck priority={priority} checked={pos} onChange={setPos} />
       <Hint>{t('form.posOnly')} {t('form.posFrom')}</Hint>
-      {error && <ModalWarning>{error}</ModalWarning>}
+      {error && <StickyWarning role="alert">{error}</StickyWarning>}
     </Modal>
   );
 };
