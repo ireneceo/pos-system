@@ -2,6 +2,13 @@
 
 > 옛 끝난 기록(2026-10-31 이전 · 상황판이 읽는 «답 기다림»·«나중에»·«할 일» 절은 여기 그대로): `.claude/archive/session-state-to-2026-10.md` — 정리 점검 amxwo1g419f-15 (2026-12-21)
 
+### ✅ 완료: 폰 업무 목록에서 학습 미션 줄 깨짐 (작업방 47f4a42a · 2026-12-24) [Claude Code]
+- 원인: 업무 한 줄(`TaskLine`)이 줄바꿈 없이 단추를 다 늘어놓아 글 칸이 0px 로 눌림(일반 업무 줄도 33px)
+- 고침: 글 칸 최소 180px · 단추는 아랫줄로 · 폰 Tasks 목록은 «누가 읽었나·수정·삭제» 를 «⋯» 안으로 (`storeTasksUi.tsx`·`StoreTaskList.tsx`·`tasks.json` 4언어) · 설계 `docs/STORE_TASKS_DESIGN.md` §17 끝 줄
+- 검사: 새 e2e 폰 목록 4언어(고치기 전 화면에서 실패 확인) · store-missions 11 + POS 할 일 18 = 29/29 · verify-all --full 26/26 (실브라우저 포함) · /개발완료로 이 방 파일만 커밋
+- 확인용 미션 2503 은 AI 테스트 때 닫혀 있어 다시 엶(지우지 말 것) · Fable 안 씀 — 화면 간격 수정
+- 운영 반영: 다음 배포 때
+
 ### ✅ 완료: 매장 «오늘의 할 일» 3단계(마지막) — 학습 미션·여러 매장 주인 (작업방 472f8e7c · 2026-12-23) [Claude Code]
 - 설계·구현 기록·설계와 다른 점 `docs/STORE_TASKS_DESIGN.md` §17 · Fable gate **통과** `.claude/fable-gate-20261223-store-tasks-stage3.md`
 - 운영 반영: 다음 배포 때 — 새 표 `store_task_checks` 1개(`migrate-store-tasks.js` 에 더함 · 이미 `deploy` 등록) · 화면 버전(sw.js)은 배포 준비 때 올림
@@ -18,6 +25,13 @@
 - 새 파일: `dev-backend/services/storeTasks/board.js`(현황·출근 요약) · `dev-backend/services/storeTaskScheduler.js`(매시 12분 — 개발 백엔드에서 이미 돎) · `dev-frontend/src/pages/Todos/StoreBoard.tsx` · `dev-frontend/src/pages/Attendance/ClockTasks.tsx`
 - 고친 파일: `routes/store-tasks.js`(GET /board · POST /clock-view) · `routes/attendance.js`+`attendance-shared.js`(태블릿 로그인 판정을 `isClockSession` 한 곳으로 — 조건 같음) · `server.js`(정기 작업 시작 3줄) · `TodosPage`·`storeTasksApi`·`storeTasksUi`·`TimeClockPage` · `tasks.json` 4언어
 - 설계와 다른 점(Fable 승인): 정기 작업이 닫기만 아니라 오늘 줄도 만듦(아무도 안 연 날이 «0줄» 로 숨지 않게) · 출근 화면 «OK» 안 누르면 60초 뒤 닫힘 · clock-view 는 틀린 PIN 만 1분 5회
+
+### ⏸ 답 기다림: 유키 화~금 낮 근무지 (작업방 a2d4c716 · 2026-12-25) [Claude Code]
+- 무엇을: 유키(운영 82)가 화~금 낮에 카페에서 일하는지, IOI몰에서만 일하는지(그러면 시작 시각)
+- 왜: 근무표 화~금 = with MIN Cafe(10) 11:00–21:30, 출퇴근 9건은 전부 IOI(29). 그런데 화~금 출근이 12-15 17:33 · 12-16 21:50(8초 뒤 퇴근) · 12-17 18:58 · 12-18 19:42 · 12-23 14:58 · 12-24 15:42 → «카페에서 일하고 저녁에 IOI» 일 수도 있음(카페에도 유키 계정 86 있음 · 카페 근무 직접 증거는 못 찾음). 매장만 IOI 로 바꾸면 11:00 기준이라 지각은 그대로
+- 답이 오면: ① 카페 = 근무표 안 고침 · 카페 태블릿 PIN 출근이 되는지 확인(82·86 PIN 이 같음 — 어느 계정으로 찍히는지) ② IOI = 앞날 «이 날만» 205줄(staff_shift_overrides id 344–548 · 12-25~2027-12-17) work_restaurant_id 10→NULL · 시간 → 답한 시각, 주간 기본(staff_work_profiles 82)의 화~금 시간, 매장 29 메모의 Yuki 줄. 전 값: 10 · 11:00–21:30 · note «with MIN Cafe». 시험 실행 → 전 값 백업 → 적용. 지난 줄·출퇴근 기록은 안 건드림
+- 전 직원 점검(출퇴근 기록 있는 5명): 근무 매장과 기록 매장이 다른 사람은 유키뿐. Shakil·Nayem 일치, Sam(80)·withmin1(22)은 근무표 없음
+- 운영은 읽기만 했고 코드·데이터 바꾼 것 없음
 
 ### ✅ 완료: 근태 «오늘» 화면에 퇴근한 사람이 안 보이던 것 (작업방 ae734ebc · 2026-12-23) [Claude Code]
 - Irene «오늘은 나얌이 출근일인데 … 유키가 늦었다고 표시나와»(운영 매장 29) → 운영은 읽기만
@@ -1006,6 +1020,13 @@
 - 알림 health-check 2건이 시작 때 데모 기기 알림 스위치를 켰다 되돌리게(85fcc822)
 
 ### 작업방별 기록
+### ✅ 완료 (2026-12-25 00:00 점검 · 실행 2026-12-24 16:00 UTC) — 정기 점검 12/25 /개발시작 (개발완료 건너뜀) [Claude Code · 백그라운드 작업방 745133a3]
+- 개발완료 안 함 — 미완 변경 있음(커밋·푸시·백업 안 함): 같은 폴더 일하는 방 없음 · 마지막 개발완료 d517a3e55(12-23 18:39 UTC) 뒤 새 커밋 0 · 안 올린 커밋 0 · 미커밋 148줄 = «진행 중» 일들(70b8e14a POS 고객 화면 자동 열기 · 8d9b6959 매장 메뉴 발주 빼기 · cbb2a649 매니저 보기만/수정까지 — 세 방 모두 멈춤) + 메뉴 할인·문의 답글 길 + 47f4a42a 폰 학습 미션 줄(검사 26/26 끝 · 커밋만 남음)
+- 운영 문의(확인 2026-12-24 16:00 UTC · 읽기만): inquiry-probe 0건 · 시스템 문의 전체 25(closed 13·resolved 12 · 열린 것 0) · 14일 새 글·후속 글 0 · 랜딩 전체 3 · 미처리·14일 새 것 0 · 매장↔브랜드 in-progress 1·closed 4(같음) · 상황판 «들어온 문의» 0건 올림(200)
+- 인쇄 지킴이(마지막 15:07 UTC success): 새 0 · 계속 5 · 풀림 0
+  - 계속: 28 print_failures 가 critical → warn 으로 내려감(PRINTER_NOT_FOUND «기본 프린터» 3 · 주문 19 · 확인 19 · 앱 성공 80 · 마지막 성공 11:50 UTC) · 28·29 old_app 0.3.4 · 29 multi_auto_print(기기 3) · 8 multi_auto_print(오탐 후보)
+  - unprinted_orders 없음 · still_waiting 0 → 손님 주문 누락 근거 없음
+- 개발시작 분기 A: 진행 중 = 위 미커밋 일들 · 앱 알림(폰 확인 → 배포 뒤 Data safety) · 다음 확정 작업 = 분류 옮기기 화면 고장주입 1회 · 배포 준비 방 운영 읽기 2건 · 매니저 «수정» 길이 초과 500 → 400
 ### ✅ 완료 (2026-12-24 00:00 점검 · 실행 2026-12-23 16:00 UTC) — 정기 점검 12/24 /개발시작 (개발완료 건너뜀) [Claude Code · 백그라운드 작업방 10b5f598]
 - 개발완료 안 함 — 미완 변경 있음(커밋·푸시·백업 안 함): 시작 때 0245cde1 이 일하는 중 → 점검 도중 일시정지로 멈춤 · 그 방 2단계 코드(빌드·실동작 검증·Fable gate 전, «커밋에 넣지 않는다»)와 앞선 «진행 중» 일들(70b8e14a · 8d9b6959 · cbb2a649 등)이 미커밋 · 어제 점검 뒤 끝난 일(ae734ebc · 8e1bb31a 등)은 각 방이 이미 커밋·푸시(안 올린 커밋 0)
 - 운영 문의(확인 2026-12-23 16:00 UTC · 읽기만): inquiry-probe 0건 · 시스템 문의 전체 25 · 열린 것 0 · 14일 새 글·후속 글 0 · 랜딩 전체 3 · 미처리·14일 새 것 0 · 매장↔브랜드 in-progress 1·closed 4(같음) · 상황판 «들어온 문의» 0건 올림(200)

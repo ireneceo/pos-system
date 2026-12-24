@@ -59,15 +59,27 @@ export const Chip = styled.span<{ $tone?: 'urgent' | 'important' }>`
 const Line = styled.div`
   display: flex;
   align-items: center;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
   padding: 10px 0;
   min-height: 52px;
   & + & { border-top: 1px solid #F3F4F6; }
-  > button { flex-shrink: 0; min-height: 40px; }
 `;
+/** 글 칸은 180px 밑으로 줄지 않는다 — 단추와 한 줄에 못 들어가면 단추가 아랫줄로 간다(폰·좁은 서랍) */
 const Main = styled.div`
-  flex: 1;
+  flex: 1 1 180px;
   min-width: 0;
+`;
+const Buttons = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-left: auto;
+  max-width: 100%;
+  > button { flex-shrink: 0; min-height: 40px; }
+  @media (max-width: 768px) { > button { min-height: 44px; } }
 `;
 const Chips = styled.span`
   display: inline-flex;
@@ -132,9 +144,10 @@ interface TaskLineProps {
   onToggle?: (task: StoreTask) => void;   // 없으면 단추 없음(지난 날 못 한 줄)
   onRead?: (task: StoreTask) => void;     // 학습 미션 «읽고 확인» — 매장 기기·매장 사람에게만 넘긴다
   extra?: React.ReactNode;
+  more?: React.ReactNode;                 // 폰 «⋯» — 단추 줄 맨 끝
 }
 
-export const TaskLine: React.FC<TaskLineProps> = ({ task, shifts, today, tz, busy, onToggle, onRead, extra }) => {
+export const TaskLine: React.FC<TaskLineProps> = ({ task, shifts, today, tz, busy, onToggle, onRead, extra, more }) => {
   const { t, i18n } = useTranslation('tasks');
   const label = useAudienceLabel(shifts);
   const done = task.status === 'done';
@@ -142,6 +155,7 @@ export const TaskLine: React.FC<TaskLineProps> = ({ task, shifts, today, tz, bus
     task.due_date === today ? t('due.today') : t('due.on', { date: formatCalendarDate(task.due_date, i18n.language) }),
     task.due_time,
   ].filter(Boolean).join(' ');
+  const canRead = !!onRead && task.audience === 'each' && !done;
   const sub = done
     ? t(task.audience === 'each' ? 'mission.closedBy' : 'doneBy', { name: task.done_by || '—', at: formatDateTime(task.done_at || '', tz) })
     : [task.late && t('late'), when].filter(Boolean).join(' · ');
@@ -157,14 +171,19 @@ export const TaskLine: React.FC<TaskLineProps> = ({ task, shifts, today, tz, bus
         {task.manual && <Sub>{t('mission.manualLine', { title: task.manual.title })}</Sub>}
         {sub && <Sub $late={!done && task.late}>{sub}</Sub>}
       </Main>
-      {extra}
-      {onRead && task.audience === 'each' && !done && (
-        <Button type="button" variant="primary" size="small" onClick={() => onRead(task)}>{t('mission.read')}</Button>
-      )}
-      {onToggle && (
-        <Button type="button" variant="secondary" size="small" disabled={busy} onClick={() => onToggle(task)}>
-          {done ? t('undo') : task.audience === 'each' ? t('mission.close') : t('markDone')}
-        </Button>
+      {(extra || canRead || onToggle || more) && (
+        <Buttons>
+          {extra}
+          {canRead && (
+            <Button type="button" variant="primary" size="small" onClick={() => onRead?.(task)}>{t('mission.read')}</Button>
+          )}
+          {onToggle && (
+            <Button type="button" variant="secondary" size="small" disabled={busy} onClick={() => onToggle(task)}>
+              {done ? t('undo') : task.audience === 'each' ? t('mission.close') : t('markDone')}
+            </Button>
+          )}
+          {more}
+        </Buttons>
       )}
     </Line>
   );

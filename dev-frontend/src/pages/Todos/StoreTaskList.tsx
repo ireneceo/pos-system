@@ -5,6 +5,8 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/UI/Button';
 import { StandardSelect } from '../../components/UI/SelectComponents';
 import { DataTableEmpty } from '../../components/UI/DataTable';
+import OverflowMenu from '../../components/UI/OverflowMenu';
+import useIsPhone from '../../hooks/useIsPhone';
 import ConfirmDialog from '../../components/Common/ConfirmDialog';
 import { PeopleData, StoreTask, tasksApi } from './storeTasksApi';
 import { Card, ErrorLine, TaskLine } from './storeTasksUi';
@@ -29,6 +31,7 @@ const Actions = styled.div`
 
 const StoreTaskList: React.FC<{ storeId: string; ownStore: boolean }> = ({ storeId, ownStore }) => {
   const { t } = useTranslation('tasks');
+  const isPhone = useIsPhone();
   const [list, setList] = useState<StoreTask[] | null>(null);
   const [people, setPeople] = useState<PeopleData | null>(null);
   const [filter, setFilter] = useState('open');
@@ -84,12 +87,24 @@ const StoreTaskList: React.FC<{ storeId: string; ownStore: boolean }> = ({ store
       </Bar>
       {rows.length === 0 ? <DataTableEmpty>{filter === 'done' ? t('emptyDone') : t('emptyTasks')}</DataTableEmpty> : (
         <Card>
-          {rows.map(x => (
+          {rows.map(x => {
+            const manage = x.status === 'open' && (x.audience !== 'each' || people.can_manage);
+            return (
             <TaskLine
               key={x.id} task={x} shifts={people.shifts} today={people.today} tz={people.tz} busy={busyId === x.id}
               onRead={ownStore ? setReading : undefined}
               onToggle={x.audience === 'each' && !people.can_manage ? undefined : k => act(k, k.status === 'done' ? 'reopen' : 'done')}
-              extra={x.status === 'open' && (x.audience !== 'each' || people.can_manage) && (
+              more={manage && isPhone && (
+                <OverflowMenu
+                  presentation="sheet" triggerSize={44} ariaLabel={t('moreActions')} triggerTitle={t('moreActions')} sheetTitle={x.title} closeLabel={t('mission.close')}
+                  items={[
+                    ...(x.audience === 'each' ? [{ id: 'who', label: t('mission.who'), onClick: () => setShowing(x) }] : []),
+                    { id: 'edit', label: t('edit'), onClick: () => setEditing(x) },
+                    { id: 'remove', label: t('remove'), variant: 'destructive' as const, onClick: () => setRemoving(x) },
+                  ]}
+                />
+              )}
+              extra={manage && !isPhone && (
                 <Actions>
                   {x.audience === 'each' && <Button type="button" variant="secondary" size="small" onClick={() => setShowing(x)}>{t('mission.who')}</Button>}
                   <Button type="button" variant="secondary" size="small" onClick={() => setEditing(x)}>{t('edit')}</Button>
@@ -97,7 +112,8 @@ const StoreTaskList: React.FC<{ storeId: string; ownStore: boolean }> = ({ store
                 </Actions>
               )}
             />
-          ))}
+            );
+          })}
         </Card>
       )}
       {editing && (

@@ -34,6 +34,7 @@
   "removeTitle": "删除此任务？",
   "save": "保存",
   "cancel": "取消",
+  "moreActions": "更多操作",
   "back": "返回今天",
   "loading": "加载中…",
   "loadError": "无法加载，请重试。",

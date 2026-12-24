@@ -34,6 +34,7 @@
   "removeTitle": "Delete this task?",
   "save": "Save",
   "cancel": "Cancel",
+  "moreActions": "More actions",
   "back": "Back to Today",
   "loading": "Loading…",
   "loadError": "Could not load. Try again.",

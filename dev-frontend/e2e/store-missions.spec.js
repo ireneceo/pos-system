@@ -161,6 +161,30 @@ test('주인 — 매장별 한 줄 · 여러 매장에 보내기 · 일정표 �
   expect(errors).toEqual([]);
 });
 
+// 폰에서 단추 5개가 글 칸을 한 글자 폭으로 눌렀던 것(2026-12-23 AI 테스트) — 글 칸 폭·화면 밖 단추·«⋯» 안의 일
+for (const [lng, width] of [['en', 360], ['ko', 390], ['zh', 360], ['ms', 360]]) {
+  test(`폰 업무 목록 — ${lng} ${width}px 글 칸이 눌리지 않고 단추가 화면 안`, async ({ page }) => {
+    test.setTimeout(90000);
+    await page.setViewportSize({ width, height: 780 });
+    const errors = await login(page, who.ra, 'Restaurant Admin', lng);
+    await page.goto('/restaurant/38/todos?tab=tasks', { waitUntil: 'domcontentloaded' });
+    const row = page.locator('[data-testid^="task-"]', { hasText: `${MARK} clock mission` });
+    await expect(row).toBeVisible({ timeout: 40000 }); await row.scrollIntoViewIfNeeded(); await shot(page, `list-${lng}`);
+    const bad = await page.evaluate(() => [...document.querySelectorAll('[data-testid="store-task-list"] [data-testid^="task-"]')].flatMap((r) => {
+      const text = r.firstElementChild.getBoundingClientRect().width;
+      const out = [...r.querySelectorAll('button')].filter((b) => { const q = b.getBoundingClientRect(); return q.right > window.innerWidth || q.left < 0 || q.height < 44; }).map((b) => b.innerText || b.ariaLabel);
+      return text < 180 || out.length ? [{ id: r.dataset.testid, text, out }] : [];
+    }));
+    expect(bad).toEqual([]); expect(await spill(page)).toBeLessThanOrEqual(0);
+    await row.locator('button[aria-haspopup="menu"]').click();
+    await expect(page.getByRole('menuitem')).toHaveCount(3); await shot(page, `menu-${lng}`);
+    expect(await page.getByRole('menu').innerText()).not.toMatch(/mission\.|moreActions/);
+    await page.getByRole('menuitem').first().click();
+    await expect(page.getByTestId('mission-people')).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+}
+
 for (const lng of ['ko', 'zh', 'ms']) {
   test(`글자 — ${lng} 주인 화면·현황에 번역 안 된 열쇠 없음 · 폰 넘침 0`, async ({ page, browser }) => {
     test.setTimeout(90000);
