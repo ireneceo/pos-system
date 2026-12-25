@@ -24,7 +24,7 @@ test('장바구니 — 최소주문 아래로 못 내린다', async ({ page }) =
   const min = Number(item.mq);
   const token = jwt.sign({ userId: ra.id }, process.env.JWT_SECRET, { expiresIn: '10m' });
   await page.context().addInitScript((t) => {
-    localStorage.setItem('auth_token', t); localStorage.setItem('currentUserRole', 'Restaurant Admin');
+    localStorage.setItem('auth_token', t); localStorage.setItem('currentUserRole', 'Restaurant Admin'); localStorage.setItem('i18nextLng', 'en'); localStorage.setItem('pos.pwa-install.dismissed_until', String(Date.now() + 864e5));
     try { Object.keys(localStorage).filter(k => k.startsWith('po-cart:')).forEach(k => localStorage.removeItem(k)); } catch { /* noop */ }
   }, token);
   await page.goto('/pos/purchase-orders', { waitUntil: 'networkidle' });

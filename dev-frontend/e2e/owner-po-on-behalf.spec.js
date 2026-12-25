@@ -40,7 +40,7 @@ test('오너 — 매장 선택 → 담기 → 만들기 → 제출 = 그 매장 
   test.skip(!owner || !store || !ra, '데모 오너/공급처 연결 재료 있는 소유 매장/RA 없음');
   const token = jwt.sign({ userId: owner.id }, process.env.JWT_SECRET, { expiresIn: '15m' });
   await page.context().addInitScript((t) => {
-    localStorage.setItem('auth_token', t); localStorage.setItem('currentUserRole', 'Restaurant Owner');
+    localStorage.setItem('auth_token', t); localStorage.setItem('currentUserRole', 'Restaurant Owner'); localStorage.setItem('i18nextLng', 'en'); localStorage.setItem('pos.pwa-install.dismissed_until', String(Date.now() + 864e5));
     try { sessionStorage.removeItem('ownerPoRestaurantId'); } catch { /* noop */ }
   }, token);
 

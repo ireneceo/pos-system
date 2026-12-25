@@ -23,12 +23,12 @@ test.afterAll(async () => {
 async function asStaff(page, perms) {
   await sequelize.query('UPDATE users SET permissions = :p WHERE id = :id', { replacements: { p: JSON.stringify(perms), id: staff.id } });
   const token = jwt.sign({ userId: staff.id }, process.env.JWT_SECRET, { expiresIn: '10m' });
-  await page.context().addInitScript((t) => { localStorage.setItem('auth_token', t); localStorage.setItem('currentUserRole', 'Staff'); }, token);
+  await page.context().addInitScript((t) => { localStorage.setItem('auth_token', t); localStorage.setItem('currentUserRole', 'Staff'); localStorage.setItem('i18nextLng', 'en'); localStorage.setItem('pos.pwa-install.dismissed_until', String(Date.now() + 864e5)); }, token);
 }
 
 test('권한 있음 — Operations › Purchase Order 보이고 발주 화면에 머문다', async ({ page }) => {
   test.skip(!staff, '데모 매장 직원 없음');
-  await asStaff(page, ['access_pos', 'access_payment', 'inventory']);
+  await asStaff(page, ['access_pos', 'access_payment', 'inventory', 'purchasing']); // 발주 메뉴 = purchasing 권한
   await page.goto('/restaurant/38/dashboard', { waitUntil: 'networkidle' });
   await page.getByText('Operations', { exact: true }).first().click();
   await expect(page.getByText('Purchase Order', { exact: true }).first()).toBeVisible();

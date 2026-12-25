@@ -49,6 +49,7 @@
     "loadFailed": "구매 주문을 불러오지 못했습니다.",
     "suggestions": {
       "badge": "PAR 추천 {{n}}건",
+      "badgeShort": "PAR {{n}}",
       "title": "PAR 기반 재주문 추천",
       "subtitle": "PAR 기준 미만의 재고 항목을 우선 공급처별로 묶어 보여줍니다",
       "createPO": "발주 생성",
@@ -651,6 +652,14 @@
     "deliveryAreas": "배송 안내",
     "brandNeedsLink": "이 재료에 우리 매장 공급업체를 연결하세요",
     "pendingLink": "발주 대기",
+    "pendingLinkShort": "발주 대기",
+    "phone": {
+      "hideTop": "위쪽 접기",
+      "showTop": "위쪽 펼치기",
+      "filterCategory": "카테고리",
+      "filterSeller": "발주처",
+      "moreActions": "더 보기"
+    },
     "inStock": "재고",
     "needLink": "발주하려면 공급업체를 연결하세요",
     "optionsButton": "옵션",

@@ -49,6 +49,7 @@
     "loadFailed": "Gagal memuat pesanan belian.",
     "suggestions": {
       "badge": "{{n}} cadangan PAR",
+      "badgeShort": "PAR {{n}}",
       "title": "Cadangan Pesan Semula PAR",
       "subtitle": "Item di bawah ambang PAR, dikumpul mengikut penjual pilihan",
       "createPO": "Cipta PO",
@@ -651,6 +652,14 @@
     "deliveryAreas": "Nota penghantaran",
     "brandNeedsLink": "Pautkan pembekal kedai anda untuk item ini",
     "pendingLink": "PO Menunggu",
+    "pendingLinkShort": "Menunggu",
+    "phone": {
+      "hideTop": "Sembunyikan bahagian atas",
+      "showTop": "Tunjukkan bahagian atas",
+      "filterCategory": "Kategori",
+      "filterSeller": "Pembekal",
+      "moreActions": "Lagi tindakan"
+    },
     "inStock": "Stok",
     "needLink": "Pautkan pembekal untuk memesan",
     "optionsButton": "Pilihan",

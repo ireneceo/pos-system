@@ -257,7 +257,7 @@ type AdminCategory = {
 
 #### 2.5.2 «폰 요약 카드» 규칙 (2026-11-30 — Fable 설계 `.claude/fable-design-20261130-mobile-sales-stock-products.md` · 점검 `.claude/fable-review-20261130-mobile-sales-stock-products.md`)
 
-폰(≤768px · `hooks/useIsPhone`)에서 칸 많은 업무 목록은 표를 세로로 쌓지 않고 **요약 카드**로 그린다. 769px 이상은 표 그대로. 첫 적용: 판매 주문 · 재고 목록 · 브랜드 상품.
+폰(≤768px · `hooks/useIsPhone`)에서 칸 많은 업무 목록은 표를 세로로 쌓지 않고 **요약 카드**로 그린다. 769px 이상은 표 그대로. 첫 적용: 판매 주문 · 재고 목록 · 브랜드 상품. 발주(새 발주)는 2026-12-25 — 담기 목록이라 카드 대신 한 가지 줄 배치 + «위쪽 접기»(설계 `.claude/fable-design-20261225-po-mobile.md`).
 
 | 항목 | 규칙 |
 |---|---|
@@ -267,7 +267,7 @@ type AdminCategory = {
 | 목록 위 | 첫 건이 첫 화면 40% 안 — 고르기 칸은 `FilterSheetButton` 하나로 · 설명·통계는 접기 · 한 줄 조각은 `components/UI/MobileControls` |
 | 상세 창 | `Modal phoneFullScreen`(켠 창만) · 아래 버튼 한 줄(≤80px) |
 | 기준 숫자 | 360×740 · 390×844 둘 다: 접힌 카드 ≤150px(버튼 줄 없으면 ≤110) · 첫 화면 3건 이상 · 가로 밀림 0 · 누르는 곳 44px · 글씨 12px 이상 |
-| 다음 적용 | 발주·발주 내역 · 청구서 · Stock Items · 공급업체 · 매장 쪽 같은 목록(폰 실측 한 건 높이 큰 순) |
+| 다음 적용 | 발주 내역 · 청구서 · Stock Items · 공급업체 · 매장 쪽 같은 목록(폰 실측 한 건 높이 큰 순) |
 
 
 ## 3. 컬러 팔레트

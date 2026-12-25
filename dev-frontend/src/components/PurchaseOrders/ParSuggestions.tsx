@@ -87,18 +87,20 @@ export function useParSuggestions(enabled: boolean, refreshKey?: unknown) {
 }
 
 /** 머리줄 «▲ n PAR suggestions» 버튼 — 0건이면 안 보인다 */
-export const ParSuggestionsBadge: React.FC<{ count: number; onClick: () => void }> = ({ count, onClick }) => {
+export const ParSuggestionsBadge: React.FC<{ count: number; onClick: () => void; /** 폰 머리줄용 짧은 글 */ compact?: boolean }> = ({ count, onClick, compact = false }) => {
   const { t } = useTranslation(['purchaseOrders']);
   if (count <= 0) return null;
+  const full = t('purchaseOrders:list.suggestions.badge', { n: count }) as string;
   return (
     <ThemedButton
       type="button"
       size="small"
       variant="outline"
       onClick={onClick}
-      style={{ borderColor: '#FCD34D', background: '#FFFBEB', color: '#92400E', borderRadius: 999 }}
+      style={{ borderColor: '#FCD34D', background: '#FFFBEB', color: '#92400E', borderRadius: 999, ...(compact ? { height: 44, minHeight: 44, padding: '0 8px', fontSize: 13, whiteSpace: 'nowrap' as const } : {}) }}
+      {...(compact ? { 'aria-label': full, title: full } : {})}
     >
-      ▲ {t('purchaseOrders:list.suggestions.badge', { n: count })}
+      ▲ {compact ? t('purchaseOrders:list.suggestions.badgeShort', { n: count }) : full}
     </ThemedButton>
   );
 };

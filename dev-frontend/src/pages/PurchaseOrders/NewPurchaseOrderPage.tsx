@@ -29,6 +29,10 @@ import DateField from '../../components/Common/DateField';
 import { useAuth } from '../../contexts/AuthContext';
 import { isOwnerRole, getOwnerPoRestaurantId, setOwnerPoRestaurantId, withOwnerPoScope } from '../../utils/ownerPoScope';
 import { getAuthToken } from '../../utils/auth';
+import useIsPhone from '../../hooks/useIsPhone';
+import FilterSheetButton from '../../components/UI/FilterSheetButton';
+import OverflowMenu, { type OverflowMenuItem } from '../../components/UI/OverflowMenu';
+import { IconButton } from '../../components/UI/TableComponents';
 import { effectiveDeliveryFee, amountToFreeDelivery } from '../../utils/deliveryFee';
 import DeliveryTermsText from '../../components/Common/DeliveryTermsText';
 import SupplierOptionModal, { SupplierOptionGroup, SelectedOption } from './SupplierOptionModal';
@@ -114,6 +118,13 @@ interface MyIngredientRow {
 /** 브랜드 재고 안내 — available_units 는 주문 단위(0 이하 = 브랜드 품절) · policy block = 브랜드가 «보내기 막기» 를 켬 */
 interface SellerStock { tracked: boolean; available_units: number; status: 'ok' | 'out'; policy: 'warn' | 'block'; }
 
+/** 브랜드 재고 안내 글씨 — 폰은 12px 이상 */
+const StockNoteText = styled.div`
+  font-size: 11px;
+  margin-top: 2px;
+  @media (max-width: 768px) { font-size: 12px; }
+`;
+
 /** 브랜드 재고 한 줄 — 카탈로그 카드·내 재고 행·장바구니 줄이 같은 문구(phase2 §5-1) */
 const BrandStockNote: React.FC<{ ss?: SellerStock | null; qty?: number; unit?: string | null; t: (k: string, o?: any) => any }> = ({ ss, qty, unit, t }) => {
   if (!ss) return null;
@@ -128,9 +139,9 @@ const BrandStockNote: React.FC<{ ss?: SellerStock | null; qty?: number; unit?: s
         : (block
           ? t('newPo.brandStock.overBlock', { defaultValue: 'Brand accepts up to {{n}}{{u}} right now', n: ss.available_units, u })
           : t('newPo.brandStock.overWarn', { defaultValue: 'Only {{n}}{{u}} at the brand right now — the rest ships when restocked', n: ss.available_units, u }));
-    return <div style={{ fontSize: 11, marginTop: 2, fontWeight: 600, color: block ? '#EF4444' : '#B45309' }}>{text}</div>;
+    return <StockNoteText style={{ fontWeight: 600, color: block ? '#EF4444' : '#B45309' }}>{text}</StockNoteText>;
   }
-  return <div style={{ fontSize: 11, marginTop: 2, color: '#6B7280' }}>{t('newPo.brandStock.left', { defaultValue: 'Brand stock: {{n}}{{u}} left', n: ss.available_units, u })}</div>;
+  return <StockNoteText style={{ color: '#6B7280' }}>{t('newPo.brandStock.left', { defaultValue: 'Brand stock: {{n}}{{u}} left', n: ss.available_units, u })}</StockNoteText>;
 };
 
 interface CatalogRow {
@@ -187,9 +198,48 @@ const PageWrap = styled.div`
   background: #F9FAFB;
 
   @media (max-width: 768px) {
-    height: calc(100vh - 56px);
+    /* 폰 앱 머리줄 = 80px(두 줄) · 주소창이 나타나고 사라지는 만큼은 dvh 로 따라간다 (2026-12-25) */
+    height: calc(100vh - 80px);
+    @supports (height: 100dvh) { height: calc(100dvh - 80px); }
   }
 `;
+
+/* ── 폰 머리줄 한 줄(52px) — 공용 Header 는 전 화면이 쓰므로 여기서만 덮는다.
+      2026-12-25 Fable 설계 .claude/fable-design-20261225-po-mobile.md */
+const PoHeader = styled(Header)`
+  flex-shrink: 0;
+  @media (max-width: 768px) {
+    flex-direction: row;
+    align-items: center;
+    min-height: 52px;
+    padding: 4px 12px 4px 16px;
+    gap: 8px;
+  }
+`;
+const PoTitle = styled(Title)`
+  @media (max-width: 768px) {
+    flex: 1;
+    min-width: 0;
+    font-size: 18px;
+    line-height: 1.2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* 360 폭에서 영어 제목이 두 단추에 밀려 «Purchase Or…» 로 잘리지 않게 */
+  @media (max-width: 380px) { font-size: 16px; }
+`;
+const PoHeaderRight = styled(HeaderRight)`
+  @media (max-width: 768px) {
+    width: auto;
+    flex-shrink: 0;
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+`;
+const PHONE_HEAD_BTN: React.CSSProperties = { height: 44, minHeight: 44, padding: '0 8px', fontSize: 13, whiteSpace: 'nowrap' };
+const TOP_FOLD_KEY = 'po_top_folded';
 
 
 /** 오너 «어느 매장의 발주인가» 줄 — 헤더와 같은 좌우 여백(32px · 폰 16px) (2026-10-05). */
@@ -204,7 +254,11 @@ const OwnerPickBar = styled.div`
   flex-shrink: 0;
 
   @media (max-width: 768px) {
-    padding: 10px 16px;
+    padding: 6px 16px;
+    flex-wrap: nowrap;
+    & > span { flex-shrink: 0; }
+    & > div { flex: 1; min-width: 0; }
+    & input { font-size: 16px; }
   }
 `;
 
@@ -355,6 +409,8 @@ const Layout = styled.div<{ $cartWidth: number }>`
        고정이면 목록 마지막 줄과 1024 폭 사이드바 아래(Logout·Reports)를 덮었다. 띠 높이만큼 목록이 줄어든다. */
     grid-template-rows: minmax(0, 1fr) auto;
   }
+  /* 폰: 편 장바구니가 이 칸 전체를 덮는 기준 */
+  @media (max-width: 768px) { position: relative; }
 `;
 
 const MainPane = styled.div`
@@ -365,8 +421,7 @@ const MainPane = styled.div`
   background: white;
 
   @media (max-width: 1024px) {
-    border-right: none;
-    border-bottom: 1px solid #C7CED6;
+    border-right: none;   /* 아래 선은 장바구니 띠의 윗선 하나로 — 두 줄로 겹쳐 보였다 */
   }
 `;
 
@@ -377,6 +432,7 @@ const TabBar = styled.div`
   border-bottom: 1px solid #C7CED6;
   background: white;
   flex-shrink: 0;
+  @media (max-width: 768px) { height: 45px; }  /* 누르는 곳 44 + 아래 선 1 */
 `;
 
 const TabBtn = styled.button<{ $active: boolean }>`
@@ -392,6 +448,7 @@ const TabBtn = styled.button<{ $active: boolean }>`
   cursor: pointer;
   transition: all 0.15s;
   &:hover { color: #635BFF; }
+  @media (max-width: 768px) { padding: 0 8px; }
 `;
 
 const FilterRow = styled.div`
@@ -402,6 +459,7 @@ const FilterRow = styled.div`
   flex-wrap: wrap;
   align-items: center;
   flex-shrink: 0;
+  @media (max-width: 768px) { padding: 4px 12px; gap: 8px; flex-wrap: nowrap; }
 `;
 
 const SearchBox = styled.input`
@@ -414,6 +472,8 @@ const SearchBox = styled.input`
   font-size: 13px;
   outline: none;
   &:focus { border-color: #635BFF; box-shadow: 0 0 0 3px rgba(99,91,255,0.1); }
+  /* 16px 미만이면 아이폰이 누를 때 화면을 확대한다 */
+  @media (max-width: 768px) { min-width: 0; max-width: none; height: 44px; font-size: 16px; box-sizing: border-box; }
 `;
 
 const FilterSel = styled.select`
@@ -425,6 +485,17 @@ const FilterSel = styled.select`
   cursor: pointer;
   outline: none;
   &:focus { border-color: #635BFF; }
+  @media (max-width: 768px) { height: 44px; font-size: 16px; }
+`;
+
+/** 폰 Filters 창 안 한 칸(이름 + 고르기) */
+const SheetField = styled.label`
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #4B5563;
 `;
 
 // 검색 가능한 고급 셀렉트(SearchableSelect)를 필터 행에서 인라인으로 쓰기 위한 폭 래퍼.
@@ -463,6 +534,7 @@ const ScrollArea = styled.div`
   flex: 1;
   overflow-y: auto;
   padding: 18px 24px;
+  @media (max-width: 768px) { padding: 8px 12px 12px; }
 `;
 
 const Grid = styled.div`
@@ -490,7 +562,7 @@ const List = styled.div`
   background: #fff;
 `;
 
-const ListRow = styled.button<{ $disabled?: boolean; $actionsWidth?: number }>`
+const ListRow = styled.button<{ $disabled?: boolean; $actionsWidth?: number; $phone?: boolean }>`
   /* 열과 자식이 1:1 (이름+배지 / 분류·단위 / 공급처 / 가격 / 액션).
      행마다 grid 가 따로라 auto 열은 행별 폭이 달라진다 → 가격·액션은 고정폭으로 정렬을 보장.
      폭 판단은 뷰포트가 아니라 **리스트 컨테이너**(@container) — 이 화면은 우측 카트 패널이
@@ -527,6 +599,41 @@ const ListRow = styled.button<{ $disabled?: boolean; $actionsWidth?: number }>`
     grid-template-columns: minmax(0, 1fr) ${p => p.$actionsWidth || 96}px;
     row-gap: 6px;
   }
+
+  /* 폰(≤768): 글은 왼쪽 칸에 모으고 가격·단추만 오른쪽 — 어느 컨테이너 폭에서도 같다 */
+  ${p => (p.$phone ? `
+    &&& {
+      grid-template-columns: minmax(0, 1fr) auto;
+      column-gap: 10px;
+      row-gap: 0;
+      align-items: start;
+      min-height: 56px;
+      padding: 8px 12px;
+    }
+  ` : '')}
+`;
+/** 폰 줄 오른쪽 칸 — 가격 위, 단추 아래 */
+const PhoneRowSide = styled.div`
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+`;
+const PhonePrice = styled.div`
+  font-size: 14px;
+  font-weight: 700;
+  color: #0A2540;
+  white-space: nowrap;
+`;
+/** 폰: 공급처가 없는 품목 안내 — 두 줄까지 */
+const PhoneNoSeller = styled.div`
+  font-size: 12px;
+  line-height: 1.35;
+  color: #92400E;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 `;
 /** 이름 칸 = 제목줄(이름+배지) + 정보줄(분류·단위·재고) 2단 */
 const ListName = styled.div`
@@ -535,6 +642,7 @@ const ListName = styled.div`
   flex-direction: column;
   gap: 2px;
   padding: 4px 0;
+  @media (max-width: 768px) { padding: 0; }
 `;
 const ListNameTop = styled.div`
   min-width: 0;
@@ -564,6 +672,7 @@ const ListMeta = styled.div`
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  @media (max-width: 768px) { font-size: 12px; }
 `;
 /** 공급처(+최소주문) — 두 번째로 접히는 열 */
 const ListVendor = styled.div`
@@ -626,6 +735,7 @@ const OptionsButton = styled.button`
   align-self: flex-start;
   font-family: inherit;
   white-space: nowrap;
+  @media (max-width: 768px) { min-height: 44px; }
 `;
 
 /** 리스트 행 썸네일 — 카탈로그 상품 이미지(작게). */
@@ -636,6 +746,7 @@ const ListThumb = styled.img`
   object-fit: cover;
   flex-shrink: 0;
   background: #F1F4F8;
+  @media (max-width: 768px) { width: 40px; height: 40px; border-radius: 6px; }
 `;
 
 const AddToStockButton = styled.button`
@@ -774,6 +885,7 @@ const Badge = styled.span<{ $variant?: 'success' | 'cart' | 'warning' | 'options
       default: return '#635BFF';
     }
   }};
+  @media (max-width: 768px) { font-size: 12px; padding: 1px 7px; }
 `;
 
 const Empty = styled.div`
@@ -800,6 +912,10 @@ const CartPane = styled.div<{ $sheetOpen?: boolean }>`
     border-top: 1px solid #C7CED6;
     box-shadow: 0 -2px 12px rgba(10, 37, 64, 0.10);
     max-height: ${p => (p.$sheetOpen ? '60vh' : 'auto')};
+  }
+  /* 폰: 펴면 목록 칸 전체를 덮는다(반씩 나누면 둘 다 못 쓴다) */
+  @media (max-width: 768px) {
+    ${p => (p.$sheetOpen ? 'position: absolute; inset: 0; height: 100%; max-height: none;' : '')}
   }
 `;
 
@@ -870,16 +986,6 @@ const CartBody = styled.div<{ $sheetOpen?: boolean }>`
   }
 `;
 
-/** 하단 시트가 본문 마지막 줄을 가리지 않도록 좁은 화면에서만 여백을 준다. */
-const SheetSpacer = styled.div`
-  display: none;
-  @media (max-width: 1024px) {
-    display: block;
-    height: 56px;
-    flex: 0 0 auto;
-  }
-`;
-
 /** 카트 왼쪽 모서리의 폭 조절 손잡이. 좁은 화면(카트가 아래로 내려가는 배치)에서는 숨긴다. */
 const CartResizer = styled.div`
   position: absolute;
@@ -918,6 +1024,7 @@ const CartScroll = styled.div`
   flex: 1;
   overflow-y: auto;
   padding: 12px 16px;
+  @media (max-width: 768px) { padding: 8px 12px; }
 `;
 
 const CartLine = styled.div`
@@ -934,6 +1041,14 @@ const CartLineHead = styled.div`
   grid-template-columns: minmax(0, 1fr) 70px 70px 22px;
   align-items: start;
   gap: 6px;
+  /* 폰: 이름·× 윗줄 / 수량·금액 아랫줄 */
+  @media (max-width: 768px) {
+    grid-template-columns: minmax(0, 1fr) auto 44px;
+    & > :nth-child(1) { grid-column: 1 / 3; grid-row: 1; }
+    & > :nth-child(2) { grid-column: 1; grid-row: 2; width: 140px; }
+    & > :nth-child(3) { grid-column: 2 / 4; grid-row: 2; align-self: center; }
+    & > :nth-child(4) { grid-column: 3; grid-row: 1; }
+  }
 `;
 
 const QtyInput = styled.input`
@@ -945,6 +1060,7 @@ const QtyInput = styled.input`
   text-align: center;
   outline: none;
   &:focus { border-color: #635BFF; }
+  @media (max-width: 768px) { height: 44px; font-size: 16px; box-sizing: border-box; }
 `;
 
 /*
@@ -964,6 +1080,7 @@ const QtyUnit = styled.span`
   font-weight: 600;
   color: #6B7280;
   pointer-events: none;
+  @media (max-width: 768px) { font-size: 12px; }
 `;
 
 const VendorMini = styled.select`
@@ -975,6 +1092,7 @@ const VendorMini = styled.select`
   background: white;
   outline: none;
   &:focus { border-color: #635BFF; }
+  @media (max-width: 768px) { min-height: 44px; font-size: 16px; min-width: 0; }
 `;
 
 const RemoveX = styled.button`
@@ -990,6 +1108,7 @@ const RemoveX = styled.button`
   align-items: center;
   justify-content: center;
   &:hover { background: #FEF2F2; color: #DC2626; }
+  @media (max-width: 768px) { width: 44px; height: 44px; }
 `;
 
 const CartFooter = styled.div`
@@ -997,6 +1116,7 @@ const CartFooter = styled.div`
   padding: 16px 20px;
   background: #F9FAFB;
   flex-shrink: 0;
+  @media (max-width: 768px) { padding: 10px 12px; }
 `;
 
 const FieldLabel = styled.label`
@@ -1053,6 +1173,7 @@ const Toast = styled.div`
   font-size: 13px;
   z-index: 250;
   box-shadow: 0 8px 24px rgba(0,0,0,0.18);
+  @media (max-width: 768px) { top: 88px; max-width: calc(100vw - 32px); box-sizing: border-box; }  /* 앱 머리줄(80px) 뒤에 가려지던 것 */
 `;
 
 const sellerKey = (s: { seller_type: string; seller_entity_id: number | null }) =>
@@ -1141,6 +1262,16 @@ const NewPurchaseOrderPage: React.FC = () => {
   };
   const [viewModes, setViewModes] = useState<{ mine: 'card' | 'list'; catalog: 'card' | 'list' }>(readViewModes);
   const viewMode = viewModes[tab];
+  // 폰(≤768)은 리스트 한 가지 — 카드가 1열이라 한 건이 104~147px 를 먹는다. 저장된 보기는 건드리지 않는다.
+  const isPhone = useIsPhone();
+  const effView = isPhone ? 'list' : viewMode;
+  const small = isPhone ? 12 : 11;
+  // 폰 «위쪽 접기» — 제목 줄·마감 줄을 숨긴다. 고른 값은 기억한다(기본 펼침).
+  const [topFoldSaved, setTopFoldSaved] = useState<boolean>(() => {
+    try { return localStorage.getItem(TOP_FOLD_KEY) === '1'; } catch { return false; }
+  });
+  // 매장을 아직 안 고른 오너는 검색 줄(펼치는 단추)이 없으므로 접지 않는다.
+  const folded = isPhone && topFoldSaved && !(isOwner && !ownerRid);
   const setViewMode = (mode: 'card' | 'list') => {
     setViewModes(prev => {
       const next = { ...prev, [tab]: mode };
@@ -1849,6 +1980,11 @@ const NewPurchaseOrderPage: React.FC = () => {
     return { auto: null, compatible: false, note: t('unitCompat.diff', '{{a}} ↔ {{b}}: unit mismatch — manual entry required', { a: ingredientUnit, b: orderUnit }) as string };
   };
 
+  // 담기·등록 실패 — 실패 상자는 장바구니 안에만 있어, 폰에서 장바구니가 접혀 있으면 눌러도 무반응처럼 보인다 → 토스트로도 알린다.
+  const showAddError = (msg: string) => {
+    setError(msg);
+    if (isPhone && !cartSheetOpen) setToast(msg);
+  };
   const ensureIngredientAndAddToCart = async (row: CatalogRow, selectedOptions: SelectedOption[], adjustedUnitPrice: number, qty?: number, overrideConversion?: number, opts: { stockOnly?: boolean } = {}) => {
     if (!buyerApiBase) return;
     try {
@@ -1906,13 +2042,13 @@ const NewPurchaseOrderPage: React.FC = () => {
       });
       const j = await res.json();
       if (!res.ok || !j.success) {
-        setError(j?.message || (t('newPo.error.addFailed', 'Failed to add') as string));
+        showAddError(j?.message || (t('newPo.error.addFailed', 'Failed to add') as string));
         return;
       }
       // 프로덕트 타깃이면 서버가 ingredient 대신 product 를 돌려준다(둘 다 id/name/unit 모양).
       const ing = j.data.ingredient || j.data.product;
       const map = j.data.mapping;
-      if (!ing || !map) { setError(t('newPo.error.unexpected', 'Unexpected response from server') as string); return; }
+      if (!ing || !map) { showAddError(t('newPo.error.unexpected', 'Unexpected response from server') as string); return; }
       // 양방향 등록 — 카탈로그에서 "주문 없이 내 스톡으로만 등록". 카트 담기를 건너뛰고
       // 스톡 목록(mine)·카탈로그(already_mapped 갱신)만 새로고침한다.
       if (opts.stockOnly) {
@@ -1987,7 +2123,7 @@ const NewPurchaseOrderPage: React.FC = () => {
         setToast(t('newPo.toast.added', { name: ing.name, defaultValue: '"{{name}}" added to cart' }) as string);
       }
     } catch (e: any) {
-      setError(e?.message || (t('common:error.network', 'Network error') as string));
+      showAddError(e?.message || (t('common:error.network', 'Network error') as string));
     }
   };
 
@@ -2186,22 +2322,24 @@ const NewPurchaseOrderPage: React.FC = () => {
 
   return (
     <PageWrap>
-      <Header style={{ flexShrink: 0 }}>
-        <Title>{t('newPo.title', 'Purchase Order')}</Title>
-        <HeaderRight>
-          <ParSuggestionsBadge count={par.count} onClick={() => setParOpen(o => !o)} />
-          <ThemedButton variant="outline" onClick={() => navigate('/pos/purchase-orders/staging')}>
-            {t('newPo.pendingLink', 'Pending POs')}{pendingCount > 0 ? ` (${pendingCount})` : ''} →
+      {!folded && (
+      <PoHeader data-testid="po-header">
+        <PoTitle>{t('newPo.title', 'Purchase Order')}</PoTitle>
+        <PoHeaderRight>
+          <ParSuggestionsBadge count={par.count} onClick={() => setParOpen(o => !o)} compact={isPhone} />
+          <ThemedButton variant="outline" onClick={() => navigate('/pos/purchase-orders/staging')} style={isPhone ? PHONE_HEAD_BTN : undefined}>
+            {isPhone ? t('newPo.pendingLinkShort', 'Pending') : t('newPo.pendingLink', 'Pending POs')}{pendingCount > 0 ? ` (${pendingCount})` : ''} →
           </ThemedButton>
-        </HeaderRight>
-      </Header>
+        </PoHeaderRight>
+      </PoHeader>
+      )}
 
       {isOwner && (
-        <OwnerPickBar>
+        <OwnerPickBar data-testid="po-owner-pick">
           <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--pos-text-muted, #4B5563)' }}>
             {t('newPo.ownerRestaurant', 'Order for')}
           </span>
-          <div style={{ width: 280, maxWidth: '100%' }}>
+          <div style={isPhone ? undefined : { width: 280, maxWidth: '100%' }}>
             <SearchableSelect
               options={ownerRestaurants.map(r => ({ value: r.id, label: r.name }))}
               value={ownerRid}
@@ -2214,11 +2352,11 @@ const NewPurchaseOrderPage: React.FC = () => {
       )}
       {parOpen && (
         // 화면 높이가 고정이라(아래 장바구니 칸) 추천 창은 위쪽 절반까지만 차지하고 그 안에서 굴린다
-        <div style={{ padding: '12px 32px 0', maxHeight: '45vh', overflowY: 'auto', flexShrink: 0 }}>
+        <div style={{ padding: isPhone ? '8px 12px 0' : '12px 32px 0', maxHeight: '45vh', overflowY: 'auto', flexShrink: 0 }}>
           <ParSuggestionsPanel groups={par.groups} onClose={() => setParOpen(false)} onAddToOrder={addWantedToCart} />
         </div>
       )}
-      <OrderCutoffSummary sellers={cutoffSellers} nowMs={nowMs} storeTimeZone={storeTimeZone} />
+      <OrderCutoffSummary sellers={cutoffSellers} nowMs={nowMs} storeTimeZone={storeTimeZone} compact={isPhone} urgentOnly={folded} />
       {isOwner && !ownerRid ? (
         <div style={{ padding: '40px 16px', textAlign: 'center', color: 'var(--pos-text-muted, #6B7280)', fontSize: 14 }}>
           {t('newPo.ownerPickFirst', 'Choose which of your restaurants this order is for. It will appear in that restaurant\'s order history.')}
@@ -2226,6 +2364,7 @@ const NewPurchaseOrderPage: React.FC = () => {
       ) : (
       <Layout $cartWidth={cartWidth}>
         <MainPane>
+          {!(isPhone && isOwner) && (
           <TabBar>
             <TabBtn $active={tab === 'mine'} onClick={() => { setTab('mine'); setCategoryFilter('all'); setMineSellerFilter('all'); setSearch(''); }}>
               {t('newPo.tabMine', 'My Stock Items')}
@@ -2236,6 +2375,7 @@ const NewPurchaseOrderPage: React.FC = () => {
               </TabBtn>
             )}
           </TabBar>
+          )}
 
           {connectTarget && tab === 'catalog' && (
             <div style={{
@@ -2265,13 +2405,85 @@ const NewPurchaseOrderPage: React.FC = () => {
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t('newPo.searchPlaceholder', 'Search products...') as string}
             />
-            {tab === 'catalog' && catalogSuppliers.length > 0 && (
+            {isPhone && (tab === 'mine'
+              ? (myCategories.length > 0 || hasUncategorizedMine || mineSellers.length > 0)
+              : (catalogSuppliers.length > 0 || catalogCategories.length > 0)) && (
+              <FilterSheetButton
+                data-testid="po-filter-sheet"
+                activeCount={(categoryFilter !== 'all' ? 1 : 0) + ((tab === 'mine' ? mineSellerFilter : supplierFilter) !== 'all' ? 1 : 0)}
+                onClear={() => { setCategoryFilter('all'); if (tab === 'mine') setMineSellerFilter('all'); else setSupplierFilter('all'); }}
+              >
+                {tab === 'mine' ? (
+                  <>
+                    {(myCategories.length > 0 || hasUncategorizedMine) && (
+                      <SheetField>
+                        {t('newPo.phone.filterCategory', 'Category')}
+                        <FilterSel value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
+                          <option value="all">{t('newPo.allCategoriesFilter', 'All categories')}</option>
+                          {myCategories.map(c => <option key={c.id} value={String(c.id)}>{c.emoji ? `${c.emoji} ` : ''}{c.name}</option>)}
+                          {hasUncategorizedMine && <option value={UNCAT}>{t('newPo.uncategorized', 'Uncategorized')}</option>}
+                        </FilterSel>
+                      </SheetField>
+                    )}
+                    {mineSellers.length > 0 && (
+                      <SheetField>
+                        {t('newPo.phone.filterSeller', 'Supplier')}
+                        <FilterSel value={mineSellerFilter} onChange={(e) => setMineSellerFilter(e.target.value)}>
+                          <option value="all">{t('newPo.allSellers', 'All sellers')}</option>
+                          {mineSellers.map(s => <option key={s.key} value={s.key}>{`${s.name} (${s.count})`}</option>)}
+                        </FilterSel>
+                      </SheetField>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    {catalogSuppliers.length > 0 && (
+                      <SheetField>
+                        {t('newPo.phone.filterSeller', 'Supplier')}
+                        <FilterSel value={supplierFilter} onChange={(e) => setSupplierFilter(e.target.value)}>
+                          <option value="all">{t('newPo.allSuppliers', 'All suppliers')}</option>
+                          {catalogSuppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                        </FilterSel>
+                      </SheetField>
+                    )}
+                    {catalogCategories.length > 0 && (
+                      <SheetField>
+                        {t('newPo.phone.filterCategory', 'Category')}
+                        <FilterSel value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
+                          <option value="all">{t('newPo.allCategories', 'All')}</option>
+                          {catalogCategories.map(c => <option key={c.id} value={String(c.id)}>{c.emoji ? `${c.emoji} ` : ''}{c.name}</option>)}
+                        </FilterSel>
+                      </SheetField>
+                    )}
+                  </>
+                )}
+              </FilterSheetButton>
+            )}
+            {isPhone && (
+              <IconButton
+                type="button"
+                data-testid="po-top-fold"
+                style={{ width: 44, height: 44, flexShrink: 0, fontSize: 16 }}
+                aria-expanded={!folded}
+                aria-label={(folded ? t('newPo.phone.showTop', 'Show top section') : t('newPo.phone.hideTop', 'Hide top section')) as string}
+                title={(folded ? t('newPo.phone.showTop', 'Show top section') : t('newPo.phone.hideTop', 'Hide top section')) as string}
+                onClick={() => {
+                  const next = !topFoldSaved;
+                  setTopFoldSaved(next);
+                  if (next) setParOpen(false);   // 여는 단추가 제목 줄에 있어 같이 닫는다
+                  try { localStorage.setItem(TOP_FOLD_KEY, next ? '1' : '0'); } catch { /* 저장 실패해도 접힘은 동작 */ }
+                }}
+              >
+                {folded ? '▾' : '▴'}
+              </IconButton>
+            )}
+            {!isPhone && tab === 'catalog' && catalogSuppliers.length > 0 && (
               <FilterSel value={supplierFilter} onChange={(e) => setSupplierFilter(e.target.value)}>
                 <option value="all">{t('newPo.allSuppliers', 'All suppliers')}</option>
                 {catalogSuppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
               </FilterSel>
             )}
-            {tab === 'mine' && (myCategories.length > 0 || hasUncategorizedMine) && (
+            {!isPhone && tab === 'mine' && (myCategories.length > 0 || hasUncategorizedMine) && (
               <FilterSelectBox>
                 <SearchableSelect
                   options={[
@@ -2289,7 +2501,7 @@ const NewPurchaseOrderPage: React.FC = () => {
                 />
               </FilterSelectBox>
             )}
-            {tab === 'mine' && mineSellers.length > 0 && (
+            {!isPhone && tab === 'mine' && mineSellers.length > 0 && (
               <FilterSelectBox>
                 <SearchableSelect
                   options={mineSellers.map(s => ({
@@ -2306,6 +2518,7 @@ const NewPurchaseOrderPage: React.FC = () => {
               </FilterSelectBox>
             )}
             {/* 보기 전환 — 카드 / 리스트. 탭별로 기억하고 localStorage 에 남아 재진입 시 유지된다. */}
+            {!isPhone && (
             <ViewToggle role="group" aria-label={t('newPo.viewMode', 'View mode') as string}>
               <ViewBtn
                 type="button"
@@ -2326,9 +2539,10 @@ const NewPurchaseOrderPage: React.FC = () => {
                 {t('newPo.viewList', 'List')}
               </ViewBtn>
             </ViewToggle>
+            )}
           </FilterRow>
 
-          {tab === 'catalog' && (
+          {!isPhone && tab === 'catalog' && (
             <CategoryRow>
               <CategoryChip $active={categoryFilter === 'all'} onClick={() => setCategoryFilter('all')}>
                 {t('newPo.allCategories', 'All')}
@@ -2345,7 +2559,7 @@ const NewPurchaseOrderPage: React.FC = () => {
             </CategoryRow>
           )}
 
-          <ScrollArea>
+          <ScrollArea data-testid="po-list-scroll">
             {tab === 'mine' ? (
               loadingMine ? (
                 <Empty>{t('common:loading', 'Loading…')}</Empty>
@@ -2386,7 +2600,7 @@ const NewPurchaseOrderPage: React.FC = () => {
                   )}
                 </Empty>
               ) : (
-                <ItemContainer $list={viewMode === 'list'}>
+                <ItemContainer $list={effView === 'list'}>
                   {filteredMy.map(row => {
                     // BG Stock Item rows are identified by cart_key (`pi-${product_ingredient_id}`)
                     // since their ingredient_id is 0; normal rows keep the existing id-based lookup.
@@ -2396,7 +2610,7 @@ const NewPurchaseOrderPage: React.FC = () => {
                     const qInCart = piKey ? cartQtyOfByKey(piKey) : cartQtyOf(row.id);
                     const hasSeller = row.sellers && row.sellers.length > 0;
                     const cat = row.ingredientCategory;
-                    const isList = viewMode === 'list';
+                    const isList = effView === 'list';
                     const ItemBox = isList ? ListRow : Card;
 
                     // 표시값은 한 번만 계산해 카드/리스트가 나눠 쓴다 (두 벌로 복제하면 곧 어긋난다)
@@ -2535,11 +2749,30 @@ const NewPurchaseOrderPage: React.FC = () => {
                       <ItemBox
                         key={reactKey}
                         type="button"
-                        {...(isList ? { $actionsWidth: 96 } : {})}
+                        {...(isList ? { $actionsWidth: 96, $phone: isPhone } : {})}
+                        data-po-row=""
                         onClick={onPick}
                         onDoubleClick={() => hasSeller && (piKey ? incCartQtyByKey(piKey, 1) : incCartQty(row.id, 1))}
                       >
-                        {isList ? (
+                        {isList && isPhone ? (
+                          <>
+                            <ListName>
+                              <ListNameTop>
+                                <ListNameText title={row.name}>{row.name}</ListNameText>
+                                {badges}
+                              </ListNameTop>
+                              <ListMeta title={metaText}>{metaText}</ListMeta>
+                              {hasSeller
+                                ? <ListMeta title={vendorText}>{vendorText}</ListMeta>
+                                : <PhoneNoSeller>{noSellerText}</PhoneNoSeller>}
+                              {leadSeller?.seller_type === 'brand' && <BrandStockNote ss={leadSeller.seller_stock} t={t} />}
+                            </ListName>
+                            <PhoneRowSide>
+                              {hasSeller && <PhonePrice>{priceText}</PhonePrice>}
+                              {optionsBtn}
+                            </PhoneRowSide>
+                          </>
+                        ) : isList ? (
                           <>
                             <ListName>
                               <ListNameTop>
@@ -2597,17 +2830,17 @@ const NewPurchaseOrderPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => window.location.href = '/pos/supplier-directory'}
-                    style={{ marginTop: 14, background: '#635BFF', color: 'white', border: 'none', borderRadius: 8, padding: '9px 18px', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+                    style={{ marginTop: 14, background: '#635BFF', color: 'white', border: 'none', borderRadius: 8, padding: '9px 18px', minHeight: isPhone ? 44 : undefined, fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
                   >
                     {t('newPo.empty.catalog.cta', 'Browse & add suppliers')}
                   </button>
                 </Empty>
               ) : (
-                <ItemContainer $list={viewMode === 'list'}>
+                <ItemContainer $list={effView === 'list'}>
                   {catalogList.map(p => {
                     const inCart = p.mapped_ingredient_id != null && cart.some(r => r.ingredient_id === p.mapped_ingredient_id);
                     const qInCart = p.mapped_ingredient_id ? cartQtyOf(p.mapped_ingredient_id) : 0;
-                    const isList = viewMode === 'list';
+                    const isList = effView === 'list';
                     const ItemBox = isList ? ListRow : Card;
 
                     const metaText = `${p.category_name ? `${p.category_name} · ` : ''}${p.unit || ''}${
@@ -2664,15 +2897,67 @@ const NewPurchaseOrderPage: React.FC = () => {
                       </>
                     );
 
+                    // 폰은 위 단추들을 ⋯ 하나로 — 조건·동작은 위와 같다
+                    const phoneMenu: OverflowMenuItem[] = [];
+                    if (isPhone) {
+                      if (p.has_options) phoneMenu.push({ id: 'options', label: t('newPo.optionsButton', 'Options') as string, onClick: () => openCatalogOptionModal(p) });
+                      if (!p.already_mapped) phoneMenu.push({
+                        id: 'stock', label: t('newPo.addToStock', 'Add to My Stock') as string,
+                        description: t('newPo.addToStockHint', 'Add to My Stock Items without ordering') as string,
+                        onClick: () => registerCatalogToStock(p),
+                      });
+                      if (!p.already_mapped && buyerEntity?.type !== 'foodcourts') phoneMenu.push({
+                        id: 'product',
+                        label: (buyerEntity?.type === 'brands' ? t('newPo.addAsProduct', 'Add as product') : t('newPo.addAsMenu', 'Add as menu')) as string,
+                        description: (buyerEntity?.type === 'brands'
+                          ? t('newPo.addAsProductHint', 'Add to My Stock and sell it as a product (selling price required)')
+                          : t('newPo.addAsMenuHint', 'Add to My Stock and sell it as a menu item (selling price required)')) as string,
+                        onClick: () => openNewProductModal(p),
+                      });
+                    }
+
                     return (
                       <ItemBox
                         key={p.id}
                         type="button"
-                        {...(isList ? { $actionsWidth: 206 } : {})}
+                        {...(isList ? { $actionsWidth: 206, $phone: isPhone } : {})}
+                        data-po-row=""
                         onClick={() => addCatalogToCart(p)}
                         onDoubleClick={() => !p.has_options && p.mapped_ingredient_id && incCartQty(p.mapped_ingredient_id, 1)}
                       >
-                        {isList ? (
+                        {isList && isPhone ? (
+                          <>
+                            <ListName>
+                              <ListNameTop style={p.image_url ? { flexWrap: 'nowrap' } : undefined}>
+                                {p.image_url && <ListThumb src={p.image_url} alt="" loading="lazy" />}
+                                <span style={{ minWidth: 0, display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 6 }}>
+                                  <ListNameText title={p.name}>{p.name}</ListNameText>
+                                  {badges}
+                                </span>
+                              </ListNameTop>
+                              {/* 이 탭의 정보줄은 «kg» 하나뿐일 때가 많아 판매자와 한 줄로 */}
+                              <ListMeta>{[metaText, sellerText].filter(Boolean).join(' · ')}</ListMeta>
+                              <BrandStockNote ss={p.seller_stock} t={t} />
+                            </ListName>
+                            <PhoneRowSide>
+                              <PhonePrice>{p.unit_price.toFixed(2)}</PhonePrice>
+                              {phoneMenu.length > 0 && (
+                                // 줄 전체가 «담기» 라 ⋯ 누름(아래 창 포함)이 올라가면 담겨 버린다 — 여기서 끊는다
+                                <span onClick={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
+                                  <OverflowMenu
+                                    presentation="sheet"
+                                    triggerSize={44}
+                                    items={phoneMenu}
+                                    sheetTitle={p.name}
+                                    ariaLabel={t('newPo.phone.moreActions', 'More actions') as string}
+                                    triggerTitle={t('newPo.phone.moreActions', 'More actions') as string}
+                                    closeLabel={t('common:close', 'Close') as string}
+                                  />
+                                </span>
+                              )}
+                            </PhoneRowSide>
+                          </>
+                        ) : isList ? (
                           <>
                             <ListName>
                               {p.image_url && <ListThumb src={p.image_url} alt="" loading="lazy" />}
@@ -2707,7 +2992,6 @@ const NewPurchaseOrderPage: React.FC = () => {
               )
             )}
           </ScrollArea>
-          <SheetSpacer />
         </MainPane>
 
         <CartPane $sheetOpen={cartSheetOpen}>
@@ -2715,6 +2999,7 @@ const NewPurchaseOrderPage: React.FC = () => {
           {/* 좁은 화면 전용 하단 바 — 담긴 수·합계가 여기서 갱신되는 것이 "담겼다"의 피드백이다 */}
           <CartSheetBar
             type="button"
+            data-testid="po-cart-bar"
             onClick={() => setCartSheetOpen(v => !v)}
             aria-expanded={cartSheetOpen}
           >
@@ -2743,7 +3028,7 @@ const NewPurchaseOrderPage: React.FC = () => {
                   <div style={{
                     display: 'flex', justifyContent: 'space-between', alignItems: 'center',
                     padding: '6px 8px', background: '#F1F4F8', borderRadius: 6,
-                    marginBottom: 6, fontSize: 11, fontWeight: 700, color: '#475569',
+                    marginBottom: 6, fontSize: small, fontWeight: 700, color: '#475569',
                     textTransform: 'uppercase', letterSpacing: 0.4
                   }}>
                     <span>{g.seller_name}</span>
@@ -2756,7 +3041,7 @@ const NewPurchaseOrderPage: React.FC = () => {
                   )}
                   {/* 품목 합계 / 배송비 / 총액 — 한 줄만 보여 주면 «왜 이 금액인가» 를 알 수 없다.
                       배송비가 없거나 미설정이어도 줄을 지우지 않는다(빈 줄이 «무료»로 읽히면 안 된다). */}
-                  <div style={{ display: 'grid', gap: 2, padding: '0 8px 6px', fontSize: 11, color: '#475569' }}>
+                  <div style={{ display: 'grid', gap: 2, padding: '0 8px 6px', fontSize: small, color: '#475569' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                       <span>{t('newPo.itemsSubtotal', '품목 합계')}</span>
                       <span>{g.subtotal.toFixed(2)}</span>
@@ -2777,7 +3062,7 @@ const NewPurchaseOrderPage: React.FC = () => {
                       <span>{g.delivery_fee.toFixed(2)}</span>
                     </div>
                     {g.seller_type !== 'system_admin' && (
-                      <label style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#0A2540', cursor: 'pointer', fontSize: 12, padding: '2px 0' }}>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#0A2540', cursor: 'pointer', fontSize: 12, padding: '2px 0', minHeight: isPhone ? 44 : undefined }}>
                         <input
                           type="checkbox"
                           checked={!!g.pickup}
@@ -2818,7 +3103,7 @@ const NewPurchaseOrderPage: React.FC = () => {
                           overflowWrap: 'anywhere', wordBreak: 'break-word', lineHeight: 1.35
                         }}>{row.ingredient_name}</div>
                         {(row.current_stock != null || packSpecOf(seller.seller_product_name)) && (
-                          <div style={{ fontSize: 11, color: '#6B7280', marginTop: 2 }}>
+                          <div style={{ fontSize: small, color: '#6B7280', marginTop: 2 }}>
                             {row.current_stock != null && (
                               <>{t('newPo.cart.inStock', 'In stock')}: {row.current_stock} {row.ingredient_unit || ''}{(() => { const b = buyBasisStockText(row.current_stock, buyBasisOf({ unit: row.ingredient_unit }, row.available_sellers)); return b ? ` (${b})` : ''; })()}</>
                             )}
@@ -2864,7 +3149,7 @@ const NewPurchaseOrderPage: React.FC = () => {
                           </QtyWrap>
                         );
                       })()}
-                      <div style={{ fontSize: 13, fontWeight: 600, color: '#635BFF', textAlign: 'right' }}>
+                      <div style={{ fontSize: isPhone ? 14 : 13, fontWeight: 600, color: '#635BFF', textAlign: 'right' }}>
                         {(effectivePrice * row.quantity).toFixed(2)}
                       </div>
                       <RemoveX type="button" onClick={() => removeRow(row.cart_key)} aria-label={t('newPo.cart.remove', 'Remove') as string}>×</RemoveX>
@@ -2883,7 +3168,7 @@ const NewPurchaseOrderPage: React.FC = () => {
                       if (pieces.length === 0) return null;
                       return (
                         <div style={{
-                          fontSize: 11, color: '#9CA3AF',
+                          fontSize: small, color: '#9CA3AF',
                           overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'
                         }}>
                           {pieces.join(' · ')}
@@ -2891,12 +3176,12 @@ const NewPurchaseOrderPage: React.FC = () => {
                       );
                     })()}
                     {minQtyOf(seller) != null && (
-                      <div style={{ fontSize: 11, color: row.quantity < (minQtyOf(seller) as number) ? '#B91C1C' : '#6B7280' }}>
+                      <div style={{ fontSize: small, color: row.quantity < (minQtyOf(seller) as number) ? '#B91C1C' : '#6B7280' }}>
                         {t('newPo.cart.minHint', { defaultValue: 'Minimum {{min}} {{unit}}', min: formatQuantity(minQtyOf(seller) as number), unit: sellerOrderUnitOf(seller, row.ingredient_unit) })}
                       </div>
                     )}
                     {row.selected_options && row.selected_options.length > 0 && (
-                      <div style={{ fontSize: 11, color: '#635BFF', display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                      <div style={{ fontSize: small, color: '#635BFF', display: 'flex', flexWrap: 'wrap', gap: 4 }}>
                         {row.selected_options.map(o => (
                           <span key={o.option_id} style={{ background: '#EEF2FF', padding: '1px 6px', borderRadius: 999 }}>
                             {o.option_name}
@@ -2904,11 +3189,11 @@ const NewPurchaseOrderPage: React.FC = () => {
                         ))}
                       </div>
                     )}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: '#6B7280' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: small, color: '#6B7280' }}>
                       {orderUnitOf(row.available_sellers, row.ingredient_unit) && <span>{orderUnitOf(row.available_sellers, row.ingredient_unit)}</span>}
                       {row.available_sellers.length > 1 ? (
                         <VendorMini
-                          style={{ flex: 1, fontSize: 11, padding: '3px 6px' }}
+                          style={isPhone ? { flex: 1 } : { flex: 1, fontSize: 11, padding: '3px 6px' }}
                           value={row.selected_seller_id}
                           onChange={(e) => {
                             // 판매자를 바꾸면 하한도 그 판매자 것으로 (최소주문 — Fable 설계 §4-A)
@@ -2955,7 +3240,7 @@ const NewPurchaseOrderPage: React.FC = () => {
                     variant="primary"
                     onClick={submit}
                     disabled={submitting || cart.length === 0}
-                    style={{ width: '100%' }}
+                    style={{ width: '100%', minHeight: isPhone ? 48 : undefined }}
                   >
                     {submitting
                       ? t('newPo.submit.submitting', 'Creating...')

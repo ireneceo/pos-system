@@ -49,6 +49,7 @@
     "loadFailed": "加载采购订单失败。",
     "suggestions": {
       "badge": "{{n}} 条 PAR 建议",
+      "badgeShort": "PAR {{n}}",
       "title": "基于 PAR 的补货建议",
       "subtitle": "低于 PAR 阈值的库存项目，按首选供应商分组",
       "createPO": "创建采购单",
@@ -651,6 +652,14 @@
     "deliveryAreas": "配送说明",
     "brandNeedsLink": "请为此物料关联本店的供应商",
     "pendingLink": "待提交采购单",
+    "pendingLinkShort": "待提交",
+    "phone": {
+      "hideTop": "收起顶部",
+      "showTop": "展开顶部",
+      "filterCategory": "类别",
+      "filterSeller": "供应商",
+      "moreActions": "更多操作"
+    },
     "inStock": "库存",
     "needLink": "关联供应商后即可订购",
     "optionsButton": "选项",

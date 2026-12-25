@@ -49,6 +49,7 @@
     "loadFailed": "Failed to load purchase orders.",
     "suggestions": {
       "badge": "{{n}} PAR suggestions",
+      "badgeShort": "PAR {{n}}",
       "title": "PAR-based Reorder Suggestions",
       "subtitle": "Items below their PAR threshold, grouped by preferred seller",
       "createPO": "Create PO",
@@ -651,6 +652,14 @@
     "deliveryAreas": "Delivery note",
     "brandNeedsLink": "Add your store's supplier for this item",
     "pendingLink": "Pending POs",
+    "pendingLinkShort": "Pending",
+    "phone": {
+      "hideTop": "Hide top section",
+      "showTop": "Show top section",
+      "filterCategory": "Category",
+      "filterSeller": "Supplier",
+      "moreActions": "More actions"
+    },
     "inStock": "In stock",
     "needLink": "Link a supplier to order",
     "optionsButton": "Options",
