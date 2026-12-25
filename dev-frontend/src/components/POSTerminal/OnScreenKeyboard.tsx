@@ -25,8 +25,11 @@ interface Props {
   onEnter?: () => void;
 }
 
+// 폰에서는 한 줄 10칸이 다 들어가게 키·간격이 줄어든다(최소 폭을 두면 양끝 1·q·0·p 가 화면 밖으로 나감). 화면 600px 부터는 6px 그대로
+const GAP = 'clamp(3px, 1vw, 6px)';
+
 const keyStyle: React.CSSProperties = {
-  minWidth: 40, height: 48, flex: '1 1 0',
+  minWidth: 0, height: 48, flex: '1 1 0', paddingLeft: 'clamp(1px, 1vw, 6px)', paddingRight: 'clamp(1px, 1vw, 6px)',
   fontSize: 18, fontWeight: 600, cursor: 'pointer',
   background: 'var(--pos-control, #FFFFFF)',
   color: 'var(--pos-text, #0A2540)',
@@ -55,7 +58,7 @@ const OnScreenKeyboard: React.FC<Props> = ({ onKey, onBackspace, onSpace, onEnte
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }} onMouseDown={noBlur}>
       {rows.map((row, ri) => (
-        <div key={ri} style={{ display: 'flex', gap: 6, justifyContent: 'center' }}>
+        <div key={ri} style={{ display: 'flex', gap: GAP, justifyContent: 'center' }}>
           {ri === 3 && (
             <button type="button" onClick={() => setShift(s => !s)}
               style={{ ...specialStyle, flex: '1.4 1 0', background: shift ? 'var(--pos-brand-tint, #EDE9FE)' : 'var(--pos-surface-2, #EDF1F5)', color: shift ? 'var(--pos-brand-text, #635BFF)' : 'var(--pos-text, #0A2540)' }}>
@@ -70,7 +73,7 @@ const OnScreenKeyboard: React.FC<Props> = ({ onKey, onBackspace, onSpace, onEnte
           )}
         </div>
       ))}
-      <div style={{ display: 'flex', gap: 6, justifyContent: 'center' }}>
+      <div style={{ display: 'flex', gap: GAP, justifyContent: 'center' }}>
         <button type="button" onClick={onBackspace} style={{ ...specialStyle, flex: '1 1 0' }}>⌫</button>
         <button type="button" onClick={onSpace} style={{ ...keyStyle, flex: '5 1 0' }}>space</button>
         {onEnter && (

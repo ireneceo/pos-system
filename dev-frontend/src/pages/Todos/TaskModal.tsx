@@ -16,6 +16,12 @@ const StickyWarning = styled(ModalWarning)`
   position: sticky;
   bottom: -12px;   /* 본문 안쪽 여백(24·폰 16) 안으로 — 아래 틈으로 뒤 글자가 비치지 않게 */
   z-index: 2;
+  /* 휴대폰 POS 는 단추 줄 위에 «프린터 미지정» 표시가 떠 있다(PrinterSetupGapBanner bottom 100) — 그 위에 붙인다 */
+  @media (max-width: 768px) { &[data-pos='1'] { bottom: 72px; } }
+`;
+// 끝까지 내렸을 때 마지막 줄도 그 표시 위로 올라오게
+const PosPhoneRoom = styled.div`
+  @media (max-width: 768px) { height: 72px; }
 `;
 
 interface Props {
@@ -148,7 +154,8 @@ const TaskModal: React.FC<Props> = ({ storeId = '', people, stores, task, onClos
       )}
       <PosAlertCheck priority={priority} checked={pos} onChange={setPos} />
       <Hint>{t('form.posOnly')} {t('form.posFrom')}</Hint>
-      {error && <StickyWarning role="alert">{error}</StickyWarning>}
+      {error && <StickyWarning role="alert" data-pos={onScreenKeyboard ? '1' : undefined}>{error}</StickyWarning>}
+      {onScreenKeyboard && <PosPhoneRoom />}
     </Modal>
   );
 };

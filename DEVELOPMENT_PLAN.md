@@ -2,7 +2,9 @@
 
 > **옛 완료 기록(2026-10-31 이전):** [docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md](docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md) — 정리 점검 amxwo1g419f-15 (2026-12-21) 로 옮김. 새 기록은 이 파일에 계속 쓴다.
 
-> **최종 업데이트:** 2026-12-24 — [Claude Code] /개발완료(작업방 b696fe27): 업무 추가·여러 매장에 보내기 창의 빈칸·실패 안내가 화면 밖에 뜨던 것 고침 (`docs/STORE_TASKS_DESIGN.md` §17 끝 · 개발서버만)
+> **최종 업데이트:** 2026-12-25 — [Claude Code] /개발완료(작업방 713c1fe8): 휴대폰 POS 업무 창 — «프린터 미지정» 표시가 안내를 덮던 것·화면 키보드 양끝 잘림 고침 (`docs/STORE_TASKS_DESIGN.md` §17 끝 · 개발서버만)
+
+> **이전:** 2026-12-24 — [Claude Code] /개발완료(작업방 b696fe27): 업무 추가·여러 매장에 보내기 창의 빈칸·실패 안내가 화면 밖에 뜨던 것 고침 (`docs/STORE_TASKS_DESIGN.md` §17 끝 · 개발서버만)
 
 > **이전:** 2026-12-24 — [Claude Code] /개발완료(작업방 47f4a42a): 휴대폰 업무 목록에서 학습 미션 줄이 깨지던 것 고침 (`docs/STORE_TASKS_DESIGN.md` §17 끝 · 개발서버만)
 

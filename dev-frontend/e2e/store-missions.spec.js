@@ -252,3 +252,29 @@ test('POS 서랍 «업무 추가» — 안내가 화면 안에 보임', async ({
   await page.getByRole('button', { name: 'Save', exact: true }).click(); await seen(page, words('en').form.needTitle, 'note-pos');
   expect(errors).toEqual([]);
 });
+
+// 휴대폰 POS — «프린터 미지정» 표시가 안내를 덮고, 화면 키보드 양끝(1·q·0·p)이 화면 밖이던 것(2026-12-24 AI 테스트)
+for (const [lng, width, height] of [['ko', 390, 844], ['en', 360, 740], ['ms', 320, 640], ['zh', 768, 1024]]) {
+  test(`휴대폰 POS «업무 추가» — 안내·화면 키보드가 가리거나 잘리지 않음 — ${lng} ${width}px`, async ({ page }) => {
+    test.setTimeout(90000);
+    const w = words(lng); const at = `${lng}-${width}`;
+    await page.setViewportSize({ width, height });
+    const errors = await login(page, who.ra, 'Restaurant Admin', lng);
+    await page.goto('/restaurant/38/pos-terminal', { waitUntil: 'domcontentloaded' });
+    await page.getByTestId('pos-task-button').or(page.getByTestId('pos-task-strip').getByRole('button').first()).first().click({ timeout: 40000 });
+    await page.getByTestId('pos-task-drawer').getByRole('button', { name: w.newTask }).click();
+    const pill = page.getByTestId('printer-gap-banner'); await expect(pill).toBeVisible({ timeout: 20000 });   // 표시가 없으면 이 검사는 뜻이 없다
+    const save = page.getByRole('button', { name: w.save, exact: true });
+    await save.click(); await seen(page, w.form.needTitle, `pos-note-top-${at}`);
+    for (const k of ['1', '0', 'q', 'p', 'a', 'l', '⇧']) {
+      const key = page.getByRole('button', { name: k, exact: true }); const b = await key.boundingBox();
+      expect(b.x, `${k} ${JSON.stringify(b)}`).toBeGreaterThanOrEqual(0); expect(b.x + b.width, `${k} ${JSON.stringify(b)}`).toBeLessThanOrEqual(width);
+      expect(await key.evaluate((el) => el.scrollWidth <= el.clientWidth), `${k} 글자가 칸 안`).toBe(true);
+    }
+    for (const k of ['q', 'p', '1', '0']) await page.getByRole('button', { name: k, exact: true }).click();
+    await expect(page.locator('#task-title')).toHaveValue('qp10');
+    await page.locator('#task-who').selectOption('each'); await refuse(page); await toEnd(page);
+    await save.click(); await seen(page, 'Refused by the check', `pos-note-end-${at}`); await toEnd(page); await seen(page, 'Refused by the check', `pos-note-end2-${at}`);
+    expect(errors).toEqual([]);
+  });
+}
