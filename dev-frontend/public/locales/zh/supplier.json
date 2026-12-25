@@ -279,7 +279,21 @@
       "stockShortNote": "{{count}} 项库存不足——发货后库存将为负",
       "carrierSelect": "— 选择承运商或输入自定义名称 —",
       "save": "保存",
-      "afterNote": "订单将进入«待买家确认»。买家 3 天内未确认则自动完成。"
+      "afterNote": "订单将进入«待买家确认»。买家 3 天内未确认则自动完成。",
+      "less": "减少",
+      "more": "增加",
+      "qtyNow": "本次送达数量",
+      "nothing": "本次没有送达任何商品。如需全部稍后发送，请关闭此窗口；如无法供应，请取消订单。",
+      "paidStays": "此订单已付款，剩余商品将保留在此订单中。",
+      "restTitle": "剩余商品如何处理？",
+      "later": "稍后发送",
+      "laterNote": "作为关联订单 {{number}} 继续",
+      "expectedDate": "新的送达日期（可选）",
+      "drop": "无法供应",
+      "dropNote": "从此订单及金额中移除",
+      "dropReason": "原因（买家可见）",
+      "dropReasonPlaceholder": "如：缺货至下月",
+      "splitDone": "已送达。剩余商品在订单 {{number}} 中继续。"
     },
     "reject": {
       "title": "拒绝订单",

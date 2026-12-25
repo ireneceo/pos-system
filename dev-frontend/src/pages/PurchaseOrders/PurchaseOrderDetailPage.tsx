@@ -11,9 +11,9 @@ import {
 } from '../../components/UI';
 import { ThemedButton } from '../../components/Theme/ThemedButton';
 import ReceivePayModal, { ReceivePayMode } from '../../components/PurchaseOrders/ReceivePayModal';
+import ReceiveQuantitiesModal from '../../components/PurchaseOrders/ReceiveQuantitiesModal';
 import EditPoItemsModal from '../../components/PurchaseOrders/EditPoItemsModal';
 import ConfirmModal from '../../components/ConfirmModal';
-import DateField from '../../components/Common/DateField';
 import { getAuthToken } from '../../utils/auth';
 import { formatQuantity, qtyStepForUnit, lineQtyText, inactiveSellerProductText, brandStockShortText } from '../../utils/unitConversion';
 import { sharePoViaWhatsApp, sharePoViaEmail, isRealSupplierSku, poItemName, poShareText } from '../../utils/poShare';
@@ -21,6 +21,7 @@ import { shareTextViaApps, AppShareResult } from '../../utils/appShare';
 import { returnShareText, shareReturnViaWhatsApp, shareReturnViaEmail, printReturnSheet } from '../../utils/returnShare';
 import { formatDate, formatDateTime } from '../../utils/timezone';
 import DeliveryTimeline from '../../components/Inventory/DeliveryTimeline';
+import SplitOrderTag, { SplitOrderRef } from '../../components/PurchaseOrders/SplitOrderTag';
 import { renderIframeToPdf } from '../../utils/invoicePdf';
 import { useAuth } from '../../contexts/AuthContext';
 import { isOwnerRole, withOwnerPoScope } from '../../utils/ownerPoScope';
@@ -96,8 +97,6 @@ type POStatus = 'draft' | 'pending_approval' | 'submitted' | 'confirmed' | 'ship
 // draft·pending_approval 은 제외 — 승인 우회 방지.
 const RECEIVABLE_STATUSES: POStatus[] = ['submitted', 'confirmed', 'shipped', 'in_transit', 'delivered', 'partial_received'];
 
-// Sprint 7: discrepancy reasons
-type DiscrepancyReason = null | 'short' | 'damaged' | 'wrong_item' | 'pending';
 
 interface POItem {
   id: number;
@@ -164,30 +163,10 @@ interface PODetail {
   can_amend?: boolean;
   amend_blocked?: string | null;
   tracking_number?: string | null;
+  /** 일부 배송으로 이어진 주문 (2026-12-25 · 서버 services/poSplit) */
+  split_root?: SplitOrderRef | null;
+  split_children?: SplitOrderRef[] | null;
   items: POItem[];
-}
-
-// Sprint 7: split — 한 line이 여러 운명으로 나뉠 수 있음
-interface ReceiveSplit {
-  uid: string;                // local-only id for React key
-  quantity: number;
-  reason: DiscrepancyReason;
-  batch_no: string;
-  expiry_date: string;
-  unit_cost: number;
-  discrepancy_note: string;
-}
-
-interface ReceiveLine {
-  item_id: number;
-  ingredient_name: string;
-  seller_product_name?: string | null;
-  ordered: number;
-  alreadyReceived: number;
-  remaining: number;
-  unit?: string;
-  defaultUnitCost: number;
-  splits: ReceiveSplit[];
 }
 
 const Subtitle = styled.div`
@@ -334,142 +313,6 @@ const ErrorBox = styled.div`
   margin-top: 12px;
 `;
 
-const ReceiveRow = styled.div`
-  display: grid;
-  grid-template-columns: 1.4fr 80px 80px 100px 110px 100px 110px;
-  gap: 8px;
-  padding: 10px 0;
-  align-items: center;
-  border-bottom: 1px solid #F1F4F8;
-  font-size: 13px;
-
-  &.header {
-    font-size: 11px;
-    font-weight: 600;
-    color: #4B5563;
-    text-transform: uppercase;
-  }
-
-  @media (max-width: 768px) {
-    grid-template-columns: 1fr;
-    border-bottom: 1px dashed #C7CED6;
-    padding: 12px 0;
-  }
-`;
-
-// Sprint 7: Receive line container with splits
-const ReceiveLineCard = styled.div`
-  border: 1px solid #C7CED6;
-  border-radius: 12px;
-  padding: 14px 16px;
-  margin-bottom: 12px;
-  background: #FCFCFD;
-
-  .line-head {
-    display: flex; justify-content: space-between; align-items: baseline;
-    margin-bottom: 12px;
-    .name { font-weight: 600; color: #0A2540; font-size: 14px; }
-    .stat { font-size: 12px; color: #4B5563; }
-  }
-
-  .splits-stack { display: flex; flex-direction: column; gap: 8px; }
-
-  .add-split {
-    margin-top: 10px;
-    background: none;
-    border: 1px dashed #635BFF;
-    color: #635BFF;
-    padding: 8px 14px;
-    border-radius: 8px;
-    cursor: pointer;
-    font-size: 13px;
-    font-weight: 600;
-    transition: background 0.15s;
-    &:hover { background: rgba(99,91,255,0.06); }
-  }
-
-  .summary {
-    margin-top: 10px;
-    font-size: 12px;
-    color: #4B5563;
-    .ok { color: #15803D; font-weight: 600; }
-    .warn { color: #DC2626; font-weight: 600; }
-  }
-`;
-
-const SplitRow = styled.div<{ $reason: DiscrepancyReason }>`
-  display: grid;
-  grid-template-columns: 200px 90px 1fr auto;
-  gap: 8px;
-  align-items: start;
-  padding: 10px;
-  border-radius: 10px;
-  background: ${p => {
-    if (p.$reason === 'damaged' || p.$reason === 'wrong_item') return '#FEF3F2';
-    if (p.$reason === 'short' || p.$reason === 'pending') return '#FFFBEB';
-    return '#F0EFFF';
-  }};
-  border: 1px solid ${p => {
-    if (p.$reason === 'damaged' || p.$reason === 'wrong_item') return '#FECACA';
-    if (p.$reason === 'short' || p.$reason === 'pending') return '#FDE68A';
-    return '#E0DEFF';
-  }};
-
-  @media (max-width: 768px) {
-    grid-template-columns: 1fr;
-  }
-`;
-
-const Segmented = styled.div`
-  display: inline-flex;
-  background: white;
-  border: 1px solid #C7CED6;
-  border-radius: 8px;
-  overflow: hidden;
-  font-size: 12px;
-  width: 200px;
-
-  button {
-    padding: 7px 8px;
-    background: none;
-    border: none;
-    cursor: pointer;
-    color: #4B5563;
-    font-weight: 600;
-    flex: 1;
-    transition: all 0.15s;
-    border-right: 1px solid #C7CED6;
-    &:last-child { border-right: none; }
-    &.active { background: #635BFF; color: white; }
-    &:hover:not(.active) { background: #F1F4F8; }
-  }
-`;
-
-const SmallInput = styled.input`
-  width: 100%;
-  padding: 7px 10px;
-  border: 1px solid #6B7280;
-  border-radius: 6px;
-  font-size: 13px;
-  &:focus { outline: none; border-color: #635BFF; box-shadow: 0 0 0 3px rgba(99,91,255,0.1); }
-`;
-
-const RemoveSplitBtn = styled.button`
-  background: none; border: none; cursor: pointer;
-  color: #6B7280; font-size: 18px; padding: 4px 8px;
-  &:hover { color: #DC2626; }
-`;
-
-const AutoReturnHint = styled.div`
-  margin-top: 6px;
-  padding: 6px 10px;
-  background: rgba(220, 38, 38, 0.08);
-  color: #991B1B;
-  border-radius: 6px;
-  font-size: 11px;
-  font-weight: 500;
-`;
-
 const TotalsBox = styled.div`
   display: flex;
   flex-direction: column;
@@ -552,9 +395,6 @@ const PurchaseOrderDetailPage: React.FC<PurchaseOrderDetailPageProps> = ({ embed
 
   const [trackingOpen, setTrackingOpen] = useState(false);
   const [receiveOpen, setReceiveOpen] = useState(false);
-  const [receiveLines, setReceiveLines] = useState<ReceiveLine[]>([]);
-  const [receiveError, setReceiveError] = useState<string | null>(null);
-  const [receiveSubmitting, setReceiveSubmitting] = useState(false);
 
   const [cancelOpen, setCancelOpen] = useState(false);
   const [editItemsOpen, setEditItemsOpen] = useState(false);
@@ -862,140 +702,6 @@ const PurchaseOrderDetailPage: React.FC<PurchaseOrderDetailPageProps> = ({ embed
     }
   };
 
-  // Sprint 7: Receive — splits-based UI
-  const newSplitId = () => `split-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-
-  const openReceive = () => {
-    if (!detail) return;
-    setReceiveError(null);
-    setReceiveLines(detail.items.map(it => {
-      const ordered = Number(it.quantity_ordered);
-      const already = Number(it.quantity_received);
-      const defaultUnitCost = Number(it.unit_price) || 0;
-      return {
-        item_id: it.id,
-        ingredient_name: it.ingredient_name,
-        seller_product_name: it.seller_product_name ?? null,
-        ordered,
-        alreadyReceived: already,
-        remaining: Math.max(0, ordered - already),
-        unit: it.ingredient_unit,
-        defaultUnitCost,
-        splits: [{
-          uid: newSplitId(),
-          quantity: 0,
-          reason: null,
-          batch_no: '',
-          expiry_date: '',
-          unit_cost: defaultUnitCost,
-          discrepancy_note: ''
-        }]
-      };
-    }));
-    setReceiveOpen(true);
-  };
-
-  const updateSplit = (itemId: number, splitUid: string, patch: Partial<ReceiveSplit>) => {
-    setReceiveLines(prev => prev.map(l =>
-      l.item_id === itemId
-        ? { ...l, splits: l.splits.map(s => s.uid === splitUid ? { ...s, ...patch } : s) }
-        : l
-    ));
-  };
-
-  const addSplit = (itemId: number, reason: DiscrepancyReason = 'damaged') => {
-    setReceiveLines(prev => prev.map(l =>
-      l.item_id === itemId
-        ? {
-          ...l,
-          splits: [...l.splits, {
-            uid: newSplitId(),
-            quantity: 0,
-            reason,
-            batch_no: '',
-            expiry_date: '',
-            unit_cost: l.defaultUnitCost,
-            discrepancy_note: ''
-          }]
-        }
-        : l
-    ));
-  };
-
-  const removeSplit = (itemId: number, splitUid: string) => {
-    setReceiveLines(prev => prev.map(l =>
-      l.item_id === itemId
-        ? { ...l, splits: l.splits.filter(s => s.uid !== splitUid) }
-        : l
-    ));
-  };
-
-  const handleReceive = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!detail || receiveSubmitting) return;
-    setReceiveError(null);
-
-    // Sprint 7: filter lines that have at least one non-zero split
-    const itemsToSend = receiveLines
-      .map(l => ({
-        item_id: l.item_id,
-        line: l,
-        validSplits: l.splits.filter(s => Number(s.quantity) > 0)
-      }))
-      .filter(x => x.validSplits.length > 0);
-
-    if (itemsToSend.length === 0) {
-      setReceiveError(t('receive.noChanges') as string);
-      return;
-    }
-
-    // Per-line validation: Σ split.quantity ≤ remaining
-    for (const x of itemsToSend) {
-      const total = x.validSplits.reduce((s, sp) => s + Number(sp.quantity), 0);
-      if (total > x.line.remaining + 0.001) {
-        setReceiveError(t('receive.exceedsRemaining') as string);
-        return;
-      }
-    }
-
-    setReceiveSubmitting(true);
-    try {
-      const token = getAuthToken();
-      const res = await fetch(`/api/purchase-orders/${detail.id}/receive`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          items: itemsToSend.map(x => ({
-            item_id: x.item_id,
-            splits: x.validSplits.map(s => ({
-              quantity: Number(s.quantity),
-              reason: s.reason || null,
-              unit_cost: s.reason === null ? Number(s.unit_cost) : undefined,
-              batch_no: s.reason === null ? (s.batch_no.trim() || null) : undefined,
-              expiry_date: s.reason === null ? (s.expiry_date || null) : undefined,
-              discrepancy_note: s.reason !== null ? (s.discrepancy_note.trim() || null) : undefined
-            }))
-          }))
-        })
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        setReceiveError(data?.message || (t('receive.submitFailed') as string));
-        return;
-      }
-      setReceiveOpen(false);
-      await fetchDetail();
-    } catch (err) {
-      console.error('Failed to receive PO:', err);
-      setReceiveError(t('receive.submitFailed') as string);
-    } finally {
-      setReceiveSubmitting(false);
-    }
-  };
-
   // Cancel
   // 오너 승인취소 — 발주를 «승인 전» 으로 되돌린다. fetchAPI 는 실패 본문을 버리므로 직접 fetch.
   const handleRevokeApproval = async () => {
@@ -1242,7 +948,7 @@ const PurchaseOrderDetailPage: React.FC<PurchaseOrderDetailPageProps> = ({ embed
           </>
         )}
         {RECEIVABLE_STATUSES.includes(s) && (
-          <ThemedButton variant="primary" onClick={openReceive}>
+          <ThemedButton variant="primary" onClick={() => setReceiveOpen(true)}>
             {t('detail.actions.receive')}
           </ThemedButton>
         )}
@@ -1457,12 +1163,17 @@ const PurchaseOrderDetailPage: React.FC<PurchaseOrderDetailPageProps> = ({ embed
                 </div>
               );
             })()}
+            {(detail.split_root || (detail.split_children || []).length > 0) && (
+              <div style={{ background: '#F0EFFF', border: '1px solid #C7D2FE', borderRadius: 8, padding: '8px 16px', marginBottom: 16 }}>
+                <SplitOrderTag order={detail} full onOpen={(r) => navigate(`/pos/purchase-orders/${r.id}`)} />
+              </div>
+            )}
             {/* 판매자가 품목을 고쳤을 때 — 이력(타임라인)에도 남지만, 금액이 바뀐 일이라 상단에서 먼저 알린다.
                 마지막 'amended' 이벤트 기준. 이유는 선택이므로 없으면 문장만 나온다. */}
             {(() => {
               const events = (detail as any).tracking_info?.events;
               if (!Array.isArray(events)) return null;
-              const last = [...events].reverse().find((e: any) => e?.status === 'amended' || e?.status === 'corrected' || e?.store_edit_reverted);
+              const last = [...events].reverse().find((e: any) => e?.status === 'amended' || e?.status === 'corrected' || e?.status === 'closed_with_received' || e?.status === 'split' || e?.store_edit_reverted);
               if (!last) return null;
               const when = last.at ? formatDate(last.at) : '';
               // 매장 수정을 되돌린 기록(2026-11-04 운영 일회성 되돌리기) — 옛 «고침» 박스 대신 «되돌림» 한 줄
@@ -1490,7 +1201,11 @@ const PurchaseOrderDetailPage: React.FC<PurchaseOrderDetailPageProps> = ({ embed
                   padding: '12px 16px', marginBottom: 16, color: '#3730A3', fontSize: 14, lineHeight: 1.6
                 }}>
                   <strong>
-                    {last.status === 'corrected'
+                    {last.status === 'closed_with_received'
+                      ? t('detail.closedWithReceived', 'This order was closed with the quantities actually received')
+                      : last.status === 'split'
+                      ? (last.remainder === 'later' ? t('split.bannerLater') : t('split.bannerDrop'))
+                      : last.status === 'corrected'
                       ? t('detail.correctedBySeller', 'The seller corrected the delivered quantities')
                       : last.by_owner
                       ? t('detail.amendedByOwner', 'The Owner edited this order')
@@ -1522,6 +1237,14 @@ const PurchaseOrderDetailPage: React.FC<PurchaseOrderDetailPageProps> = ({ embed
                         );
                       })}
                     </ul>
+                  )}
+                  {/* 받은 만큼으로 끝냈을 때 — 줄별 모자란 이유 (2026-12-25) */}
+                  {last.status === 'closed_with_received' && Array.isArray(last.shortfalls) && last.shortfalls.length > 0 && (
+                    <div style={{ marginTop: 6, fontSize: 13 }}>
+                      {last.shortfalls.map((s: any, i: number) => (
+                        <div key={i}>{s.name || '-'} — {t('receive.missing', { qty: `${formatQuantity(s.quantity)}${s.unit ? ` ${s.unit}` : ''}` })} · {t(`receive.reason.${s.reason}`)}{s.note ? ` · ${s.note}` : ''}</div>
+                      ))}
+                    </div>
                   )}
                   {typeof last.total_before === 'number' && typeof last.total_after === 'number' && (
                     <div style={{ marginTop: 6, fontSize: 13 }}>
@@ -1901,129 +1624,14 @@ const PurchaseOrderDetailPage: React.FC<PurchaseOrderDetailPageProps> = ({ embed
         />
       )}
 
-      {/* Receive Modal */}
-      <CommonModal
+      {/* 받은 수량 확인 — 목록과 같은 창(2026-12-25 D61) */}
+      <ReceiveQuantitiesModal
+        poId={detail?.id ?? null}
+        open={receiveOpen}
         zIndex={embedded ? 1200 : undefined}
-        isOpen={receiveOpen}
-        onClose={() => !receiveSubmitting && setReceiveOpen(false)}
-        title={t('receive.modalTitle') as string}
-        size="large"
-        footer={
-          <>
-            <ModalButton type="button" onClick={() => setReceiveOpen(false)} disabled={receiveSubmitting}>
-              {t('common.cancel')}
-            </ModalButton>
-            <ModalButton
-              type="submit"
-              form="po-receive-form"
-              variant="primary"
-              disabled={receiveSubmitting}
-            >
-              {receiveSubmitting ? t('receive.submitting') : t('receive.submit')}
-            </ModalButton>
-          </>
-        }
-      >
-        <form id="po-receive-form" onSubmit={handleReceive}>
-          <p style={{ margin: '0 0 16px', color: '#4B5563', fontSize: 13 }}>{t('receive.subtitle')}</p>
-
-          {receiveLines.map(line => {
-            const totalSplit = line.splits.reduce((s, sp) => s + Number(sp.quantity || 0), 0);
-            const overshoot = totalSplit > line.remaining + 0.001;
-            const okQty = line.splits.filter(s => s.reason === null).reduce((s, sp) => s + Number(sp.quantity || 0), 0);
-            const damagedQty = line.splits.filter(s => s.reason === 'damaged' || s.reason === 'wrong_item').reduce((s, sp) => s + Number(sp.quantity || 0), 0);
-            const issueQty = line.splits.filter(s => s.reason === 'short' || s.reason === 'pending').reduce((s, sp) => s + Number(sp.quantity || 0), 0);
-
-            return (
-              <ReceiveLineCard key={line.item_id}>
-                <div className="line-head">
-                  <div className="name">
-                    {/* 입고 줄도 발주 내용이라 공급업체 상품 이름이 앞 (Irene 2026-09-11) · 우리 이름은 괄호로 */}
-                    {poItemName(line).main}
-                    {poItemName(line).sub && (
-                      <span style={{ fontWeight: 400, fontSize: 12, color: '#6B7280', marginLeft: 6 }}>({poItemName(line).sub})</span>
-                    )}
-                    {line.unit && <span style={{ fontWeight: 400, color: '#6B7280', marginLeft: 6 }}>· {line.unit}</span>}
-                  </div>
-                  <div className="stat">
-                    {t('receive.ordered')}: {line.ordered} · {t('receive.alreadyReceived')}: {line.alreadyReceived} · {t('receive.remaining', 'remaining')}: <strong style={{ color: overshoot ? '#DC2626' : '#0A2540' }}>{(line.remaining - totalSplit).toFixed(2)}</strong>
-                  </div>
-                </div>
-
-                <div className="splits-stack">
-                  {line.splits.map((sp, idx) => (
-                    <SplitRow key={sp.uid} $reason={sp.reason}>
-                      <div>
-                        <Segmented role="radiogroup">
-                          <button type="button" className={sp.reason === null ? 'active' : ''} onClick={() => updateSplit(line.item_id, sp.uid, { reason: null })}>{t('receive.normal', 'OK')}</button>
-                          <button type="button" className={sp.reason === 'short' ? 'active' : ''} onClick={() => updateSplit(line.item_id, sp.uid, { reason: 'short' })}>{t('receive.short', 'Short')}</button>
-                          <button type="button" className={sp.reason === 'damaged' ? 'active' : ''} onClick={() => updateSplit(line.item_id, sp.uid, { reason: 'damaged' })}>{t('receive.damaged', 'Damaged')}</button>
-                          <button type="button" className={sp.reason === 'wrong_item' ? 'active' : ''} onClick={() => updateSplit(line.item_id, sp.uid, { reason: 'wrong_item' })}>{t('receive.wrongItem', 'Wrong')}</button>
-                          <button type="button" className={sp.reason === 'pending' ? 'active' : ''} onClick={() => updateSplit(line.item_id, sp.uid, { reason: 'pending' })}>{t('receive.pending', 'Pend')}</button>
-                        </Segmented>
-                      </div>
-
-                      <div>
-                        <SmallInput
-                          type="number" step={qtyStepForUnit(line.unit)} min="0" inputMode="decimal"
-                          placeholder={t('receive.qtyPlaceholder', 'qty') as string}
-                          value={sp.quantity || ''}
-                          onChange={(e) => updateSplit(line.item_id, sp.uid, { quantity: Number(e.target.value) })}
-                        />
-                      </div>
-
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                        {sp.reason === null && (
-                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                            <SmallInput type="text" placeholder={t('receive.batchNo') as string} value={sp.batch_no} onChange={(e) => updateSplit(line.item_id, sp.uid, { batch_no: e.target.value })} style={{ flex: 1, minWidth: 100 }} />
-                            <DateField value={sp.expiry_date} onChange={(v) => updateSplit(line.item_id, sp.uid, { expiry_date: v })} />
-                            <SmallInput type="number" step="0.01" placeholder={t('receive.unitCost') as string} value={sp.unit_cost} onChange={(e) => updateSplit(line.item_id, sp.uid, { unit_cost: Number(e.target.value) })} style={{ width: 90 }} />
-                          </div>
-                        )}
-                        {sp.reason !== null && (
-                          <SmallInput
-                            type="text"
-                            placeholder={t('receive.discrepancyNote', 'Note (optional)') as string}
-                            value={sp.discrepancy_note}
-                            onChange={(e) => updateSplit(line.item_id, sp.uid, { discrepancy_note: e.target.value })}
-                          />
-                        )}
-                        {(sp.reason === 'damaged' || sp.reason === 'wrong_item') && Number(sp.quantity) > 0 && (
-                          <AutoReturnHint>
-                            ✦ {t('receive.autoReturnHint', { qty: Number(sp.quantity), unit: line.unit || '', defaultValue: 'Auto-return will be created for {{qty}} {{unit}}' })}
-                          </AutoReturnHint>
-                        )}
-                      </div>
-
-                      <div>
-                        {line.splits.length > 1 && (
-                          <RemoveSplitBtn type="button" onClick={() => removeSplit(line.item_id, sp.uid)} title={t('receive.removeSplit', 'Remove') as string}>×</RemoveSplitBtn>
-                        )}
-                      </div>
-                    </SplitRow>
-                  ))}
-                </div>
-
-                <button type="button" className="add-split" onClick={() => addSplit(line.item_id, 'damaged')}>
-                  ⊕ {t('receive.reportIssue', 'Report issue with this line')}
-                </button>
-
-                <div className="summary">
-                  <span className={overshoot ? 'warn' : 'ok'}>
-                    {okQty > 0 && t('receive.summaryOk', { n: okQty, defaultValue: '{{n}} OK' })}
-                    {damagedQty > 0 && ` · ${t('receive.summaryDamaged', { n: damagedQty, defaultValue: '{{n}} damaged/wrong' })}`}
-                    {issueQty > 0 && ` · ${t('receive.summaryIssue', { n: issueQty, defaultValue: '{{n}} short/pending' })}`}
-                    {totalSplit === 0 && t('receive.noChanges', 'No quantity entered')}
-                    {overshoot && ` · ${t('receive.exceedsRemaining', 'exceeds remaining')}`}
-                  </span>
-                </div>
-              </ReceiveLineCard>
-            );
-          })}
-
-          {receiveError && <ErrorBox>{receiveError}</ErrorBox>}
-        </form>
-      </CommonModal>
+        onClose={() => setReceiveOpen(false)}
+        onDone={() => { fetchDetail(); }}
+      />
 
       {/* Cancel Modal */}
       <CommonModal

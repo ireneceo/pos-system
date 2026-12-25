@@ -30,6 +30,9 @@ import IncomingOrdersBoard from './IncomingOrdersBoard';
 import SellerReturnModal, { SellerReturnTarget } from './SellerReturnModal';
 import SellerCancelModal, { SellerCancelTarget } from './SellerCancelModal';
 import SellerRefundPanel from './SellerRefundPanel';
+import SellerShipLines, { ShipRest } from './SellerShipLines';
+import { shipPlan, shipQtyOf, shipRequestExtra } from './sellerShipPlan';
+import SplitOrderTag, { SplitOrderRef } from '../../components/PurchaseOrders/SplitOrderTag';
 import { effectiveDeliveryFee, DeliveryTerms } from '../../utils/deliveryFee';
 // 폰 요약 카드(2026-11-30 Fable 설계 .claude/fable-design-20261130-mobile-sales-stock-products.md §3)
 import useIsPhone from '../../hooks/useIsPhone';
@@ -269,6 +272,12 @@ interface IncomingOrderRow {
   refund?: { pending_amount: number; sent_amount: number; confirmed_amount: number; status: 'pending' | 'sent' | 'confirmed' | null; disputed: boolean } | null;
   /** 판매자 주문 취소 가능 여부 — 서버 utils/poAmend.sellerCancelBlock 판정 그대로(2026-11-23) */
   can_cancel?: boolean;
+  /** 일부 배송 때 남은 몫을 이어진 주문으로 뗄 수 있나 — 서버 utils/poAmend.splitBlock 판정 그대로(2026-12-25) */
+  can_split?: boolean;
+  split_blocked?: { code: string; message?: string } | null;
+  split_next_number?: string | null;
+  split_root?: SplitOrderRef | null;
+  split_children?: SplitOrderRef[] | null;
   cancel_blocked?: { code: string; message: string } | null;
   cancelled_reason?: string | null;
   cancelled_at?: string | null;
@@ -656,7 +665,9 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
   const [shipModalRow, setShipModalRow] = useState<IncomingOrderRow | null>(null);
   // 'ship' = 새 발송(POST /ship · 품목 체크) / 'tracking' = 최근 발송의 운송 정보만 고침(PUT /tracking)
   const [shipMode, setShipMode] = useState<'ship' | 'tracking'>('ship');
-  const [shipChecked, setShipChecked] = useState<Set<number>>(new Set());
+  // 줄별 «이번에 보낼 양»(친 글자 · 안 건드린 줄은 전량) · 남은 것 처리 (2026-12-25)
+  const [shipQty, setShipQty] = useState<Record<number, string>>({});
+  const [shipRest, setShipRest] = useState<ShipRest>({ remainder: 'later', expectedDate: '', reason: '' });
   const [rejectModalRow, setRejectModalRow] = useState<IncomingOrderRow | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -775,6 +786,16 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
     } finally {
       setDetailLoading(false);
     }
+  };
+  /** 이어진 주문 열기 — 목록에 없을 수 있어(다른 탭) 그 주문을 읽어 상세로 연다 */
+  const openLinked = async (ref: SplitOrderRef) => {
+    const here = rows.find(r => r.id === ref.id);
+    if (here) { openDetail(here); return; }
+    try {
+      const r = await fetch(`/api/seller-orders/${ref.id}`, { headers: { 'Authorization': `Bearer ${getAuthToken()}` } });
+      const d = await r.json();
+      if (r.ok && d.success) openDetail({ ...d.data, buyer_name: d.data.buyer?.name || null });
+    } catch (err) { console.error('Failed to open linked order:', err); }
   };
   const closeDetail = () => { setDetailRow(null); setDetailFull(null); setDetailReturns([]); setDetailFocus(null); };
   // «Review return»·«Refund» 로 열었으면 그 자리로 굴린다
@@ -1228,11 +1249,16 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
   const shippableItems = (row: IncomingOrderRow | null) =>
     (row?.items || []).filter(it => !it.is_service && !it.shipped_at);
 
+  const shipState = shipPlan(shippableItems(shipModalRow), shipQty);
+  const shipNothing = shipState.nothing;
+  const shipNeedsReason = !!shipModalRow?.can_split && shipState.left.length > 0 && shipRest.remainder === 'drop' && shipRest.reason.trim().length < 3;
+
   const openShipModal = (row: IncomingOrderRow, mode: 'ship' | 'tracking' = 'ship') => {
     setShipModalRow(row);
     setShipMode(mode);
-    // 기본은 남은 줄 전부 체크 — 한 번에 다 보내는 사람은 그냥 확인만 누르면 된다
-    setShipChecked(new Set(shippableItems(row).map(it => it.id)));
+    // 기본은 남은 줄 전량 — 한 번에 다 보내는 사람은 그냥 확인만 누르면 된다
+    setShipQty({});
+    setShipRest({ remainder: 'later', expectedDate: '', reason: '' });
     const ti: any = row.tracking_info || {};
     // 두 번째 발송부터는 새 송장 — 운송사만 이어받고 송장번호·도착일은 비운다
     const nextShipment = mode === 'ship' && !!row.shipped_at;
@@ -1255,14 +1281,13 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
       //   2026-10-08: 상태가 아니라 «무엇을 눌렀나» 로 가른다. 일부만 보낸 주문의 «나머지 보내기» 는 shipped 상태여도 새 발송(POST)이다.
       const isAmend = shipMode === 'tracking';
       const allItems = shippableItems(shipModalRow);
-      if (!isAmend && allItems.length > 0 && shipChecked.size === 0) {
+      if (!isAmend && shipPlan(allItems, shipQty).nothing) {
         setErrorMessage(tNs('orders.ship.selectAtLeastOne', 'Select at least one item'));
         setSubmitting(false);
         return;
       }
-      // 전부 체크면 item_ids 를 안 보낸다 = 남은 줄 전부(서버 하위호환 경로)
-      const partialIds = !isAmend && allItems.length > 0 && shipChecked.size < allItems.length
-        ? Array.from(shipChecked) : undefined;
+      // 전부 보내면 빈 값(옛 요청 그대로) · 남으면 split(나눌 수 있는 주문) 또는 item_ids
+      const extra = isAmend ? {} : shipRequestExtra(allItems, shipQty, !!shipModalRow.can_split, shipRest);
       const url = isAmend
         ? `/api/seller-orders/${shipModalRow.id}/tracking`
         : `/api/seller-orders/${shipModalRow.id}/ship`;
@@ -1278,7 +1303,7 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
             estimated_arrival: estArrival || null,
             notes: shipNotes.trim() || null
           },
-          ...(partialIds ? { item_ids: partialIds } : {})
+          ...extra
         })
       });
       const data = await res.json();
@@ -1287,6 +1312,8 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
         return;
       }
       setShipModalRow(null);
+      const child = data.data?.split?.child;
+      if (child) setReturnNote(tNs('orders.ship.splitDone', 'Delivered. The rest continues on order {{number}}.', { number: child.po_number }));
       refreshAll();
     } catch (err) {
       console.error(err);
@@ -1928,6 +1955,7 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
             timeZone="Asia/Kuala_Lumpur"
             timeAgo={(iso) => timeAgo(iso, tNs)}
             onOpenDetail={(row) => openDetail(row)}
+            onOpenLinked={openLinked}
             onConfirm={(row) => { setConfirmModalRow(row); setErrorMessage(null); }}
             onReject={(row) => { setRejectModalRow(row); setRejectReason(''); setErrorMessage(null); }}
             onShip={(row) => openShipModal(row)}
@@ -2031,6 +2059,7 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
                           <strong>{row.po_number}</strong>
                           {isNew && <NewBadge>NEW</NewBadge>}
                         </div>
+                        <SplitOrderTag order={row} onOpen={openLinked} />
                       </DataTableCell>
                       <DataTableCell data-label={tNs('orders.table.buyer', 'Buyer') as string}>
                         {/* 2026-09-29 Irene 「Buyer가 2열로 나오는게 너무 보기 안좋아. 위아래로」 — 종류 배지 위, 이름 아래 */}
@@ -2227,7 +2256,7 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
               {tNs('orders.ship.cancel', 'Cancel')}
             </ModalButton>
             <ModalButton variant="primary" onClick={handleShip}
-              disabled={submitting || (shipMode === 'ship' && shippableItems(shipModalRow).length > 0 && shipChecked.size === 0)}>
+              disabled={submitting || (shipMode === 'ship' && (shipNothing || shipNeedsReason))}>
               {shipMode === 'tracking' ? tNs('orders.ship.save', 'Save') : tNs('orders.ship.submit', 'Mark delivered')}
             </ModalButton>
           </>
@@ -2235,7 +2264,7 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
       >
         {/* 재고 부족 줄을 보내면 재고가 마이너스로 — 안내만, 막지 않는다(phase2 §5-2 · 현행 출고 규칙) */}
         {shipMode === 'ship' && (() => {
-          const shortN = (shipModalRow?.items || []).filter(it => !it.shipped_at && (it.stock_short_units || 0) > 0 && (shipChecked.size === 0 || shipChecked.has(it.id))).length;
+          const shortN = (shipModalRow?.items || []).filter(it => !it.shipped_at && (it.stock_short_units || 0) > 0 && shipQtyOf(it, shipQty) > (it.stock_available_units ?? 0)).length;
           return shortN > 0 ? (
             <div style={{ marginBottom: 12, padding: '8px 12px', borderRadius: 8, background: '#FFFBEB', border: '1px solid #F59E0B', color: '#92400E', fontSize: 12 }}>
               {tNs('orders.ship.stockShortNote', '{{count}} item(s) short — stock will go negative').replace('{{count}}', String(shortN))}
@@ -2247,50 +2276,22 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
             {tNs('orders.ship.afterNote', 'The order moves to «Awaiting buyer». If the buyer does not confirm within 3 days it completes automatically.')}
           </div>
         )}
-        {/* 품목별 발송 (2026-10-08 · Irene «배송했다 안했다 개별표시») — 보내는 품목에 체크. 기본은 전부 체크.
-            체크를 푼 품목은 «미발송» 으로 남고, 나중에 «나머지 보내기» 로 보낸다. 재고는 체크한 품목만 빠진다. */}
-        {shipMode === 'ship' && (shipModalRow?.items || []).filter(it => !it.is_service).length > 1 && (
-          <FormGroup>
-            <FormLabel>{tNs('orders.ship.itemsLabel', 'Items delivered now')}</FormLabel>
-            <div style={{ border: '1px solid #C7CED6', borderRadius: 8, overflow: 'hidden' }}>
-              {(shipModalRow?.items || []).filter(it => !it.is_service).map(it => {
-                const done = !!it.shipped_at;
-                const checked = done || shipChecked.has(it.id);
-                return (
-                  <label key={it.id} style={{
-                    display: 'flex', alignItems: 'center', gap: 10, padding: '8px 12px',
-                    borderTop: '1px solid #F1F4F8', fontSize: 13,
-                    color: done ? '#9CA3AF' : '#0A2540', cursor: done ? 'default' : 'pointer'
-                  }}>
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      disabled={done}
-                      onChange={(e) => {
-                        const next = new Set(shipChecked);
-                        if (e.target.checked) next.add(it.id); else next.delete(it.id);
-                        setShipChecked(next);
-                      }}
-                      style={{ width: 16, height: 16, accentColor: '#635BFF' }}
-                    />
-                    <span style={{ flex: 1 }}>
-                      {it.seller_product_name || supplierFacingName(it.ingredient?.name || it.description || `#${it.ingredient_id}`)}
-                    </span>
-                    <span style={{ whiteSpace: 'nowrap' }}>
-                      {done
-                        ? `${tNs('orders.detail.shipped', 'Shipped')} ✓ ${formatDate(it.shipped_at)}`
-                        : lineQtyText(it, it.quantity_ordered)}
-                    </span>
-                  </label>
-                );
-              })}
-            </div>
-            {shippableItems(shipModalRow).length > 0 && shipChecked.size < shippableItems(shipModalRow).length && (
-              <div style={{ fontSize: 12, color: '#B45309', marginTop: 6 }}>
-                {tNs('orders.ship.leftForLater', 'Unchecked items stay as not yet delivered — finish them later with «Deliver remaining».')}
-              </div>
-            )}
-          </FormGroup>
+        {/* 품목 · 이번에 보낼 양 · 남은 것 처리 (2026-12-25 일부 배송 나누기) */}
+        {shipMode === 'ship' && (shipModalRow?.items || []).some(it => !it.is_service) && (
+          <SellerShipLines
+            tNs={tNs}
+            items={(shipModalRow?.items || []).filter(it => !it.is_service)}
+            itemName={(it) => it.seller_product_name || supplierFacingName(it.ingredient?.name || it.description || `#${it.ingredient_id}`)}
+            qtyText={(it) => lineQtyText(it, it.quantity_ordered)}
+            canSplit={!!shipModalRow?.can_split}
+            blockedCode={shipModalRow?.split_blocked?.code}
+            nextNumber={shipModalRow?.split_next_number}
+            texts={shipQty}
+            onTexts={setShipQty}
+            rest={shipRest}
+            onRest={setShipRest}
+            disabled={submitting}
+          />
         )}
         <FormGroup>
           <FormLabel>{tNs('orders.ship.carrier', 'Carrier')}</FormLabel>
@@ -2940,6 +2941,12 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
               <div role="status" style={{ padding: '10px 12px', borderRadius: 8, background: '#FFFBEB', border: '1px solid #FCD34D', color: '#92400E', fontSize: 13, lineHeight: 1.5 }}>
                 <strong>{tNs('status.awaitingOwner', 'Awaiting owner approval')}</strong> — {holdLine(detailFull.seller_hold, detailFull.currency)}
                 <div style={{ marginTop: 2 }}>{tNs('orders.hold.banner', "Waiting for the buyer's owner to approve this change. Don't prepare or ship until it is approved.")}</div>
+              </div>
+            )}
+            {/* 일부 배송으로 이어진 주문 (2026-12-25) */}
+            {(detailFull.split_root || (detailFull.split_children || []).length > 0) && (
+              <div style={{ padding: '8px 12px', borderRadius: 8, background: '#F0EFFF', border: '1px solid #C7D2FE' }}>
+                <SplitOrderTag order={detailFull} onOpen={openLinked} full />
               </div>
             )}
             {/* Header summary — 폰은 한 상자(구매자 · 상태 · 합계) */}

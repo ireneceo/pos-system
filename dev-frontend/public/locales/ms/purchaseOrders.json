@@ -69,8 +69,8 @@
     "action": {
       "markReceivedAll": "Terima semua",
       "markReceivedAllTitle": "Semua item tiba — tandakan keseluruhan pesanan diterima",
-      "receivePartial": "Separa",
-      "receivePartialTitle": "Sebahagian item tiada — masukkan kuantiti diterima bagi setiap item",
+      "receivePartial": "Ubah & terima",
+      "receivePartialTitle": "Kuantiti diterima berbeza — ubah di sini",
       "reconcile": "Banding kos",
       "reconciled": "Dibandingkan",
       "diffLines": "Beza",
@@ -365,6 +365,7 @@
       },
       "minQty": "min {{n}}"
     },
+    "closedWithReceived": "Pesanan ini ditutup dengan kuantiti sebenar yang diterima",
     "correctedBySeller": "Penjual membetulkan kuantiti yang dihantar",
     "correctedStockAdjusted": "Stok anda telah diselaraskan mengikut perbezaan.",
     "cancelledBySeller": "Penjual telah membatalkan pesanan ini",
@@ -398,34 +399,46 @@
     }
   },
   "receive": {
-    "modalTitle": "Terima Pesanan",
-    "subtitle": "Rekodkan apa yang tiba dari penghantaran ini",
-    "ingredient": "Bahan",
+    "modalTitle": "Sahkan kuantiti diterima",
+    "subtitle": "Kuantiti pesanan sudah diisi. Ubah hanya item yang diterima berbeza.",
     "ordered": "Dipesan",
-    "alreadyReceived": "Diterima",
-    "receivingNow": "Terima sekarang",
     "batchNo": "No. Batch",
     "expiryDate": "Tamat Tempoh",
-    "unitCost": "Harga Unit",
-    "submit": "Sahkan Penerimaan",
     "submitting": "Menyimpan...",
-    "submitFailed": "Gagal merekod penerimaan.",
-    "noChanges": "Masukkan sekurang-kurangnya satu kuantiti untuk diterima.",
-    "exceedsRemaining": "Kuantiti melebihi baki dipesan.",
-    "remaining": "baki",
-    "normal": "OK",
-    "short": "Kurang",
-    "damaged": "Rosak",
-    "wrongItem": "Salah",
-    "pending": "Tangguh",
-    "qtyPlaceholder": "kuantiti",
-    "discrepancyNote": "Nota (pilihan)",
-    "autoReturnHint": "Pulangan automatik akan dicipta untuk {{qty}} {{unit}}",
-    "removeSplit": "Buang",
-    "reportIssue": "Laporkan isu pada baris ini",
-    "summaryOk": "{{n}} OK",
-    "summaryDamaged": "{{n}} rosak/salah",
-    "summaryIssue": "{{n}} kurang/tangguh"
+    "submitFailed": "Kuantiti diterima tidak dapat disimpan.",
+    "loading": "Memuatkan pesanan...",
+    "loadFailed": "Pesanan tidak dapat dimuatkan.",
+    "alreadyAndLeft": "Diterima {{got}} · baki {{left}}",
+    "lineDone": "Diterima",
+    "decrease": "Kurangkan",
+    "increase": "Tambah",
+    "receivedNow": "Kuantiti diterima",
+    "notReceived": "Tak terima",
+    "details": "Butiran",
+    "overOrder": "Tidak boleh melebihi kuantiti pesanan — masukkan lebihan melalui pelarasan stok.",
+    "missing": "Kurang {{qty}}",
+    "addNote": "Tambah nota",
+    "notePlaceholder": "Nota (pilihan)",
+    "summaryShort": "{{full}} daripada {{total}} item diterima penuh · {{short}} kurang",
+    "summaryAll": "Semua {{total}} item diterima penuh",
+    "restTitle": "Bagaimana dengan item yang kurang?",
+    "restClose": "Tidak akan sampai — tutup pesanan dengan apa yang saya terima",
+    "restOpen": "Sampai kemudian — biarkan pesanan terbuka dan tunggu bakinya",
+    "nothingClose": "Jika tiada apa-apa diterima, batalkan pesanan.",
+    "nothingOpen": "Tiada apa-apa diterima kali ini, jadi tiada yang perlu disahkan — terima apabila sampai. Jika tidak akan sampai, batalkan pesanan.",
+    "confirmAll": "Sahkan semua diterima",
+    "confirmPartial": "Sahkan apa yang diterima",
+    "reason": {
+      "short": "Tidak sampai",
+      "damaged": "Rosak",
+      "wrong_item": "Item salah"
+    },
+    "blocked": {
+      "REGISTERED_SELLER": "Penjual ini menggunakan PurpleHere, jadi pesanan kekal terbuka. Kekurangan direkodkan pada pesanan.",
+      "ALREADY_PAID": "Pesanan ini ada rekod bayaran — batalkan bayaran dahulu, kemudian tutup dengan apa yang diterima.",
+      "ALREADY_RECONCILED": "Invois pembekal untuk pesanan ini sudah disemak, jadi pesanan kekal terbuka.",
+      "HAS_INVOICE": "Pesanan ini sudah ada invois, jadi pesanan kekal terbuka."
+    }
   },
   "cancel": {
     "modalTitle": "Batalkan Pesanan Belian",
@@ -1386,5 +1399,14 @@
       "missing_file": "Fail tiada"
     },
     "noAccess": "Hanya pentadbir restoran dan pemilik boleh melihat halaman ini."
+  },
+  "split": {
+    "expected": "Dijangka {{date}}",
+    "noDate": "Tarikh akan disahkan",
+    "count": "{{count}} pesanan berkaitan",
+    "partOf": "Item baki pesanan ini",
+    "rest": "Item baki",
+    "bannerLater": "Penjual menghantar sebahagian pesanan ini — bakinya diteruskan dalam pesanan berkaitan",
+    "bannerDrop": "Penjual tidak dapat membekalkan sebahagian item"
   }
 }

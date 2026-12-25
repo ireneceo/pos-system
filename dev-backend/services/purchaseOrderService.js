@@ -428,14 +428,15 @@ async function createTradeInvoice(po) {
 // 멱등: `trade_invoice_id` 가 이미 있으면 기존 것을 돌려준다(확정 때 낸 청구서는 수령 때 다시 안 생긴다).
 // 비차단: 발행 실패가 응답을 막지 않는다(상태 변경은 이미 커밋됐다).
 function issueTradeInvoiceAfterCommit(po, { when = 'received' } = {}) {
-  if (!po || po.status !== when) return;
-  setImmediate(async () => {
+  if (!po || po.status !== when) return Promise.resolve();
+  return new Promise((done) => setImmediate(async () => {   // 기다릴 필요 없다 — 두 장을 잇달아 낼 때만(seller-orders 나누기) 순서를 세운다
     try {
       await createTradeInvoice(po);
     } catch (e) {
       console.error('[trade-invoice] 자동 발행 실패:', po.po_number, e.message);
     }
-  });
+    done();
+  }));
 }
 
 /**

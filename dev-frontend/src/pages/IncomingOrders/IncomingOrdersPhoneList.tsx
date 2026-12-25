@@ -17,6 +17,7 @@ import MobileListCard, {
 } from '../../components/UI/MobileListCard';
 import OverflowMenu from '../../components/UI/OverflowMenu';
 import { ThemedButton } from '../../components/Theme/ThemedButton';
+import SplitOrderTag, { SplitLinks } from '../../components/PurchaseOrders/SplitOrderTag';
 import { DataTableEmpty } from '../../components/UI';
 import {
   sellerOrderActions, sellerOrderAlerts, sellerOrderAccent,
@@ -25,7 +26,7 @@ import {
 
 type TNs = (key: string, fallback?: string, vars?: Record<string, string | number>) => string;
 
-export interface PhoneOrderRow {
+export interface PhoneOrderRow extends SplitLinks {
   id: number;
   po_number: string;
   status: string;
@@ -201,6 +202,7 @@ const IncomingOrdersPhoneList: React.FC<Props> = ({
             <MobileCardMeta>
               {row.po_number} · {items.length} {tNs('orders.table.itemsUnit', 'items')} · {timeAgo(row.ordered_at || row.created_at)}
             </MobileCardMeta>
+            <SplitOrderTag order={row} />
             <MobileCardTags style={{ flexWrap: 'nowrap', overflow: 'hidden' }}>
               <MobileTag $tone={statusTone(row)} style={{ flexShrink: 0 }}>{statusLabel(row)}</MobileTag>
               <MobileTag $tone={paymentTone(row)} style={{ flexShrink: 0 }}>{paymentLabel(row)}</MobileTag>

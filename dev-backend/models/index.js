@@ -906,6 +906,8 @@ Ingredient.hasMany(IngredientSellerProduct, { foreignKey: 'ingredient_id', as: '
 PurchaseOrder.hasMany(PurchaseOrderItem, { foreignKey: 'purchase_order_id', as: 'items' });
 PurchaseOrderItem.belongsTo(PurchaseOrder, { foreignKey: 'purchase_order_id', as: 'order' });
 PurchaseOrder.belongsTo(SupplierContract, { foreignKey: 'contract_id', as: 'contract' });
+PurchaseOrder.belongsTo(PurchaseOrder, { foreignKey: 'split_root_po_id', as: 'splitRoot', constraints: false });
+PurchaseOrder.hasMany(PurchaseOrder, { foreignKey: 'split_root_po_id', as: 'splitChildren', constraints: false });
 PurchaseOrder.belongsTo(User, { foreignKey: 'created_by_user_id', as: 'createdBy' });
 PurchaseOrderItem.belongsTo(Ingredient, { foreignKey: 'ingredient_id', as: 'ingredient' });
 PurchaseOrderItem.belongsTo(IngredientSellerProduct, { foreignKey: 'ingredient_seller_product_id', as: 'sellerSource' });

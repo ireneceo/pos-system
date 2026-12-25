@@ -332,6 +332,50 @@ function sellerCorrectionBlock(po, lines, invoice) {
   return null;
 }
 
+/**
+ * 구매자 «받은 만큼으로 끝내기»(POST /purchase-orders/:id/receive · remainder:'close')를 막는 조건 — 첫 번째 걸리는 것 하나.
+ *   (2026-12-25 Fable 설계 .claude/fable-design-20261225-po-receive-different-qty.md §3-2)
+ * ⚠ 상세·목록의 can_close_short/close_short_blocked 와 POST 거부가 **이 함수 하나**를 부른다.
+ * 주문 금액을 구매자 혼자 낮추는 일이라 상대방 계정이 없는 외부 공급업체 발주만 — 계정 있는 판매자는 판매자 정정(correct-delivery) 길.
+ * @param isExternal utils/sellerNames.isExternalSeller 판정값
+ * @param targets    Map<item_id, 끝낸 뒤 받은 양> — 줄 검사(POST 때만). 없으면 주문 단위 조건만 본다
+ * @param returns    이 발주의 반품 행들(targets 와 같이)
+ * @returns {null | {code:string, message:string, http:number}}
+ */
+function buyerCloseShortBlock(po, lines, { isExternal, targets = null, returns = [] } = {}) {
+  const { RECEIVABLE_STATUSES } = require('./poStatuses');
+  if (!RECEIVABLE_STATUSES.includes(po.status)) {
+    return { code: 'BAD_STATUS', http: 400, message: `Cannot receive a ${po.status} purchase order` };
+  }
+  if (!isExternal) {
+    return { code: 'REGISTERED_SELLER', http: 400, message: 'This seller uses the app — keep the order open; the seller corrects the delivered quantities' };
+  }
+  if (po.payment_status !== 'unpaid') {
+    return { code: 'ALREADY_PAID', http: 400, message: 'This order has a payment recorded — reverse the payment first, then close it with what you received' };
+  }
+  if (po.invoice_reconciled_at) {
+    return { code: 'ALREADY_RECONCILED', http: 400, message: 'The supplier invoice for this order is already reconciled' };
+  }
+  if (po.trade_invoice_id) {
+    return { code: 'HAS_INVOICE', http: 400, message: 'This order already has an invoice' };
+  }
+  if (!targets) return null;
+  const rows = lines || [];
+  if (!rows.some(l => (targets.get(Number(l.id)) || 0) > 0)) {
+    return { code: 'NO_LINES', http: 400, message: 'Nothing was received — cancel the order instead' };
+  }
+  for (const l of rows) {
+    const q = targets.get(Number(l.id)) || 0;
+    if (q >= (parseFloat(l.quantity_ordered) || 0)) continue;
+    const mine = returns.filter(r => Number(r.purchase_order_item_id) === Number(l.id));
+    const open = mine.filter(r => ['requested', 'approved'].includes(r.status)).reduce((s, r) => s + (parseFloat(r.quantity) || 0), 0);
+    if (open > q + 0.005 || (q === 0 && mine.length > 0)) {
+      return { code: 'LINE_HAS_RETURNS', http: 400, message: `Returns on this line total ${Math.round(open * 100) / 100} — the quantity cannot go below that` };
+    }
+  }
+  return null;
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // 반품 — 돈 판정 하나 (2026-11-17 · .claude/fable-design-20261117-po-returns-seller-and-deduct.md §2)
 //   구매자 신청 · 판매자 직접 반품 · 승인 · 목록/상세 can_return 이 전부 이 함수를 부른다.
@@ -418,9 +462,44 @@ function sellerCancelBlock(po, invoice, soa, returns) {
   return null;
 }
 
+/**
+ * 일부 배송 때 «남은 몫 떼어 내기»(POST /seller-orders/:id/ship 의 split)를 막는 조건 — 첫 번째 걸리는 것 하나.
+ *   (2026-12-25 Fable 설계 .claude/fable-design-20261225-partial-delivery-split.md §4)
+ * ⚠ 목록·상세 can_split 과 POST 거부가 **이 함수 하나**를 부른다. 막힌 주문은 옛 길(같은 주문에 남겨 두고 나중에 보냄)로 간다.
+ * 결제된 주문은 돈이 주문 전체로 치러졌으니 나누지 않는다. 직영 정산(INTERNAL)은 돈이 오간 적이 없어 통과.
+ * @param goods 배송 대상 줄(서비스 줄 뺀 것)
+ */
+function splitBlock(po, goods, invoice, soa) {
+  if (po.shipped_at || po.status === 'delivered') {
+    return { code: 'ALREADY_SHIPPED', http: 409, message: 'Already shipped' };
+  }
+  if (po.status !== 'confirmed') {
+    return { code: 'BAD_STATUS', http: 400, message: `Cannot split an order in status '${po.status}'` };
+  }
+  if (!(goods || []).some(l => !l.shipped_at)) {
+    return { code: 'NOTHING_TO_SHIP', http: 400, message: 'This order has nothing to deliver' };
+  }
+  if (po.invoice_reconciled_at) {
+    return { code: 'ALREADY_RECONCILED', http: 400, message: 'The supplier invoice for this order is already reconciled' };
+  }
+  if (isInternalSettlement(po, invoice)) return null;
+  if (po.payment_status !== 'unpaid') {
+    return { code: 'ALREADY_PAID', http: 400, message: 'This order is already paid — remaining items stay on this order' };
+  }
+  if (invoice && (['paid', 'payment_submitted', 'cancelled'].includes(invoice.status) || Number(invoice.paid_amount) > 0)) {
+    return { code: 'INVOICE_LOCKED', http: 409, message: 'The invoice for this order is already paid or submitted — remaining items stay on this order' };
+  }
+  if (soa && ['paid', 'payment_submitted'].includes(soa.status)) {
+    return { code: 'SOA_LOCKED', http: 409, message: 'The statement that contains this invoice is already paid or submitted' };
+  }
+  return null;
+}
+
 module.exports = {
+  splitBlock,
   CORRECTABLE_STATUSES,
   sellerCorrectionBlock,
+  buyerCloseShortBlock,
   RETURNABLE_STATUSES,
   returnMoneyBlock,
   returnSettlement,

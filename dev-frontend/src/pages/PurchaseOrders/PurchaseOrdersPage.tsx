@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import SplitOrderTag, { SplitOrderRef } from '../../components/PurchaseOrders/SplitOrderTag';
 import { formatCurrency } from '../../utils/currency';
 import styled from 'styled-components';
 import { useTranslation } from 'react-i18next';
@@ -23,6 +24,7 @@ import { Modal as CommonModal } from '../../components/UI/Modal';
 import { Button } from '../../components/UI/Button';
 import { getErrorMessage } from '../../utils/apiError';
 import ReceivePayModal, { ReceivePayMode } from '../../components/PurchaseOrders/ReceivePayModal';
+import ReceiveQuantitiesModal from '../../components/PurchaseOrders/ReceiveQuantitiesModal';
 import OwnerPoTabs from '../../components/PurchaseOrders/OwnerPoTabs';
 import ConfirmDialog from '../../components/Common/ConfirmDialog';
 import PoFileManageModal from '../../components/PurchaseOrders/PoFileManageModal';
@@ -258,6 +260,8 @@ interface POListRow {
   seller_name?: string | null;
   auto_receive_at?: string | null;
   status: POStatus;
+  split_root?: SplitOrderRef | null;   // 일부 배송으로 이어진 주문(2026-12-25)
+  split_children?: SplitOrderRef[] | null;
   schedule_id?: number | null;   // 정기 발주에서 만든 발주(2026-10-22 recurring-po)
   item_count?: number;
   total_quantity?: number;
@@ -362,6 +366,8 @@ const PurchaseOrdersPage: React.FC = () => {
   // 결제·되돌리기 모달 (2026-09-10 Fable B1) — 발주 상세·staging 이 쓰던 모달을 목록 행에서도 연다.
   // 백엔드는 그대로다. 목록에서 바로 결제하지 못해 상세로 들어갔다 나오던 왕복을 없앤다.
   const [payModal, setPayModal] = useState<{ mode: ReceivePayMode; row: PurchaseOrderRow } | null>(null);
+  // «수량 고쳐 받기» — 상세와 같은 창 (2026-12-25 D61)
+  const [receivePoId, setReceivePoId] = useState<number | null>(null);
   // 개인금액 미정산만 보기 (2026-09-18) — 서버에 새 조회를 만들지 않고 받은 목록을 거른다.
   const [owedOnly, setOwedOnly] = useState(false);
   // 오너 «승인 완료만» (2026-10-22 Fable 설계 owner-po-approval-revoke) — 승인 화면 «승인 완료» 탭이 ?approved=1 로 연다.
@@ -908,6 +914,7 @@ const PurchaseOrdersPage: React.FC = () => {
                       {row.created_by_name && (
                         <div style={{ fontSize: 12, color: '#4B5563', marginTop: 2 }}>{t('list.createdBy', { defaultValue: 'by {{name}}', name: row.created_by_name })}</div>
                       )}
+                      <SplitOrderTag order={row} onOpen={(r) => setSelectedPoId(r.id)} />
                     </DataTableCell>
                     <DataTableCell data-label={t('list.table.seller') as string}>
                       {row.seller_name || '-'}
@@ -1015,7 +1022,7 @@ const PurchaseOrdersPage: React.FC = () => {
                             부분 입고는 원래 지원된다(상세 화면에서 품목별 수량·부족 사유 입력, status partial_received).
                             그런데 목록에는 전량 처리 버튼 하나뿐이라 **그 길이 있다는 걸 알 수 없었다.**
                             → ①버튼 이름을 "전량 입고"로 바꿔 전부 왔을 때만 쓰는 것임을 드러내고
-                              ②옆에 "부분 입고"를 두어 상세(품목별 처리)로 보낸다. */}
+                              ②옆에 "수량 고쳐 받기"를 두어 그 자리에서 받은 수량 창을 연다(2026-12-25 D61). */}
                         {canMarkReceived && (
                           <>
                             <ThemedButton
@@ -1029,10 +1036,10 @@ const PurchaseOrdersPage: React.FC = () => {
                             <ThemedButton
                               size="small"
                               variant="outline"
-                              onClick={() => navigate(`/pos/purchase-orders/${row.id}`)}
-                              title={t('list.action.receivePartialTitle', 'Some items missing — enter received quantity per item') as string}
+                              onClick={() => setReceivePoId(row.id)}
+                              title={t('list.action.receivePartialTitle', 'Received a different quantity — adjust it here') as string}
                             >
-                              {t('list.action.receivePartial', 'Partial')}
+                              {t('list.action.receivePartial', 'Adjust & receive')}
                             </ThemedButton>
                           </>
                         )}
@@ -1326,6 +1333,13 @@ const PurchaseOrdersPage: React.FC = () => {
           </Button>
         </div>
       </CommonModal>
+
+      <ReceiveQuantitiesModal
+        poId={receivePoId}
+        open={receivePoId !== null}
+        onClose={() => setReceivePoId(null)}
+        onDone={() => { fetchList(); }}
+      />
 
       <ReceivePayModal
         open={!!payModal}

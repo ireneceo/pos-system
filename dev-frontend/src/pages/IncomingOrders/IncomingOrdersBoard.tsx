@@ -13,6 +13,7 @@ import { lineQtyText } from '../../utils/unitConversion';
 import { supplierFacingName } from '../../utils/poShare';
 import { BOARD_COLUMNS, BoardColumn, boardColumnOf, lineCounts } from './boardColumn';
 import useIsPhone from '../../hooks/useIsPhone';
+import SplitOrderTag, { SplitOrderRef } from '../../components/PurchaseOrders/SplitOrderTag';
 import { MobileTag } from '../../components/UI/MobileListCard';
 import { MobilePill } from '../../components/UI/MobileControls';
 import { sellerOrderAlerts } from './sellerOrderActions';
@@ -45,6 +46,8 @@ export interface BoardOrder {
   unshipped_count?: number;
   unprepared_count?: number;
   items?: BoardItem[];
+  split_root?: SplitOrderRef | null;
+  split_children?: SplitOrderRef[] | null;
   notes?: string | null;
   ordered_at?: string | null;
   created_at?: string | null;
@@ -62,6 +65,8 @@ interface Props {
   timeZone: string;
   timeAgo: (iso: string | null | undefined) => string;
   onOpenDetail: (row: any) => void;
+  /** 이어진 주문으로 가기 (2026-12-25) */
+  onOpenLinked: (ref: SplitOrderRef) => void;
   onConfirm: (row: any) => void;
   onReject: (row: any) => void;
   onShip: (row: any) => void;
@@ -86,7 +91,7 @@ const COLUMN_FALLBACK: Record<BoardColumn, string> = {
 
 const IncomingOrdersBoard: React.FC<Props> = ({
   tNs, reloadKey, search, newPoIds, timeZone, timeAgo,
-  onOpenDetail, onConfirm, onReject, onShip, onEditTracking, onDeliver, onComplete, onChanged,
+  onOpenDetail, onOpenLinked, onConfirm, onReject, onShip, onEditTracking, onDeliver, onComplete, onChanged,
 }) => {
   const [orders, setOrders] = useState<BoardOrder[]>([]);
   const [loading, setLoading] = useState(true);
@@ -239,6 +244,7 @@ const IncomingOrdersBoard: React.FC<Props> = ({
           onKeyDown={(e) => { if (e.key === 'Enter') onOpenDetail(o); }}>
           <div>
             <PoNo>{o.po_number}</PoNo>
+            <SplitOrderTag order={o} onOpen={onOpenLinked} />
             <Buyer>{o.buyer_name || '—'}</Buyer>
           </div>
           <Ago>{timeAgo(o.ordered_at || o.created_at)}</Ago>

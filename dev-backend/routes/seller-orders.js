@@ -190,6 +190,8 @@ async function sellerNameOf(po) {
  */
 const { attachAutoReceiveAt } = require('../services/poAutoReceiveService');
 
+const poSplitLinks = (objs) => require('../services/poSplit').attachSplitLinks(objs, { withSeller: true });
+
 async function attachShipmentState(obj) {
   const { serviceLineIdsOf } = require('../utils/orderFulfillment');
   const svc = await serviceLineIdsOf(sequelize, obj.id);
@@ -306,6 +308,8 @@ router.get('/', async (req, res) => {
     // 출고 뒤 수량 정정 가능 여부 — 판정 = utils/poAmend.sellerCorrectionBlock(POST 와 같은 함수 · 2026-11-07)
     try { await attachCorrectionState(data); } catch (e) { console.error('[correct-state] attach failed:', e.message); }
     try { await require('../services/poReturnDeduction').attachReturnState(data); } catch (e) { console.error('[return-state] attach failed:', e.message); }
+    // 이어진 주문·나눌 수 있는지(can_split) — 판정 = utils/poAmend.splitBlock(POST 와 같은 함수 · 2026-12-25)
+    try { await poSplitLinks(data); } catch (e) { console.error('[split-links] attach failed:', e.message); }
     // 브랜드 재고 부족 — 줄별 short · 주문별 stock_short_count (utils/sellerStockPool · 2026-11-03 phase2 §5-2). 표시용 — 실패해도 목록은 준다.
     try { await require('../utils/sellerStockPool').attachStockShortage(data); } catch (e) { console.error('[stock-short] attach failed:', e.message); }
 
@@ -638,6 +642,7 @@ router.get('/:id', async (req, res) => {
     await attachPaymentMode(obj);
     try { await attachCorrectionState(obj); } catch (e) { console.error('[correct-state] attach failed:', e.message); }
     try { await require('../services/poReturnDeduction').attachReturnState(obj); } catch (e) { console.error('[return-state] attach failed:', e.message); }
+    try { await poSplitLinks(obj); } catch (e) { console.error('[split-links] attach failed:', e.message); }
     try { await require('../utils/sellerStockPool').attachStockShortage(obj); } catch (e) { console.error('[stock-short] attach failed:', e.message); }
     res.json({ success: true, data: obj });
   } catch (err) {
@@ -848,11 +853,23 @@ router.post('/:id/ship', async (req, res) => {
       }
     }
 
+    // 일부 배송 — 남은 몫을 이어진 주문으로 떼거나(later) 이유를 적고 뺀다(drop) (2026-12-25 · services/poSplit)
+    const poSplit = require('../services/poSplit');
+    let splitReq = null, splitRootId = null;
+    if (req.body && req.body.split != null) {
+      if (requestedIds) return res.status(400).json({ success: false, code: 'BAD_SPLIT', message: 'split and item_ids cannot be combined' });
+      splitReq = poSplit.parseSplitBody(req.body.split, sanitizeString);
+      splitRootId = await poSplit.splitRootIdOf(id);
+    }
+
     const result = await sequelize.transaction(async (t) => {
+      if (splitRootId) await PurchaseOrder.findByPk(splitRootId, { lock: t.LOCK.UPDATE, transaction: t, paranoid: false });   // 잠금 순서 뿌리 → 이어진 주문
       const locked = await PurchaseOrder.findByPk(id, { lock: t.LOCK.UPDATE, transaction: t });
       if (!locked) { const e = new Error('NOT_FOUND'); e.code = 'NOT_FOUND'; throw e; }
       if (!checkSellerOwnership(locked, req)) { const e = new Error('NOT_FOUND'); e.code = 'NOT_FOUND'; throw e; }
       { const blk = sellerBlockError(locked); if (blk) throw blk; }   // 숨김 404 · hold 409 (utils/sellerVisibility)
+      // 떼어 낸 뒤 이 주문엔 보내는 것만 남는다 → 아래는 «남은 줄 전부 보냄» 그대로(재고는 줄어든 줄 수량으로 빠진다)
+      const split = splitReq ? await poSplit.splitRemainderInTx(locked, splitReq, { user: req.user, rootId: splitRootId }, t) : null;
       // 2026-09-01(Q6): 출고 기준은 상태가 아니라 **`shipped_at` 1회**다.
       //   운영 실측: 수령된 발주 8건이 전부 판매자 출고 없이 수령됐다(구매자가 먼저 받는 게
       //   예외가 아니라 유일한 경로였다). 차감이 'confirmed' 에서만 열려 있어서
@@ -1093,16 +1110,27 @@ router.post('/:id/ship', async (req, res) => {
         }
       }
 
-      return { po: locked, newTracking: finalTracking, shipIds: [...shipSet], fullyShipped, unshippedAfter, becomesDelivered };
+      return { po: locked, newTracking: finalTracking, shipIds: [...shipSet], fullyShipped, unshippedAfter, becomesDelivered, split };
     });
     po = result.po;
     newTracking = result.newTracking;
-    const { shipIds, fullyShipped, unshippedAfter, becomesDelivered } = result;
+    const { shipIds, fullyShipped, unshippedAfter, becomesDelivered, split } = result;
     emitPoEvent(req, po, 'seller-order-updated');
     // 배송완료 = 청구서 발행 시점(/deliver 와 같은 한 줄 · 멱등 — 확정 때 낸 청구서와 겹치지 않는다)
+    let rootInvoiced = Promise.resolve();
     if (becomesDelivered) {
       const { issueTradeInvoiceAfterCommit } = require('../services/purchaseOrderService');
-      issueTradeInvoiceAfterCommit(po, { when: 'delivered' });
+      rootInvoiced = issueTradeInvoiceAfterCommit(po, { when: 'delivered' });
+    }
+    if (split) {
+      await require('../services/tradeInvoiceRewrite').followRewriteToSoa(split.invoice, split.invOut, req.user, 'seller-split');
+      // 이어진 주문도 «확정 때 발행» 매장이면 지금 낸다 — 아니면 자기 배송완료 때(판정·발행 함수는 /confirm 과 같다)
+      if (split.child) {
+        try {
+          const { invoiceOnConfirm, issueTradeInvoiceAfterCommit } = require('../services/purchaseOrderService');
+          if (await invoiceOnConfirm(split.child)) rootInvoiced.then(() => issueTradeInvoiceAfterCommit(split.child, { when: 'confirmed' }));   // 동시에 내면 번호가 겹친다
+        } catch (e) { console.error('[seller-split] child invoice failed:', e.message); }
+      }
     }
 
     setImmediate(async () => {
@@ -1115,7 +1143,7 @@ router.post('/:id/ship', async (req, res) => {
         // 품목별 발송 (2026-10-08) — 나눠 보낸 경우에만 «이번 발송 / 아직 안 보낸 것» 을 적는다. 한 번에 전부면 예전 본문 그대로.
         let splitHtml = '';
         const isSplit = !fullyShipped || (Array.isArray(ti.events) && ti.events.filter(ev => ev && ev.status === 'shipped').length > 1);
-        if (isSplit) {
+        if (isSplit || split) {
           const { loadPoEmailItems } = require('../utils/poEmailItems');
           const lines = await loadPoEmailItems(po.id);
           const esc = (v) => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -1126,6 +1154,16 @@ router.post('/:id/ship', async (req, res) => {
           const notYet = lines.filter(l => !l.shipped_at && !nowIds.has(Number(l.id)) && !svc.has(Number(l.id)));
           splitHtml = `<p style="color:#374151;font-size:14px;margin:12px 0 4px;"><strong>In this shipment:</strong></p><ul style="color:#374151;font-size:14px;margin:0 0 8px;">${li(sentNow)}</ul>`
             + (notYet.length ? `<p style="color:#B45309;font-size:14px;margin:12px 0 4px;"><strong>Not yet dispatched (${notYet.length}):</strong></p><ul style="color:#374151;font-size:14px;margin:0 0 8px;">${li(notYet)}</ul>` : '');
+          if (split && split.child) {
+            const rest = await loadPoEmailItems(split.child.id);
+            const when = split.expectedDate
+              ? new Date(`${split.expectedDate}T00:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' })
+              : 'date to be confirmed';
+            splitHtml += `<p style="color:#B45309;font-size:14px;margin:12px 0 4px;"><strong>Remaining items continue on ${esc(split.child.po_number)} · expected ${when}:</strong></p><ul style="color:#374151;font-size:14px;margin:0 0 8px;">${li(rest)}</ul>`;
+          } else if (split) {
+            const gone = split.changes.map(c => `<li>${esc(c.before.name || '-')} — ${Math.round((c.before.quantity - (c.after ? c.after.quantity : 0)) * 100) / 100} ${esc(c.before.unit || '')}</li>`).join('');
+            splitHtml += `<p style="color:#B45309;font-size:14px;margin:12px 0 4px;"><strong>Not supplied — ${esc(split.reason)}:</strong></p><ul style="color:#374151;font-size:14px;margin:0 0 8px;">${gone}</ul>`;
+          }
         }
         // 전부 보냈으면 «배송 완료 · 확인해 주세요» 한 통만(운송 정보·나눠 보낸 품목 블록을 본문에 끼움)
         if (becomesDelivered) {
@@ -1152,16 +1190,20 @@ router.post('/:id/ship', async (req, res) => {
 
     res.json({
       success: true,
-      data: { ...po.toJSON(), fully_shipped: fullyShipped, unshipped_count: unshippedAfter },
+      data: {
+        ...po.toJSON(), fully_shipped: fullyShipped, unshipped_count: unshippedAfter,
+        ...(split ? { split: { remainder: split.remainder, child: split.child ? { id: split.child.id, po_number: split.child.po_number } : null } } : {})
+      },
       message: becomesDelivered ? 'Order marked delivered' : (fullyShipped ? 'Order out for delivery' : 'Selected items out for delivery')
     });
   } catch (err) {
     if (sendSellerBlock(res, err)) return;   // 숨김 404 · hold 409 AWAITING_OWNER_APPROVAL
     if (err.code === 'NOT_FOUND') return res.status(404).json({ success: false, message: 'Order not found' });
-    if (err.code === 'ALREADY_SHIPPED') return res.status(409).json({ success: false, message: err.message });
+    if (err.code === 'ALREADY_SHIPPED') return res.status(409).json({ success: false, message: err.message, code: err.code });
     if (err.code === 'BAD_STATUS' || err.code === 'BAD_ITEM' || err.code === 'NOTHING_TO_SHIP') {
       return res.status(400).json({ success: false, message: err.message, code: err.code });
     }
+    if (err.http) return res.status(err.http).json({ success: false, message: err.message, code: err.code });   // services/poSplit
     console.error('POST /api/seller-orders/:id/ship error:', err);
     res.status(500).json({ success: false, message: 'Failed to ship order' });
   }
@@ -1950,17 +1992,13 @@ router.post('/:id/correct-delivery', async (req, res) => {
       // ── 줄마다 재고·수량 (§3-1 ⑤) ─────────────────────
       const { serviceLineIdsOf } = require('../utils/orderFulfillment');
       const { reverseBuyerStock, restoreSellerStock } = require('../services/poStockReversal');
-      const { lineTotalOf } = require('../utils/poAmend');
+      const { lowerLineInTx, loweredTotals } = require('../services/poReceiveClose');   // 줄 낮추기·총액 — 구매자 «받은 만큼으로 끝내기» 와 공용 (2026-12-25)
       const svc = await serviceLineIdsOf(sequelize, po.id, t);
       const legacyAllShipped = !!po.shipped_at && !lines.some(l => l.shipped_at);
       const note = `Correction on PO ${po.po_number} — shipped less than ordered: ${reason.slice(0, 200)}`;
       const sellerRestored = [];
       const buyerReversed = [];
       const changes = [];
-      const snap = (l, qty) => ({
-        name: l.description || null, quantity: qty, unit: l.unit || null,
-        unit_price: parseFloat(l.unit_price) || 0, line_total: lineTotalOf(qty, parseFloat(l.unit_price) || 0)
-      });
       for (const [itemId, nq] of wanted) {
         const item = byId.get(itemId);
         const oldQ = parseFloat(item.quantity_ordered) || 0;
@@ -1986,56 +2024,24 @@ router.post('/:id/correct-delivery', async (req, res) => {
           }
           newRecv = nq;
         }
-        changes.push(nq === 0
-          ? { type: 'removed', before: snap(item, oldQ), after: null }
-          : { type: 'changed', before: snap(item, oldQ), after: snap(item, nq) });
-        if (nq === 0) {
-          await item.destroy({ transaction: t });
-          byId.delete(itemId);
-        } else {
-          await item.update({
-            quantity_ordered: nq, line_total: lineTotalOf(nq, parseFloat(item.unit_price) || 0), quantity_received: newRecv
-          }, { transaction: t });
-        }
+        changes.push(await lowerLineInTx(item, nq, newRecv, t));
+        if (nq === 0) byId.delete(itemId);
       }
 
       // ── 총액 — 배송비·세금 그대로 (computeTotalsWithDelivery 금지 · §2-1) ──
-      const { computePurchaseOrderTotals } = require('../utils/purchaseOrderTotals');
       const remaining = [...byId.values()];
-      const totals = computePurchaseOrderTotals(remaining, { delivery_fee: po.delivery_fee, tax_amount: po.tax_amount });
+      const totals = loweredTotals(po, remaining);
       const totalBefore = parseFloat(po.total_amount) || 0;
       const totalAfter = parseFloat(totals.total_amount) || 0;
 
       // ── 청구서 다시 쓰기 (§3-1 ⑧) ──────────────────────
       let invOut = null;
       if (invoice) {
-        const { tradeInvoiceLineAttrs } = require('../services/purchaseOrderService');
-        const { finalizeInvoice } = require('../utils/invoiceCalculation');
-        const invTotalBefore = parseFloat(invoice.total_amount) || 0;
-        const plain = remaining.map(l => (typeof l.toJSON === 'function' ? l.toJSON() : l));
-        try { await attachSellerProductIdentity({ items: plain }); } catch (e) {
-          console.error('[correct-delivery] seller identity attach failed:', e.message);   // 이름 폴백으로 계속(createTradeInvoice 와 같다)
-        }
-        await InvoiceItem.destroy({ where: { invoice_id: invoice.id }, transaction: t });
-        for (const l of plain) {
-          await InvoiceItem.create(tradeInvoiceLineAttrs(invoice.id, l, po.status), { transaction: t });
-        }
-        await finalizeInvoice(invoice.id, t);
-        await invoice.reload({ transaction: t });
-        const invTotalAfter = parseFloat(invoice.total_amount) || 0;
-        if (Math.abs(invTotalAfter - invTotalBefore) > 0.005) {
-          let history = invoice.modification_history;
-          if (typeof history === 'string') { try { history = JSON.parse(history); } catch { history = []; } }
-          history = Array.isArray(history) ? [...history] : [];
-          history.push({
-            modified_at: new Date().toISOString(), modified_by: userId, modified_by_name: userName,
-            changes: { total_amount: { from: invTotalBefore, to: invTotalAfter } },
-            reason: `Delivered quantities corrected by seller — PO ${po.po_number}: ${reason.slice(0, 300)}`,
-            source: 'seller_correction'
-          });
-          await invoice.update({ modification_history: history, is_modified: true }, { transaction: t });
-        }
-        invOut = { id: invoice.id, invoice_number: invoice.invoice_number, total_before: invTotalBefore, total_after: invTotalAfter };
+        const { rewriteTradeInvoiceInTx } = require('../services/tradeInvoiceRewrite');   // 일부 배송 나누기와 공용 (2026-12-25)
+        invOut = await rewriteTradeInvoiceInTx({
+          invoice, po, lines: remaining, source: 'seller_correction', userId, userName,
+          reason: `Delivered quantities corrected by seller — PO ${po.po_number}: ${reason.slice(0, 300)}`
+        }, t);
       }
 
       const tracking = appendTrackingEvent(
@@ -2056,21 +2062,8 @@ router.post('/:id/correct-delivery', async (req, res) => {
     });
 
     // ── 커밋 뒤: 정산서 합계 따라가기 (자기 트랜잭션 — 안에서 부르지 않는다) ──
-    let soa = null;
-    if (result.invoice && result.invoice.parent_soa_invoice_id && result.invOut
-        && Math.abs(result.invOut.total_after - result.invOut.total_before) > 0.005) {
-      try {
-        const { followChildToSoa } = require('../services/externalSoa');
-        const r = await followChildToSoa(result.invoice, {
-          prevChildTotal: result.invOut.total_before,
-          actorId: req.user?.id || null, actorName: req.user?.full_name || req.user?.username || null
-        });
-        soa = r && r.soa_locked ? { soa_locked: true, soa_id: r.soa_id } : (r && r.followed ? { soa_id: r.soa_id, total: r.total } : null);
-      } catch (e) {
-        console.error('[correct-delivery] SOA follow failed:', e.message);
-        soa = { error: e.message };
-      }
-    }
+    const { followRewriteToSoa } = require('../services/tradeInvoiceRewrite');
+    const soa = await followRewriteToSoa(result.invoice, result.invOut, req.user, 'correct-delivery');
 
     emitPoEvent(req, result.po, 'seller-order-updated');
 

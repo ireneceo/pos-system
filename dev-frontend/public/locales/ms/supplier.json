@@ -279,7 +279,21 @@
       "stockShortNote": "{{count}} item tidak cukup — stok akan menjadi negatif",
       "carrierSelect": "— Pilih syarikat penghantaran atau taip nama sendiri —",
       "save": "Simpan",
-      "afterNote": "Pesanan beralih ke «Menunggu pembeli». Jika pembeli tidak mengesahkan dalam 3 hari, ia selesai secara automatik."
+      "afterNote": "Pesanan beralih ke «Menunggu pembeli». Jika pembeli tidak mengesahkan dalam 3 hari, ia selesai secara automatik.",
+      "less": "Kurangkan",
+      "more": "Tambah",
+      "qtyNow": "Kuantiti dihantar kali ini",
+      "nothing": "Tiada apa-apa dihantar. Untuk menghantar semuanya kemudian, tutup tetingkap ini — atau batalkan pesanan jika tidak dapat dibekalkan.",
+      "paidStays": "Pesanan ini sudah dibayar, jadi item baki kekal dalam pesanan ini.",
+      "restTitle": "Bagaimana dengan bakinya?",
+      "later": "Hantar kemudian",
+      "laterNote": "Diteruskan sebagai pesanan berkaitan {{number}}",
+      "expectedDate": "Tarikh penghantaran baharu (pilihan)",
+      "drop": "Tidak dapat dibekalkan",
+      "dropNote": "Dikeluarkan daripada pesanan ini dan jumlahnya",
+      "dropReason": "Sebab (pembeli akan melihatnya)",
+      "dropReasonPlaceholder": "cth. Kehabisan stok hingga bulan depan",
+      "splitDone": "Dihantar. Bakinya diteruskan dalam pesanan {{number}}."
     },
     "reject": {
       "title": "Tolak Pesanan",

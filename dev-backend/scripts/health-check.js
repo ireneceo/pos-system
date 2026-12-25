@@ -8759,6 +8759,173 @@ function defineInventoryTests({ demoRestId, demoRaToken, demoBgUserId, demoBgTok
     } finally { await poCleanup(); }
   });
 
+  // ── 받은 양이 주문과 다를 때 (2026-12-25 Fable 설계 po-receive-different-qty §5) ──────────────
+  //   사람은 «받은 양» 하나만 보낸다(remainder:'open'|'close'). 옛 창은 «부족» 에 친 숫자를 못 받은 양으로 읽어
+  //   운영 매장 주문이 받은 양 0 으로 멈췄다. 외부 업체 발주만 구매자가 «받은 만큼으로» 끝낼 수 있다.
+  async function rcvFixture({ seller = 'external', po: extra = {} } = {}) {
+    const { sequelize } = require('../config/database');
+    const { Ingredient, PurchaseOrder, PurchaseOrderItem, SupplierCompany } = require('../models');
+    const ra = await sequelize.query("SELECT id FROM users WHERE restaurant_id = :r AND role = 'Restaurant Admin' LIMIT 1",
+      { replacements: { r: demoRestId }, type: sequelize.QueryTypes.SELECT });
+    const sc = await SupplierCompany.findOne({ where: { is_system_registered: seller !== 'external' }, attributes: ['id'] });
+    if (!sc) throw new Error(`공급업체(${seller}) 없음`);
+    const stamp = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
+    const po = await PurchaseOrder.create({ po_number: `PO-${PO_MARKER}-${stamp.slice(-9)}`, entity_type: 'restaurant', entity_id: demoRestId,
+      seller_type: 'supplier', seller_entity_id: sc.id, status: 'submitted', created_by_user_id: ra[0] && ra[0].id, currency: 'MYR',
+      subtotal: 215, delivery_fee: 5, total_amount: 220, ...extra });
+    const lines = [];
+    for (const [q, p] of [[3, 15], [10, 12], [20, 2.5]]) {
+      const ing = await Ingredient.create({ owner_type: 'restaurant', restaurant_id: demoRestId, code: `HCRV-${stamp}-${q}`,
+        name: `${PO_MARKER} po ingredient`, unit: 'kg', base_quantity: 1, unit_cost: 1, current_stock: 0, min_stock: 0, is_active: true });
+      const item = await PurchaseOrderItem.create({ purchase_order_id: po.id, ingredient_id: ing.id, description: `HC line ${q}`,
+        quantity_ordered: q, quantity_received: 0, unit: 'kg', unit_price: p, unit_conversion: 2, line_total: q * p });
+      lines.push({ ing, item });
+    }
+    const h = { Authorization: `Bearer ${demoRaToken}` };
+    const send = (qtys, remainder, more = {}, reason = {}) => request('POST', `/purchase-orders/${po.id}/receive`,
+      { items: qtys.map((q, i) => ({ item_id: lines[i].item.id, quantity_received: q, ...(reason[i] ? { shortfall_reason: reason[i] } : {}) })), remainder, ...more }, h);
+    const state = async () => {
+      const p = await PurchaseOrder.findByPk(po.id);
+      const its = await PurchaseOrderItem.findAll({ where: { purchase_order_id: po.id }, order: [['id', 'ASC']] });
+      const st = [];
+      for (const l of lines) st.push(Number((await Ingredient.findByPk(l.ing.id)).current_stock));
+      return { status: p.status, total: Number(p.total_amount), sub: Number(p.subtotal), fee: Number(p.delivery_fee), inv: p.trade_invoice_id,
+        events: (p.tracking_info && p.tracking_info.events) || [],
+        lines: its.map(i => `${Number(i.quantity_received)}/${Number(i.quantity_ordered)}${i.discrepancy_reason ? ':' + i.discrepancy_reason : ''}`).join(' '),
+        stock: st.join(' ') };
+    };
+    return { po, lines, send, state, h };
+  }
+  const rcvFail = (m) => { console.log(c.gray(`      (${m})`)); return false; };
+  const rcvTest = (name, fn) => test('po', `받은 양 다름 — ${name}`, async () => {
+    if (!demoRestId || !demoRaToken) { poSkip(); return true; }
+    try { return await fn(); } finally { await poCleanup(); }
+  });
+
+  rcvTest('열어 두기: 고친 줄만 모자람 · 이유 기록 · 금액 그대로 · 재고는 받은 만큼', async () => {
+    const f = await rcvFixture();
+    const r = await f.send([2, 10, 20], 'open', {}, { 0: 'short' });
+    const s = await f.state();
+    if (r.status !== 200 || s.status !== 'partial_received' || s.lines !== '2/3:short 10/10 20/20' || s.stock !== '4 20 40' || s.total !== 220) return rcvFail(JSON.stringify([r.status, s]));
+    return true;
+  });
+  rcvTest('손대지 않고 확인 = 전부 받음 · 금액 그대로', async () => {
+    const f = await rcvFixture();
+    const r = await f.send([3, 10, 20], 'close');
+    const s = await f.state();
+    return (r.status === 200 && s.status === 'received' && s.lines === '3/3 10/10 20/20' && s.total === 220 && !s.events.some(e => e.status === 'closed_with_received')) || rcvFail(JSON.stringify([r.status, s]));
+  });
+  rcvTest('외부 업체 끝내기: 미리보기 = 결과 · 총액(배송비 그대로) = 청구서 · 이력에 원래 양', async () => {
+    const { Invoice } = require('../models');
+    const f = await rcvFixture();
+    const pv = await f.send([2, 10, 20], 'close', { preview: true }, { 0: 'damaged' });
+    const s0 = await f.state();
+    if (pv.status !== 200 || pv.body.data.total_before !== 220 || pv.body.data.total_after !== 205 || s0.stock !== '0 0 0' || s0.status !== 'submitted') return rcvFail(JSON.stringify(['미리보기', pv.body, s0]));
+    const r = await f.send([2, 10, 20], 'close', {}, { 0: 'damaged' });
+    const s = await f.state();
+    const ev = s.events.find(e => e.status === 'closed_with_received');
+    if (r.status !== 200 || s.status !== 'received' || s.lines !== '2/2:damaged 10/10 20/20' || s.total !== 205 || s.sub !== 200 || s.fee !== 5 || s.stock !== '4 20 40') return rcvFail(JSON.stringify([r.status, r.body.message, s]));
+    if (!ev || ev.changes.length !== 1 || ev.changes[0].before.quantity !== 3 || ev.changes[0].after.quantity !== 2 || ev.shortfalls[0].reason !== 'damaged') return rcvFail(JSON.stringify(ev));
+    const inv = await Invoice.findByPk(await acWaitInvoice(f.po.id));
+    const { PurchaseOrderReturn } = require('../models');
+    if (await PurchaseOrderReturn.count({ where: { purchase_order_id: f.po.id } })) return rcvFail('반품 행이 생김');
+    return (inv && Math.abs(Number(inv.total_amount) - 205) < 0.005) || rcvFail(`청구서 ${inv && inv.total_amount}`);
+  });
+  rcvTest('하나도 안 온 줄은 빠짐 · 전부 0 은 막음 · 빠진 줄 있으면 막음 · 초과 막음', async () => {
+    const f = await rcvFixture();
+    const z = await f.send([0, 0, 0], 'close');
+    const m = await f.send([2, 10], 'close');
+    const over = await f.send([4, 10, 20], 'open');
+    const none = await f.send([0, 0, 0], 'open');
+    const s0 = await f.state();
+    if ([z, m, over, none].some(x => x.status !== 400) || z.body.code !== 'NO_LINES' || m.body.code !== 'CLOSE_NEEDS_ALL_LINES' || over.body.code !== 'EXCEEDS_REMAINING' || s0.stock !== '0 0 0' || s0.status !== 'submitted') return rcvFail(JSON.stringify([z.body, m.body, over.body, none.body, s0]));
+    const r = await f.send([0, 10, 20], 'close', {}, { 0: 'short' });
+    const s = await f.state();
+    return (r.status === 200 && s.lines === '10/10 20/20' && s.total === 175 && s.status === 'received' && s.stock === '0 20 40') || rcvFail(JSON.stringify([r.body.message, s]));
+  });
+  rcvTest('전부 못 받음 + 이유 + 열어 두기 → 막힘 · 변화 0 · 그 뒤 취소 됨 (막다른 길 방지)', async () => {
+    const f = await rcvFixture();
+    const r = await f.send([0, 0, 0], 'open', {}, { 0: 'short', 1: 'short', 2: 'short' });
+    const s = await f.state();
+    const x = await request('POST', `/purchase-orders/${f.po.id}/cancel`, { reason: 'HC nothing arrived' }, f.h);
+    return (r.status === 400 && r.body.code === 'NOTHING_RECEIVED' && s.status === 'submitted' && s.lines === '0/3 0/10 0/20' && s.stock === '0 0 0' && x.status === 200)
+      || rcvFail(JSON.stringify([r.status, r.body.code, s.status, s.lines, x.status, x.body.message]));
+  });
+  rcvTest('일부 받은 뒤 «더 안 와요» — 이중 입고 없음', async () => {
+    const f = await rcvFixture();
+    if ((await f.send([2, 10, 5], 'open')).status !== 200) return false;
+    const r = await f.send([0, 0, 14], 'close');
+    const s = await f.state();
+    return (r.status === 200 && s.status === 'received' && s.lines === '2/2 10/10 19/19' && s.stock === '4 20 38' && s.total === 202.5) || rcvFail(JSON.stringify([r.body.message, s]));
+  });
+  rcvTest('계정 있는 판매자 주문은 구매자가 금액을 못 낮춤 (변화 0)', async () => {
+    const f = await rcvFixture({ seller: 'registered' });
+    const r = await f.send([2, 10, 20], 'close');
+    const s = await f.state();
+    const g = await request('GET', `/purchase-orders/${f.po.id}`, null, f.h);
+    return (r.status === 400 && r.body.code === 'REGISTERED_SELLER' && s.stock === '0 0 0' && s.total === 220 && s.status === 'submitted' && g.body.data.can_close_short === false) || rcvFail(JSON.stringify([r.body, s]));
+  });
+  rcvTest('결제 기록이 있으면 막고, 되돌린 뒤에는 통과 여부가 판정과 같음', async () => {
+    const f = await rcvFixture({ po: { payment_status: 'paid', paid_at: new Date() } });
+    const r = await f.send([2, 10, 20], 'close');
+    const s = await f.state();
+    if (r.status !== 400 || r.body.code !== 'ALREADY_PAID' || s.stock !== '0 0 0') return rcvFail(JSON.stringify([r.body, s]));
+    await f.po.update({ payment_status: 'unpaid', paid_at: null });
+    const g = await request('GET', `/purchase-orders/${f.po.id}`, null, f.h);
+    const r2 = await f.send([2, 10, 20], 'close');
+    return (g.body.data.can_close_short === true && r2.status === 200) || rcvFail(JSON.stringify([g.body.data.close_short_blocked, r2.body.message]));
+  });
+  rcvTest('같은 끝내기 두 번 동시 → 하나만, 재고 한 번', async () => {
+    const f = await rcvFixture();
+    const rs = await Promise.all([f.send([2, 10, 20], 'close'), f.send([2, 10, 20], 'close')]);
+    const s = await f.state();
+    return (rs.map(r => r.status).sort().join() === '200,400' && s.stock === '4 20 40' && s.total === 205) || rcvFail(JSON.stringify([rs.map(r => r.status), s]));
+  });
+  rcvTest('로그인 없음 401 · 남의 매장 주문 404 · 승인 대기 400', async () => {
+    const { PurchaseOrder } = require('../models');
+    const f = await rcvFixture({ po: { status: 'pending_approval' } });
+    const body = { items: f.lines.map(l => ({ item_id: l.item.id, quantity_received: 1 })), remainder: 'close' };
+    const a = await request('POST', `/purchase-orders/${f.po.id}/receive`, body);
+    const b = await request('POST', `/purchase-orders/${f.po.id}/receive`, body, f.h);
+    await PurchaseOrder.update({ status: 'submitted', entity_id: demoRestId + 1 }, { where: { id: f.po.id } });
+    const d = await request('POST', `/purchase-orders/${f.po.id}/receive`, body, f.h);
+    return (a.status === 401 && b.status === 400 && d.status === 404) || rcvFail([a.status, b.status, d.status].join());
+  });
+
+  // 브랜드가 외부 업체에서 산 재고아이템 줄 — 운영에서 9/10 으로 멈춘 건과 같은 모양 (Fable gate R2)
+  test('po', '받은 양 다름 — 브랜드 구매 · 재고아이템 줄: 9/10 받은 뒤 받은 만큼으로 끝내기 = 재고·금액·청구서', async () => {
+    const { sequelize } = require('../config/database');
+    const { PurchaseOrder, PurchaseOrderItem, ProductIngredient, SupplierCompany, User, Invoice } = require('../models');
+    const bg = await User.findOne({ where: { email: 'demo-brand@purplehere.com' } });
+    const sc = await SupplierCompany.findOne({ where: { is_system_registered: false }, attributes: ['id'] });
+    if (!bg || !bg.brand_id || !sc) { poSkip(); return true; }
+    const stamp = `${Date.now()}`;
+    let pi = null, po = null;
+    try {
+      pi = await ProductIngredient.create({ owner_user_id: bg.id, code: `HCRV-${stamp}`, name: `${PO_MARKER} brand item`, unit: 'kg', base_quantity: 1, unit_cost: 1, current_stock: 0, is_active: true });
+      po = await PurchaseOrder.create({ po_number: `PO-${PO_MARKER}-B${stamp.slice(-8)}`, entity_type: 'brand', entity_id: bg.brand_id, seller_type: 'supplier', seller_entity_id: sc.id,
+        status: 'submitted', created_by_user_id: bg.id, currency: 'MYR', subtotal: 100, delivery_fee: 5, total_amount: 105 });
+      const item = await PurchaseOrderItem.create({ purchase_order_id: po.id, product_ingredient_id: pi.id, description: 'HC brand line',
+        quantity_ordered: 10, quantity_received: 0, unit: 'kg', unit_price: 10, unit_conversion: 2, line_total: 100 });
+      const h = { Authorization: `Bearer ${jwt.sign({ userId: bg.id }, process.env.JWT_SECRET, { expiresIn: '5m' })}` };
+      const send = (q, remainder) => request('POST', `/purchase-orders/${po.id}/receive`, { items: [{ item_id: item.id, quantity_received: q, shortfall_reason: 'short', shortfall_note: 'HC' }], remainder }, h);
+      const a = await send(9, 'open');
+      const mid = (await PurchaseOrder.findByPk(po.id)).status;
+      const b = await send(0, 'close');
+      const p = await PurchaseOrder.findByPk(po.id); const it = await PurchaseOrderItem.findByPk(item.id);
+      const stock = Number((await ProductIngredient.findByPk(pi.id)).current_stock);
+      const got = [a.status, mid, b.status, p.status, `${Number(it.quantity_received)}/${Number(it.quantity_ordered)}`, it.discrepancy_reason, Number(p.total_amount), stock].join('|');
+      const invId = await acWaitInvoice(po.id);
+      const inv = invId ? Number((await Invoice.findByPk(invId)).total_amount) : null;
+      if (got !== '200|partial_received|200|received|9/9|short|95|18' || (inv !== null && Math.abs(inv - 95) > 0.005)) return rcvFail(`${got} 청구서 ${inv} ${b.body.message || ''}`);
+      console.log(c.gray(`      (${got} · 청구서 ${inv === null ? '없음' : inv})`));
+      return true;
+    } finally {
+      if (po) await hcCleanupPurchaseOrders([po.id], { waitMs: 0 });
+      if (pi) { await sequelize.query('DELETE FROM inventory_transactions WHERE product_ingredient_id = :i', { replacements: { i: pi.id } }); await ProductIngredient.destroy({ where: { id: pi.id }, force: true }); }
+    }
+  });
+
   // ── (B) 브랜드 공유 재료 루프: 발주 → 수령 → 판매가 **같은 오버레이**에서 만난다 ──
   // 설계 docs/PURCHASE_ORDER_SYSTEM.md §10. 매핑(1봉=1000g)만 있으면 코드 변경 없이 닫힌다.
   // ⚠ 단위: PO 라인은 **봉 단위**(1), 재고 오버레이는 **g**(×1000), 레시피는 g(40).
@@ -9078,6 +9245,25 @@ function defineInventoryTests({ demoRestId, demoRaToken, demoBgUserId, demoBgTok
     finally { await cleanQ6(fx); }
   });
 
+  // 받은 양 다름 — 메뉴·판매 상품 줄도 모자란 이유가 남는다(옛 길은 재료 줄에서만 남겼다 · 2026-12-25 po-receive-different-qty §5-9)
+  test('inventory', '받은 양 다름 — 메뉴 상품 줄에도 이유 기록 · 재고는 받은 만큼 · 주문 금액 그대로', async () => {
+    const { PurchaseOrder, PurchaseOrderItem, Product } = require('../models');
+    if (!demoRaToken) { console.log(c.gray('      (건너뜀: 데모 매장 관리자 없음)')); return true; }
+    const fx = await makeQ6Fixture();
+    if (!fx) { console.log(c.gray('      (건너뜀: 픽스처 불가)')); return true; }
+    try {
+      const r = await request('POST', `/purchase-orders/${fx.po.id}/receive`,
+        { items: [{ item_id: fx.item.id, quantity_received: 2, shortfall_reason: 'damaged', shortfall_note: 'HC box crushed' }], remainder: 'open' },
+        { Authorization: `Bearer ${demoRaToken}` });
+      const it = await PurchaseOrderItem.findByPk(fx.item.id);
+      const po = await PurchaseOrder.findByPk(fx.po.id);
+      const st = Number((await Product.findByPk(fx.buyerProd.id)).current_stock);
+      const got = [r.status, Number(it.quantity_received), it.discrepancy_reason, it.discrepancy_note, st, po.status, Number(po.total_amount)].join('|');
+      if (got !== '200|2|damaged|HC box crushed|2|partial_received|6') { console.log(c.gray(`      (${got})`)); return false; }
+      return true;
+    } finally { await cleanQ6(fx); }
+  });
+
   // ══════════════════════════════════════════════════════════════════
   // 품목별 발송 표시 (2026-10-08 Fable 판정 · .claude/fable-verdict-20261008-partial-shipment.md 개정 §6)
   //   Irene «배송했다 안했다 개별표시» — 줄마다 shipped_at 하나. 재고는 고른 줄만, 그 줄 수량 전부 1회.
@@ -9196,6 +9382,227 @@ function defineInventoryTests({ demoRestId, demoRaToken, demoBgUserId, demoBgTok
       return true;
     } catch (e) { console.log(c.gray(`      (예외: ${e.message})`)); return false; }
     finally { await cleanQ6(fx); }
+  });
+
+  // ══════════════════════════════════════════════════════════════════
+  // 일부 배송 «이어진 주문» (2026-12-25 Fable 설계 .claude/fable-design-20261225-partial-delivery-split.md §7)
+  //   주문 1개 = 배송 1번 = 청구서 1장. 남은 몫은 -B1 로 떼거나(later) 이유를 적고 뺀다(drop).
+  //   픽스처: A 3개×2 + B 40개×2.5 = 106 + 배송비 10 = 116
+  // ══════════════════════════════════════════════════════════════════
+  async function makeSplitFixture() {
+    const fx = await makeQ6Fixture();
+    if (!fx) return null;
+    const { BrandProduct, IngredientSellerProduct, PurchaseOrder, PurchaseOrderItem } = require('../models');
+    fx.bpB = await BrandProduct.create({
+      owner_user_id: fx.bgUser.id, name: 'ZZ-HC-PSPLIT-' + Date.now(), unit: 'pack', stock_unit: 'pack', base_quantity: 1,
+      unit_price: 9.99, min_order_quantity: 1, is_active: true, current_stock: 100, sku: 'ZZ-PSP-' + Math.random().toString(36).slice(2, 8),
+    });
+    fx.ispB = await IngredientSellerProduct.create({
+      product_id: fx.buyerProd.id, seller_type: 'brand', seller_entity_id: fx.brand.id, seller_product_id: fx.bpB.id,
+      unit_price: 9.99, unit_conversion: 1, is_preferred: false, is_active: true,
+    });
+    fx.itemB = await PurchaseOrderItem.create({
+      purchase_order_id: fx.po.id, product_id: fx.buyerProd.id, ingredient_seller_product_id: fx.ispB.id,
+      quantity_ordered: 40, unit: 'pack', unit_price: 2.5, line_total: 100, unit_conversion: 1,
+    });
+    await PurchaseOrder.update({ status: 'confirmed', confirmed_at: new Date(), submitted_at: new Date(), payment_status: 'unpaid',
+      delivery_fee: 10, subtotal: 106, total_amount: 116 }, { where: { id: fx.po.id } });
+    fx.auth = { Authorization: `Bearer ${require('jsonwebtoken').sign({ userId: fx.bgUser.id }, process.env.JWT_SECRET, { expiresIn: '5m' })}` };
+    fx.ship = (id, body, a = fx.auth) => request('POST', `/seller-orders/${id}/ship`, body, a);
+    fx.stockB = async () => Number((await BrandProduct.findByPk(fx.bpB.id)).current_stock);
+    fx.kids = () => PurchaseOrder.findAll({ where: { split_root_po_id: fx.po.id }, order: [['split_seq', 'ASC']] });
+    return fx;
+  }
+  async function cleanSplit(fx) {
+    if (!fx) return;
+    const { BrandProduct, IngredientSellerProduct, InventoryTransaction, PurchaseOrder } = require('../models');
+    try {
+      const kids = await PurchaseOrder.findAll({ where: { split_root_po_id: fx.po.id }, paranoid: false });
+      if (kids.length) await hcCleanupPurchaseOrders(kids.map(k => k.id));
+    } catch (e) { console.log(c.gray(`      (정리: ${e.message})`)); }
+    try { if (fx.bpB) await InventoryTransaction.destroy({ where: { brand_product_id: fx.bpB.id } }); } catch {}
+    await cleanQ6(fx);
+    try { if (fx.ispB) await IngredientSellerProduct.destroy({ where: { id: fx.ispB.id }, force: true }); } catch {}
+    try { if (fx.bpB) await BrandProduct.destroy({ where: { id: fx.bpB.id }, force: true }); } catch {}
+  }
+  const splitTest = (name, body) => test('inventory', `일부 배송 나누기 — ${name}`, async () => {
+    const fx = await makeSplitFixture();
+    if (!fx) { console.log(c.gray('      (건너뜀: 픽스처 불가)')); return true; }
+    try { const r = await body(fx); if (r !== true) { console.log(c.gray(`      (${r})`)); return false; } return true; }
+    catch (e) { console.log(c.gray(`      (예외: ${e.message})`)); return false; }
+    finally { await cleanSplit(fx); }
+  });
+
+  splitTest('나중에 보냄: 뿌리=보낸 것·-B1=남은 것·합계 보존·단가 그대로·재고 보낸 만큼·이어진 주문 배송 → -B2 도 뿌리를 가리킴', async (fx) => {
+    const { PurchaseOrder, PurchaseOrderItem } = require('../models');
+    const pre = await request('GET', `/seller-orders/${fx.po.id}`, null, fx.auth);
+    if (pre.body?.data?.can_split !== true || pre.body?.data?.split_next_number !== `${fx.po.po_number}-B1`) return `상세 can_split=${pre.body?.data?.can_split} next=${pre.body?.data?.split_next_number}`;
+    const { openOutboundLines } = require('../utils/sellerStockPool');
+    const promised = async () => (await openOutboundLines([fx.brand.id])).filter(l => Number(l.bp_id) === fx.bpB.id).reduce((a, l) => a + Number(l.qty), 0);
+    if (await promised() !== 40) return '나누기 전 약속재고 40 아님';
+    const s0 = await fx.stockB();
+    const r = await fx.ship(fx.po.id, { split: { lines: [{ item_id: fx.item.id, quantity: 0 }, { item_id: fx.itemB.id, quantity: 30 }], remainder: 'later', expected_date: '2027-01-05' } });
+    if (r.status !== 200) return `ship ${r.status} ${JSON.stringify(r.body).slice(0, 160)}`;
+    if (r.body.data.split?.child?.po_number !== `${fx.po.po_number}-B1`) return `응답 split ${JSON.stringify(r.body.data.split)}`;
+    const root = await PurchaseOrder.findByPk(fx.po.id), [kid] = await fx.kids();
+    const rl = await PurchaseOrderItem.findAll({ where: { purchase_order_id: root.id } }), kl = await PurchaseOrderItem.findAll({ where: { purchase_order_id: kid.id }, order: [['quantity_ordered', 'ASC']] });
+    const got = [root.status, rl.length, Number(rl[0].quantity_ordered), !!rl[0].shipped_at, Number(root.total_amount), kid.status, kl.map(l => Number(l.quantity_ordered)).join('/'),
+      kl.map(l => Number(l.unit_price)).join('/'), Number(kid.total_amount), Number(kid.delivery_fee), !!kid.delivery_fee_waived, kid.shipped_at, kid.payment_status, kid.trade_invoice_id, new Date(kid.expected_delivery_date).toISOString().slice(0, 10)].join('|');
+    if (got !== 'delivered|1|30|true|85|confirmed|3/10|2/2.5|31|0|true||unpaid||2027-01-05') return got;
+    if (Math.abs(s0 - 30 - await fx.stockB()) > 0.001) return `재고 ${s0} → ${await fx.stockB()}`;
+    if (await promised() !== 10) return `나눈 뒤 약속재고 ${await promised()} (보낸 30 은 빠지고 남은 10 만)`;
+    // 목록·할 일·구매자 화면
+    const todo = ((await request('GET', '/seller-orders?status=todo&limit=100', null, fx.auth)).body?.data || []).map(p => p.id);
+    if (!todo.includes(kid.id) || todo.includes(root.id)) return '할 일: 이어진 주문만 있어야';
+    const g = (await request('GET', `/seller-orders/${kid.id}`, null, fx.auth)).body?.data;
+    if (g?.split_root?.po_number !== fx.po.po_number || g?.split_next_number !== `${fx.po.po_number}-B2`) return `자식 상세 ${JSON.stringify(g?.split_root)} ${g?.split_next_number}`;
+    if (demoRaToken) {
+      const b = await request('GET', `/purchase-orders/${root.id}`, null, { Authorization: `Bearer ${demoRaToken}` });
+      if (b.status === 200 && b.body?.data?.split_children?.[0]?.id !== kid.id) return '구매자 상세 split_children 없음';
+    }
+    // 이어진 주문을 또 나눔 → -B2, 맨 처음 주문을 가리킴
+    const kB = kl.find(l => Number(l.quantity_ordered) === 10);
+    const r2 = await fx.ship(kid.id, { split: { lines: [{ item_id: kB.id, quantity: 4 }], remainder: 'later' } });
+    if (r2.status !== 200 || r2.body.data.split.child.po_number !== `${fx.po.po_number}-B2`) return `B2 ${r2.status} ${JSON.stringify(r2.body.data?.split || r2.body)}`;
+    const kids = await fx.kids();
+    if (kids.length !== 2 || kids[1].expected_delivery_date) return `B2 뿌리 연결 ${kids.length}`;
+    // 남은 것 전부 → 끝. 세 주문 합 = 처음 총액
+    const r3 = await fx.ship(kids[1].id, {});
+    if (r3.status !== 200 || r3.body.data.split) return `B2 배송 ${r3.status}`;
+    const all = await PurchaseOrder.findAll({ where: { id: [root.id, ...kids.map(k => k.id)] } });
+    const sum = all.reduce((a, p) => a + Number(p.total_amount), 0);
+    if (Math.abs(sum - 116) > 0.001 || all.some(p => p.status !== 'delivered')) return `합 ${sum} 상태 ${all.map(p => p.status)}`;
+    if (Math.abs(s0 - 40 - await fx.stockB()) > 0.001) return `끝 재고 ${await fx.stockB()}`;
+    // 청구서 — 주문마다 한 장, 총액 일치
+    const { Invoice } = require('../models');
+    let invs = [];
+    for (let i = 0; i < 25; i++) { const ps = await PurchaseOrder.findAll({ where: { id: all.map(p => p.id) }, order: [['id', 'ASC']] }); invs = ps.map(p => [p.trade_invoice_id, Number(p.total_amount)]); if (invs.every(x => x[0])) break; await new Promise(z => setTimeout(z, 200)); }
+    if (new Set(invs.map(x => x[0])).size !== 3) return `청구서 ${JSON.stringify(invs)}`;
+    for (const [id, tot] of invs) { const inv = await Invoice.findByPk(id); if (Math.abs(Number(inv.total_amount) - tot) > 0.005) return `청구서 ${inv.total_amount} ≠ 주문 ${tot}`; }
+    if (await promised() !== 0) return '다 보냈는데 약속재고 남음';
+    return true;
+  });
+
+  splitTest('못 보냄(drop)·나온 청구서 다시 쓰기·이력·이어진 주문 없음', async (fx) => {
+    const { PurchaseOrder, Invoice } = require('../models');
+    const { createTradeInvoice } = require('../services/purchaseOrderService');
+    const inv0 = await createTradeInvoice(await PurchaseOrder.findByPk(fx.po.id));
+    if (Math.abs(Number(inv0.total_amount) - 116) > 0.005) return `처음 청구서 ${inv0.total_amount}`;
+    const noReason = await fx.ship(fx.po.id, { split: { lines: [{ item_id: fx.itemB.id, quantity: 30 }], remainder: 'drop', reason: 'x' } });
+    if (noReason.status !== 400 || noReason.body?.code !== 'REASON_REQUIRED') return `이유 없음 ${noReason.status}`;
+    const r = await fx.ship(fx.po.id, { split: { lines: [{ item_id: fx.itemB.id, quantity: 30 }], remainder: 'drop', reason: 'out of stock' } });
+    if (r.status !== 200) return `ship ${r.status} ${JSON.stringify(r.body).slice(0, 160)}`;
+    if ((await fx.kids()).length || r.body.data.split.child !== null) return '이어진 주문이 생김';
+    const po = await PurchaseOrder.findByPk(fx.po.id), inv = await Invoice.findByPk(inv0.id);
+    if (Number(po.total_amount) !== 91 || Number(inv.total_amount) !== 91) return `주문 ${po.total_amount} 청구서 ${inv.total_amount}`;
+    const ev = (po.tracking_info?.events || []).find(e => e.status === 'split');
+    if (!ev || ev.remainder !== 'drop' || ev.reason !== 'out of stock' || ev.changes.length !== 1 || ev.total_before !== 116 || ev.total_after !== 91) return `이력 ${JSON.stringify(ev)}`;
+    if (!(typeof inv.modification_history === 'string' ? JSON.parse(inv.modification_history) : inv.modification_history).some(h => h.source === 'seller_split')) return '청구서 이력 없음';
+    return true;
+  });
+
+  splitTest('정산서에 묶인 청구서 → 정산서 합계 따라감 · 오너 승인 다시 안 받음 · 이어진 주문 취소 → 약속재고 풀림', async (fx) => {
+    const { PurchaseOrder, Invoice } = require('../models');
+    const { sequelize } = require('../config/database');
+    const { createTradeInvoice } = require('../services/purchaseOrderService');
+    const { openOutboundLines } = require('../utils/sellerStockPool');
+    await PurchaseOrder.update({ approval_required: true, approved_at: new Date(), approved_by_user_id: fx.bgUser.id }, { where: { id: fx.po.id } });
+    const inv = await createTradeInvoice(await PurchaseOrder.findByPk(fx.po.id));
+    const base = inv.toJSON();
+    for (const k of ['id', 'createdAt', 'updatedAt', 'created_at', 'updated_at']) delete base[k];
+    const soa = await Invoice.create({ ...base, invoice_number: 'ZZ-HC-SPSOA-' + Date.now(), invoice_category: 'soa', additional_charges: null, status: 'pending_payment', parent_soa_invoice_id: null, modification_history: [], is_modified: false });
+    try {
+      await Invoice.update({ parent_soa_invoice_id: soa.id }, { where: { id: inv.id } });
+      const r = await fx.ship(fx.po.id, { split: { lines: [{ item_id: fx.itemB.id, quantity: 30 }], remainder: 'later' } });
+      if (r.status !== 200) return `ship ${r.status} ${JSON.stringify(r.body).slice(0, 140)}`;
+      const s = await Invoice.findByPk(soa.id), i = await Invoice.findByPk(inv.id), [kid] = await fx.kids();
+      if (Number(i.total_amount) !== 91 || Number(s.total_amount) !== 91) return `청구서 ${i.total_amount} 정산서 ${s.total_amount}`;
+      if (kid.status !== 'confirmed' || !kid.approved_at || kid.trade_invoice_id) return `이어진 주문 ${kid.status} 승인 ${kid.approved_at}`;
+      const open = async () => (await openOutboundLines([fx.brand.id])).filter(l => Number(l.bp_id) === fx.bpB.id).length;
+      if (await open() !== 1) return '약속재고 줄 1 아님';
+      const s0 = await fx.stockB();
+      const c1 = await request('POST', `/seller-orders/${kid.id}/cancel`, { reason: 'HC cancel remaining' }, fx.auth);
+      if (c1.status !== 200) return `취소 ${c1.status} ${JSON.stringify(c1.body).slice(0, 120)}`;
+      if (await open() !== 0 || await fx.stockB() !== s0) return '취소 뒤 약속재고·재고';
+      return (await PurchaseOrder.findByPk(fx.po.id)).status === 'delivered' ? true : '뿌리 상태가 바뀜';
+    } finally {
+      await sequelize.query('UPDATE invoices SET parent_soa_invoice_id = NULL WHERE parent_soa_invoice_id = :s', { replacements: { s: soa.id } });
+      await sequelize.query('DELETE FROM invoice_items WHERE invoice_id = :s', { replacements: { s: soa.id } });
+      await sequelize.query('DELETE FROM invoices WHERE id = :s', { replacements: { s: soa.id } });
+    }
+  });
+
+  splitTest('막기: 익명 401·남 404·더 많이·전부 0·남의 줄·item_ids 동시·결제됨·보낸 뒤 — 전부 무변화', async (fx) => {
+    const { PurchaseOrder, PurchaseOrderItem } = require('../models');
+    const s0 = await fx.stockB();
+    const later = (lines, extra = {}) => ({ split: { lines, remainder: 'later', ...extra } });
+    const one = [{ item_id: fx.itemB.id, quantity: 30 }];
+    const want = [
+      ['익명', await fx.ship(fx.po.id, later(one), {}), 401, null],
+      ['더 많이', await fx.ship(fx.po.id, later([{ item_id: fx.itemB.id, quantity: 41 }])), 400, 'EXCEEDS_ORDERED'],
+      ['전부 0', await fx.ship(fx.po.id, later([{ item_id: fx.item.id, quantity: 0 }, { item_id: fx.itemB.id, quantity: 0 }])), 400, 'NOTHING_TO_SHIP'],
+      ['음수', await fx.ship(fx.po.id, later([{ item_id: fx.itemB.id, quantity: -1 }])), 400, 'BAD_ITEM'],
+      ['남의 줄', await fx.ship(fx.po.id, later([{ item_id: 999999999, quantity: 1 }])), 400, 'BAD_ITEM'],
+      ['날짜', await fx.ship(fx.po.id, later(one, { expected_date: '2027-02-31' })), 400, 'BAD_DATE'],
+      ['item_ids 동시', await fx.ship(fx.po.id, { ...later(one), item_ids: [fx.item.id] }), 400, 'BAD_SPLIT'],
+    ];
+    if (demoRaToken) {
+      const r = await fx.ship(fx.po.id, later(one), { Authorization: `Bearer ${demoRaToken}` });
+      if (![403, 404].includes(r.status) && !(r.status === 400 && !r.body?.code)) return `구매자 토큰 ${r.status}`;
+    }
+    await PurchaseOrder.update({ payment_status: 'paid' }, { where: { id: fx.po.id } });
+    want.push(['결제됨', await fx.ship(fx.po.id, later(one)), 400, 'ALREADY_PAID']);
+    if ((await request('GET', `/seller-orders/${fx.po.id}`, null, fx.auth)).body?.data?.can_split !== false) return '결제됨 can_split';
+    await PurchaseOrder.update({ payment_status: 'unpaid' }, { where: { id: fx.po.id } });
+    for (const [n, r, st, code] of want) if (r.status !== st || (code && r.body?.code !== code)) return `${n}: ${r.status} ${r.body?.code}`;
+    const po = await PurchaseOrder.findByPk(fx.po.id), itB = await PurchaseOrderItem.findByPk(fx.itemB.id);
+    if (po.status !== 'confirmed' || Number(po.total_amount) !== 116 || Number(itB.quantity_ordered) !== 40 || (await fx.kids()).length || await fx.stockB() !== s0) return '거부했는데 바뀜';
+    // 전부 전량이면 나누지 않고 보통 배송 — 그 뒤엔 409
+    const full = await fx.ship(fx.po.id, later([{ item_id: fx.itemB.id, quantity: 40 }]));
+    if (full.status !== 200 || full.body.data.split || (await fx.kids()).length) return `전량 ${full.status}`;
+    const again = await fx.ship(fx.po.id, later(one));
+    if (again.status !== 409) return `보낸 뒤 ${again.status}`;
+    return true;
+  });
+
+  splitTest('동시 두 번 → 한 번만(이어진 주문 1·재고 1회)', async (fx) => {
+    const s0 = await fx.stockB();
+    const body = { split: { lines: [{ item_id: fx.itemB.id, quantity: 30 }], remainder: 'later' } };
+    const codes = (await Promise.all([1, 2].map(() => fx.ship(fx.po.id, body)))).map(r => r.status).sort().join();
+    const kids = (await fx.kids()).length, s1 = await fx.stockB();
+    return codes === '200,409' && kids === 1 && s1 === s0 - 30 ? true : `응답 ${codes} 이어진 주문 ${kids} 재고 ${s0}→${s1}`;
+  });
+
+  splitTest('발주번호: -B1 이 있어도 다음 번호가 001 로 되돌아가지 않음', async (fx) => {
+    const { PurchaseOrder } = require('../models');
+    const { generatePoNumber } = require('../services/poNumber');
+    const buyer = { type: 'restaurant', id: 999999901 };
+    const first = await generatePoNumber(buyer);                       // PO-R999999901-YYYYMMDD-001
+    const base = first.replace(/-001$/, '');
+    const mk = (n, extra) => PurchaseOrder.create({ po_number: n, entity_type: 'restaurant', entity_id: fx.demo.id, seller_type: 'brand', seller_entity_id: fx.brand.id,
+      status: 'draft', subtotal: 0, tax_amount: 0, total_amount: 0, currency: 'MYR', created_by_user_id: fx.bgUser.id, ...extra });
+    const rows = [];
+    try {
+      rows.push(await mk(`${base}-002`));
+      rows.push(await mk(`${base}-002-B1`, { split_root_po_id: rows[0].id, split_seq: 1 }));
+      const next = await generatePoNumber(buyer);
+      return next === `${base}-003` ? true : `다음 번호 ${next}`;
+    } finally { for (const r of rows.reverse()) await r.destroy({ force: true }); }
+  });
+
+  splitTest('«전부 받음» 은 안 보낸 줄을 받지 않는다(옛 품목별 발송 주문)', async (fx) => {
+    if (!demoRaToken) return true;
+    const { PurchaseOrder, PurchaseOrderItem, Product } = require('../models');
+    const r = await fx.ship(fx.po.id, { item_ids: [fx.item.id] });
+    if (r.status !== 200) return `일부 발송 ${r.status}`;
+    const H = { Authorization: `Bearer ${demoRaToken}` };
+    const m = await request('POST', `/purchase-orders/${fx.po.id}/mark-received`, {}, H);
+    const po = await PurchaseOrder.findByPk(fx.po.id), a = await PurchaseOrderItem.findByPk(fx.item.id), b = await PurchaseOrderItem.findByPk(fx.itemB.id);
+    const st = Number((await Product.findByPk(fx.buyerProd.id)).current_stock);
+    const got = [m.status, po.status, Number(a.quantity_received), Number(b.quantity_received || 0), st, po.trade_invoice_id].join('|');
+    if (got !== '200|partial_received|3|0|3|') return got;
+    const m2 = await request('POST', `/purchase-orders/${fx.po.id}/mark-received`, {}, H);
+    return m2.status === 400 ? true : `안 보낸 것만 남았는데 ${m2.status}`;
   });
 
   // ══════════════════════════════════════════════════════════════════

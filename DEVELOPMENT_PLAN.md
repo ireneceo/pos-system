@@ -2,7 +2,9 @@
 
 > **옛 완료 기록(2026-10-31 이전):** [docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md](docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md) — 정리 점검 amxwo1g419f-15 (2026-12-21) 로 옮김. 새 기록은 이 파일에 계속 쓴다.
 
-> **최종 업데이트:** 2026-12-25 — [Claude Code] /개발완료(작업방 713c1fe8): 휴대폰 POS 업무 창 — «프린터 미지정» 표시가 안내를 덮던 것·화면 키보드 양끝 잘림 고침 (`docs/STORE_TASKS_DESIGN.md` §17 끝 · 개발서버만)
+> **최종 업데이트:** 2026-12-25 — [Claude Code] /개발완료(작업방 4cdb8121): 일부 배송 나누기 — 남은 품목을 이어진 주문으로 (D62 · `docs/PURCHASE_ORDER_SYSTEM.md` · Fable 통과 · 개발서버만)
+
+> **이전:** 2026-12-25 — [Claude Code] /개발완료(작업방 713c1fe8): 휴대폰 POS 업무 창 — «프린터 미지정» 표시가 안내를 덮던 것·화면 키보드 양끝 잘림 고침 (`docs/STORE_TASKS_DESIGN.md` §17 끝 · 개발서버만)
 
 > **이전:** 2026-12-24 — [Claude Code] /개발완료(작업방 b696fe27): 업무 추가·여러 매장에 보내기 창의 빈칸·실패 안내가 화면 밖에 뜨던 것 고침 (`docs/STORE_TASKS_DESIGN.md` §17 끝 · 개발서버만)
 
@@ -3317,6 +3319,18 @@ Irene «모바일에서 배송관리가 너무 어려워 … 재고관리, 상�
 | «Clocked out today» 칸 | `/live.finished` · 예정보다 일찍 나간 시간 · 4언어 | ✅ 완료 |
 
 수정: `routes/attendance.js` · `TodayTab.tsx` · `health-check.js` · `docs/STAFF_ATTENDANCE_DESIGN.md §19`. 미배포.
+
+---
+
+## ✅ 완료: 일부 배송 나누기 (2026-12-25) [Claude Code]
+
+| 작업 | 설명 | 상태 |
+|------|------|:----:|
+| 배송완료 창 | 품목마다 보낼 양 · 남은 것 «나중에 보냄 / 못 보냄» | ✅ 완료 |
+| 이어진 주문 | `-B1` 번호로 확정 상태 생성 · 양쪽 화면에 꼬리표·링크 | ✅ 완료 |
+| 청구서·재고 | 보낸 만큼만 청구·차감 · «전부 받음» 은 보낸 것만 받음 | ✅ 완료 |
+
+설계·파일 목록: `docs/PURCHASE_ORDER_SYSTEM.md` «일부 배송 나누기» · `.claude/fable-gate-facts-20261225-partial-delivery-split.md`
 
 ---
 

@@ -235,7 +235,20 @@ async function markAllReceived(po, { userId, note, trackingSource }, t) {
   const { PurchaseOrderItem } = require('../models');
   const { appendTrackingEvent } = require('./poRealtimeService');
   const items = await PurchaseOrderItem.findAll({ where: { purchase_order_id: po.id }, transaction: t });
+  // 판매자가 품목별로 보낸 주문이면(줄 출고 표시가 하나라도 있음) **안 보낸 물건 줄은 받지 않는다** — 오지 않은 물건이
+  //   재고에 들어가고 청구서가 전액으로 나던 구멍(2026-12-25 · services/poSplit 설계 §6).
+  //   출고 표시가 하나도 없는 주문(«보내기» 없이 바로 받는 공급업체 발주)은 예전 그대로 전량.
+  let notSent = new Set();
+  if (items.some(i => i.shipped_at)) {
+    const svc = await require('../utils/orderFulfillment').serviceLineIdsOf(require('../config/database').sequelize, po.id, t);
+    notSent = new Set(items.filter(i => !i.shipped_at && !svc.has(Number(i.id))
+      && (parseFloat(i.quantity_received) || 0) < (parseFloat(i.quantity_ordered) || 0)).map(i => i.id));
+    if (notSent.size && !items.some(i => !notSent.has(i.id) && (parseFloat(i.quantity_received) || 0) < (parseFloat(i.quantity_ordered) || 0))) {
+      return { ok: false, message: 'The remaining items have not been sent yet — if they did arrive, enter the received quantities line by line' };
+    }
+  }
   for (const item of items) {
+    if (notSent.has(item.id)) continue;
     // **남은 양만** 넣는다. 예전엔 `quantity_ordered` 전량을 다시 넣어, 일부 수령된 PO 에
     // "전체 수령"을 누르면 재고가 이중 가산됐다(주문 5 → 분할 3 → 전체수령 = +3 +5 = 8).
     // `RECEIVABLE_STATUSES` 에 `partial_received` 가 있어 실제로 닿는 경로다.
@@ -263,6 +276,13 @@ async function markAllReceived(po, { userId, note, trackingSource }, t) {
     const { actorFields } = require('./poRealtimeService');
     const u = await User.findByPk(userId, { attributes: ['id', 'full_name', 'username'], transaction: t });
     who = actorFields(u);
+  }
+  if (notSent.size) {
+    await po.update({
+      status: 'partial_received',
+      tracking_info: appendTrackingEvent(po, 'partial_received', 'Order partially received', { source: trackingSource }, who)
+    }, { transaction: t });
+    return { ok: true, partial: true };
   }
   const tracking = appendTrackingEvent(po, 'received', null, { source: trackingSource }, who);
   await po.update({

@@ -48,6 +48,9 @@ const { fireSellerSubmittedNotification, fireOwnerApprovalPendingNotification, f
 const { applyReceipt, markAllReceived } = require('../services/purchaseOrderReceive');
 
 // 수령이 끝난 발주에 거래 청구서를 발행한다 — 단일 소스는 services/purchaseOrderService (2026-09-29 이동, 세 경로 공용)
+const { previewClose, closeWithReceivedInTx } = require('../services/poReceiveClose');
+const { buyerCloseShortBlock } = require('../utils/poAmend');
+const { resolveSellers, isExternalSeller } = require('../utils/sellerNames');
 const { issueTradeInvoiceAfterCommit, submitDraftInTx } = require('../services/purchaseOrderService');
 const { sendExternalPoEmail } = require('../services/poExternalEmail');
 
@@ -75,12 +78,6 @@ const { RECEIVABLE_STATUSES } = require('../utils/poStatuses');
 // 레시피 없는 프로덕트로의 입고(2026-09-01)·BG 재고아이템·재료 입고는 전부
 // services/purchaseOrderReceive.js 로 옮겼다(P4-2). /receive 와 mark-received 가 같은 구현을 쓴다 —
 // 예전에는 두 벌이라 한쪽만 고치면 조용히 갈라졌다(P1 에서 게이트를 두 곳 따로 지워야 했다).
-
-const ENTITY_TYPE_PREFIX = {
-  restaurant: 'R',
-  brand: 'B',
-  foodcourt: 'F'
-};
 
 function buyerScopeRequired(req, res) {
   if (!req.buyerEntity) {
@@ -173,38 +170,6 @@ async function verifySellerRelation(sellerType, sellerEntityId, buyerEntity) {
   }
 
   return { allowed: false, contractId: null, reason: 'INVALID_SELLER_TYPE' };
-}
-
-/** Generate the next PO number for this buyer entity.
- *  Uses MAX(seq) of existing po_numbers (paranoid:false to include soft-deleted)
- *  so hard-deleted gaps don't cause duplicate-key collisions.
- *  offset: in-transaction sequence offset (bulk creates use 0, 1, 2, ...).
- */
-async function generatePoNumber(buyerEntity, offset = 0) {
-  const prefix = ENTITY_TYPE_PREFIX[buyerEntity.type] || 'X';
-  const today = new Date();
-  const yyyy = today.getFullYear();
-  const mm = String(today.getMonth() + 1).padStart(2, '0');
-  const dd = String(today.getDate()).padStart(2, '0');
-  const dateStr = `${yyyy}${mm}${dd}`;
-
-  const baseNumber = `PO-${prefix}${buyerEntity.id}-${dateStr}`;
-  // Use raw SQL to inspect raw + soft-deleted po_numbers (paranoid:false).
-  const { sequelize } = require('../config/database');
-  const [rows] = await sequelize.query(
-    `SELECT po_number FROM purchase_orders
-     WHERE po_number LIKE :pat
-     ORDER BY po_number DESC
-     LIMIT 1`,
-    { replacements: { pat: `${baseNumber}-%` } }
-  );
-  let nextSeq = 1;
-  if (rows && rows[0] && rows[0].po_number) {
-    const match = String(rows[0].po_number).match(/-(\d+)$/);
-    if (match) nextSeq = parseInt(match[1], 10) + 1;
-  }
-  const seq = String(nextSeq + offset).padStart(3, '0');
-  return `${baseNumber}-${seq}`;
 }
 
 // 발주 총액 공식은 `utils/purchaseOrderTotals.js` **한 곳**에만 있다 (2026-09-17 Fable 판정 ⑦).
@@ -1136,6 +1101,71 @@ router.post('/purchase-orders/:id/receive', async (req, res) => {
     const itemMap = new Map();
     for (const it of po.items) itemMap.set(it.id, it);
 
+    // ── 새 본문 «받은 양 하나만» (2026-12-25 Fable 설계 po-receive-different-qty §3-1) ──────────────
+    //   { items: [{ item_id, quantity_received(0 이상), batch_no?, expiry_date?, shortfall_reason?, shortfall_note? }],
+    //     remainder: 'open' | 'close', preview? }
+    //   remainder 도 shortfall_reason 도 없으면 옛 본문 — 아래 옛 길을 한 글자도 바꾸지 않는다(재고 화면 Receive 가 쓴다).
+    const simple = req.body.remainder !== undefined && req.body.remainder !== null
+      || receivedItems.some(r => r && r.shortfall_reason);
+    const remainder = simple ? (req.body.remainder || 'open') : null;
+    const shortfalls = [];
+    if (simple) {
+      const bad = async (code, message, http = 400) => { await t.rollback(); return res.status(http).json({ success: false, code, message }); };
+      if (!['open', 'close'].includes(remainder)) return bad('BAD_REMAINDER', "remainder must be 'open' or 'close'");
+      if (receivedItems.some(r => Array.isArray(r && r.splits))) return bad('BAD_BODY', 'splits cannot be combined with remainder');
+      const targets = new Map(po.items.map(l => [Number(l.id), parseFloat(l.quantity_received) || 0]));
+      const seen = new Set();
+      let sum = 0;
+      for (const r of receivedItems) {
+        const itemId = parseInt(r && r.item_id, 10);
+        const line = itemMap.get(itemId);
+        const q = Math.round(Number(r && r.quantity_received) * 100) / 100;
+        if (!line || seen.has(itemId) || !Number.isFinite(q) || q < 0) return bad('BAD_ITEM', 'Each line needs an item of this order (once) and a quantity of 0 or more');
+        seen.add(itemId);
+        const left = Math.round(((parseFloat(line.quantity_ordered) || 0) - targets.get(itemId)) * 100) / 100;
+        if (q > left + 0.001) return bad('EXCEEDS_REMAINING', `item ${itemId}: total quantity ${q} exceeds remaining ${left}`);
+        const reason = r.shortfall_reason || null;
+        if (reason && !['short', 'damaged', 'wrong_item'].includes(reason)) return bad('BAD_REASON', `Invalid shortfall_reason: ${reason}`);
+        r.quantity_received = q;
+        targets.set(itemId, Math.round((targets.get(itemId) + q) * 100) / 100);
+        sum += q;
+        if (reason && q < left) {
+          shortfalls.push({
+            item_id: itemId, name: line.description || null, unit: line.unit || null, reason,
+            quantity: Math.round((left - q) * 100) / 100,
+            note: r.shortfall_note ? sanitizeString(String(r.shortfall_note)).slice(0, 500) : null
+          });
+        }
+      }
+      if (remainder === 'close') {
+        if (seen.size !== po.items.length) return bad('CLOSE_NEEDS_ALL_LINES', 'Closing the order needs a received quantity for every line');
+        const isExternal = isExternalSeller(await resolveSellers([po]), po.seller_type, po.seller_entity_id);
+        const returns = await PurchaseOrderReturn.findAll({
+          where: { purchase_order_id: po.id }, attributes: ['purchase_order_item_id', 'quantity', 'status'], transaction: t
+        });
+        const block = buyerCloseShortBlock(po, po.items, { isExternal, targets, returns });
+        if (block) return bad(block.code, block.message, block.http);
+      } else if (sum <= 0) {
+        // 받은 것이 없으면 이유가 있어도 상태를 바꾸지 않는다 — «일부 수령 · 받은 양 0» 은 취소도 끝내기도 안 되는 막다른 길이었다(Fable gate R1)
+        return bad('NOTHING_RECEIVED', 'Enter at least one received quantity');
+      }
+      if (req.body.preview === true) {
+        const data = remainder === 'close'
+          ? previewClose(po, po.items, targets)
+          : { total_before: Number(po.total_amount) || 0, total_after: Number(po.total_amount) || 0 };
+        await t.rollback();
+        return res.json({ success: true, data });
+      }
+      // 모자란 이유는 줄 모양(재료·재고아이템·메뉴)과 무관하게 여기서 적는다. 반품 행은 만들지 않는다 —
+      //   들어온 적 없는 양이라 반품 승인이 구매자 재고를 되돌리면 틀린다.
+      for (const s of shortfalls) {
+        await PurchaseOrderItem.update({
+          discrepancy_reason: s.reason, discrepancy_note: s.note,
+          discrepancy_reported_at: new Date(), discrepancy_reported_by_user_id: req.user.id
+        }, { where: { id: s.item_id }, transaction: t });
+      }
+    }
+
     const affectedIngredientIds = new Set();
     const autoReturns = [];          // Sprint 7: damaged/wrong_item auto-generated
     const discrepancyLines = [];      // Sprint 7: short/pending 보고만
@@ -1175,6 +1205,8 @@ router.post('/purchase-orders/:id/receive', async (req, res) => {
           success: false, message: `item_id ${itemId} does not belong to this PO`
         });
       }
+
+      if (simple && r.quantity_received === 0) continue;   // 하나도 못 받은 줄 — 이유는 위에서 적었다
 
       const splits = normalizeItemPayload(r);
       const totalSplitQty = splits.reduce((sum, s) => sum + (Number.isFinite(s.quantity) ? s.quantity : 0), 0);
@@ -1349,12 +1381,17 @@ router.post('/purchase-orders/:id/receive', async (req, res) => {
     );
 
     const newStatus = allReceived ? 'received' : 'partial_received';
-    const newTracking = appendTrackingEvent(po, newStatus,
-      allReceived ? 'Order received in full' : 'Order partially received', null, actorFields(req.user));
-    const updates = allReceived
-      ? { status: 'received', received_at: new Date(), tracking_info: newTracking }
-      : { status: 'partial_received', tracking_info: newTracking };
-    await po.update(updates, { transaction: t });
+    if (remainder === 'close') {
+      await closeWithReceivedInTx(po, { user: req.user, shortfalls }, t);
+    } else {
+      const newTracking = appendTrackingEvent(po, newStatus,
+        allReceived ? 'Order received in full' : 'Order partially received', null,
+        { ...actorFields(req.user), ...(shortfalls.length ? { shortfalls } : {}) });
+      const updates = allReceived
+        ? { status: 'received', received_at: new Date(), tracking_info: newTracking }
+        : { status: 'partial_received', tracking_info: newTracking };
+      await po.update(updates, { transaction: t });
+    }
 
     // Resolve stock alerts (best-effort, restaurant-scoped — Sprint 7: brand/foodcourt 미지원, restaurant only)
     if (po.entity_type === 'restaurant' && affectedIngredientIds.size > 0) {

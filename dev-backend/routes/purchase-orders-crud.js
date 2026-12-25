@@ -78,12 +78,6 @@ router.use('/purchase-orders', authenticateToken, requireBuyerRole);
 
 const VALID_SELLER_TYPES = ['system_admin', 'brand', 'foodcourt', 'supplier'];
 
-const ENTITY_TYPE_PREFIX = {
-  restaurant: 'R',
-  brand: 'B',
-  foodcourt: 'F'
-};
-
 function buyerScopeRequired(req, res) {
   if (!req.buyerEntity) {
     res.status(400).json({
@@ -183,37 +177,8 @@ async function verifySellerRelation(sellerType, sellerEntityId, buyerEntity, act
   return { allowed: false, contractId: null, reason: 'INVALID_SELLER_TYPE' };
 }
 
-/** Generate the next PO number for this buyer entity.
- *  Uses MAX(seq) of existing po_numbers (paranoid:false to include soft-deleted)
- *  so hard-deleted gaps don't cause duplicate-key collisions.
- *  offset: in-transaction sequence offset (bulk creates use 0, 1, 2, ...).
- */
-async function generatePoNumber(buyerEntity, offset = 0) {
-  const prefix = ENTITY_TYPE_PREFIX[buyerEntity.type] || 'X';
-  const today = new Date();
-  const yyyy = today.getFullYear();
-  const mm = String(today.getMonth() + 1).padStart(2, '0');
-  const dd = String(today.getDate()).padStart(2, '0');
-  const dateStr = `${yyyy}${mm}${dd}`;
-
-  const baseNumber = `PO-${prefix}${buyerEntity.id}-${dateStr}`;
-  // Use raw SQL to inspect raw + soft-deleted po_numbers (paranoid:false).
-  const { sequelize } = require('../config/database');
-  const [rows] = await sequelize.query(
-    `SELECT po_number FROM purchase_orders
-     WHERE po_number LIKE :pat
-     ORDER BY po_number DESC
-     LIMIT 1`,
-    { replacements: { pat: `${baseNumber}-%` } }
-  );
-  let nextSeq = 1;
-  if (rows && rows[0] && rows[0].po_number) {
-    const match = String(rows[0].po_number).match(/-(\d+)$/);
-    if (match) nextSeq = parseInt(match[1], 10) + 1;
-  }
-  const seq = String(nextSeq + offset).padStart(3, '0');
-  return `${baseNumber}-${seq}`;
-}
+// 발주번호 매기기 — 한 곳 services/poNumber.js (2026-12-25)
+const { generatePoNumber } = require('../services/poNumber');
 
 // 발주 총액 공식은 `utils/purchaseOrderTotals.js` **한 곳**에만 있다 (2026-09-17 Fable 판정 ⑦).
 //   total_amount = subtotal + tax_amount + delivery_fee. 배송비는 판매자 두 칸으로 자동 계산된다.
@@ -226,6 +191,12 @@ const { computeTotalsWithDelivery } = require('../utils/purchaseOrderTotals');
 // split from purchase-orders.js (2026-05-03)
 
 const { attachAutoReceiveAt } = require('../services/poAutoReceiveService');
+/** 구매자 «받은 만큼으로 끝내기» 가능 여부 — POST /receive 거부와 같은 함수(utils/poAmend.buyerCloseShortBlock · 2026-12-25) */
+const attachCloseShortState = (plain) => {
+  const blk = require('../utils/poAmend').buyerCloseShortBlock(plain, null, { isExternal: plain.is_external });
+  plain.can_close_short = !blk;
+  plain.close_short_blocked = blk ? { code: blk.code } : null;
+};
 
 router.get('/purchase-orders', async (req, res) => {
   try {
@@ -423,6 +394,7 @@ router.get('/purchase-orders', async (req, res) => {
       plain.payable_amount = payable.amount;
       plain.payable_basis = payable.basis;
       attachAutoReceiveAt(plain); // 배송 완료 뒤 자동 완료 예정 시각(po-auto-complete §2-5)
+      attachCloseShortState(plain);
       if (includeItems) {
         plain.items = itemsByPo[p.id] || [];
         plain.seller = getSeller(sellerMap, p.seller_type, p.seller_entity_id);
@@ -430,6 +402,9 @@ router.get('/purchase-orders', async (req, res) => {
       }
       return plain;
     });
+
+    // 일부 배송 «이어진 주문» 표시 (services/poSplit · 2026-12-25)
+    try { await require('../services/poSplit').attachSplitLinks(enriched); } catch (e) { console.error('[split-links] attach failed:', e.message); }
 
     // 보내기 전 발주(draft)마다 오너 승인 판정 — 제출 게이트(applySubmitGate)와 **같은 함수**(§G-7-4 ④).
     //   화면이 «오너 있음 ∧ 마스터 ON» 을 추측하던 것을 대신한다(예외 규칙이 생기면 추측이 틀린다).
@@ -774,6 +749,8 @@ router.get('/purchase-orders/:id', async (req, res) => {
     // 반품 가능 여부·줄별 반품 가능 수량 — 서버 판정 하나(services/poReturnDeduction.attachReturnState · 2026-11-17)
     try { await require('../services/poReturnDeduction').attachReturnState(plain); } catch (e) { console.error('[return-state] attach failed:', e.message); }
     attachAutoReceiveAt(plain); // 배송 완료 뒤 자동 완료 예정 시각(po-auto-complete §2-5)
+    attachCloseShortState(plain);
+    try { await require('../services/poSplit').attachSplitLinks(plain); } catch (e) { console.error('[split-links] attach failed:', e.message); }
     // 구매자 품목 수정 가능 여부 — POST /amend 거부와 같은 함수(utils/poAmend.buyerAmendBlock · 2026-10-15 buyer-po-edit §4-2)
     {
       const { buyerAmendBlock } = require('../utils/poAmend');

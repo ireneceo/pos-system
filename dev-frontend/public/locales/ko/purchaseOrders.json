@@ -69,8 +69,8 @@
     "action": {
       "markReceivedAll": "전량 입고",
       "markReceivedAllTitle": "전부 도착했을 때 — 발주 전체를 입고 처리합니다",
-      "receivePartial": "부분 입고",
-      "receivePartialTitle": "일부만 왔을 때 — 품목별로 받은 수량을 입력합니다",
+      "receivePartial": "수량 고쳐 받기",
+      "receivePartialTitle": "받은 수량이 다를 때 — 여기서 고쳐서 받습니다",
       "reconcile": "원가 대조",
       "reconciled": "대조 완료",
       "diffLines": "차이",
@@ -365,6 +365,7 @@
       },
       "minQty": "최소 {{n}}"
     },
+    "closedWithReceived": "받은 수량만큼으로 주문을 끝냈습니다",
     "correctedBySeller": "판매처에서 실제 보낸 수량으로 정정했습니다",
     "correctedStockAdjusted": "차이만큼 재고가 조정되었습니다.",
     "cancelledBySeller": "판매자가 이 주문을 취소했습니다",
@@ -398,34 +399,46 @@
     }
   },
   "receive": {
-    "modalTitle": "주문 수령",
-    "subtitle": "이번 배송으로 도착한 수량을 기록하세요",
-    "ingredient": "재료",
+    "modalTitle": "받은 수량 확인",
+    "subtitle": "주문한 수량이 미리 채워져 있어요. 다르게 받은 품목만 고쳐 주세요.",
     "ordered": "주문",
-    "alreadyReceived": "수령",
-    "receivingNow": "이번 수령",
     "batchNo": "배치 번호",
     "expiryDate": "유통기한",
-    "unitCost": "단가",
-    "submit": "수령 확인",
     "submitting": "저장 중...",
-    "submitFailed": "수령 기록에 실패했습니다.",
-    "noChanges": "수령 수량을 1개 이상 입력해주세요.",
-    "exceedsRemaining": "수량이 남은 주문 수량을 초과합니다.",
-    "remaining": "남음",
-    "normal": "정상",
-    "short": "부족",
-    "damaged": "파손",
-    "wrongItem": "오배송",
-    "pending": "보류",
-    "qtyPlaceholder": "수량",
-    "discrepancyNote": "메모 (선택)",
-    "autoReturnHint": "{{qty}} {{unit}} 반품이 자동으로 만들어집니다",
-    "removeSplit": "삭제",
-    "reportIssue": "이 품목 문제 신고",
-    "summaryOk": "정상 {{n}}",
-    "summaryDamaged": "파손·오배송 {{n}}",
-    "summaryIssue": "부족·보류 {{n}}"
+    "submitFailed": "받은 수량을 저장하지 못했습니다.",
+    "loading": "주문을 불러오는 중...",
+    "loadFailed": "주문을 불러오지 못했습니다.",
+    "alreadyAndLeft": "이미 받음 {{got}} · 남음 {{left}}",
+    "lineDone": "받음",
+    "decrease": "줄이기",
+    "increase": "늘리기",
+    "receivedNow": "받은 수량",
+    "notReceived": "못 받음",
+    "details": "자세히",
+    "overOrder": "주문보다 많이는 넣을 수 없어요 — 더 받은 양은 재고 조정으로 넣어 주세요.",
+    "missing": "{{qty}} 모자람",
+    "addNote": "메모 쓰기",
+    "notePlaceholder": "메모 (선택)",
+    "summaryShort": "{{total}}품목 중 {{full}}품목 전부 받음 · {{short}}품목 모자람",
+    "summaryAll": "{{total}}품목 전부 받음",
+    "restTitle": "모자란 것은 어떻게 할까요?",
+    "restClose": "더 안 와요 — 받은 만큼으로 주문을 끝냅니다",
+    "restOpen": "나중에 와요 — 주문을 열어 두고 나머지를 기다립니다",
+    "nothingClose": "하나도 못 받았으면 주문을 취소해 주세요.",
+    "nothingOpen": "이번에 받은 것이 없으면 확인할 것이 없어요 — 나중에 오면 그때 받아 주세요. 안 올 주문이면 취소해 주세요.",
+    "confirmAll": "전부 받음 확인",
+    "confirmPartial": "받은 만큼 확인",
+    "reason": {
+      "short": "안 옴",
+      "damaged": "파손",
+      "wrong_item": "다른 물건"
+    },
+    "blocked": {
+      "REGISTERED_SELLER": "판매자 계정이 있는 주문은 열어 둡니다. 모자란 내용은 주문에 기록됩니다.",
+      "ALREADY_PAID": "이미 결제 기록이 있는 주문입니다 — 결제 되돌리기 후 받은 만큼으로 끝낼 수 있어요.",
+      "ALREADY_RECONCILED": "공급업체 인보이스 대조가 끝난 주문이라 열어 둡니다.",
+      "HAS_INVOICE": "이미 청구서가 있는 주문이라 열어 둡니다."
+    }
   },
   "cancel": {
     "modalTitle": "구매 주문 취소",
@@ -1386,5 +1399,14 @@
       "missing_file": "파일 없음"
     },
     "noAccess": "매장 관리자와 오너만 볼 수 있는 화면입니다."
+  },
+  "split": {
+    "expected": "{{date}} 예정",
+    "noDate": "날짜 미정",
+    "count": "이어진 주문 {{count}}건",
+    "partOf": "이 주문의 남은 품목",
+    "rest": "남은 품목",
+    "bannerLater": "판매처가 이 주문의 일부를 배송했습니다 — 남은 품목은 이어진 주문으로 옵니다",
+    "bannerDrop": "판매처가 일부 품목을 공급하지 못했습니다"
   }
 }

@@ -69,8 +69,8 @@
     "action": {
       "markReceivedAll": "Receive all",
       "markReceivedAllTitle": "All items arrived — mark the whole order received",
-      "receivePartial": "Partial",
-      "receivePartialTitle": "Some items missing — enter received quantity per item",
+      "receivePartial": "Adjust & receive",
+      "receivePartialTitle": "Received a different quantity — adjust it here",
       "reconcile": "Compare cost",
       "reconciled": "Compared",
       "diffLines": "Diff",
@@ -365,6 +365,7 @@
       },
       "minQty": "min {{n}}"
     },
+    "closedWithReceived": "This order was closed with the quantities actually received",
     "correctedBySeller": "The seller corrected the delivered quantities",
     "correctedStockAdjusted": "Your stock was adjusted by the difference.",
     "cancelledBySeller": "The seller cancelled this order",
@@ -398,34 +399,46 @@
     }
   },
   "receive": {
-    "modalTitle": "Receive Order",
-    "subtitle": "Record what arrived from this delivery",
-    "ingredient": "Ingredient",
+    "modalTitle": "Confirm received quantities",
+    "subtitle": "The ordered quantities are filled in. Change only what arrived differently.",
     "ordered": "Ordered",
-    "alreadyReceived": "Received",
-    "receivingNow": "Receive now",
     "batchNo": "Batch #",
     "expiryDate": "Expiry",
-    "unitCost": "Unit Cost",
-    "submit": "Confirm Receipt",
     "submitting": "Saving...",
-    "submitFailed": "Failed to record receipt.",
-    "noChanges": "Enter at least one quantity to receive.",
-    "exceedsRemaining": "Quantity exceeds remaining ordered amount.",
-    "remaining": "remaining",
-    "normal": "OK",
-    "short": "Short",
-    "damaged": "Damaged",
-    "wrongItem": "Wrong",
-    "pending": "Pend",
-    "qtyPlaceholder": "qty",
-    "discrepancyNote": "Note (optional)",
-    "autoReturnHint": "Auto-return will be created for {{qty}} {{unit}}",
-    "removeSplit": "Remove",
-    "reportIssue": "Report issue with this line",
-    "summaryOk": "{{n}} OK",
-    "summaryDamaged": "{{n}} damaged/wrong",
-    "summaryIssue": "{{n}} short/pending"
+    "submitFailed": "Could not save what you received.",
+    "loading": "Loading the order...",
+    "loadFailed": "Could not load the order.",
+    "alreadyAndLeft": "Got {{got}} · {{left}} left",
+    "lineDone": "Received",
+    "decrease": "Decrease",
+    "increase": "Increase",
+    "receivedNow": "Received quantity",
+    "notReceived": "Not received",
+    "details": "Details",
+    "overOrder": "You can't enter more than you ordered — add anything extra as a stock adjustment.",
+    "missing": "{{qty}} missing",
+    "addNote": "Add note",
+    "notePlaceholder": "Note (optional)",
+    "summaryShort": "{{full}} of {{total}} items received in full · {{short}} short",
+    "summaryAll": "All {{total}} items received in full",
+    "restTitle": "What about the missing items?",
+    "restClose": "Not coming — close the order with what I received",
+    "restOpen": "Coming later — keep the order open and wait for the rest",
+    "nothingClose": "If nothing arrived, cancel the order instead.",
+    "nothingOpen": "Nothing arrived this time, so there is nothing to confirm — receive it when it comes. If it won't come, cancel the order.",
+    "confirmAll": "Confirm all received",
+    "confirmPartial": "Confirm what I received",
+    "reason": {
+      "short": "Not delivered",
+      "damaged": "Damaged",
+      "wrong_item": "Wrong item"
+    },
+    "blocked": {
+      "REGISTERED_SELLER": "This seller uses PurpleHere, so the order stays open. What is missing is recorded on the order.",
+      "ALREADY_PAID": "This order has a payment recorded — reverse the payment first, then you can close it with what you received.",
+      "ALREADY_RECONCILED": "The supplier invoice for this order is already reconciled, so the order stays open.",
+      "HAS_INVOICE": "This order already has an invoice, so the order stays open."
+    }
   },
   "cancel": {
     "modalTitle": "Cancel Purchase Order",
@@ -1386,5 +1399,14 @@
       "missing_file": "File missing"
     },
     "noAccess": "Only restaurant admins and owners can see this page."
+  },
+  "split": {
+    "expected": "Expected {{date}}",
+    "noDate": "Date to be confirmed",
+    "count": "{{count}} linked orders",
+    "partOf": "Remaining items of this order",
+    "rest": "Remaining items",
+    "bannerLater": "The seller delivered part of this order — the rest continues on a linked order",
+    "bannerDrop": "The seller could not supply some items"
   }
 }

@@ -279,7 +279,21 @@
       "stockShortNote": "{{count}} item(s) short — stock will go negative",
       "carrierSelect": "— Select carrier or type custom name —",
       "save": "Save",
-      "afterNote": "The order moves to «Awaiting buyer». If the buyer does not confirm within 3 days it completes automatically."
+      "afterNote": "The order moves to «Awaiting buyer». If the buyer does not confirm within 3 days it completes automatically.",
+      "less": "Less",
+      "more": "More",
+      "qtyNow": "Quantity delivered now",
+      "nothing": "Nothing is being delivered. To send everything later, close this window — or cancel the order if you cannot supply it.",
+      "paidStays": "This order is already paid, so the remaining items stay on this order.",
+      "restTitle": "What about the rest?",
+      "later": "Send later",
+      "laterNote": "Continues as a linked order {{number}}",
+      "expectedDate": "New delivery date (optional)",
+      "drop": "Can't supply",
+      "dropNote": "Removed from this order and its amount",
+      "dropReason": "Reason (the buyer will see this)",
+      "dropReasonPlaceholder": "e.g. Out of stock until next month",
+      "splitDone": "Delivered. The rest continues on order {{number}}."
     },
     "reject": {
       "title": "Reject Order",

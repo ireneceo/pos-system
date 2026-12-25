@@ -2,6 +2,28 @@
 
 > 옛 끝난 기록(2026-10-31 이전 · 상황판이 읽는 «답 기다림»·«나중에»·«할 일» 절은 여기 그대로): `.claude/archive/session-state-to-2026-10.md` — 정리 점검 amxwo1g419f-15 (2026-12-21)
 
+### ⏸ 답 기다림: 계정 있는 판매자 발주를 «덜 받았다» 로 끝낼 때 금액 처리 (작업방 331e0ba3 · 2026-12-25) [Claude Code]
+- 무엇: **계정이 있는 판매자(브랜드·푸드코트·가입 공급업체) 발주에서 매장이 «덜 받았다» 로 끝낼 때, 판매자가 확인하면 금액이 줄어드는 ① 방식으로 할까요?** (② = 매장이 누르면 바로 줄어듦 · Fable 권고 ①)
+- 왜: 상대방이 받을 돈·이미 나온 청구서가 바뀜
+- 답이 오면: `.claude/fable-design-20261225-po-receive-different-qty.md` Ⅲ 대로 구현 → Fable gate 1회
+
+### 완료(1단계 · 개발서버): 받은 양이 주문과 다를 때 «받은 수량 확인» 창 (작업방 331e0ba3 · 2026-12-25) [Claude Code]
+- 원인: 옛 창은 «부족» 을 고르고 친 숫자를 못 받은 양으로 읽어 받은 양이 0 이 됨 · 수량이 빈칸 · 칸이 겹침 · 모자란 채 끝낼 길 없음
+- 고침: 받은 양 하나만 고치는 새 창(`ReceiveQuantitiesModal.tsx`, 상세·목록 공용) · 외부 공급업체 발주는 «더 안 와요» 로 받은 만큼 끝내기(`services/poReceiveClose.js` · `utils/poAmend.buyerCloseShortBlock`) · 결정 D61
+- 검사·사실: `.claude/fable-gate-facts-20261225-po-receive-different-qty.md` · Fable 판정: `.claude/fable-gate-20261225-po-receive-different-qty.md`
+- 확인용 발주 147419(외부)·147420(브랜드) 데모 매장 38 — 지우지 말 것
+- 운영 반영: 다음 배포 때
+
+### ✅ 완료: 일부 배송 나누기 — 남은 몫을 이어진 주문으로 (작업방 4cdb8121 · 2026-12-25) [Claude Code]
+- Irene «권고대로 진행해 줘» → D62. «배송완료» 창에서 보낼 양을 줄이면 «나중에 보냄»(이어진 주문 `-B1`) / «못 보냄»(이유 + 금액에서 뺌)
+- 설계 `.claude/fable-design-20261225-partial-delivery-split.md` · 문서 `docs/PURCHASE_ORDER_SYSTEM.md` «일부 배송 나누기» · Fable gate **통과** `.claude/fable-gate-20261225-partial-delivery-split.md`
+- 검사: health-check 7/7 · verify-all --full 26/26 · 새 e2e PC·폰 통과 · 고장주입 4/4
+- 운영 반영: 다음 배포 때 — 마이그 `migrate-po-split-20261225.js`(칸 2개 추가 · `deploy` 등록) · 화면 버전(sw.js)은 배포 준비 때 올림
+- 확인용 발주(지우지 말 것 · 데모 매장 38): 150710 `PO-R38-20261225-001`(나눈 것) · 150712 `-B1` · 150711 `PO-R38-20261225-002`(직접 해 볼 것)
+- 커밋에 «받은 수량 확인» 1단계(작업방 331e0ba3 · Fable 통과)도 함께 넣음 — 이 방 코드가 `services/poReceiveClose.js` 를 씀. 그 밖의 다른 방 미커밋 변경은 그대로 둠
+- 미룬 작은 것(Fable «다음 묶음으로 미뤄도 됨»): ① e2e 두 파일을 한 번에 돌리면 DB 연결을 먼저 닫아 1회 실패 ② 세금 있는 주문은 나누기 막기 ③ health-check 에 다른 판매자 토큰 404 한 줄
+- 본 것(안 고침): 청구서 번호가 «그날 건수 + 1» 이라 시험 정리로 청구서가 지워진 날 개발에서 번호가 겹쳐 발행이 빠짐(운영은 청구서를 안 지움) · 기존 e2e `seller-hold` 390px · `seller-cancel-refund` 3건은 시험이 옛 화면·옛 확인용 주문(86082)을 봐서 실패
+
 ### ✅ 완료: 휴대폰 POS 업무 창 — «프린터 미지정» 이 안내를 덮던 것 · 화면 키보드 양끝 잘림 (작업방 713c1fe8 · 2026-12-25) [Claude Code]
 - 원인: ① 폰 POS 에서 «프린터 미지정» 표시는 바닥에서 100px 위에 뜨는데 안내도 같은 높이에 붙음 ② 화면 키보드 키마다 최소 폭 40px → 한 줄 10칸이 454px 라 폰 폭을 넘음
 - 고침: 안내를 그 표시 위에 붙이고 창 끝에 72px 여백(`TaskModal.tsx` · 폰 POS 에서만) · 키 최소 폭 없애고 간격을 폰에서 줄임(`OnScreenKeyboard.tsx` · 주문 메모 창과 같은 부품이라 함께 고쳐짐). 프린터 알림·🔒 인쇄 파일은 안 건드림

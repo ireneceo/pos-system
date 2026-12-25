@@ -130,7 +130,10 @@ const PurchaseOrder = sequelize.define('PurchaseOrder', {
   rejected_at: { type: DataTypes.DATE, allowNull: true },
   rejected_reason: { type: DataTypes.TEXT, allowNull: true },
   // 정기 발주에서 만든 발주 (2026-10-22 · purchase_order_schedules.id, FK 없음)
-  schedule_id: { type: DataTypes.INTEGER, allowNull: true }
+  schedule_id: { type: DataTypes.INTEGER, allowNull: true },
+  // 일부 배송 «이어진 주문» (2026-12-25 · services/poSplit) — 맨 처음 주문 id 와 차례(번호 끝 -B1). NULL = 보통 주문.
+  split_root_po_id: { type: DataTypes.INTEGER, allowNull: true },
+  split_seq: { type: DataTypes.SMALLINT, allowNull: true }
 }, {
   tableName: 'purchase_orders',
   timestamps: true,
@@ -144,7 +147,8 @@ const PurchaseOrder = sequelize.define('PurchaseOrder', {
     { fields: ['seller_type', 'seller_entity_id'] },
     { fields: ['status'] },
     { fields: ['entity_type', 'entity_id', 'status'] },
-    { fields: ['schedule_id'] }
+    { fields: ['schedule_id'] },
+    { fields: ['split_root_po_id'] }
   ]
 });
 

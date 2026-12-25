@@ -69,8 +69,8 @@
     "action": {
       "markReceivedAll": "全部入库",
       "markReceivedAllTitle": "全部到货时 — 将整张订单标记为已收货",
-      "receivePartial": "部分入库",
-      "receivePartialTitle": "部分到货时 — 逐项输入实收数量",
+      "receivePartial": "修改数量收货",
+      "receivePartialTitle": "实收数量不同时 — 在此修改",
       "reconcile": "成本核对",
       "reconciled": "已核对",
       "diffLines": "差异",
@@ -365,6 +365,7 @@
       },
       "minQty": "最少 {{n}}"
     },
+    "closedWithReceived": "订单已按实收数量结束",
     "correctedBySeller": "卖方已按实际发货数量更正",
     "correctedStockAdjusted": "库存已按差额调整。",
     "cancelledBySeller": "卖家已取消此订单",
@@ -398,34 +399,46 @@
     }
   },
   "receive": {
-    "modalTitle": "收货登记",
-    "subtitle": "记录本次配送实际收到的数量",
-    "ingredient": "原料",
+    "modalTitle": "确认实收数量",
+    "subtitle": "已填入订购数量，只需修改实收不同的商品。",
     "ordered": "订购",
-    "alreadyReceived": "已收",
-    "receivingNow": "本次收货",
     "batchNo": "批次号",
     "expiryDate": "保质期",
-    "unitCost": "单价",
-    "submit": "确认收货",
     "submitting": "保存中...",
-    "submitFailed": "记录收货失败。",
-    "noChanges": "请至少输入一项收货数量。",
-    "exceedsRemaining": "数量超过剩余订购量。",
-    "remaining": "剩余",
-    "normal": "正常",
-    "short": "短缺",
-    "damaged": "破损",
-    "wrongItem": "错发",
-    "pending": "待定",
-    "qtyPlaceholder": "数量",
-    "discrepancyNote": "备注（可选）",
-    "autoReturnHint": "将自动为 {{qty}} {{unit}} 创建退货",
-    "removeSplit": "移除",
-    "reportIssue": "报告此行问题",
-    "summaryOk": "正常 {{n}}",
-    "summaryDamaged": "破损/错发 {{n}}",
-    "summaryIssue": "短缺/待定 {{n}}"
+    "submitFailed": "保存实收数量失败。",
+    "loading": "正在加载订单...",
+    "loadFailed": "无法加载订单。",
+    "alreadyAndLeft": "已收 {{got}} · 剩余 {{left}}",
+    "lineDone": "已收",
+    "decrease": "减少",
+    "increase": "增加",
+    "receivedNow": "实收数量",
+    "notReceived": "未收到",
+    "details": "详情",
+    "overOrder": "不能超过订购数量 — 多收的部分请用库存调整录入。",
+    "missing": "少 {{qty}}",
+    "addNote": "添加备注",
+    "notePlaceholder": "备注（可选）",
+    "summaryShort": "{{total}} 项中 {{full}} 项已收齐 · {{short}} 项不足",
+    "summaryAll": "{{total}} 项全部收齐",
+    "restTitle": "缺少的部分怎么处理？",
+    "restClose": "不会再送 — 按实收数量结束订单",
+    "restOpen": "稍后送到 — 保留订单，等待剩余部分",
+    "nothingClose": "如果一件都没收到，请取消订单。",
+    "nothingOpen": "这次没有收到任何商品，无需确认 — 送到后再收货。如果不会送来，请取消订单。",
+    "confirmAll": "确认全部收到",
+    "confirmPartial": "按实收确认",
+    "reason": {
+      "short": "未送到",
+      "damaged": "破损",
+      "wrong_item": "送错货"
+    },
+    "blocked": {
+      "REGISTERED_SELLER": "卖家使用 PurpleHere，因此订单保持打开。缺少的内容会记录在订单中。",
+      "ALREADY_PAID": "此订单已有付款记录 — 请先撤销付款，再按实收数量结束。",
+      "ALREADY_RECONCILED": "此订单的供应商发票已核对，因此订单保持打开。",
+      "HAS_INVOICE": "此订单已有发票，因此订单保持打开。"
+    }
   },
   "cancel": {
     "modalTitle": "取消采购订单",
@@ -1386,5 +1399,14 @@
       "missing_file": "文件缺失"
     },
     "noAccess": "只有门店管理员和业主可以查看此页面。"
+  },
+  "split": {
+    "expected": "预计 {{date}}",
+    "noDate": "日期待定",
+    "count": "{{count}} 个关联订单",
+    "partOf": "此订单的剩余商品",
+    "rest": "剩余商品",
+    "bannerLater": "卖方已送达部分商品——其余在关联订单中继续",
+    "bannerDrop": "卖方无法供应部分商品"
   }
 }

@@ -64,6 +64,8 @@
 | D32 | 2026-11-29 | Irene | 정산서 묶음 = 거래 청구서 + 브랜드·푸드코트 손 청구서(manual) | «별도로 넣은 인보이스도 SOA로 묶여야 하는데 왜 안되는 거야?» | `dev-backend/utils/payViaSoa.js` | 살아 있음 | 메모리 reference_soa_bundle_kinds |
 | D33 | 2026-11-02 | Irene·Fable | 직영점 «결제 필요 없음» = 결제조건 `terms:'INTERNAL'` — 새 매장 플래그·청구서 상태를 만들지 않음 | 새 상태는 10곳+ 파급 | `dev-backend/utils/paymentTerms.js isInternalSettlement` | 살아 있음 | 메모리 reference_direct_store_internal_settlement |
 | D34 | 2026-10-22 | Irene | 정기 발주는 외부 구독 업체에 아무것도 보내지 않는다(기록만) · 이메일 자동 발송 재제안 금지 | 외부 업체 발송 위험 | createPurchaseOrderCore + submitDraftInTx 한 길 | 살아 있음 | 메모리 reference_standing_order_recurring_po |
+| D61 | 2026-12-25 | Fable 설계(Irene «받은게 다를 수도 있어 … ui ux쉽게 fable이 검토해») | 수령 창은 **«받은 양» 하나만** 입력한다(남은 양이 미리 채워짐 · 모자란 양과 이유는 화면이 보여 줌 · 반품 자동 생성 없음). **외부(미가입) 공급업체 발주는 구매자가 받은 만큼으로 끝낼 수 있다** — 주문 수량·금액을 낮추고(원래 양은 이력에) «받음». 계정 있는 판매자 발주는 열어 두기만(끝내기 방식은 Irene 답 대기). 초과 수령은 계속 막음 | 옛 창은 «부족» 에 친 숫자를 못 받은 양으로 읽어 운영 주문 2건이 받은 양 0·일부로 멈춤 · 모자란 채 끝낼 길이 없었음 | `components/PurchaseOrders/ReceiveQuantitiesModal.tsx` · `services/poReceiveClose.js` · `utils/poAmend.js` buyerCloseShortBlock · health-check «받은 양 다름» | 살아 있음(개발서버 · 미배포) | `.claude/fable-design-20261225-po-receive-different-qty.md` · 작업방 331e0ba3 |
+| D62 | 2026-12-25 | Irene(«권고대로 진행해 줘» · Fable 권고) | 판매자가 일부만 배송하면 **남은 몫을 주문에서 떼어 낸다** — «나중에 보냄» = 이어진 주문(번호 뒤 `-B1`) 자동 생성, «못 보냄» = 이유 적고 뺌. 주문 1개 = 배송 1번 = 청구서 1장. 이어진 주문은 단가 그대로·배송비 0·오너 승인 다시 안 받음. **결제된 주문은 나누지 않고** 옛 방식(같은 주문에 남김). 2026-10-08 판정(«주문을 쪼개지 않는다 · 줄마다 보냄 표시만»)은 **바뀜→D62** | 10-08 방식은 실제로 1건만 쓰였고, 일부 배송 주문이 청구·자동 완료·«전부 받음» 에서 어긋남 | `dev-backend/services/poSplit.js` · `utils/poAmend.splitBlock` · health-check «일부 배송 나누기» 7건 | 살아 있음 | `.claude/fable-design-20261225-partial-delivery-split.md` |
 
 ## 매출 · 메뉴 · POS
 

@@ -643,8 +643,8 @@ Frontend:
 
 | Situation | Handling |
 |-----------|---------|
-| 부분 수령 후 나머지 취소 | PO status: partial_received 유지, 개별 항목 received_quantity 확정, 미수령분 notes 기록 |
-| 수령 수량 > 주문 수량 | 허용 (추가 배송 등). received_quantity가 quantity 초과 가능 |
+| 받은 양이 주문보다 적음 | 수령 창(`ReceiveQuantitiesModal`)에서 받은 양만 고친다. «나중에 와요» = `partial_received` 로 열어 둠(금액 그대로). «더 안 와요» = 외부 공급업체 발주만 — 주문 수량·총액을 받은 양으로 낮추고 `received`(원래 양·이유는 이력 `closed_with_received`, `services/poReceiveClose.js`). 결제·대조·청구서가 이미 있으면 막음(`utils/poAmend.buyerCloseShortBlock`) · D61 |
+| 수령 수량 > 주문 수량 | 막음(400) — 더 받은 양은 재고 조정으로 넣는다 |
 | 판매자 상품 가격 변경 | PO 생성 시점 가격 기록 (PurchaseOrderItem.unit_price). 이후 상품 가격 변경에 영향 없음 |
 | PAR Level 미설정 재료 | 자동 제안에서 제외, 수동 발주만 가능 |
 | Supplier 계약 terminated 후 미수령 PO | 기존 PO는 계속 처리 가능 (신규 PO만 차단) |
@@ -2875,6 +2875,7 @@ Irene 「Submit 한 순서대로 나와야해. 생성일이 발주일이여야�
 ## 판매자 품목별 발송 표시 (2026-10-08 · Fable 판정 · [Claude Code])
 > Irene 원문: «브랜드제너럴이나 공급업체들이 주문관리할 때 발송을 나눠서 할 때 어떻게 해? 일부는 보냈지만 일부는 다음 날 보낼 때.» → «배송을 했냐 안했냐의 업무처리 때문이야. 그럼 그냥 배송했다 안했다 개별표시만 하게 하던지 간략한 방법 찾아봐» → «그대로». 판정 `.claude/fable-verdict-20261008-partial-shipment.md` 개정 절.
 
+- ⚠ **2026-12-25 바뀜(D62)**: 일부 배송의 기본 길은 아래 «일부 배송 나누기» 절. 이 절의 `item_ids` 방식은 나눌 수 없는 주문(결제됨 등)·옛 화면용으로만 남는다.
 - **원칙**: 주문을 쪼개지 않는다. 줄마다 «보냄» 표시 하나(`purchase_order_items.shipped_at`, null = 미발송) — «받은 양» 의 거울이지만 수량이 아니라 보냈다/안 보냈다. 새 상태·새 표·새 차감 경로 없음.
 - **`POST /api/seller-orders/:id/ship`**: 선택 `item_ids[]`. 없으면 미발송 줄 전부(예전 «한 번에 전부» 와 같음 · 하위 호환). 재고 차감 3분기(공급업체·브랜드·푸드코트)는 고른 줄만, 그 줄 수량 전부 1회. 헤더 `shipped_at` = 첫 발송 시각(출고액 보고서·알림·배지가 «출고 시작» 으로 읽음). 발송마다 `tracking_info.events` 에 `shipment_no · items · 운송사 · 송장 · partial` 한 건. 응답에 `fully_shipped · unshipped_count`.
 - **가드**: 미발송 줄 0 → 409 ALREADY_SHIPPED(PO 행 잠금이 동시 발송 방어선) · 고른 줄이 전부 이미 보냄 → 400 NOTHING_TO_SHIP · 남의 줄 id → 400 · 헤더만 출고 기록 있고 줄 표시 0(백필 전 옛 주문) → 409 · 일부만 보낸 주문의 `/deliver` → 400 NOT_FULLY_SHIPPED · 보낸 줄 있는 `/amend` → 409.
@@ -2884,6 +2885,26 @@ Irene 「Submit 한 순서대로 나와야해. 생성일이 발주일이여야�
 - **범위 밖**: 한 품목 안에서 수량 나눠 보내기 · «나머지 못 보냄(품절)» 처리(돈 문제 — 별도) · 지난 발송 송장 개별 수정 · 발송별 포장 목록.
 - 검사: health-check `inventory` «품목별 발송» 2건(S1~S5 · 동시 S7).
 - **2026-11-05 «준비함» 표시 추가** — `purchase_order_items.prepared_at`(null = 미준비) · `POST /:id/prepare` · 보내기가 미준비 줄의 `prepared_at` 을 같이 채움 · 헤더 `unprepared_count`. 판매자 «주문 준비 보드» 용 — 상세는 `docs/SELLER_ORDER_MANAGEMENT_SYSTEM.md` «주문 준비 보드» 절.
+
+## 일부 배송 나누기 — 남은 몫을 이어진 주문으로 (2026-12-25 · Irene «권고대로» · Fable 설계 · [Claude Code] · 개발서버)
+> Irene: «일부 배송을 못할 때 체크하고 배송완료하면 체크 안된 건 주문 추가생성되서 같은 주문번호에 연결된 걸 표시하면서 분리해서 배송관리 다시 할 수 있게 하거나. 기존 주문이 일부배송으로 총배송처리를 하게 전에 추가 작업 하게» · 설계 `.claude/fable-design-20261225-partial-delivery-split.md` · 결정 D62
+
+- **원칙**: 주문 1개 = 배송 1번 = 청구서 1장. 원래 주문엔 보내는 것만 남기고 기존 «전부 보냄 → 배송완료 → 청구서» 길을 그대로 탄다. 새 상태·줄별 «보낸 양» 칸 없음.
+- **칸**: `purchase_orders.split_root_po_id`(맨 처음 주문 — B1 을 또 나눈 B2 도 처음 주문을 가리킴) · `split_seq`. 마이그 `migrate-po-split-20261225.js`(deploy · 멱등).
+- **떼어 내기 한 곳** `services/poSplit.js splitRemainderInTx` — `POST /api/seller-orders/:id/ship` 본문 `split: { lines:[{item_id, quantity}], remainder:'later'|'drop', expected_date?, reason? }`. 재고 차감 전에 떼고, 그 뒤는 옛 코드 그대로. `item_ids` 와 같이 보내면 400.
+  - `later` → 이어진 주문 `{처음 번호}-B{n}` 을 «확정» 으로 만든다(단가·상품 연결·승인 복사 · 배송비 0 · 결제·청구서·받음 칸 비움). `createPurchaseOrderCore` 금지(현재가·최소주문·승인 게이트가 다시 걸림).
+  - `drop` → 이어진 주문 없음 · 이유 3자 이상 · 금액에서 빠짐.
+  - 배송비·세금은 처음 주문에 전부 남는다 → 두 주문 합 = 나누기 전 총액.
+- **나눌 수 있나** = `utils/poAmend.splitBlock` 한 함수(목록·상세 `can_split` 과 POST 거부가 같음): 확정·미발송·미결제(직영 정산은 통과)·대조 전.
+- **청구서**: 이미 나온 것은 `services/tradeInvoiceRewrite.js` 로 다시 쓴다(판매자 «정정» 과 공용) + 정산서 합계 따라감. 이어진 주문은 자기 배송완료(또는 확정 때 발행 매장이면 확정 때) 따로 난다.
+- **번호**: `services/poNumber.js` 한 곳 — 이어진 주문은 빼고 센다(안 빼면 다음 번호가 001 로 되돌아감).
+- **화면**: 판매자 «배송완료» 창 `SellerShipLines.tsx`(요청 본문은 순수 함수 `sellerShipPlan.ts`) · 꼬리표 `components/PurchaseOrders/SplitOrderTag.tsx`(판매자 목록·보드·폰·상세, 구매자 목록·상세). 서버가 `split_root`·`split_children`·`split_next_number` 를 준다(`attachSplitLinks`).
+- **같이 막음**: 품목별로 보낸 주문에서 구매자 «전부 받음» 은 안 보낸 줄을 받지 않고 «일부 받음» 으로 둔다(`markAllReceived`). 출고 표시가 하나도 없는 주문은 예전 그대로.
+- ⚠ **세금**: `tax_amount` 는 처음 주문에 전부 남고 «못 보냄» 때도 줄지 않는다. 지금 운영 발주는 세금이 모두 0 이라 차이가 없다 — **주문에 세금을 쓰기 전에 다시 볼 것**(Fable 권고: `splitBlock` 에서 막고 옛 방식으로).
+- ⚠ **되돌릴 때**: 코드만 되돌리면 옛 번호 매기기가 이어진 주문(`-B1`)까지 읽어 그 매장의 다음 번호가 001 로 돌아가 겹친다 — 그날 이어진 주문이 있는지 먼저 본다.
+- 수량은 소수 2자리(DB 칸). 줄 금액은 각각 반올림이라 소수 수량이면 두 주문 합이 줄마다 최대 1센트 다를 수 있다.
+- Fable 완료 검증 **통과** `.claude/fable-gate-20261225-partial-delivery-split.md`
+- 검사: health-check `inventory` «일부 배송 나누기» 7건 · jest `sellerShipPlan.test.ts` · e2e `seller-partial-delivery-split.spec.js`.
 
 ## 정기 발주(Standing order) — 같은 품목·같은 수량을 주기마다 자동 발주 (2026-10-22 · Fable 설계 · [Claude Code])
 > Irene: «외부공급업체 중에 구독구매의 경우 발주가 정기적으로 생성되게 … 매주 1회 항상 같거든 … 레스토랑오너 승인도 1번만 하면 그 다음 계속 자동으로»
