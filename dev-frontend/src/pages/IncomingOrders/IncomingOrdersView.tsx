@@ -20,7 +20,7 @@ import { ThemedButton } from '../../components/Theme/ThemedButton';
 import DateField from '../../components/Common/DateField';
 import ConfirmModal from '../../components/ConfirmModal';
 import { getAuthToken } from '../../utils/auth';
-import { formatDate, formatDateTime } from '../../utils/timezone';
+import { formatDate, formatDateTime, dayBoundsInTimezone } from '../../utils/timezone';
 import { useTabParam } from '../../hooks/useTabParam';
 import { lineQtyText, formatQuantity } from '../../utils/unitConversion';
 import { supplierFacingName, groupItemsBySellerCategory, shareSellerOrderViaWhatsApp, shareSellerPackingListViaWhatsApp, sellerOrderShareText, sellerPackingListText } from '../../utils/poShare';
@@ -192,11 +192,15 @@ interface PeriodStats {
 const EMPTY_PERIOD_STATS: PeriodStats = { totalRevenue: null, avgOrder: null, maxOrder: null, activeBuyers: null, avgConfirmHrs: null };
 const LIST_PAGE_SIZE = 100;   // 서버 최대
 
-/** 기간(달력 날짜) → from/to. 하루의 시작·끝으로 넓힌다 — 그대로 쓰면 같은 날은 0초 구간이라 다 빠진다. 목록·통계 공용. */
-function periodParams(range: { start?: string | Date | null; end?: string | Date | null } | null | undefined): URLSearchParams {
+/**
+ * 기간(달력 날짜) → from/to. 하루의 시작·끝으로 넓힌다 — 그대로 쓰면 같은 날은 0초 구간이라 다 빠진다. 목록·통계 공용.
+ *   하루의 경계는 날짜를 고른 시간대(판매자)로 잰다 — 브라우저 시간으로 재면 밤 주문이 빠진다(2026-12-26).
+ *   null = 기간 제한 없음(«All») — 날짜 끝을 걸면 화면을 켜 둔 채 자정이 지났을 때 새 주문이 빠진다.
+ */
+function periodParams(range: { start?: string | null; end?: string | null } | null): URLSearchParams {
   const params = new URLSearchParams();
-  if (range?.start) { const d = new Date(range.start); d.setHours(0, 0, 0, 0); params.set('from', d.toISOString()); }
-  if (range?.end) { const d = new Date(range.end); d.setHours(23, 59, 59, 999); params.set('to', d.toISOString()); }
+  if (range?.start) params.set('from', dayBoundsInTimezone(range.start, 'Asia/Kuala_Lumpur').start.toISOString());
+  if (range?.end) params.set('to', dayBoundsInTimezone(range.end, 'Asia/Kuala_Lumpur').end.toISOString());
   return params;
 }
 
@@ -771,6 +775,8 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
   const [activePeriod, setActivePeriod] = useState<PeriodType>('all');
   const [dateRange, setDateRange] = useState(() => calculatePeriodDateRange('all', 'Asia/Kuala_Lumpur'));
   const [isCustomDateRange, setIsCustomDateRange] = useState(false);
+  const periodIsDefault = activePeriod === 'all' && !isCustomDateRange;
+  const queryRange = periodIsDefault ? null : dateRange;   // 목록·통계에 거는 기간(«All» = 제한 없음)
   const [soundEnabled, setSoundEnabled] = useState(() => localStorage.getItem('seller_sound_enabled') !== 'false');
 
   const openDetail = async (row: IncomingOrderRow, focus: 'short' | 'returns' | 'refund' | null = null) => {
@@ -852,7 +858,7 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
   };
 
   // 목록 쪽 — 탭·기간이 바뀌면 저절로 1쪽(열쇠가 달라짐). 되돌리는 효과를 따로 두면 두 번 읽는다.
-  const listKey = `${claimOnly ? 'claims' : activeTab}|${dateRange?.start || ''}|${dateRange?.end || ''}`;
+  const listKey = `${claimOnly ? 'claims' : activeTab}|${queryRange?.start || ''}|${queryRange?.end || ''}`;
   const [pageAt, setPageAt] = useState({ key: '', page: 1 });
   const page = pageAt.key === listKey ? pageAt.page : 1;
   // 기간 통계 — 그 기간에 들어온 주문 전부(취소만 뺌). 탭·쪽과 무관하게 서버(/stats period)가 계산한다.
@@ -868,7 +874,7 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
     setLoading(true);
     try {
       const token = getAuthToken();
-      const params = periodParams(dateRange);
+      const params = periodParams(queryRange);
       if (claimOnly) params.set('short_claim', 'open');
       else if (status !== 'all') params.set('status', status);
       else params.set('exclude_cancelled', '1');
@@ -904,13 +910,13 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
     } finally {
       if (seq === listSeq.current) setLoading(false);
     }
-  }, [dateRange, page, listKey, claimOnly]);
+  }, [queryRange, page, listKey, claimOnly]);
 
   const fetchStats = useCallback(async () => {
     const seq = ++statsSeq.current;
     try {
       const token = getAuthToken();
-      const res = await fetch(`/api/seller-orders/stats?${periodParams(dateRange).toString()}`, {
+      const res = await fetch(`/api/seller-orders/stats?${periodParams(queryRange).toString()}`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       const data = await res.json();
@@ -947,7 +953,7 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
       console.error('Failed to fetch seller order stats:', err);
       if (seq === statsSeq.current) setPeriodStats(EMPTY_PERIOD_STATS);
     }
-  }, [dateRange]);
+  }, [queryRange]);
 
   useEffect(() => {
     fetchList(activeTab);
@@ -1227,7 +1233,6 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
     if (row.refund && !(row.refund.pending_amount > 0) && row.refund.sent_amount > 0) out.push(tNs('orders.badge.refundSent', 'Refund sent · {{amount}}').replace('{{amount}}', formatMoney(row.refund.sent_amount, row.currency)));
     return out;
   };
-  const periodIsDefault = activePeriod === 'all' && !isCustomDateRange;
   const resetPeriod = () => {
     setActivePeriod('all');
     setIsCustomDateRange(false);

@@ -44,6 +44,7 @@ const cache = new Map<string, { res: Response; expires: number }>();
 const NON_DEDUPED_PATTERNS: RegExp[] = [
   /\/orders(?:\?|\b)/,             // 주문 리스트 / 단일 주문 / 주문 polling
   /\/orders\/\d+\/actions/,        // Order audit log
+  /\/seller-orders/,               // 판매자 받은 주문 — 소켓 신호로 다시 읽는 목록(2초 캐시면 새 주문이 빠진 옛 목록이 온다)
   /\/notifications/,               // 알림
   /\/badge/,                       // badge count
   /\/dashboard/,                   // 실시간 dashboard stats

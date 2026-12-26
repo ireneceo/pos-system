@@ -199,6 +199,22 @@ async function canEmitToRestaurant(socket, restaurantId, nsName) {
   return ok ? rid : null;
 }
 
+/**
+ * 이 소켓이 들어갈 판매자 브랜드 룸 — 받은 주문 목록(middleware/sellerScope)과 **같은 범위**.
+ *   브랜드를 여러 개 가진 계정은 화면이 대표 브랜드 하나만 보내, 다른 브랜드로 온 주문의 실시간 신호를 못 받았다
+ *   (2026-12-26 운영 PO-R29-20261226-002 — 대표 1 · 주문 브랜드 13). 클라이언트가 보낸 번호로는 넓히지 않는다 — 인증 신원만.
+ *   모자를 쓴 Brand Manager 는 토큰만으로 맡은 브랜드 목록을 알 수 없어 대표 하나 그대로 둔다.
+ */
+async function sellerBrandRoomIds(socket, homeId) {
+  const u = socket.data.user;
+  let ids = [];
+  try {
+    if (u && u.role === 'Brand General') ids = await require('../middleware/sellerScope').resolveBrandScopeIds(u);
+    else if (u && u.role === 'Brand Manager' && !socket.data.ctx) ids = await require('../utils/managerBrandScope').brandIdsForUser(u);
+  } catch (e) { console.error('[Socket.IO] seller brand scope error:', e.message); }
+  return [...new Set([homeId, ...ids.map(Number)])];
+}
+
 function initSocketServer(server) {
   // Configure Socket.IO with CORS
   const io = socketIO(server, {
@@ -254,7 +270,7 @@ function initSocketServer(server) {
     });
 
     // Sprint 5: Seller side (Supplier Admin / Brand General / Foodcourt General / System Admin)
-    socket.on('join-seller', (payload) => {
+    socket.on('join-seller', async (payload) => {
       if (!payload || typeof payload !== 'object') return;
       const sellerType = String(payload.seller_type || '').toLowerCase();
       const sellerId = payload.seller_id != null ? parseInt(payload.seller_id, 10) : 0;
@@ -271,7 +287,8 @@ function initSocketServer(server) {
           if (!idMatch) return;
         }
       }
-      socket.join(`seller_${sellerType}_${sellerId || 0}`);
+      const roomIds = sellerType === 'brand' ? await sellerBrandRoomIds(socket, sellerId || 0) : [sellerId || 0];
+      roomIds.forEach((id) => socket.join(`seller_${sellerType}_${id}`));
     });
 
     // Sprint 5: Buyer side updates (PO status mirror)

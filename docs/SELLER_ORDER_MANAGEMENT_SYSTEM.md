@@ -964,6 +964,7 @@ Sprint 4 후 점검 결과:
 
 **신규 join 이벤트:**
 - `join-seller` — `{ seller_type, seller_id }` → room `seller_${type}_${id}` (system_admin 은 `seller_system_admin_0`)
+  - 브랜드는 목록과 **같은 범위**의 룸 전부에 들어간다(2026-12-27 · `socketService.sellerBrandRoomIds` — 인증 신원 기준, 보낸 번호로 넓히지 않음). 목록 기간의 하루 경계 = 말레이시아 날짜(`dayBoundsInTimezone`), «All» 은 from/to 없음.
 - `join-buyer` — `{ buyer_type, buyer_id }` → room `buyer_${type}_${id}`
 
 **Emit 이벤트 (server → client):**

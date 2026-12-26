@@ -1,5 +1,15 @@
 ## 현재 작업 상태
 
+### ✅ 완료(개발서버): 밤에 들어온 발주가 «받은 주문» 에 안 보임 (작업방 039778ac · 2026-12-27) [Claude Code]
+- 신고: 운영 PO-R29-20261226-002 — 말레이시아 23:31 승인 · 한국 브라우저. 주문은 정상(submitted), 목록 기간 끝이 23:00 으로 잘림(하루 끝을 브라우저 시간으로 잼)
+- 고침: `utils/timezone.ts` dayBoundsInTimezone · `IncomingOrdersView` periodParams(«All» = 기간 제한 없음) · `fetchDedupe` /seller-orders 캐시 제외 · `socketService` join-seller 브랜드 룸 = 목록과 같은 범위(대표 아닌 브랜드 주문도 바로 뜸)
+- 시험: `e2e/incoming-orders-late-night` 고치기 전 2 실패 → 고친 뒤 2 통과 · 소켓 5/5 · 날짜 3/3
+- Fable gate 조건부 통과 `.claude/fable-gate-20261226-seller-orders-live.md` — 조건 3개 모두 채움. 통과 마커는 안 찍음(다른 방 미커밋이 섞임)
+- 시험 재료: health-check Q6 상품 track_stock 끔 값 뺌(R-SC-011 이 배포를 막던 원인) · 쌓인 41건 되돌림
+- 본 것(안 고침): 청구서·보고서 화면 9개도 하루 끝을 브라우저 시간으로 잼(`setHours(23,59…)`) · `e2e/seller-hold` 390px 는 11-30 폰 카드 개편 뒤 낡은 시험
+- 검증: health-check 672/672 · 인스펙션 신규 0 · mount sweep 8역할 크래시 0 · print-guard 8/8(도중 회귀 실패 2번은 DB 연결 꽉 참·429 — 코드 아님)
+- 운영 주문 #491 은 12-26 17:59Z 판매자 확인됨 · 운영 반영: 다음 배포 때
+
 ### ✅ 완료(개발서버): 발주 상세 — «결제됨» 줄 · 위쪽 단추 넘침 (작업방 44d8900e · 2026-12-26) [Claude Code]
 - 원인: 공용 머리칸(`Header`)이 1025px 이상에서 80px 고정 → 단추가 두 줄 되면 위아래로 넘침 · 상세에는 결제 여부 글자가 없었음
 - 고침: `PurchaseOrderDetailPage`(이 화면만 높이 풀기 · 결제 줄 — 전체 화면·옆 창) · `utils/poPaymentText.ts`(목록·상세 같은 글자)

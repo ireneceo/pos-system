@@ -171,6 +171,30 @@ export const getDateStringInTimezone = (
 };
 
 /**
+ * 달력 날짜(YYYY-MM-DD) 하루의 시작·끝 시각 — **그 타임존** 기준. 브라우저 시간대는 쓰지 않는다.
+ *   날짜는 매장 시간대로 정하고 하루의 끝만 브라우저 시간으로 재면, 한국에서 볼 때 말레이시아 23시 이후 것이 빠진다
+ *   (2026-12-26 운영 PO-R29-20261226-002 — 23:31 에 승인된 주문이 받은 주문에 안 보임).
+ */
+export const dayBoundsInTimezone = (ymd: string, timezone: string = 'Asia/Kuala_Lumpur'): { start: Date; end: Date } => {
+  const [y, m, d] = ymd.slice(0, 10).split('-').map(Number);
+  const fmt = new Intl.DateTimeFormat('en-US', {
+    timeZone: timezone, hourCycle: 'h23',
+    year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric'
+  });
+  const offsetAt = (t: number) => {
+    const p: Record<string, number> = {};
+    fmt.formatToParts(new Date(t)).forEach(x => { p[x.type] = Number(x.value); });
+    return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - t;
+  };
+  const midnight = (day: number) => {
+    const wall = Date.UTC(y, m - 1, day);
+    const first = wall - offsetAt(wall);
+    return wall - offsetAt(first);   // 서머타임이 바뀌는 날 — 그 시각의 차이로 한 번 더
+  };
+  return { start: new Date(midnight(d)), end: new Date(midnight(d + 1) - 1) };
+};
+
+/**
  * Calculate time elapsed (for "X mins ago" displays)
  * Always uses UTC for calculation to avoid timezone issues
  */

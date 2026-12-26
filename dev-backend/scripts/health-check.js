@@ -9501,7 +9501,7 @@ function defineInventoryTests({ demoRestId, demoRaToken, demoBgUserId, demoBgTok
     if (!cat) return null;
     const buyerProd = await Product.create({
       restaurant_id: demo.id, name: 'ZZ-HC-Q6-BUY-' + Date.now(), category: cat.name,
-      price: 3, is_active: true, current_stock: 0, stock_unit: 'pack', track_stock: false,
+      price: 3, is_active: true, current_stock: 0, stock_unit: 'pack',   // 재고추적 스위치는 폐기 — 끈 채 남으면 인스펙션 R-SC-011 이 배포를 막는다(2026-12-27)
     });
     const isp = await IngredientSellerProduct.create({
       product_id: buyerProd.id, seller_type: 'brand', seller_entity_id: brand.id,
