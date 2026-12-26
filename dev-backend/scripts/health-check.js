@@ -10120,6 +10120,7 @@ function defineInventoryTests({ demoRestId, demoRaToken, demoBgUserId, demoBgTok
       const eta = new Date(Date.now() + 5 * 24 * H).toISOString().slice(0, 10);
       const r = await request('POST', `/seller-orders/${fx.po.id}/ship`, { tracking_info: { estimated_arrival: eta } }, auth);
       if (r.status !== 200 || r.body?.data?.status !== 'delivered') return fail(`ship ${r.status} ${r.body?.data?.status}`);
+      await acWaitInvoice(fx.po.id); // 배송 완료 청구서가 붙은 뒤 자동 완료 — 바로 돌리면 두 길이 겹쳐 청구서 2장(1장은 주인 없는 잔재 · 2026-12-26)
       const at = Date.now();
       const r73 = await runAutoReceive({ now: new Date(at + 73 * H), onlyIds: [fx.po.id] });
       if (r73.completed !== 0) return fail(`배송완료+73h 에 자동 완료됨(${r73.completed}) — 도착 예정일 보호 없음`);
@@ -10607,6 +10608,8 @@ function defineInventoryTests({ demoRestId, demoRaToken, demoBgUserId, demoBgTok
     const { PurchaseOrder, PurchaseOrderItem, Invoice, Product, BrandProduct } = require('../models');
     const fx = await makeQ6Fixture();
     if (!fx) throw new Error('픽스처 불가');
+    // 준비 도중 던지면 부르는 쪽 fx 는 아직 null 이라 아무도 안 치운다 — 한 번 429 나면 14건씩 쌓여 다음 검사들이 막혔다(2026-12-26)
+    try {
     fx.item2 = await PurchaseOrderItem.create({ purchase_order_id: fx.po.id, product_id: fx.buyerProd.id, ingredient_seller_product_id: fx.isp.id,
       quantity_ordered: 2, unit: 'pack', unit_price: 2, line_total: 4, unit_conversion: 1 });
     await PurchaseOrder.update({ subtotal: 10, delivery_fee: 5, total_amount: 15 }, { where: { id: fx.po.id } });
@@ -10618,6 +10621,7 @@ function defineInventoryTests({ demoRestId, demoRaToken, demoBgUserId, demoBgTok
       fx.invId = await acWaitInvoice(fx.po.id);
       if (!fx.invId) throw new Error('청구서 없음');
     }
+    } catch (e) { await cdCleanExtra(fx); await cleanQ6(fx); throw e; }
     fx.close = (a, b, reason = 'short', more = {}) => request('POST', `/purchase-orders/${fx.po.id}/receive`, { remainder: 'close', ...more,
       items: [{ item_id: fx.item.id, quantity_received: a, ...(a < 3 && reason ? { shortfall_reason: reason } : {}) }, { item_id: fx.item2.id, quantity_received: b, ...(b < 2 && reason ? { shortfall_reason: reason } : {}) }] }, fx.ra);
     fx.answer = (body, auth = fx.bg) => request('POST', `/seller-orders/${fx.po.id}/short-claim`, body, auth);
@@ -16752,10 +16756,13 @@ function definePrintTests({ adminToken, demoRestId, demoRaToken, demoBgToken }) 
     const RID = 38;                                   // 데모 매장만 — 실매장 무접촉
     const ra = await User.findOne({ where: { restaurant_id: RID, role: 'Restaurant Admin', is_active: true } });
     if (!ra) return null;
+    // 판매자 = 데모 공급업체로 고정. «가장 최근 발주의 판매자» 를 빌리면 직영 브랜드(17 · INTERNAL)가 걸려 청구서가
+    //   처음부터 결제됨으로 나와 코드가 멀쩡해도 실패했다(2026-12-26).
     const [src] = await sequelize.query(
-      `SELECT seller_type, seller_entity_id FROM purchase_orders WHERE entity_id = ${RID} AND entity_type = 'restaurant' ORDER BY id DESC LIMIT 1`,
+      `SELECT 'supplier' seller_type, id seller_entity_id FROM supplier_companies
+        WHERE is_demo = 1 AND is_system_registered = 1 AND deleted_at IS NULL ORDER BY id LIMIT 1`,
       { type: sequelize.QueryTypes.SELECT });
-    if (!src) return null;
+    if (!src) throw new Error('데모 공급업체 없음');
     const po = await PurchaseOrder.create({
       po_number: `HC-${label}-${Date.now() % 1000000}`, entity_type: 'restaurant', entity_id: RID,
       seller_type: src.seller_type, seller_entity_id: src.seller_entity_id, status: 'shipped',
