@@ -296,7 +296,7 @@
         "requested": "已申请",
         "withdrawn": "已撤回"
       },
-      "returnedLine": "退货 −{{amount}} · 应付 {{pay}}",
+      "returnedLine": "退货或缺货 −{{amount}} · 应付 {{pay}}",
       "blocked": {
         "ALREADY_PAID": "此订单已付款 — 退货无法减少账单。请先撤销付款。",
         "INVOICE_LOCKED": "发票已付款、已提交付款或已取消 — 无法减少。",
@@ -373,7 +373,7 @@
     "cancelledInvoice": "发票 {{number}} 已取消 — 此订单无需付款。",
     "cancelledStock": "您的库存已按已收数量减少。",
     "refunds": {
-      "title": "退货退款",
+      "title": "退款",
       "waiting": "等待卖家退款",
       "externalHint": "供应商退款后请标记为已收到。",
       "sentLine": "卖家已于 {{date}} 通过 {{method}} 退款",
@@ -435,11 +435,16 @@
       "wrong_item": "送错货"
     },
     "blocked": {
-      "REGISTERED_SELLER": "卖家使用 PurpleHere，因此订单保持打开。缺少的内容会记录在订单中。",
       "ALREADY_PAID": "此订单已有付款记录 — 请先撤销付款，再按实收数量结束。",
       "ALREADY_RECONCILED": "此订单的供应商发票已核对，因此订单保持打开。",
-      "HAS_INVOICE": "此订单已有发票，因此订单保持打开。"
-    }
+      "HAS_INVOICE": "此订单已有发票，因此订单保持打开。",
+      "CLAIM_EXISTS": "此订单已报告过缺货。"
+    },
+    "restCloseAsk": "不会再送 — 仅将实收数量计入库存，并请卖家确认金额",
+    "ifRewrite": "卖家确认后：{{before}} → {{after}}",
+    "ifRefund": "此订单已付款 — 卖家确认后将退还 {{amount}}",
+    "ifLocked": "卖家确认付款后再结算金额",
+    "nothingCloseAsk": "如果什么都没收到，请让卖家取消订单。"
   },
   "cancel": {
     "modalTitle": "取消采购订单",
@@ -788,7 +793,13 @@
     "qtyDecrease": "减少数量",
     "qtyIncrease": "增加数量",
     "qtyLabel": "数量",
-    "qtyUpdateFailed": "无法更改数量。"
+    "qtyUpdateFailed": "无法更改数量。",
+    "alreadyPaid": "已付款",
+    "prepaid": {
+      "done": "已发送并记录为预付款。",
+      "nowSend": "请在订单记录中把订单发给供应商。",
+      "sentForApproval": "已发送给老板 — 标记为预付款。"
+    }
   },
   "unitCompat": {
     "diff": "{{a}} ↔ {{b}}：数量单位不一致 — 需手动输入",
@@ -864,7 +875,9 @@
       "undo": "撤销批准和付款",
       "undoConfirm": "撤销 {{po}} 的批准和付款？订单将回到待批准。现金付款会记回当前班次钱箱。",
       "undone": "已撤销批准和付款。"
-    }
+    },
+    "notReceivedYet": "尚未收货",
+    "approveConfirmPrepaid": "批准 {{po}}？员工已预付款（{{method}} · {{name}}）。批准后记录付款并把订单发给供应商，货物稍后收货。"
   },
   "newPo.viewMode": "显示方式",
   "newPo.viewCard": "卡片",
@@ -877,7 +890,8 @@
       "receiveOnly": "仅收货（不付款）",
       "pay": "记录付款",
       "refund": "撤销此付款",
-      "directPurchase": "记录为直接采购"
+      "directPurchase": "记录为直接采购",
+      "alreadyPaid": "已付款的订单"
     },
     "method": {
       "label": "付款方式",
@@ -897,7 +911,11 @@
       "paysInvoice": "支出的是已核对的供应商发票金额，而非采购金额。",
       "directSubmit": "采购单将确认为已发出（直接采购）。",
       "personalNoDrawer": "不会从公司钱柜支出 — 这是个人的钱。",
-      "personalOwed": "会保留在「待报销」列表中，还款时才计入费用。"
+      "personalOwed": "会保留在「待报销」列表中，还款时才计入费用。",
+      "prepaidSend": "订单照常发送给供应商。",
+      "prepaidStock": "库存现在不变 — 收货时才增加。",
+      "prepaidApproval": "此订单需要老板批准。老板批准后才记录付款。",
+      "prepaidSendExternal": "订单标记为已发送。请自行把订单发给供应商。"
     },
     "error": {
       "multipleShifts": "有多个班次处于开启状态——请先结束其中一个，再记录现金付款。",
@@ -928,6 +946,12 @@
     "paidAtNote": "实际付款的日期。默认为今天。",
     "personal": {
       "paidByHint": "当前登录的人将被记录为垫付人。"
+    },
+    "goods": {
+      "label": "货物",
+      "received": "已收货（直接购买）",
+      "notYet": "尚未收货（预付款）",
+      "ownerNote": "记录为预付款。货到后由门店确认收货。"
     }
   },
   "ingredients": {
@@ -1315,7 +1339,8 @@
   "claim": {
     "chip": "已付款 · {{method}}",
     "byLine": "{{name}} · {{date}}",
-    "banner": "员工已标记此订单为已自购并付款（{{method}} · {{name}}）。老板批准后才会记账。"
+    "banner": "员工已标记此订单为已自购并付款（{{method}} · {{name}}）。老板批准后才会记账。",
+    "bannerPrepaid": "员工将此订单标记为已预付款（{{method}} · {{name}}）。老板批准后记录付款。"
   },
   "evidence": {
     "link": "凭证资料",
@@ -1417,5 +1442,15 @@
     "rest": "剩余商品",
     "bannerLater": "卖方已送达部分商品——其余在关联订单中继续",
     "bannerDrop": "卖方无法供应部分商品"
+  },
+  "shortClaim": {
+    "tag": "等待卖家确认",
+    "open": "正在等待卖家确认缺少的数量",
+    "openDetail": "缺少 {{items}} 个商品 · {{amount}}。卖家确认后金额会改变。",
+    "accepted": "卖家已确认缺少的数量",
+    "totalChanged": "订单总额 {{before}} → {{after}}",
+    "lowered": "订单金额已减少 {{amount}}",
+    "refundDue": "将退还您 {{amount}}。账单保持不变。",
+    "declined": "卖家保持金额不变"
   }
 }

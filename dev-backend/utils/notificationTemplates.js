@@ -683,6 +683,37 @@ function buyerReceivedEmail({ buyerName, poNumber, total, currency, link, items,
   });
 }
 
+/** 구매자가 주문보다 덜 받았다고 알림 — 판매자가 금액을 확인해야 한다 (2026-12-25 D63). lines = poShortClaim.shortLinesOf */
+function shortClaimEmail({ buyerName, poNumber, lines, currency, link }, lang = 'en') {
+  const { getEmailText } = require('./i18n');
+  const t = (k, p) => getEmailText(lang, 'po.shortClaim.' + k, p);
+  const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  // 본문은 이스케이프, 제목·글자판은 이름 그대로
+  const buyerText = (buyerName || 'A buyer').toString().slice(0, 120);
+  const poText = (poNumber || '—').toString().slice(0, 80);
+  const buyer = esc(buyerText);
+  const safePo = esc(poText);
+  const qty = (n) => String(Math.round(Number(n) * 1000) / 1000);
+  const total = lines.reduce((s, l) => s + l.amount, 0);
+  const th = (x, right) => `<th style="text-align:${right ? 'right' : 'left'};padding:8px;border-bottom:1px solid #E5E7EB;color:#6B7280;font-size:12px;">${x}</th>`;
+  const td = (x, right) => `<td style="text-align:${right ? 'right' : 'left'};padding:8px;border-bottom:1px solid #F3F4F6;color:#374151;font-size:14px;">${x}</td>`;
+  const body = `
+    <p style="color:#374151;font-size:16px;margin:0 0 16px;">${t('body', { buyer, poNumber: safePo, count: lines.length })}</p>
+    <table style="width:100%;border-collapse:collapse;margin:0 0 16px;">
+      <tr>${th(t('item'))}${th(t('ordered'), true)}${th(t('received'), true)}${th(t('short'), true)}${th(t('reason'))}</tr>
+      ${lines.map(l => `<tr>${td(esc(l.name || '—'))}${td(`${qty(l.ordered)} ${esc(l.unit || '')}`, true)}${td(qty(l.received), true)}${td(`<strong>${qty(l.short)}</strong>`, true)}${td(t(`reasons.${l.reason}`) + (l.note ? ` — ${esc(l.note)}` : ''))}</tr>`).join('')}
+    </table>
+    <p style="color:#374151;font-size:14px;margin:0 0 16px;">${t('amount', { amount: fmtMoney(total, currency) })}</p>
+    <p style="color:#6B7280;font-size:14px;margin:0 0 16px;line-height:1.6;">${t('hint')}</p>
+    ${ctaButton(t('cta'), link || `${BASE_URL}/pos`)}`;
+  const title = t('heading');
+  return withRenderMeta({
+    subject: t('subject', { poNumber: poText, buyer: buyerText }),
+    html: wrapTemplate(title, body, lang),
+    text: t('textFallback', { poNumber: poText, buyer: buyerText, count: lines.length })
+  }, title, body, lang, { action: { state: 'action', key: 'review_changes' } });
+}
+
 /**
  * 배송 완료 뒤 3일 안에 «받았어요» 가 없어 서버가 완료했다 — **구매자**에게 (2026-10-30 po-auto-complete §2-4).
  * 재고는 이미 들어갔고, 빠지거나 상한 게 있으면 그 발주에서 반품을 요청하면 된다.
@@ -773,7 +804,7 @@ function poApprovalPendingEmail({ buyerName, poNumber, total, currency, link, it
       infoRow(ts('status'), `<span style="color:#F59E0B;font-weight:600;">${ts('awaitingConfirmation')}</span>`) +
       // 직원이 «이미 사 왔고 결제함» 으로 신고한 발주 (2026-11-30 po-approval-paid-flag §2-1 ④)
       (directClaim && directClaim.method
-        ? infoRow(t('alreadyPaid'), escClaim(t('alreadyPaidValue', {
+        ? infoRow(t('alreadyPaid'), escClaim(t(directClaim.kind === 'prepaid' ? 'alreadyPaidValuePrepaid' : 'alreadyPaidValue', {
           method: t('method_' + directClaim.method) || directClaim.method,
           name: directClaim.name || '—'
         })))
@@ -1423,6 +1454,7 @@ module.exports = {
   // Sprint 4 — Supply Chain Order Lifecycle
   sellerOrderReceivedEmail,
   buyerReceivedEmail,
+  shortClaimEmail,
   poAutoCompletedEmail,
   poApprovalPendingEmail,
   poApprovalResultEmail,

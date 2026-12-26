@@ -38,3 +38,15 @@
 ## 확인용 (지우지 않음)
 발주 147419(외부 업체 · submitted) · 147420(브랜드 · delivered · 청구서 103585), 둘 다 데모 매장 38, 3줄 RM 215.
 사진 `/home/irene/.claude/jobs/331e0ba3/shots/after-*.png`
+
+## 마무리 자료 — R1·R2 (판정 05:24 뒤)
+- R1 서버: `routes/purchase-orders-workflow.js` `else if (sum <= 0)` (뒤 조건 뺌 + 주석). 화면: `ReceiveQuantitiesModal.tsx` `blockOpen` + `receive.nothingOpen` 4개 언어.
+- R1 검사: health-check «전부 못 받음 + 이유 + 열어 두기 → 막힘 · 변화 0 · 그 뒤 취소 됨». 고장주입(옛 조건 되돌림) → 이 1건만 실패(200·partial_received·취소 400 재현), 원복 뒤 «받은 양 다름» 11/11.
+- R1 e2e: 외부·계정 있는 판매자 둘 다 확인 막힘 + 안내, 1을 적으면 풀림. spec 7/7.
+- R2 검사: 데모 브랜드 구매 · 재고아이템 줄 10 중 9 받고(열기) → 0 + close. 결과 `200|partial_received|200|received|9/9|short|95|18 · 청구서 95` (환산 2 → 재고 18 · 배송비 5 포함 105→95).
+- `verify-all --full`(05:4x~06:0x): 26개 중 25 통과(실브라우저 mount 포함), health 만 실패 = 개발 DB 접속 50개 참(`Too many connections`).
+- 커밋: 다른 방(4cdb8121)이 07:37 `721b9d22e` 에 이 1단계(R1·R2 고침 포함)를 함께 넣음. 커밋 문구·작업기록에 «331e0ba3 · Fable 통과» 라고 적혔으나 실제 판정은 «보완 필요» 였고, 그 방 gate 도 이쪽을 읽지 않았다고 적음. 운영은 SW 6.38 — 아직 안 나감.
+- 그 커밋에서 같은 파일(workflow·seller-orders·상세 화면)에 «일부 배송 나누기» 도 함께 바뀜(그 방 gate 통과).
+- 11:0x 재실행에서 청구서 검사 7건 실패 → 원인: `services/purchaseOrderService.generateTradeInvoiceNumber` 가 «그날 개수 + 1» 로 번호를 만들어, 앞 번호 청구서가 지워지면 이미 있는 번호와 겹쳐 그날 그 판매자의 자동 발행이 모두 실패(`[trade-invoice] 자동 발행 실패 … Validation error`). 이 줄은 2026-04 부터 그대로(이 방 변경 아님). 겹친 것은 이 방 확인용 청구서 103585(-003, 앞 번호 시험 청구서를 이 방이 지움) → 개발 데이터에서 번호만 -001 로 옮김. 동시에 두 건이 발행돼도 같은 번호가 나와 한 건이 실패함(검사 3개를 동시에 돌려 재현). 코드는 고치지 않음.
+- 인스펙션 신규 1(R-SC-011): 다른 방(4cdb8121)이 07:27 에 만든 확인용 상품 65274~65276 의 track_stock=0. 이 방 것 아님, 그대로 둠.
+- 위 번호 정리 뒤 health-check 전체 640/640 통과(요청 한도 여유 있을 때 1회).

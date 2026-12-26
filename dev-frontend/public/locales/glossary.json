@@ -463,6 +463,11 @@
       "ko": "팀 업무",
       "zh": "团队任务",
       "ms": "Tugas pasukan"
+    },
+    "Paid in advance": {
+      "ko": "선금",
+      "zh": "预付款",
+      "ms": "Bayar dahulu"
     }
   }
 }

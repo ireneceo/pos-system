@@ -296,7 +296,7 @@
         "requested": "신청됨",
         "withdrawn": "철회함"
       },
-      "returnedLine": "반품 −{{amount}} · 낼 금액 {{pay}}",
+      "returnedLine": "반품·부족 −{{amount}} · 낼 금액 {{pay}}",
       "blocked": {
         "ALREADY_PAID": "이미 결제된 주문이라 반품으로 청구를 줄일 수 없습니다. 결제를 먼저 되돌리세요.",
         "INVOICE_LOCKED": "청구서가 결제됐거나 결제 제출·취소된 상태라 줄일 수 없습니다.",
@@ -373,7 +373,7 @@
     "cancelledInvoice": "청구서 {{number}} 도 취소됐습니다 — 이 주문으로 낼 돈은 없습니다.",
     "cancelledStock": "받았던 양만큼 재고가 줄었습니다.",
     "refunds": {
-      "title": "반품 환불",
+      "title": "환불",
       "waiting": "판매자가 보내기를 기다리는 중",
       "externalHint": "공급업체가 돈을 돌려주면 «환불 받음» 을 누르세요.",
       "sentLine": "판매자가 {{date}} {{method}} 로 보냄",
@@ -435,11 +435,16 @@
       "wrong_item": "다른 물건"
     },
     "blocked": {
-      "REGISTERED_SELLER": "판매자 계정이 있는 주문은 열어 둡니다. 모자란 내용은 주문에 기록됩니다.",
       "ALREADY_PAID": "이미 결제 기록이 있는 주문입니다 — 결제 되돌리기 후 받은 만큼으로 끝낼 수 있어요.",
       "ALREADY_RECONCILED": "공급업체 인보이스 대조가 끝난 주문이라 열어 둡니다.",
-      "HAS_INVOICE": "이미 청구서가 있는 주문이라 열어 둡니다."
-    }
+      "HAS_INVOICE": "이미 청구서가 있는 주문이라 열어 둡니다.",
+      "CLAIM_EXISTS": "이 주문은 이미 덜 받았다고 알렸습니다."
+    },
+    "restCloseAsk": "더 안 와요 — 받은 만큼만 재고에 넣고, 판매자에게 금액 확인을 요청합니다",
+    "ifRewrite": "판매자가 확인하면 {{before}} → {{after}}",
+    "ifRefund": "이미 결제한 주문 — 판매자가 확인하면 {{amount}} 을 돌려받습니다",
+    "ifLocked": "판매자가 결제를 확인한 뒤 금액이 정리됩니다",
+    "nothingCloseAsk": "하나도 안 왔으면 판매자에게 주문 취소를 요청하세요."
   },
   "cancel": {
     "modalTitle": "구매 주문 취소",
@@ -788,7 +793,13 @@
     "qtyDecrease": "수량 줄이기",
     "qtyIncrease": "수량 늘리기",
     "qtyLabel": "수량",
-    "qtyUpdateFailed": "수량을 바꾸지 못했습니다."
+    "qtyUpdateFailed": "수량을 바꾸지 못했습니다.",
+    "alreadyPaid": "이미 결제함",
+    "prepaid": {
+      "done": "발주를 보내고 선금으로 기록했습니다.",
+      "nowSend": "발주서는 발주 이력에서 공급업체에 보내세요.",
+      "sentForApproval": "오너에게 보냈습니다 — 선금으로 표시됨."
+    }
   },
   "unitCompat": {
     "diff": "{{a}} ↔ {{b}}: 수량 단위 차이 — 수동 입력 필요",
@@ -864,7 +875,9 @@
       "undo": "승인·결제 되돌리기",
       "undoConfirm": "{{po}} 의 승인과 결제를 되돌릴까요? 발주는 승인 대기로 돌아갑니다. 현금 결제는 열린 시프트 금고로 되돌려 적습니다.",
       "undone": "승인과 결제를 되돌렸습니다."
-    }
+    },
+    "notReceivedYet": "아직 안 받음",
+    "approveConfirmPrepaid": "{{po}} 을 승인할까요? 직원이 선금으로 이미 결제했습니다({{method}} · {{name}}). 승인하면 결제가 기록되고 발주가 공급업체로 나갑니다. 물건은 나중에 받습니다."
   },
   "newPo.viewMode": "보기 방식",
   "newPo.viewCard": "카드",
@@ -877,7 +890,8 @@
       "receiveOnly": "결제 없이 수령",
       "pay": "결제 기록",
       "refund": "결제 취소",
-      "directPurchase": "직접 사온 것으로 기록"
+      "directPurchase": "직접 사온 것으로 기록",
+      "alreadyPaid": "이미 결제한 발주"
     },
     "method": {
       "label": "결제 수단",
@@ -897,7 +911,11 @@
       "paysInvoice": "대조한 공급업체 청구 금액이 나갑니다(발주 금액이 아닙니다).",
       "directSubmit": "발주가 «보냄»으로 확정됩니다 (직접 구매).",
       "personalNoDrawer": "회사 금고에서는 나가지 않습니다 — 개인 돈이니까요.",
-      "personalOwed": "«개인금액 미정산» 목록에 남고, 그 사람에게 갚을 때 비용으로 잡힙니다."
+      "personalOwed": "«개인금액 미정산» 목록에 남고, 그 사람에게 갚을 때 비용으로 잡힙니다.",
+      "prepaidSend": "발주는 평소처럼 공급업체로 나갑니다.",
+      "prepaidStock": "재고는 지금 그대로 — 물건을 받을 때 늘어납니다.",
+      "prepaidApproval": "오너 승인이 필요한 발주입니다. 결제는 오너가 승인하면 기록됩니다.",
+      "prepaidSendExternal": "발주가 «보냄» 으로 표시됩니다. 발주서는 공급업체에 직접 보내세요."
     },
     "error": {
       "multipleShifts": "열려 있는 시프트가 둘 이상입니다 — 하나를 마감한 뒤 현금 결제를 기록하세요.",
@@ -928,6 +946,12 @@
     "paidAtNote": "실제로 돈이 나간 날입니다. 기본은 오늘입니다.",
     "personal": {
       "paidByHint": "지금 로그인한 사람이 «낸 사람»으로 기록됩니다."
+    },
+    "goods": {
+      "label": "물건",
+      "received": "물건도 받았음 (직접 사 옴)",
+      "notYet": "아직 안 받음 (선금)",
+      "ownerNote": "선금으로 기록합니다. 물건이 오면 매장에서 받음 처리합니다."
     }
   },
   "ingredients": {
@@ -1315,7 +1339,8 @@
   "claim": {
     "chip": "이미 결제함 · {{method}}",
     "byLine": "{{name}} · {{date}}",
-    "banner": "직원이 이미 사 와서 결제했다고 표시한 발주입니다({{method}} · {{name}}). 오너가 승인하면 기록됩니다."
+    "banner": "직원이 이미 사 와서 결제했다고 표시한 발주입니다({{method}} · {{name}}). 오너가 승인하면 기록됩니다.",
+    "bannerPrepaid": "직원이 선금으로 이미 결제했다고 표시한 발주입니다({{method}} · {{name}}). 오너가 승인하면 결제가 기록됩니다."
   },
   "evidence": {
     "link": "증빙 자료",
@@ -1417,5 +1442,15 @@
     "rest": "남은 품목",
     "bannerLater": "판매처가 이 주문의 일부를 배송했습니다 — 남은 품목은 이어진 주문으로 옵니다",
     "bannerDrop": "판매처가 일부 품목을 공급하지 못했습니다"
+  },
+  "shortClaim": {
+    "tag": "판매자 확인 대기",
+    "open": "판매자가 모자란 양을 확인하기를 기다리는 중",
+    "openDetail": "모자람 {{items}}품목 · {{amount}}. 판매자가 확인하면 금액이 바뀝니다.",
+    "accepted": "판매자가 모자란 양을 반영했습니다",
+    "totalChanged": "주문 총액 {{before}} → {{after}}",
+    "lowered": "주문 금액에서 {{amount}} 을 뺐습니다",
+    "refundDue": "돌려받을 돈 {{amount}}. 청구서는 그대로입니다.",
+    "declined": "판매자가 금액을 그대로 두었습니다"
   }
 }

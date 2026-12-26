@@ -224,7 +224,8 @@
       "completed": "완료",
       "all": "전체",
       "todo": "할 일",
-      "delivered": "고객 확인 대기"
+      "delivered": "고객 확인 대기",
+      "shortClaims": "부족 신고"
     },
     "table": {
       "poNumber": "PO 번호",
@@ -255,7 +256,8 @@
       "returnItems": "반품 처리",
       "cancelOrder": "주문 취소",
       "reviewReturn": "반품 확인",
-      "refund": "환불"
+      "refund": "환불",
+      "reviewShort": "부족 확인"
     },
     "confirm": {
       "title": "주문 확정",
@@ -320,7 +322,8 @@
       "refundDisputed": "환불 못 받음 · {{amount}}",
       "refundSent": "환불 보냄 · {{amount}}",
       "stockShortShort": "재고 부족 · {{count}}",
-      "needsDispatchShort": "출고 기록 필요"
+      "needsDispatchShort": "출고 기록 필요",
+      "shortClaim": "부족 신고 · {{count}}품목"
     },
     "amend": {
       "title": "주문 품목 수정",
@@ -497,7 +500,7 @@
       "approveTitle": "이 반품을 승인할까요?",
       "approveBody": "구매자 재고가 줄고 내 재고가 돌아오며, 금액은 청구서에서 빠집니다.",
       "rejectTitle": "이 반품을 거절할까요?",
-      "returnedLine": "반품 −{{amount}}",
+      "returnedLine": "반품·부족 −{{amount}}",
       "netLine": "차감 후 {{amount}}",
       "blocked": {
         "ALREADY_PAID": "이미 결제된 주문이라 반품으로 청구를 줄일 수 없습니다. 결제를 먼저 되돌리세요.",
@@ -601,7 +604,44 @@
       "deliveryHistory": "배송 기록"
     },
     "emptyTodo": "지금 할 일이 없습니다.",
-    "paymentLink": "결제 관리 →"
+    "paymentLink": "결제 관리 →",
+    "shortClaim": {
+      "title": "매장이 덜 받았다고 알렸어요",
+      "orderedReceived": "주문 {{ordered}} · 받음 {{received}}",
+      "missing": "{{qty}} 모자람",
+      "accept": "신고대로 반영",
+      "decline": "그대로 둠",
+      "acceptTitle": "신고대로 반영할까요?",
+      "declineTitle": "금액을 그대로 둘까요?",
+      "back": "돌아가기",
+      "stockTitle": "모자란 양의 우리 재고",
+      "stockBack": "안 보냈어요 — 우리 재고에 다시 넣기",
+      "stockGone": "보냈어요(분실·파손) — 우리 재고는 그대로",
+      "declineHint": "금액을 그대로 두는 이유를 매장에 알려 주세요.",
+      "declinePlaceholder": "예: 3박스 모두 배송했습니다 — 서명한 배송증 확인",
+      "failed": "저장하지 못했습니다. 다시 해 주세요.",
+      "acceptedTitle": "부족 신고를 반영했습니다",
+      "acceptedRefund": "매장에 돌려줄 돈: {{amount}}",
+      "acceptedLowered": "주문 금액에서 {{amount}} 을 뺐습니다",
+      "declinedTitle": "금액을 그대로 두었습니다",
+      "effect": {
+        "rewrite": "반영하면 주문과 청구서가 {{amount}} 줄어듭니다.",
+        "refund": "이미 결제된 주문입니다. 청구서는 바뀌지 않고, 매장에 돌려줄 돈 {{amount}} 이 기록됩니다.",
+        "internal": "반영하면 주문과 청구서 기록이 {{amount}} 줄어듭니다. 돈은 오가지 않습니다."
+      },
+      "reason": {
+        "short": "안 옴",
+        "damaged": "파손",
+        "wrong_item": "다른 물건"
+      },
+      "blocked": {
+        "INVOICE_LOCKED": "이 주문의 청구서가 일부 결제됐거나 취소돼 여기서 금액을 바꿀 수 없습니다.",
+        "SOA_LOCKED": "이 청구서가 묶인 정산서가 결제 중입니다. 그 결제를 먼저 마쳐 주세요.",
+        "NO_OPEN_CLAIM": "이미 처리된 신고입니다. 화면을 새로고침해 주세요.",
+        "REASON_REQUIRED": "이유를 적어 주세요.",
+        "INVOICE_SUBMITTED": "매장이 이 청구서의 결제를 신고했습니다. 결제를 먼저 확인하거나 거절해 주세요."
+      }
+    }
   },
   "tradeInvoicesPage": {
     "title": "거래 인보이스",

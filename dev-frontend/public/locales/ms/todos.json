@@ -70,6 +70,11 @@
       "open": "Buka pesanan jualan",
       "urgent": "{{count}} untuk disahkan"
     },
+    "short_claims": {
+      "title": "Kekurangan dilaporkan pembeli",
+      "open": "Buka pesanan berkenaan",
+      "urgent": "{{count}} untuk disahkan"
+    },
     "orders_to_ship": {
       "title": "Pesanan untuk dihantar",
       "open": "Buka pesanan untuk dihantar"

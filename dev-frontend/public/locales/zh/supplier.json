@@ -224,7 +224,8 @@
       "completed": "已完成",
       "all": "全部",
       "todo": "待办",
-      "delivered": "待买家确认"
+      "delivered": "待买家确认",
+      "shortClaims": "缺货报告"
     },
     "table": {
       "poNumber": "PO 编号",
@@ -255,7 +256,8 @@
       "returnItems": "处理退货",
       "cancelOrder": "取消订单",
       "reviewReturn": "处理退货",
-      "refund": "退款"
+      "refund": "退款",
+      "reviewShort": "查看缺货"
     },
     "confirm": {
       "title": "确认订单",
@@ -320,7 +322,8 @@
       "refundDisputed": "退款未收到 · {{amount}}",
       "refundSent": "已退款 · {{amount}}",
       "stockShortShort": "库存不足 · {{count}}",
-      "needsDispatchShort": "需登记发货"
+      "needsDispatchShort": "需登记发货",
+      "shortClaim": "缺货报告 · {{count}}"
     },
     "amend": {
       "title": "修改订单项目",
@@ -497,7 +500,7 @@
       "approveTitle": "批准此退货？",
       "approveBody": "买家库存减少，你的库存恢复，金额从发票中扣除。",
       "rejectTitle": "拒绝此退货？",
-      "returnedLine": "退货 −{{amount}}",
+      "returnedLine": "退货或缺货 −{{amount}}",
       "netLine": "净额 {{amount}}",
       "blocked": {
         "ALREADY_PAID": "此订单已付款 — 退货无法减少账单。请先撤销付款。",
@@ -601,7 +604,44 @@
       "deliveryHistory": "配送记录"
     },
     "emptyTodo": "目前没有待办事项。",
-    "paymentLink": "收款管理 →"
+    "paymentLink": "收款管理 →",
+    "shortClaim": {
+      "title": "买家收到的数量少于订购量",
+      "orderedReceived": "订购 {{ordered}} · 收到 {{received}}",
+      "missing": "缺少 {{qty}}",
+      "accept": "按报告调整",
+      "decline": "保持不变",
+      "acceptTitle": "按报告的数量调整？",
+      "declineTitle": "保持金额不变？",
+      "back": "返回",
+      "stockTitle": "缺少数量的我方库存",
+      "stockBack": "没有发出 — 放回我的库存",
+      "stockGone": "已发出（丢失或损坏）— 库存保持不变",
+      "declineHint": "请告诉买家金额不变的原因。",
+      "declinePlaceholder": "例如：3 箱已全部送达 — 请查看签收单",
+      "failed": "无法保存，请重试。",
+      "acceptedTitle": "您已确认缺少的数量",
+      "acceptedRefund": "应退还买家：{{amount}}",
+      "acceptedLowered": "订单金额已减少 {{amount}}",
+      "declinedTitle": "您保持了原金额",
+      "effect": {
+        "rewrite": "调整后，订单和账单将减少 {{amount}}。",
+        "refund": "此订单已付款。账单不变，并记录应退还买家 {{amount}}。",
+        "internal": "调整后，订单和账单记录将减少 {{amount}}，不涉及资金往来。"
+      },
+      "reason": {
+        "short": "未送到",
+        "damaged": "破损",
+        "wrong_item": "送错货"
+      },
+      "blocked": {
+        "INVOICE_LOCKED": "此订单的账单已部分付款或已取消，无法在此更改金额。",
+        "SOA_LOCKED": "此账单所属的结算单正在付款中。请先完成该付款。",
+        "NO_OPEN_CLAIM": "此报告已处理。请刷新页面。",
+        "REASON_REQUIRED": "请输入原因。",
+        "INVOICE_SUBMITTED": "买家已提交此账单的付款。请先确认或拒绝该付款。"
+      }
+    }
   },
   "tradeInvoicesPage": {
     "title": "交易发票",

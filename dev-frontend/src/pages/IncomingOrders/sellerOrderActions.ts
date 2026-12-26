@@ -11,7 +11,7 @@ export type SellerActionId =
   | 'view' | 'print'
   | 'confirm' | 'reject' | 'amend' | 'correct' | 'return' | 'cancel'
   | 'complete' | 'ship' | 'recordDispatch' | 'shipRemaining' | 'deliver' | 'tracking'
-  | 'reviewReturn' | 'refund';
+  | 'reviewShort' | 'reviewReturn' | 'refund';
 
 export interface SellerAction {
   id: SellerActionId;
@@ -32,6 +32,8 @@ export interface SellerActionRow {
   seller_hold?: unknown;
   stock_short_count?: number;
   pending_return_count?: number;
+  /** 구매자 부족 신고(2026-12-25 D63) — open 이면 금액 확인이 우리 차례 */
+  short_claim?: { state: string; lines?: unknown[] } | null;
   refund?: { pending_amount: number; sent_amount?: number; disputed?: boolean } | null;
   can_correct?: boolean;
   correct_blocked?: { code: string; message: string } | null;
@@ -52,7 +54,7 @@ const A = (id: SellerActionId, labelKey: string, fallback: string, kind: SellerA
 
 /**
  * 조건별 버튼 전부 — PC 목록 줄과 **같은 순서**(바꾸기 전 화면 그대로).
- * reviewReturn·refund(폰 «지금 할 일» 전용)는 여기 넣지 않는다.
+ * reviewShort·reviewReturn·refund(폰 «지금 할 일» 전용)는 여기 넣지 않는다.
  */
 export function sellerOrderButtons(row: SellerActionRow, reasons: SellerActionReasons = {}): SellerAction[] {
   const out: SellerAction[] = [];
@@ -113,9 +115,11 @@ export function sellerOrderActions(row: SellerActionRow, reasons: SellerActionRe
   const all = sellerOrderButtons(row, reasons);
   const byId = new Map(all.map(a => [a.id, a]));
   let primary: SellerAction | null = null;
+  // 구매자가 덜 받았다고 알린 주문은 금액 확인이 먼저 — 출고 기록 등은 ⋯ 로 (2026-12-25)
+  if (row.short_claim?.state === 'open') primary = A('reviewShort', 'orders.actions.reviewShort', 'Review shortage', 'primary');
   for (const id of PRIMARY_ORDER) {
     const a = byId.get(id);
-    if (a) { primary = a; break; }
+    if (a && !primary) { primary = a; break; }
   }
   if (!primary && (row.pending_return_count || 0) > 0) {
     primary = A('reviewReturn', 'orders.actions.reviewReturn', 'Review return', 'primary');
@@ -139,7 +143,7 @@ export function sellerOrderActions(row: SellerActionRow, reasons: SellerActionRe
 }
 
 export interface SellerAlert {
-  id: 'stockShort' | 'refundDisputed' | 'hold' | 'returnRequested' | 'refundDue' | 'needsDispatch' | 'notYetDispatched';
+  id: 'shortClaim' | 'stockShort' | 'refundDisputed' | 'hold' | 'returnRequested' | 'refundDue' | 'needsDispatch' | 'notYetDispatched';
   tone: 'danger' | 'warn';
   labelKey: string;
   fallback: string;
@@ -160,6 +164,9 @@ export function sellerOrderAlerts(row: SellerActionRow): SellerAlert[] {
   }
   if (row.seller_hold) {
     out.push({ id: 'hold', tone: 'warn', labelKey: 'status.awaitingOwner', fallback: 'Awaiting owner approval' });
+  }
+  if (row.short_claim?.state === 'open') {
+    out.push({ id: 'shortClaim', tone: 'warn', labelKey: 'orders.badge.shortClaim', fallback: 'Shortage reported · {{count}}', count: (row.short_claim.lines || []).length });
   }
   if ((row.pending_return_count || 0) > 0) {
     out.push({ id: 'returnRequested', tone: 'warn', labelKey: 'orders.badge.returnRequested', fallback: 'Return requested' });

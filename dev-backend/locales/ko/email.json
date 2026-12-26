@@ -109,7 +109,8 @@
       "method_cash": "현금",
       "method_bank_transfer": "계좌이체",
       "method_card": "카드",
-      "method_personal": "개인금액"
+      "method_personal": "개인금액",
+      "alreadyPaidValuePrepaid": "직원이 선금으로 결제함 — {{method}} · {{name}}. 물건은 아직 안 받음. 승인하면 결제가 기록되고 발주가 나갑니다."
     },
     "approvalResult": {
       "subjectApproved": "승인됨: 발주 {{poNumber}}",
@@ -155,6 +156,25 @@
       "unitPrice": "단가",
       "lineTotal": "금액",
       "grandTotal": "합계"
+    },
+    "shortClaim": {
+      "subject": "부족 신고: {{poNumber}} · {{buyer}}",
+      "heading": "매장이 덜 받았다고 알렸어요",
+      "body": "<strong>{{buyer}}</strong>에서 발주 <strong>{{poNumber}}</strong>을(를) 받았고 {{count}}개 품목이 모자란다고 알렸습니다. 확인해 주세요.",
+      "item": "품목",
+      "ordered": "주문",
+      "received": "받음",
+      "short": "모자람",
+      "reason": "이유",
+      "reasons": {
+        "short": "안 옴",
+        "damaged": "파손",
+        "wrong_item": "다른 물건"
+      },
+      "amount": "모자란 양의 금액: <strong>{{amount}}</strong>",
+      "hint": "확인하기 전에는 주문 금액이 바뀌지 않습니다. 주문을 열어 신고대로 반영하거나 그대로 두세요.",
+      "cta": "주문 확인",
+      "textFallback": "{{buyer}}에서 {{poNumber}}을(를) 받았고 {{count}}개 품목이 모자란다고 알렸습니다. 확인해 주세요."
     },
     "buyerReceived": {
       "subject": "출고 기록: 발주 {{poNumber}} · {{buyer}} 수령함",

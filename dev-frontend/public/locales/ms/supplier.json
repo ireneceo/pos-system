@@ -224,7 +224,8 @@
       "completed": "Selesai",
       "all": "Semua",
       "todo": "Perlu tindakan",
-      "delivered": "Menunggu pembeli"
+      "delivered": "Menunggu pembeli",
+      "shortClaims": "Kekurangan dilaporkan"
     },
     "table": {
       "poNumber": "No PO",
@@ -255,7 +256,8 @@
       "returnItems": "Proses pemulangan",
       "cancelOrder": "Batalkan pesanan",
       "reviewReturn": "Semak pemulangan",
-      "refund": "Bayaran balik"
+      "refund": "Bayaran balik",
+      "reviewShort": "Semak kekurangan"
     },
     "confirm": {
       "title": "Sahkan Pesanan",
@@ -320,7 +322,8 @@
       "refundDisputed": "Bayaran balik belum diterima · {{amount}}",
       "refundSent": "Bayaran balik dihantar · {{amount}}",
       "stockShortShort": "Stok tak cukup · {{count}}",
-      "needsDispatchShort": "Perlu rekod penghantaran"
+      "needsDispatchShort": "Perlu rekod penghantaran",
+      "shortClaim": "Kekurangan dilaporkan · {{count}}"
     },
     "amend": {
       "title": "Ubah item pesanan",
@@ -497,7 +500,7 @@
       "approveTitle": "Luluskan pemulangan ini?",
       "approveBody": "Stok pembeli berkurang, stok anda kembali, dan jumlahnya ditolak daripada invois.",
       "rejectTitle": "Tolak pemulangan ini?",
-      "returnedLine": "Dipulangkan −{{amount}}",
+      "returnedLine": "Dipulangkan atau kurang −{{amount}}",
       "netLine": "Bersih {{amount}}",
       "blocked": {
         "ALREADY_PAID": "Pesanan ini sudah dibayar — pemulangan tidak boleh mengurangkan bil. Batalkan pembayaran dahulu.",
@@ -601,7 +604,44 @@
       "deliveryHistory": "Sejarah penghantaran"
     },
     "emptyTodo": "Tiada tindakan buat masa ini.",
-    "paymentLink": "Urus bayaran →"
+    "paymentLink": "Urus bayaran →",
+    "shortClaim": {
+      "title": "Pembeli terima kurang daripada pesanan",
+      "orderedReceived": "Dipesan {{ordered}} · diterima {{received}}",
+      "missing": "{{qty}} kurang",
+      "accept": "Guna seperti dilaporkan",
+      "decline": "Kekalkan",
+      "acceptTitle": "Guna kuantiti yang dilaporkan?",
+      "declineTitle": "Kekalkan jumlah asal?",
+      "back": "Kembali",
+      "stockTitle": "Stok anda untuk kuantiti yang kurang",
+      "stockBack": "Tidak dihantar — masukkan semula ke stok saya",
+      "stockGone": "Sudah dihantar (hilang atau rosak) — kekalkan stok saya",
+      "declineHint": "Beritahu pembeli sebab jumlah tidak berubah.",
+      "declinePlaceholder": "cth. Ketiga-tiga kotak telah dihantar — lihat nota penghantaran",
+      "failed": "Tidak dapat disimpan. Sila cuba lagi.",
+      "acceptedTitle": "Anda telah mengesahkan kekurangan",
+      "acceptedRefund": "Perlu dipulangkan kepada pembeli: {{amount}}",
+      "acceptedLowered": "{{amount}} telah ditolak daripada pesanan",
+      "declinedTitle": "Anda mengekalkan jumlah asal",
+      "effect": {
+        "rewrite": "Pesanan dan invoisnya akan dikurangkan sebanyak {{amount}}.",
+        "refund": "Pesanan ini sudah dibayar. Invois tidak berubah — {{amount}} direkodkan sebagai bayaran balik kepada pembeli.",
+        "internal": "Rekod pesanan dan invois akan dikurangkan sebanyak {{amount}}. Tiada wang berpindah."
+      },
+      "reason": {
+        "short": "Tidak sampai",
+        "damaged": "Rosak",
+        "wrong_item": "Item salah"
+      },
+      "blocked": {
+        "INVOICE_LOCKED": "Invois pesanan ini telah dibayar sebahagian atau dibatalkan, jadi jumlahnya tidak boleh diubah di sini.",
+        "SOA_LOCKED": "Invois ini berada dalam penyata yang sedang dibayar. Selesaikan bayaran itu dahulu.",
+        "NO_OPEN_CLAIM": "Laporan ini sudah dijawab. Sila muat semula halaman.",
+        "REASON_REQUIRED": "Sila masukkan sebab.",
+        "INVOICE_SUBMITTED": "Pembeli telah menghantar bayaran untuk invois ini. Sahkan atau tolak bayaran itu dahulu."
+      }
+    }
   },
   "tradeInvoicesPage": {
     "title": "Invois Dagangan",

@@ -10,7 +10,7 @@
  *   «같은 약속의 일부» 가 다른 값이 된다.
  */
 const { Op } = require('sequelize');
-const { splitBlock, isInternalSettlement, lineTotalOf } = require('../utils/poAmend');
+const { splitBlock, lineTotalOf } = require('../utils/poAmend');
 const { appendTrackingEvent, actorFields } = require('./poRealtimeService');
 const { lowerLineInTx, loweredTotals } = require('./poReceiveClose');
 
@@ -158,7 +158,7 @@ async function splitRemainderInTx(po, { plan, remainder, expectedDate, reason },
   // ── 이미 나온 청구서 다시 쓰기 (확정 때·정산 직전에 난 경우) ──
   let invOut = null;
   if (invoice) {
-    const { rewriteTradeInvoiceInTx } = require('./tradeInvoiceRewrite');
+    const { rewriteTradeInvoiceInTx, syncInternalPaidAmount } = require('./tradeInvoiceRewrite');
     invOut = await rewriteTradeInvoiceInTx({
       invoice, po, lines: kept, source: 'seller_split',
       reason: remainder === 'later'
@@ -166,10 +166,7 @@ async function splitRemainderInTx(po, { plan, remainder, expectedDate, reason },
         : `Part of PO ${po.po_number} cannot be supplied: ${reason.slice(0, 300)}`,
       userId: user?.id || null, userName: user?.full_name || user?.username || null
     }, t);
-    // 직영 정산 청구서는 처음부터 «결제됨(internal)» — 낸 금액이 자기 총액을 따른다(createTradeInvoice 와 같은 규칙)
-    if (isInternalSettlement(po, invoice) && invoice.status === 'paid') {
-      await invoice.update({ paid_amount: invOut.total_after }, { transaction: t });
-    }
+    await syncInternalPaidAmount({ po, invoice, total: invOut.total_after }, t);
   }
 
   await po.update({

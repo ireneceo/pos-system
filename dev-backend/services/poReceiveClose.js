@@ -47,7 +47,7 @@ function previewClose(po, lines, targets) {
 }
 
 /**
- * 받은 양으로 주문을 낮추고 «받음» 으로 끝낸다. 호출부가 ①PO 행을 잠그고 ②buyerCloseShortBlock 을 통과시키고
+ * 받은 양으로 주문을 낮추고 «받음» 으로 끝낸다. 호출부가 ①PO 행을 잠그고 ②buyerCloseShortMode 을 통과시키고
  * ③이번에 받은 양을 재고에 넣은 뒤 부른다. 재고·청구서는 여기서 안 건드린다(청구서는 커밋 뒤 기존 발행 길).
  * @param shortfalls 줄별 이유 [{item_id, name, quantity, unit, reason, note}] — 이력에만 남긴다
  */

@@ -30,6 +30,7 @@ import IncomingOrdersBoard from './IncomingOrdersBoard';
 import SellerReturnModal, { SellerReturnTarget } from './SellerReturnModal';
 import SellerCancelModal, { SellerCancelTarget } from './SellerCancelModal';
 import SellerRefundPanel from './SellerRefundPanel';
+import SellerShortClaimPanel, { SellerShortClaim } from './SellerShortClaimPanel';
 import SellerShipLines, { ShipRest } from './SellerShipLines';
 import { shipPlan, shipQtyOf, shipRequestExtra } from './sellerShipPlan';
 import SplitOrderTag, { SplitOrderRef } from '../../components/PurchaseOrders/SplitOrderTag';
@@ -268,6 +269,8 @@ interface IncomingOrderRow {
   return_settlement?: 'deduct' | 'refund' | null;
   /** 구매자 반품 신청 중 건수 */
   pending_return_count?: number;
+  /** 구매자 부족 신고 → 우리 확인 (2026-12-25 D63 · 서버 services/poShortClaim.attachShortClaim) */
+  short_claim?: SellerShortClaim | null;
   /** 환불 요약(결제 후 반품) */
   refund?: { pending_amount: number; sent_amount: number; confirmed_amount: number; status: 'pending' | 'sent' | 'confirmed' | null; disputed: boolean } | null;
   /** 판매자 주문 취소 가능 여부 — 서버 utils/poAmend.sellerCancelBlock 판정 그대로(2026-11-23) */
@@ -346,6 +349,8 @@ interface SellerOrderStats {
   received_this_month?: number;
   /** 지금 재고로 다 못 보내는 열린 주문 수(브랜드 판매자만 · phase2 §5-2) */
   stock_short?: number;
+  /** 구매자 부족 신고 확인 대기 */
+  short_claims?: number;
 }
 
 interface IncomingOrdersViewProps {
@@ -643,7 +648,10 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
   // 주문 준비 보드(2026-11-05 Fable 판정 .claude/fable-verdict-20261105-bg-order-kds.md) — «보드 / 목록» 보기 전환.
   //   기기마다 마지막 선택을 기억(처음은 목록 — 지금 쓰는 사람 화면이 갑자기 안 바뀌게).
   const viewKey = `incomingOrders.view.${sellerScope}`;
+  // 부족 신고만 보기 (2026-12-25) — 할 일의 «부족 신고» 링크(?short_claim=open)가 여기로 온다. 목록에서만 보인다.
+  const [claimOnly, setClaimOnly] = useState(() => new URLSearchParams(window.location.search).get('short_claim') === 'open');
   const [viewMode, setViewMode] = useState<'list' | 'board'>(() => {
+    if (claimOnly) return 'list';
     try { return localStorage.getItem(viewKey) === 'board' ? 'board' : 'list'; } catch { return 'list'; }
   });
   const changeViewMode = (m: 'list' | 'board') => {
@@ -740,7 +748,7 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
 
   const [detailReturns, setDetailReturns] = useState<any[]>([]);
   /** 상세 창을 «반품·환불 자리» 로 열기(폰 카드의 «Review return»·«Refund») */
-  const [detailFocus, setDetailFocus] = useState<'returns' | 'refund' | null>(null);
+  const [detailFocus, setDetailFocus] = useState<'short' | 'returns' | 'refund' | null>(null);
   // 반품 (2026-11-17) — 판매자 직접 반품 창 · 승인/거절 확인 창 · 끝난 뒤 알림
   const [returnTarget, setReturnTarget] = useState<SellerReturnTarget | null>(null);
   const [returnNote, setReturnNote] = useState<string | null>(null);
@@ -765,7 +773,7 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
   const [isCustomDateRange, setIsCustomDateRange] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(() => localStorage.getItem('seller_sound_enabled') !== 'false');
 
-  const openDetail = async (row: IncomingOrderRow, focus: 'returns' | 'refund' | null = null) => {
+  const openDetail = async (row: IncomingOrderRow, focus: 'short' | 'returns' | 'refund' | null = null) => {
     setDetailFocus(focus);
     setDetailRow(row);
     setDetailFull(null);
@@ -844,7 +852,7 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
   };
 
   // 목록 쪽 — 탭·기간이 바뀌면 저절로 1쪽(열쇠가 달라짐). 되돌리는 효과를 따로 두면 두 번 읽는다.
-  const listKey = `${activeTab}|${dateRange?.start || ''}|${dateRange?.end || ''}`;
+  const listKey = `${claimOnly ? 'claims' : activeTab}|${dateRange?.start || ''}|${dateRange?.end || ''}`;
   const [pageAt, setPageAt] = useState({ key: '', page: 1 });
   const page = pageAt.key === listKey ? pageAt.page : 1;
   // 기간 통계 — 그 기간에 들어온 주문 전부(취소만 뺌). 탭·쪽과 무관하게 서버(/stats period)가 계산한다.
@@ -861,7 +869,8 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
     try {
       const token = getAuthToken();
       const params = periodParams(dateRange);
-      if (status !== 'all') params.set('status', status);
+      if (claimOnly) params.set('short_claim', 'open');
+      else if (status !== 'all') params.set('status', status);
       else params.set('exclude_cancelled', '1');
       params.set('limit', String(LIST_PAGE_SIZE));
       params.set('page', String(page));
@@ -895,7 +904,7 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
     } finally {
       if (seq === listSeq.current) setLoading(false);
     }
-  }, [dateRange, page, listKey]);
+  }, [dateRange, page, listKey, claimOnly]);
 
   const fetchStats = useCallback(async () => {
     const seq = ++statsSeq.current;
@@ -920,7 +929,8 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
         confirmed: payload.confirmed ?? 0,
         shipped: payload.shipped ?? 0,
         received_this_month: payload.received_this_month ?? payload.received ?? 0,
-        stock_short: payload.stock_short ?? 0
+        stock_short: payload.stock_short ?? 0,
+        short_claims: payload.short_claims ?? 0
       });
       if (payload.counts) {
         const c = {
@@ -1192,6 +1202,10 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
         leave(); openShipModal(src); return;
       }
       case 'tracking': leave(); openShipModal(row, 'tracking'); return;
+      case 'reviewShort':
+        if (fromDetail) document.getElementById('seller-detail-short')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        else openDetail(row, 'short');
+        return;
       case 'reviewReturn':
         if (fromDetail) document.getElementById('seller-detail-returns')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
         else openDetail(row, 'returns');
@@ -1918,11 +1932,17 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
         )}
 
         {viewMode === 'list' && (() => { const tabs = (<RLStatusTabs>
+          {(claimOnly || (stats.short_claims || 0) > 0) && (
+            <RLStatusTab active={claimOnly} onClick={() => setClaimOnly(v => !v)} type="button" aria-pressed={claimOnly} data-testid="incoming-orders-short-claims">
+              {tNs('orders.tabs.shortClaims', 'Shortage reported')}
+              <RLTabBadge>{stats.short_claims ?? 0}</RLTabBadge>
+            </RLStatusTab>
+          )}
           {TAB_KEYS.map(tab => (
             <RLStatusTab
               key={tab}
-              active={activeTab === tab}
-              onClick={() => setActiveTab(tab)}
+              active={!claimOnly && activeTab === tab}
+              onClick={() => { setClaimOnly(false); setActiveTab(tab); }}
               type="button"
             >
               {/* 탭 이름도 같은 단어로 — `received` 탭은 판매자에게 "완료" 다. */}
@@ -2149,6 +2169,11 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
                             </div>
                           )}
                           {/* 반품 신청이 와 있음 · 돌려줄 환불 (2026-11-23) — 화면을 안 열어도 보이게 */}
+                          {row.short_claim?.state === 'open' && (
+                            <div style={{ fontSize: '11px', fontWeight: 700, color: '#B45309', marginTop: 2 }} data-testid="seller-short-tag">
+                              {tNs('orders.badge.shortClaim', 'Shortage reported · {{count}}').replace('{{count}}', String((row.short_claim.lines || []).length))}
+                            </div>
+                          )}
                           {(row.pending_return_count || 0) > 0 && (
                             <div style={{ fontSize: '11px', fontWeight: 700, color: '#B45309', marginTop: 2 }}>
                               {tNs('orders.badge.returnRequested', 'Return requested')}
@@ -2941,6 +2966,21 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
               <div role="status" style={{ padding: '10px 12px', borderRadius: 8, background: '#FFFBEB', border: '1px solid #FCD34D', color: '#92400E', fontSize: 13, lineHeight: 1.5 }}>
                 <strong>{tNs('status.awaitingOwner', 'Awaiting owner approval')}</strong> — {holdLine(detailFull.seller_hold, detailFull.currency)}
                 <div style={{ marginTop: 2 }}>{tNs('orders.hold.banner', "Waiting for the buyer's owner to approve this change. Don't prepare or ship until it is approved.")}</div>
+              </div>
+            )}
+            {detailFull.short_claim && (
+              <div id="seller-detail-short" style={{ scrollMarginTop: 8 }}>
+                <SellerShortClaimPanel
+                  key={`${detailFull.id}-${detailFull.short_claim.state}`}
+                  poId={detailFull.id}
+                  claim={detailFull.short_claim}
+                  currency={detailFull.currency}
+                  shipped={!!detailFull.shipped_at}
+                  invoiceStatus={detailFull.trade_invoice?.status}
+                  onDone={() => { refreshAll(); if (detailRow) openDetail(detailRow); setRefundReload(x => x + 1); window.dispatchEvent(new Event('refreshBadgeCounts')); }}
+                  tNs={tNs}
+                  formatMoney={formatMoney}
+                />
               </div>
             )}
             {/* 일부 배송으로 이어진 주문 (2026-12-25) */}

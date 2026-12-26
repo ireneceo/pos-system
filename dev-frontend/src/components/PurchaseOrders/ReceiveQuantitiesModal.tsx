@@ -17,6 +17,8 @@ import { formatCurrency } from '../../utils/currency';
  */
 type Reason = 'short' | 'damaged' | 'wrong_item';
 type Remainder = 'open' | 'close';
+/** 외부 업체: 바로 줄어든 총액(total_after) · 계정 있는 판매자: 판매자가 반영하면 될 총액 + 지금 돈 상태의 처리 방식 */
+interface Preview { total_before: number; total_after?: number; total_if_accepted?: number; settlement_now?: 'rewrite' | 'refund' | 'internal' | null }
 
 interface Line {
   id: number;
@@ -169,7 +171,7 @@ const ReceiveQuantitiesModal: React.FC<Props> = ({ poId, open, onClose, onDone, 
   const [po, setPo] = useState<any>(null);
   const [lines, setLines] = useState<Line[]>([]);
   const [remainder, setRemainder] = useState<Remainder>('open');
-  const [preview, setPreview] = useState<{ total_before: number; total_after: number } | null>(null);
+  const [preview, setPreview] = useState<Preview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const previewSeq = useRef(0);
@@ -221,6 +223,7 @@ const ReceiveQuantitiesModal: React.FC<Props> = ({ poId, open, onClose, onDone, 
   const anyShort = shortLines.length > 0;
   const nothingAtAll = lines.length > 0 && lines.every(l => l.already + qtyOf(l) <= 0);
   const canClose = !!po?.can_close_short;
+  const sellerConfirms = po?.close_short_mode === 'seller_confirm';   // 금액은 판매자가 확인할 때 (D63)
   // 모자란 줄이 없으면 어느 쪽이든 «전부 받음» — 열어 두기 길로 보낸다(주문을 낮출 것이 없다)
   const mode: Remainder = anyShort && canClose ? remainder : 'open';
 
@@ -400,8 +403,13 @@ const ReceiveQuantitiesModal: React.FC<Props> = ({ poId, open, onClose, onDone, 
               <Choice $on={remainder === 'close'}>
                 <input type="radio" name="receive-rest" checked={remainder === 'close'} disabled={busy} onChange={() => setRemainder('close')} />
                 <span>
-                  {t('receive.restClose')}
-                  {preview && <span className="money" data-testid="receive-money">{money(preview.total_before)} → <strong>{money(preview.total_after)}</strong></span>}
+                  {sellerConfirms ? t('receive.restCloseAsk') : t('receive.restClose')}
+                  {preview && <span className="money" data-testid="receive-money">
+                    {!sellerConfirms ? <>{money(preview.total_before)} → <strong>{money(preview.total_after ?? preview.total_before)}</strong></>
+                      : preview.settlement_now === 'refund' ? t('receive.ifRefund', { amount: money(preview.total_before - (preview.total_if_accepted ?? preview.total_before)) })
+                      : preview.settlement_now ? t('receive.ifRewrite', { before: money(preview.total_before), after: money(preview.total_if_accepted ?? preview.total_before) })
+                      : t('receive.ifLocked')}
+                  </span>}
                 </span>
               </Choice>
             )}
@@ -412,7 +420,7 @@ const ReceiveQuantitiesModal: React.FC<Props> = ({ poId, open, onClose, onDone, 
             {!canClose && blockedCode && blockedCode !== 'BAD_STATUS' && (
               <p style={{ margin: '8px 0 0', fontSize: 13, color: '#4B5563' }}>{t(`receive.blocked.${blockedCode}`)}</p>
             )}
-            {blockClose && <p style={{ margin: '8px 0 0', fontSize: 13, color: '#B91C1C' }}>{t('receive.nothingClose')}</p>}
+            {blockClose && <p style={{ margin: '8px 0 0', fontSize: 13, color: '#B91C1C' }}>{sellerConfirms ? t('receive.nothingCloseAsk') : t('receive.nothingClose')}</p>}
             {blockOpen && <p data-testid="receive-nothing" style={{ margin: '8px 0 0', fontSize: 13, color: '#B91C1C' }}>{t('receive.nothingOpen')}</p>}
           </div>
         )}

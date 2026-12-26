@@ -109,7 +109,8 @@
       "method_cash": "Tunai",
       "method_bank_transfer": "Pindahan bank",
       "method_card": "Kad",
-      "method_personal": "Wang peribadi"
+      "method_personal": "Wang peribadi",
+      "alreadyPaidValuePrepaid": "Dibayar dahulu oleh staf — {{method}} · {{name}}. Barang belum diterima. Kelulusan merekod bayaran dan menghantar pesanan."
     },
     "approvalResult": {
       "subjectApproved": "Diluluskan: {{poNumber}}",
@@ -155,6 +156,25 @@
       "unitPrice": "Harga Unit",
       "lineTotal": "Amaun",
       "grandTotal": "Jumlah"
+    },
+    "shortClaim": {
+      "subject": "Kekurangan dilaporkan: {{poNumber}} · {{buyer}}",
+      "heading": "Pembeli Terima Kurang Daripada Pesanan",
+      "body": "<strong>{{buyer}}</strong> telah menerima pesanan belian <strong>{{poNumber}}</strong> dan melaporkan {{count}} item kurang. Sila semak dan sahkan.",
+      "item": "Item",
+      "ordered": "Dipesan",
+      "received": "Diterima",
+      "short": "Kurang",
+      "reason": "Sebab",
+      "reasons": {
+        "short": "Tidak dihantar",
+        "damaged": "Rosak",
+        "wrong_item": "Item salah"
+      },
+      "amount": "Jumlah untuk kuantiti yang kurang: <strong>{{amount}}</strong>",
+      "hint": "Jumlah pesanan tidak berubah sehingga anda sahkan. Buka pesanan untuk guna kuantiti yang dilaporkan atau kekalkan.",
+      "cta": "Semak Pesanan",
+      "textFallback": "{{buyer}} telah menerima {{poNumber}} dan melaporkan {{count}} item kurang. Sila semak."
     },
     "buyerReceived": {
       "subject": "Rekod penghantaran: {{poNumber}} · diterima oleh {{buyer}}",

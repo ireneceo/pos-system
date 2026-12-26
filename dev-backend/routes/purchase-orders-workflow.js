@@ -43,13 +43,14 @@ const { isApprovalRequiredForRestaurant, applySubmitGate } = require('../utils/p
 const { MinOrderError, minOrderErrorBody } = require('../utils/poMinOrder');
 const { assertLinesSellerProductActive, InactiveSellerProductError, inactiveSellerProductErrorBody } = require('../utils/poSellerProductActive');
 const { assertLinesWithinBrandStock, BrandStockShortError, brandStockShortErrorBody } = require('../utils/sellerStockPool');
-const { fireSellerSubmittedNotification, fireOwnerApprovalPendingNotification, fireBuyerConfirmNotification, fireBuyerReceivedNotification } = require('../services/poNotifications');
+const { fireSellerSubmittedNotification, fireOwnerApprovalPendingNotification, fireBuyerConfirmNotification, fireBuyerReceivedNotification, fireShortClaimNotification } = require('../services/poNotifications');
 // 수령 시 재고 반영 단일 소스 — /receive 와 mark-received 가 같은 함수를 쓴다(P4-2, 복제 금지)
 const { applyReceipt, markAllReceived } = require('../services/purchaseOrderReceive');
 
 // 수령이 끝난 발주에 거래 청구서를 발행한다 — 단일 소스는 services/purchaseOrderService (2026-09-29 이동, 세 경로 공용)
 const { previewClose, closeWithReceivedInTx } = require('../services/poReceiveClose');
-const { buyerCloseShortBlock } = require('../utils/poAmend');
+const { openClaimInTx, previewClaim } = require('../services/poShortClaim');
+const { buyerCloseShortMode } = require('../utils/poAmend');
 const { resolveSellers, isExternalSeller } = require('../utils/sellerNames');
 const { issueTradeInvoiceAfterCommit, submitDraftInTx } = require('../services/purchaseOrderService');
 const { sendExternalPoEmail } = require('../services/poExternalEmail');
@@ -57,6 +58,8 @@ const { sendExternalPoEmail } = require('../services/poExternalEmail');
 // 결제·되돌리기 단일 소스 (P4-3) — 발주 행 기록 + 현금이면 드로어 이동. 마감 공식은 자동으로 잡는다.
 const { recordPayment, reversePayment, reimbursePersonalPayment, PAYMENT_METHODS } = require('../services/purchaseOrderPayment');
 const { completeDirectPurchase } = require('../services/poDirectPurchase');
+// 보내면서 선금 기록 (2026-12-26 Fable 설계 po-prepaid) — submit · mark-sent-external 이 같이 쓴다
+const { readPaidAt, parsePrepaidInput, assertPrepayable, applyPrepaid, prepaidResponse } = require('../services/poPrepaid');
 const { removePoFileIfUnused } = require('../utils/poUploadedFile');
 
 // Path-level guards so unrelated /api/* fall-throughs aren't blocked by buyer-role.
@@ -345,7 +348,9 @@ router.post('/purchase-orders/:id/mark-sent-external', async (req, res) => {
   const t = await database.sequelize.transaction();
   try {
     const id = parseInt(req.params.id, 10);
-    const po = await PurchaseOrder.findByPk(id, { transaction: t });
+    // 본문에 payment 가 있으면 선금 (services/poPrepaid). 돈이 실리므로 그때는 행을 잠근다 — 두 번 눌러도 금고 출금은 한 번.
+    const payment = parsePrepaidInput(req.body);
+    const po = await PurchaseOrder.findByPk(id, { transaction: t, ...(payment ? { lock: t.LOCK.UPDATE } : {}) });
     if (!po) { await t.rollback(); return res.status(404).json({ success: false, message: 'Not found' }); }
     if (!checkPOOwnership(po, req)) { await t.rollback(); return res.status(404).json({ success: false, message: 'Not found' }); }
     if (po.status !== 'draft') { await t.rollback(); return res.status(400).json({ success: false, message: 'Only draft can be marked sent' }); }
@@ -362,18 +367,21 @@ router.post('/purchase-orders/:id/mark-sent-external', async (req, res) => {
 
     // 외부업체 수동 전송도 **발주가 나가는 경로**다 → 오너 승인 게이트를 반드시 탄다.
     // (예전엔 draft → submitted 직행이라 승인 ON 이어도 그냥 나갔다 — Fable 2026-07-13)
+    if (payment) await assertPrepayable(po);
     const needsApproval = await applySubmitGate(po, t, (p, st, note, _x, ev) =>
       appendTrackingEvent(p, st, note, { source: 'external_manual_send', method: req.body?.method || 'manual' }, ev)
     , req.user);
+    const prepaid = payment ? await applyPrepaid(po, { needsApproval, payment, actor: req.user }, t) : null;
     await t.commit();
 
     if (needsApproval) {
       emitPoEvent(req, po, 'seller-order-updated');
       setImmediate(() => fireOwnerApprovalPendingNotification(po));
     }
-    res.json({ success: true, data: po });
+    res.json({ success: true, data: po, ...prepaidResponse(prepaid) });
   } catch (err) {
     if (!t.finished) await t.rollback();
+    if (err.statusCode) return res.status(err.statusCode).json({ success: false, code: err.code, message: err.message });
     console.error('mark-sent-external error:', err);
     res.status(500).json({ success: false, message: 'Failed' });
   }
@@ -687,10 +695,15 @@ router.post('/purchase-orders/:id/pay', async (req, res) => {
       if (!checkPOOwnership(po, req)) { const e = new Error('NOT_FOUND'); e.code = 'NOT_FOUND'; throw e; }
       // 취소된 발주에 돈을 기록하지 않는다(되돌릴 대상이 없는 돈이 생긴다)
       if (po.status === 'cancelled') { const e = new Error('Cannot pay a cancelled purchase order'); e.code = 'BAD_STATUS'; throw e; }
+      // 아직 안 나간 발주(초안·승인 대기)는 여기서 내지 않는다 — 승인 통제·선금 신고와 겹쳐 두 번 결제가 된다 (2026-12-26 po-prepaid §1-6)
+      if (po.status === 'draft' || po.status === 'pending_approval') {
+        const e = new Error('Cannot record a payment before the order is sent'); e.code = 'BAD_STATUS'; throw e;
+      }
       return recordPayment(po, {
         method,
         userId: req.user && req.user.id,
         reason: req.body && req.body.reason ? sanitizeString(String(req.body.reason)).slice(0, 255) : null,
+        paidAt: req.body && req.body.paid_at,
       }, t);
     });
     res.json({
@@ -798,6 +811,7 @@ router.post('/purchase-orders/:id/receive-and-pay', async (req, res) => {
         method,
         userId: req.user && req.user.id,
         reason: req.body && req.body.reason ? sanitizeString(String(req.body.reason)).slice(0, 255) : null,
+        paidAt: req.body && req.body.paid_at,
       }, t);
     });
     // 수령 사실을 판매자에게 알린다(mark-received 와 같은 규칙 — non-blocking)
@@ -846,6 +860,7 @@ router.post('/purchase-orders/:id/direct-purchase', async (req, res) => {
       // 상태를 바꾸기 전에 거절한다 — 잘못된 수단으로 승인 대기에 들어가면 승인 때 결제가 실패한다.
       return res.status(400).json({ success: false, code: 'INVALID_PAYMENT_METHOD', message: `payment_method must be one of: ${PAYMENT_METHODS.join(', ')}` });
     }
+    const paidAt = readPaidAt(req.body && req.body.paid_at);   // 창에서 고른 결제일 — 틀리면 상태를 바꾸기 전에 400
     let claimed = false;
 
     const result = await database.sequelize.transaction(async (t) => {
@@ -874,9 +889,10 @@ router.post('/purchase-orders/:id/direct-purchase', async (req, res) => {
         // 신고만 적는다 — 받음·결제(재고·금고·payment_status)는 오너 승인 순간에(approve 라우트가 같은 함수로) 기록한다.
         await po.update({
           direct_claim_method: method,
-          direct_claim_at: new Date(),
+          direct_claim_at: paidAt || new Date(),
           direct_claim_by_user_id: req.user.id,
           direct_claim_note: reasonIn,
+          direct_claim_kind: null,
         }, { transaction: t });
         claimed = true;
         return { po };
@@ -887,6 +903,7 @@ router.post('/purchase-orders/:id/direct-purchase', async (req, res) => {
         method,
         userId: req.user && req.user.id,
         reason: reasonIn,
+        paidAt,
         note: `PO ${po.po_number} direct-purchase`,
         trackingSource: 'direct_purchase',
       }, t);
@@ -982,8 +999,15 @@ router.post('/purchase-orders/:id/submit', async (req, res) => {
       return res.status(404).json({ success: false, message: 'Purchase order not found' });
     }
     // 본문 = services/purchaseOrderService.submitDraftInTx (정기 발주 스케줄러와 같은 길 — 2026-10-22)
+    // 본문에 payment 가 있으면 «이미 결제함 · 아직 안 받음(선금)» — 보내기와 한 트랜잭션 (services/poPrepaid)
+    const payment = parsePrepaidInput(req.body);
+    let prepaid = null;
     po = await database.sequelize.transaction(async (t) => {
-      const r = await submitDraftInTx(id, t, { canAccess: (p) => checkPOOwnership(p, req), actor: req.user });
+      const r = await submitDraftInTx(id, t, {
+        canAccess: (p) => checkPOOwnership(p, req), actor: req.user,
+        ...(payment ? { beforeGate: assertPrepayable } : {}),
+      });
+      if (payment) prepaid = await applyPrepaid(r.po, { needsApproval: r.needsApproval, payment, actor: req.user }, t);
       return r.po;
     });
 
@@ -998,7 +1022,7 @@ router.post('/purchase-orders/:id/submit', async (req, res) => {
       setImmediate(() => fireBuyerConfirmNotification(po));
     }
 
-    res.json({ success: true, data: po });
+    res.json({ success: true, data: po, ...prepaidResponse(prepaid) });
   } catch (err) {
     if (err.code === 'NOT_FOUND') return res.status(404).json({ success: false, message: 'Purchase order not found' });
     if (err.code === 'BAD_STATUS') return res.status(400).json({ success: false, message: err.message });
@@ -1006,6 +1030,7 @@ router.post('/purchase-orders/:id/submit', async (req, res) => {
     if (err instanceof MinOrderError) return res.status(400).json(minOrderErrorBody(err));
     if (err instanceof InactiveSellerProductError) return res.status(400).json(inactiveSellerProductErrorBody(err));
     if (err instanceof BrandStockShortError) return res.status(400).json(brandStockShortErrorBody(err));
+    if (err.statusCode) return res.status(err.statusCode).json({ success: false, code: err.code, message: err.message });
     console.error('POST /api/purchase-orders/:id/submit error:', err);
     res.status(500).json({ success: false, message: 'Failed to submit purchase order' });
   }
@@ -1109,6 +1134,7 @@ router.post('/purchase-orders/:id/receive', async (req, res) => {
       || receivedItems.some(r => r && r.shortfall_reason);
     const remainder = simple ? (req.body.remainder || 'open') : null;
     const shortfalls = [];
+    let closeMode = null;   // 'direct' 외부 업체 | 'seller_confirm' 계정 있는 판매자 (utils/poAmend.buyerCloseShortMode)
     if (simple) {
       const bad = async (code, message, http = 400) => { await t.rollback(); return res.status(http).json({ success: false, code, message }); };
       if (!['open', 'close'].includes(remainder)) return bad('BAD_REMAINDER', "remainder must be 'open' or 'close'");
@@ -1143,15 +1169,16 @@ router.post('/purchase-orders/:id/receive', async (req, res) => {
         const returns = await PurchaseOrderReturn.findAll({
           where: { purchase_order_id: po.id }, attributes: ['purchase_order_item_id', 'quantity', 'status'], transaction: t
         });
-        const block = buyerCloseShortBlock(po, po.items, { isExternal, targets, returns });
+        const { block, mode } = buyerCloseShortMode(po, po.items, { isExternal, targets, returns });
         if (block) return bad(block.code, block.message, block.http);
+        closeMode = mode;
       } else if (sum <= 0) {
         // 받은 것이 없으면 이유가 있어도 상태를 바꾸지 않는다 — «일부 수령 · 받은 양 0» 은 취소도 끝내기도 안 되는 막다른 길이었다(Fable gate R1)
         return bad('NOTHING_RECEIVED', 'Enter at least one received quantity');
       }
       if (req.body.preview === true) {
-        const data = remainder === 'close'
-          ? previewClose(po, po.items, targets)
+        const data = closeMode === 'direct' ? previewClose(po, po.items, targets)
+          : closeMode === 'seller_confirm' ? await previewClaim(po, po.items, targets, t)
           : { total_before: Number(po.total_amount) || 0, total_after: Number(po.total_amount) || 0 };
         await t.rollback();
         return res.json({ success: true, data });
@@ -1381,8 +1408,11 @@ router.post('/purchase-orders/:id/receive', async (req, res) => {
     );
 
     const newStatus = allReceived ? 'received' : 'partial_received';
-    if (remainder === 'close') {
+    let claimOpened = false;
+    if (closeMode === 'direct') {
       await closeWithReceivedInTx(po, { user: req.user, shortfalls }, t);
+    } else if (closeMode === 'seller_confirm') {
+      claimOpened = await openClaimInTx(po, { user: req.user }, t);
     } else {
       const newTracking = appendTrackingEvent(po, newStatus,
         allReceived ? 'Order received in full' : 'Order partially received', null,
@@ -1424,7 +1454,8 @@ router.post('/purchase-orders/:id/receive', async (req, res) => {
     issueTradeInvoiceAfterCommit(updated);
 
     // 2026-09-01(Q6): mark-received 와 같은 규칙 — 구매자 수령을 판매자에게 알린다
-    setImmediate(() => fireBuyerReceivedNotification(updated));
+    //   부족 신고가 열렸으면 «받음» 대신 «확인해 주세요» 한 통(두 통 금지 · 2026-12-25 D63)
+    setImmediate(() => (claimOpened ? fireShortClaimNotification(updated) : fireBuyerReceivedNotification(updated)));
     res.json({
       success: true,
       data: updated,

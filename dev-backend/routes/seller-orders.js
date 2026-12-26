@@ -51,6 +51,8 @@ async function attachSellerProductInfo(pos) {
   return attachSellerProductIdentity(pos);
 }
 
+const { attachShortClaim, OPEN_CLAIM } = require('../services/poShortClaim');
+
 // ============================================
 // Helpers
 // ============================================
@@ -274,6 +276,8 @@ router.get('/', async (req, res) => {
     const { orderedAtLiteral, orderedAtOf } = require('../utils/poOrderedAt');
     const orderedAtExpr = orderedAtLiteral(sequelize);
     addOrderedAtRange(filterWhere, req.query);
+    // 부족 신고 확인 대기만 — 건수(stats.short_claims)·할 일(short_claims)과 같은 조건 (2026-12-25 D63)
+    if (req.query.short_claim === 'open') filterWhere[Op.and].push(OPEN_CLAIM);
     // «전체» 탭 — 취소는 서버에서 뺀다(화면이 받은 뒤 빼면 쪽마다 건수가 달라진다 · 2026-12-22)
     if (req.query.exclude_cancelled === '1') filterWhere[Op.and].push({ status: { [Op.ne]: 'cancelled' } });
 
@@ -309,6 +313,7 @@ router.get('/', async (req, res) => {
     try { await attachCorrectionState(data); } catch (e) { console.error('[correct-state] attach failed:', e.message); }
     try { await require('../services/poReturnDeduction').attachReturnState(data); } catch (e) { console.error('[return-state] attach failed:', e.message); }
     // 이어진 주문·나눌 수 있는지(can_split) — 판정 = utils/poAmend.splitBlock(POST 와 같은 함수 · 2026-12-25)
+    try { await attachShortClaim(data); } catch (e) { console.error('[short-claim] attach failed:', e.message); }
     try { await poSplitLinks(data); } catch (e) { console.error('[split-links] attach failed:', e.message); }
     // 브랜드 재고 부족 — 줄별 short · 주문별 stock_short_count (utils/sellerStockPool · 2026-11-03 phase2 §5-2). 표시용 — 실패해도 목록은 준다.
     try { await require('../utils/sellerStockPool').attachStockShortage(data); } catch (e) { console.error('[stock-short] attach failed:', e.message); }
@@ -348,9 +353,10 @@ router.get('/stats', async (req, res) => {
     const { where: visibleWhere, holdIds } = await sellerVisibleWhere(baseWhere, undefined);
     const awaitingOwner = holdIds.length;
     // «할 일»·«고객 확인 대기» 탭 숫자 — 목록과 **같은 함수**로 센다(2026-12-12 설계 §5-2 · 따로 계산 금지)
-    const [todo, delivered] = await Promise.all([
+    const [todo, delivered, shortClaims] = await Promise.all([
       sellerVisibleWhere(baseWhere, 'todo').then(v => PurchaseOrder.count({ where: v.where })),
-      PurchaseOrder.count({ where: { ...baseWhere, status: 'delivered' } })
+      PurchaseOrder.count({ where: { ...baseWhere, status: 'delivered' } }),
+      PurchaseOrder.count({ where: { ...baseWhere, ...OPEN_CLAIM } })
     ]);
 
     // received_this_month: count POs received this month (KPI separate from counts)
@@ -383,6 +389,7 @@ router.get('/stats', async (req, res) => {
         confirmed,
         shipped,
         stock_short: stockShort,
+        short_claims: shortClaims,   // 구매자 부족 신고 — 확인 대기
         received_this_month: receivedThisMonth,
         cancelled,
         // Tab counts (used by incoming-orders TabBadge — submitted/confirmed/shipped/received total/cancelled)
@@ -642,6 +649,7 @@ router.get('/:id', async (req, res) => {
     await attachPaymentMode(obj);
     try { await attachCorrectionState(obj); } catch (e) { console.error('[correct-state] attach failed:', e.message); }
     try { await require('../services/poReturnDeduction').attachReturnState(obj); } catch (e) { console.error('[return-state] attach failed:', e.message); }
+    try { await attachShortClaim(obj); } catch (e) { console.error('[short-claim] attach failed:', e.message); }
     try { await poSplitLinks(obj); } catch (e) { console.error('[split-links] attach failed:', e.message); }
     try { await require('../utils/sellerStockPool').attachStockShortage(obj); } catch (e) { console.error('[stock-short] attach failed:', e.message); }
     res.json({ success: true, data: obj });
@@ -1946,11 +1954,9 @@ router.post('/:id/correct-delivery', async (req, res) => {
 
     const reason = sanitizeString(String(req.body?.reason || '').trim()).slice(0, 1000);
     const reqItems = Array.isArray(req.body?.items) ? req.body.items : [];
-    const userId = req.user?.id || req.user?.userId || null;
-    const userName = req.user?.full_name || req.user?.username || null;
 
     result = await sequelize.transaction(async (t) => {
-      const { Invoice, InvoiceItem, PurchaseOrderReturn } = require('../models');
+      const { Invoice } = require('../models');
       const po = await PurchaseOrder.findByPk(id, { lock: t.LOCK.UPDATE, transaction: t });
       if (!po || !checkSellerOwnership(po, req)) throw fail('NOT_FOUND', 'Order not found', 404);
       { const blk = sellerBlockError(po); if (blk) throw blk; }   // 숨김 404 · hold 409
@@ -1976,89 +1982,8 @@ router.post('/:id/correct-delivery', async (req, res) => {
         wanted.set(itemId, Math.round(q * 1000) / 1000);
       }
       if (wanted.size === 0) throw fail('NO_CHANGE', 'No quantity was changed');
-      if (lines.length - [...wanted.values()].filter(q => q === 0).length < 1) throw fail('NO_LINES', 'To remove every item, cancel the order instead');
-
-      const rets = await PurchaseOrderReturn.findAll({
-        where: { purchase_order_item_id: [...wanted.keys()] }, attributes: ['purchase_order_item_id', 'quantity', 'status'], transaction: t
-      });
-      for (const [itemId, q] of wanted) {
-        const mine = rets.filter(r => Number(r.purchase_order_item_id) === itemId);
-        const open = mine.filter(r => ['requested', 'approved'].includes(r.status)).reduce((s, r) => s + (parseFloat(r.quantity) || 0), 0);
-        if (open > q + 0.005 || (q === 0 && mine.length > 0)) {
-          throw fail('LINE_HAS_RETURNS', `Returns on this line total ${Math.round(open * 100) / 100} — the quantity cannot go below that`);
-        }
-      }
-
-      // ── 줄마다 재고·수량 (§3-1 ⑤) ─────────────────────
-      const { serviceLineIdsOf } = require('../utils/orderFulfillment');
-      const { reverseBuyerStock, restoreSellerStock } = require('../services/poStockReversal');
-      const { lowerLineInTx, loweredTotals } = require('../services/poReceiveClose');   // 줄 낮추기·총액 — 구매자 «받은 만큼으로 끝내기» 와 공용 (2026-12-25)
-      const svc = await serviceLineIdsOf(sequelize, po.id, t);
-      const legacyAllShipped = !!po.shipped_at && !lines.some(l => l.shipped_at);
-      const note = `Correction on PO ${po.po_number} — shipped less than ordered: ${reason.slice(0, 200)}`;
-      const sellerRestored = [];
-      const buyerReversed = [];
-      const changes = [];
-      for (const [itemId, nq] of wanted) {
-        const item = byId.get(itemId);
-        const oldQ = parseFloat(item.quantity_ordered) || 0;
-        const isService = svc.has(itemId);
-        const shipped = !!item.shipped_at || legacyAllShipped;
-        const deltaOrdered = Math.round((oldQ - nq) * 1000) / 1000;
-        if (shipped && !isService && deltaOrdered > 0) {
-          const ok = await restoreSellerStock({
-            po, item, qty: deltaOrdered, t, userId, note,
-            ledgerType: 'adjustment', reasonCode: 'seller_correction', supplierReason: 'po_correction'
-          });
-          if (ok) sellerRestored.push({ item_id: itemId, qty: deltaOrdered });
-        }
-        const recv = parseFloat(item.quantity_received) || 0;
-        let newRecv = recv;
-        if (recv > nq + 0.005) {
-          if (!isService) {
-            const r = await reverseBuyerStock({
-              po, item, qty: Math.round((recv - nq) * 1000) / 1000, unitPrice: item.unit_price, t, userId, note,
-              ledgerType: 'adjustment', reasonCode: 'seller_correction'
-            });
-            if (r) buyerReversed.push({ item_id: itemId, qty: Math.round((recv - nq) * 1000) / 1000, moved: r.moved });
-          }
-          newRecv = nq;
-        }
-        changes.push(await lowerLineInTx(item, nq, newRecv, t));
-        if (nq === 0) byId.delete(itemId);
-      }
-
-      // ── 총액 — 배송비·세금 그대로 (computeTotalsWithDelivery 금지 · §2-1) ──
-      const remaining = [...byId.values()];
-      const totals = loweredTotals(po, remaining);
-      const totalBefore = parseFloat(po.total_amount) || 0;
-      const totalAfter = parseFloat(totals.total_amount) || 0;
-
-      // ── 청구서 다시 쓰기 (§3-1 ⑧) ──────────────────────
-      let invOut = null;
-      if (invoice) {
-        const { rewriteTradeInvoiceInTx } = require('../services/tradeInvoiceRewrite');   // 일부 배송 나누기와 공용 (2026-12-25)
-        invOut = await rewriteTradeInvoiceInTx({
-          invoice, po, lines: remaining, source: 'seller_correction', userId, userName,
-          reason: `Delivered quantities corrected by seller — PO ${po.po_number}: ${reason.slice(0, 300)}`
-        }, t);
-      }
-
-      const tracking = appendTrackingEvent(
-        po, 'corrected', `Delivered quantities corrected by seller: ${reason.slice(0, 200)}`, null,
-        {
-          changes, reason, by_user_id: userId, ...actorFields(req.user), total_before: totalBefore, total_after: totalAfter,
-          source: 'seller_correction', seller_stock_restored: sellerRestored, buyer_stock_reversed: buyerReversed,
-          invoice_id: invOut ? invOut.id : null,
-          invoice_total_before: invOut ? invOut.total_before : null,
-          invoice_total_after: invOut ? invOut.total_after : null,
-          delivery_fee_kept: true
-        }
-      );
-      // ⚠ status 는 바꾸지 않는다 — 'corrected' 는 이력 이벤트 이름일 뿐이다(amend 의 'amended' 와 같다).
-      await po.update({ subtotal: totals.subtotal, total_amount: totals.total_amount, tracking_info: tracking }, { transaction: t });
-
-      return { po, invoice, changes, reason, totalBefore, totalAfter, invOut, sellerRestored, buyerReversed };
+      // 줄·재고·총액·청구서 — 부족 신고 «신고대로 반영» 과 공용 (services/poCorrection · 2026-12-25)
+      return require('../services/poCorrection').correctDeliveredInTx({ po, invoice, lines, wanted, reason, user: req.user }, t);
     });
 
     // ── 커밋 뒤: 정산서 합계 따라가기 (자기 트랜잭션 — 안에서 부르지 않는다) ──
@@ -2121,6 +2046,78 @@ router.post('/:id/correct-delivery', async (req, res) => {
     if (err.http) return res.status(err.http).json({ success: false, code: err.code, message: err.message });
     console.error('POST /api/seller-orders/:id/correct-delivery error:', err);
     res.status(500).json({ success: false, message: 'Failed to correct quantities' });
+  }
+});
+
+// ============================================
+// 구매자 부족 신고 확인 — POST /api/seller-orders/:id/short-claim (2026-12-25 D63)
+//   설계 .claude/fable-design-20261225-po-short-seller-confirm.md §3-3
+//   { action:'accept'|'decline', restore_seller_stock?:boolean, reason?:string }
+//   accept: 결제 전 = 주문 줄·청구서·정산서를 받은 양으로 / 결제 후 = 청구서 그대로 + 돌려줄 돈. decline: 사유만.
+// ============================================
+router.post('/:id/short-claim', async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isFinite(id)) return res.status(404).json({ success: false, message: 'Order not found' });
+    const { action } = req.body || {};
+    if (!['accept', 'decline'].includes(action)) return res.status(400).json({ success: false, code: 'BAD_ACTION', message: 'action must be accept or decline' });
+    const reason = sanitizeString(String(req.body.reason || '').trim()).slice(0, 1000);
+    const claim = require('../services/poShortClaim');
+
+    const { po, out } = await sequelize.transaction(async (t) => {
+      const locked = await PurchaseOrder.findByPk(id, { lock: t.LOCK.UPDATE, transaction: t });
+      if (!locked || !checkSellerOwnership(locked, req)) { const e = new Error('Order not found'); e.code = 'NOT_FOUND'; e.http = 404; throw e; }
+      { const blk = sellerBlockError(locked); if (blk) throw blk; }   // 숨김 404 · hold 409
+      const r = action === 'accept'
+        ? await claim.acceptClaimInTx(locked, { restoreStock: req.body.restore_seller_stock, reason, user: req.user }, t)
+        : await claim.declineClaimInTx(locked, { reason, user: req.user }, t);
+      return { po: locked, out: r || null };
+    });
+
+    const { followRewriteToSoa } = require('../services/tradeInvoiceRewrite');
+    const soa = out && out.invOut ? await followRewriteToSoa(out.invoice, out.invOut, req.user, 'short-claim') : null;
+    emitPoEvent(req, po, 'seller-order-updated');
+
+    setImmediate(async () => {
+      try {
+        const sym = currencySymbol(po.currency);
+        const money = (n) => `${sym} ${(parseFloat(n) || 0).toFixed(2)}`;
+        const p = (html) => `<p style="color:#374151;font-size:14px;margin:0 0 12px;">${html}</p>`;
+        const say = !out
+          ? { title: 'Shortage Not Accepted', line: `The seller reviewed the shortage you reported on purchase order <strong>${po.po_number}</strong> and kept the amount as it is.` }
+          : { title: 'Shortage Confirmed', line: `The seller confirmed the shortage you reported on purchase order <strong>${po.po_number}</strong>.` };
+        const detail = !out ? ''
+          : out.settlement === 'refund' ? p(`Refund due to you: <strong>${money(out.amount)}</strong>. The invoice stays as it is — the seller will send the refund.`)
+            : p(`Order total: <span style="color:#9CA3AF;">${money(out.totalBefore)}</span> → <strong>${money(out.totalAfter)}</strong>`)
+              + (out.invOut ? p(`Invoice <strong>${out.invOut.invoice_number}</strong> has been updated to <strong>${money(out.invOut.total_after)}</strong>.`) : '');
+        const html = buyerMail(say.title, (link) => `<p style="color:#374151;font-size:16px;margin:0 0 16px;">${say.line}</p>${detail}
+          ${reason ? `<div style="background:#F9FAFB;border-left:4px solid #635BFF;padding:16px;margin:12px 0 24px;border-radius:0 8px 8px 0;"><p style="color:#4B5563;font-size:13px;font-weight:600;margin:0 0 6px;">Reason</p><p style="color:#374151;font-size:14px;margin:0;">${reason.slice(0, 600)}</p></div>` : ''}
+          <div style="text-align:center;margin:24px 0;"><a href="${link}" style="display:inline-block;background:#635BFF;color:#ffffff;padding:12px 32px;border-radius:6px;text-decoration:none;font-weight:600;font-size:15px;">View Order</a></div>`);
+        const sellerName = await sellerNameOf(po);
+        await fireBuyerNotification(po, 'seller_order_received', {
+          subject: `${say.title}: ${po.po_number}${sellerName ? ` · by ${sellerName}` : ''}`,
+          action: { state: 'fyi', key: 'no_action' },
+          html,
+          text: `${say.title}: ${po.po_number}.${reason ? ` Reason: ${reason}` : ''}`
+        });
+      } catch (e) {
+        console.error('[seller-orders] short-claim notification error:', e.message);
+      }
+    });
+
+    res.json({
+      success: true, message: out ? 'Shortage confirmed' : 'Order kept as it is',
+      data: {
+        id: po.id, state: out ? 'accepted' : 'declined', settlement: out ? out.settlement : null, amount: out ? out.amount : null,
+        total_amount: po.total_amount, refund_id: out && out.refund ? out.refund.id : null, invoice: out ? out.invOut : null,
+        seller_stock_restored: out ? out.restored : 0, soa
+      }
+    });
+  } catch (err) {
+    if (sendSellerBlock(res, err)) return;
+    if (err.http) return res.status(err.http).json({ success: false, code: err.code, message: err.message });
+    console.error('POST /api/seller-orders/:id/short-claim error:', err);
+    res.status(500).json({ success: false, message: 'Failed to answer the shortage report' });
   }
 });
 

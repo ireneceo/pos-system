@@ -75,7 +75,7 @@ interface TodosData {
 // 공지·문의·받을 배송은 할 일이 아니라 뺐다(2026-12-14 Irene — 처리할 업무만 · 배송했으면 끝).
 const KNOWN_KINDS = [
   'team_tasks',   // 팀 업무 — Today·Tasks 탭이 보여 준다(To process 목록에는 겹쳐 그리지 않음)
-  'new_orders', 'reservations_pending', 'incoming_orders', 'orders_to_ship', 'stock_short',
+  'new_orders', 'reservations_pending', 'incoming_orders', 'short_claims', 'orders_to_ship', 'stock_short',
   'reorder_needed', 'po_drafts', 'brand_menu_updates', 'po_approvals', 'supplier_low_stock',
   'invoices_to_pay', 'receivables_overdue', 'overdue_invoices_all',
   'leave_requests', 'payroll_issues', 'staff_requests', 'contract_requests',

@@ -28,6 +28,8 @@ const { completeDirectPurchase } = require('../services/poDirectPurchase');
 // 승인하면서 바로 결제 (2026-12-19 Fable 설계 po-approve-and-pay) — 결제·되돌리기는 기존 단일 함수 그대로
 const { recordPayment, reversePayment, payableFrom, PAYMENT_METHODS } = require('../services/purchaseOrderPayment');
 const { settlementModeForPo } = require('../services/purchaseOrderService');
+// 선금 신고(결제만 · 아직 안 받음) — 2026-12-26 Fable 설계 po-prepaid
+const { PREPAID, assertPrepayable } = require('../services/poPrepaid');
 const {
   fireSellerSubmittedNotification,
   fireBuyerConfirmNotification,
@@ -308,6 +310,7 @@ router.post('/purchase-orders/:id/approve', authenticateToken, requireOwnerScope
   let po;
   let scheduleForDispatch = null;
   let isClaim = false;
+  let isPrepaidClaim = false;
   let claimResult = null;
   let payResult = null;
   try {
@@ -353,10 +356,14 @@ router.post('/purchase-orders/:id/approve', authenticateToken, requireOwnerScope
       }
       const now = new Date();
       // 직원이 «이미 사 왔고 결제함» 으로 신고한 발주인가 (2026-11-30 Fable 설계 po-approval-paid-flag §2-2)
-      isClaim = !!locked.direct_claim_method;
+      //   선금 신고('prepaid')는 결제만 — 받음은 안 적고 발주는 평소처럼 공급업체로 나간다 (2026-12-26 Fable 설계 po-prepaid §1-3)
+      const hasClaim = !!locked.direct_claim_method;
+      isPrepaidClaim = hasClaim && locked.direct_claim_kind === PREPAID;
+      isClaim = hasClaim && !isPrepaidClaim;
+      if (isPrepaidClaim && !payment) await assertPrepayable(locked);   // 신고 뒤 월결제·직영으로 바뀐 거래
       if (payment) {
-        // 신고 발주는 승인이 받음+결제를 닫는다 — 여기서 또 적으면 두 번 결제다.
-        if (isClaim) {
+        // 신고 발주는 승인이 결제를 닫는다 — 여기서 또 적으면 두 번 결제다.
+        if (hasClaim) {
           const e = new Error('This order is already marked as paid by the store — approve it without recording a payment');
           e.code = 'PAYMENT_NOT_ALLOWED'; e.statusCode = 400; throw e;
         }
@@ -373,6 +380,7 @@ router.post('/purchase-orders/:id/approve', authenticateToken, requireOwnerScope
       }
       const tracking = appendTrackingEvent(locked, 'submitted',
         isClaim ? 'Approved by Owner (already bought and paid)'
+          : isPrepaidClaim ? `Approved by Owner (paid in advance · ${locked.direct_claim_method})`
           : payment ? `Approved by Owner (paid · ${payment.method})` : 'Approved by Owner',
         null, { owner_signed: true, ...actorFields(req.user) });
       await locked.update({
@@ -407,6 +415,21 @@ router.post('/purchase-orders/:id/approve', authenticateToken, requireOwnerScope
           note: `PO ${locked.po_number} direct-purchase (owner approved)`,
           trackingSource: 'direct_purchase',
         }, t);
+      }
+      if (isPrepaidClaim) {
+        // 선금 — 결제만(재고·받음 무접촉). 낸 사람 = 신고한 직원, 낸 날 = 신고할 때 고른 날.
+        payResult = await recordPayment(locked, {
+          method: locked.direct_claim_method,
+          userId: locked.direct_claim_by_user_id || req.user.id,
+          reason: locked.direct_claim_note || null,
+          paidAt: locked.direct_claim_at || null,
+        }, t);
+        // 신고는 여기서 끝난다(결제 칸 + 이력 메모가 기록). 남겨 두면 나중에 결제를 되돌리거나 금액이 바뀌어
+        //   다시 승인 대기로 왔을 때 낡은 신고가 결제를 한 번 더 적거나(refunded) 승인을 409 로 막는다(paid).
+        await locked.update({
+          direct_claim_method: null, direct_claim_at: null, direct_claim_by_user_id: null,
+          direct_claim_note: null, direct_claim_kind: null,
+        }, { transaction: t });
       }
       if (payment) {
         // 결제는 기존 단일 함수 그대로(금고·낼 금액·결제일 검사). 던지면 승인 전체가 롤백된다.
@@ -453,6 +476,7 @@ router.post('/purchase-orders/:id/approve', authenticateToken, requireOwnerScope
       success: true,
       data: po,
       ...(payResult ? { payment_recorded: true } : {}),
+      ...(isPrepaidClaim ? { prepaid_claim: true } : {}),
       ...(payResult && payResult.movement ? { cash_movement_id: payResult.movement.id } : {}),
       ...(payResult && payResult.drawerSkipped ? { drawerSkipped: true } : {}),
     });
@@ -507,6 +531,7 @@ router.post('/purchase-orders/:id/reject', authenticateToken, requireOwnerScope,
         direct_claim_at: null,
         direct_claim_by_user_id: null,
         direct_claim_note: null,
+        direct_claim_kind: null,
         tracking_info: tracking
       }, { transaction: t });
       // 정기 발주에서 나온 발주를 반려 → 틀 일시정지(매주 같은 반려가 반복되지 않게 · recurring-po §4-4)

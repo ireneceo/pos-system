@@ -191,9 +191,10 @@ const { computeTotalsWithDelivery } = require('../utils/purchaseOrderTotals');
 // split from purchase-orders.js (2026-05-03)
 
 const { attachAutoReceiveAt } = require('../services/poAutoReceiveService');
-/** 구매자 «받은 만큼으로 끝내기» 가능 여부 — POST /receive 거부와 같은 함수(utils/poAmend.buyerCloseShortBlock · 2026-12-25) */
+/** 구매자 «받은 만큼으로 끝내기» 가능 여부 — POST /receive 거부와 같은 함수(utils/poAmend.buyerCloseShortMode · 2026-12-25) */
 const attachCloseShortState = (plain) => {
-  const blk = require('../utils/poAmend').buyerCloseShortBlock(plain, null, { isExternal: plain.is_external });
+  const { block: blk, mode } = require('../utils/poAmend').buyerCloseShortMode(plain, null, { isExternal: plain.is_external });
+  plain.close_short_mode = mode || null;   // 'direct' 바로 줄어듦 | 'seller_confirm' 판매자 확인 뒤
   plain.can_close_short = !blk;
   plain.close_short_blocked = blk ? { code: blk.code } : null;
 };
@@ -402,6 +403,7 @@ router.get('/purchase-orders', async (req, res) => {
       }
       return plain;
     });
+    try { await require('../services/poShortClaim').attachShortClaim(enriched); } catch (e) { console.error('[short-claim] attach failed:', e.message); }
 
     // 일부 배송 «이어진 주문» 표시 (services/poSplit · 2026-12-25)
     try { await require('../services/poSplit').attachSplitLinks(enriched); } catch (e) { console.error('[split-links] attach failed:', e.message); }
@@ -750,6 +752,7 @@ router.get('/purchase-orders/:id', async (req, res) => {
     try { await require('../services/poReturnDeduction').attachReturnState(plain); } catch (e) { console.error('[return-state] attach failed:', e.message); }
     attachAutoReceiveAt(plain); // 배송 완료 뒤 자동 완료 예정 시각(po-auto-complete §2-5)
     attachCloseShortState(plain);
+    try { await require('../services/poShortClaim').attachShortClaim(plain); } catch (e) { console.error('[short-claim] attach failed:', e.message); }
     try { await require('../services/poSplit').attachSplitLinks(plain); } catch (e) { console.error('[split-links] attach failed:', e.message); }
     // 구매자 품목 수정 가능 여부 — POST /amend 거부와 같은 함수(utils/poAmend.buyerAmendBlock · 2026-10-15 buyer-po-edit §4-2)
     {

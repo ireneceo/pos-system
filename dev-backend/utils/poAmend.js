@@ -336,19 +336,30 @@ function sellerCorrectionBlock(po, lines, invoice) {
  * 구매자 «받은 만큼으로 끝내기»(POST /purchase-orders/:id/receive · remainder:'close')를 막는 조건 — 첫 번째 걸리는 것 하나.
  *   (2026-12-25 Fable 설계 .claude/fable-design-20261225-po-receive-different-qty.md §3-2)
  * ⚠ 상세·목록의 can_close_short/close_short_blocked 와 POST 거부가 **이 함수 하나**를 부른다.
- * 주문 금액을 구매자 혼자 낮추는 일이라 상대방 계정이 없는 외부 공급업체 발주만 — 계정 있는 판매자는 판매자 정정(correct-delivery) 길.
+ * 끝내는 방식 둘 (2026-12-25 D63):
+ *   direct         — 외부 공급업체(상대 계정 없음): 누르는 즉시 주문 금액이 받은 만큼으로 줄어든다(services/poReceiveClose).
+ *   seller_confirm — 계정 있는 판매자: 재고만 받은 만큼, 금액은 판매자가 확인할 때(services/poShortClaim). 결제·청구서 유무로 막지 않는다.
  * @param isExternal utils/sellerNames.isExternalSeller 판정값
  * @param targets    Map<item_id, 끝낸 뒤 받은 양> — 줄 검사(POST 때만). 없으면 주문 단위 조건만 본다
  * @param returns    이 발주의 반품 행들(targets 와 같이)
- * @returns {null | {code:string, message:string, http:number}}
+ * @returns {{block:{code:string, message:string, http:number}} | {mode:'direct'|'seller_confirm'}}
  */
-function buyerCloseShortBlock(po, lines, { isExternal, targets = null, returns = [] } = {}) {
+function buyerCloseShortMode(po, lines, opts = {}) {
+  const block = closeShortBlockOf(po, lines, opts);
+  return block ? { block } : { mode: opts.isExternal ? 'direct' : 'seller_confirm' };
+}
+
+function closeShortBlockOf(po, lines, { isExternal, targets = null, returns = [] } = {}) {
   const { RECEIVABLE_STATUSES } = require('./poStatuses');
   if (!RECEIVABLE_STATUSES.includes(po.status)) {
     return { code: 'BAD_STATUS', http: 400, message: `Cannot receive a ${po.status} purchase order` };
   }
   if (!isExternal) {
-    return { code: 'REGISTERED_SELLER', http: 400, message: 'This seller uses the app — keep the order open; the seller corrects the delivered quantities' };
+    if (po.short_claim_state) return { code: 'CLAIM_EXISTS', http: 409, message: 'A shortage was already reported on this order' };
+    if (targets && !(lines || []).some(l => (targets.get(Number(l.id)) || 0) > 0)) {
+      return { code: 'NO_LINES', http: 400, message: 'Nothing was received — ask the seller to cancel the order' };
+    }
+    return null;
   }
   if (po.payment_status !== 'unpaid') {
     return { code: 'ALREADY_PAID', http: 400, message: 'This order has a payment recorded — reverse the payment first, then close it with what you received' };
@@ -413,6 +424,17 @@ function returnSettlement(po, invoice, soa) {
     return { block: { code: 'INVOICE_LOCKED', http: 409, message: 'This invoice is partly paid and cannot be reduced' } };
   }
   return { mode: 'deduct' };
+}
+
+/**
+ * 부족 신고 «신고대로 반영» 의 돈 방식 — 반품 판정(returnSettlement)을 그대로 쓰고 이름만 옮긴다 (2026-12-25 D63).
+ *   { block } / { mode:'refund' } 청구서 그대로 + 돌려줄 돈 / { mode:'rewrite' } 줄·청구서 고침 / { mode:'internal' } 직영 정산(돈 이동 없음)
+ *   결제를 되돌린(refunded) 주문은 판매자가 쥔 돈이 없어 rewrite — 보통 정정(sellerCorrectionBlock)이 막는 것과 다르다(설계 §10).
+ */
+function shortClaimSettlement(po, invoice, soa) {
+  const r = returnSettlement(po, invoice, soa);
+  if (r.mode !== 'deduct') return r;
+  return { mode: isInternalSettlement(po, invoice) ? 'internal' : 'rewrite' };
 }
 
 /** 예전 이름 그대로(부르는 곳 무접촉) — 반품을 막는 이유만 돌려준다. 결제된 주문은 이제 막지 않는다(환불로 간다). */
@@ -499,7 +521,8 @@ module.exports = {
   splitBlock,
   CORRECTABLE_STATUSES,
   sellerCorrectionBlock,
-  buyerCloseShortBlock,
+  buyerCloseShortMode,
+  shortClaimSettlement,
   RETURNABLE_STATUSES,
   returnMoneyBlock,
   returnSettlement,

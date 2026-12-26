@@ -58,6 +58,8 @@ interface PendingPO {
   direct_claim_at?: string | null;
   direct_claim_note?: string | null;
   direct_claim_by_name?: string | null;
+  /** 'prepaid' = 선금(결제만 · 물건은 아직) · 없으면 이미 사 왔고 결제함 (2026-12-26 po-prepaid) */
+  direct_claim_kind?: string | null;
   /** 실제 결제 기록(드문 경우 — 판매자 인상 수정으로 되돌아온 결제된 발주) */
   payment_status?: string | null;
   payment_method?: string | null;
@@ -261,7 +263,8 @@ const OwnerPoApprovalsPage: React.FC = () => {
         setAlert({ title: t('ownerApprovals.approve'), message: msg || (t('ownerApprovals.actionFailed') as string) });
         return;
       }
-      if (payment) {
+      const prepaidClaim = !!target.direct_claim_method && target.direct_claim_kind === 'prepaid';
+      if (payment || prepaidClaim) {
         // 결제까지 기록됨 — 결제 칩을 바로 바꾸고, 시프트가 없어 금고에 안 적혔으면 알린다(결제 창과 같은 문구)
         let body: any = null;
         try { body = await res.json(); } catch { /* 본문 없음 */ }
@@ -269,11 +272,14 @@ const OwnerPoApprovalsPage: React.FC = () => {
         setRows(prev => prev.map(r => r.id === target.id ? {
           ...r,
           payment_status: 'paid',
-          payment_method: payment.method,
+          payment_method: payment ? payment.method : target.direct_claim_method,
+          // 선금 신고는 승인으로 끝났다(서버도 지운다) — 그 뒤는 평소 승인한 발주처럼 보내기 단추·안내가 보인다. kind 는 «결제 기록함» 안내용으로 남긴다
+          ...(prepaidClaim ? { direct_claim_method: null } : {}),
           // 누가·언제 줄은 다음 목록 읽기 때 서버 이름으로 — 지금은 칩만(이름 없이 «-» 를 보이지 않게)
           updated_at: d && d.updated_at ? d.updated_at : r.updated_at
         } : r));
-        setPaidNow(prev => ({ ...prev, [target.id]: true }));
+        // 되돌리기 단추는 내가 적은 결제에만 — 선금은 낸 사람이 직원이라 서버가 거절한다
+        if (payment) setPaidNow(prev => ({ ...prev, [target.id]: true }));
         if (body && body.drawerSkipped) {
           setAlert({ title: t('pay.drawerSkipped.title') as string, message: t('pay.drawerSkipped.desc') as string });
         }
@@ -533,7 +539,9 @@ const OwnerPoApprovalsPage: React.FC = () => {
                           <div style={{ lineHeight: '28px', whiteSpace: 'normal' }}>
                             <DataTableStatus variant="info">{t('claim.chip', { method: methodLabel(row.direct_claim_method) })}</DataTableStatus>{' '}
                             {/* 신고 = 이미 사 와서 손에 있음. 재고 기록은 승인 순간(설계 §0) */}
-                            <DataTableStatus variant="info">{t('ownerApprovals.goodsInHand', 'Goods in hand')}</DataTableStatus>
+                            {row.direct_claim_kind === 'prepaid'
+                              ? <DataTableStatus variant="default">{t('ownerApprovals.notReceivedYet', 'Not received yet')}</DataTableStatus>
+                              : <DataTableStatus variant="info">{t('ownerApprovals.goodsInHand', 'Goods in hand')}</DataTableStatus>}
                           </div>
                           <div style={{ fontSize: 12, color: '#4B5563', marginTop: 2 }}>
                             {t('claim.byLine', { name: row.direct_claim_by_name || '-', date: when(row.direct_claim_at) })}
@@ -663,7 +671,7 @@ const OwnerPoApprovalsPage: React.FC = () => {
                   {isApproved && (
                     <tr>
                       <td colSpan={8} style={{ padding: '8px 16px', background: '#ECFDF5', borderBottom: '1px solid #A7F3D0', fontSize: 13, color: '#065F46' }}>
-                        {paidNow[row.id] && <>{t('ownerApprovals.pay.done')}{' '}</>}
+                        {(paidNow[row.id] || row.direct_claim_kind === 'prepaid') && <>{t('ownerApprovals.pay.done')}{' '}</>}
                         {row.direct_claim_method
                           ? t('ownerApprovals.justApprovedClaim')
                           : row.is_external ? t('ownerApprovals.justApprovedExternal') : t('ownerApprovals.justApprovedSystem')}
@@ -696,7 +704,7 @@ const OwnerPoApprovalsPage: React.FC = () => {
       >
         <div style={{ fontSize: 14, color: '#374151', lineHeight: 1.5 }}>
           {(approveTarget?.direct_claim_method
-            ? t('ownerApprovals.approveConfirmClaim', {
+            ? t(approveTarget.direct_claim_kind === 'prepaid' ? 'ownerApprovals.approveConfirmPrepaid' : 'ownerApprovals.approveConfirmClaim', {
               po: approveTarget.po_number || '',
               method: methodLabel(approveTarget.direct_claim_method),
               name: approveTarget.direct_claim_by_name || '-'

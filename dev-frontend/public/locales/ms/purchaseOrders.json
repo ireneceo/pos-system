@@ -296,7 +296,7 @@
         "requested": "Dimohon",
         "withdrawn": "Ditarik balik"
       },
-      "returnedLine": "Dipulangkan −{{amount}} · Perlu dibayar {{pay}}",
+      "returnedLine": "Dipulangkan atau kurang −{{amount}} · Perlu dibayar {{pay}}",
       "blocked": {
         "ALREADY_PAID": "Pesanan ini sudah dibayar — pemulangan tidak boleh mengurangkan bil. Batalkan pembayaran dahulu.",
         "INVOICE_LOCKED": "Invois sudah dibayar, dihantar untuk bayaran atau dibatalkan — tidak boleh dikurangkan.",
@@ -373,7 +373,7 @@
     "cancelledInvoice": "Invois {{number}} dibatalkan — tiada bayaran untuk pesanan ini.",
     "cancelledStock": "Stok anda dikurangkan mengikut apa yang telah diterima.",
     "refunds": {
-      "title": "Bayaran balik untuk item dipulangkan",
+      "title": "Bayaran balik",
       "waiting": "Menunggu penjual menghantarnya",
       "externalHint": "Tandakan diterima selepas pembekal membayar balik.",
       "sentLine": "Penjual menghantarnya {{date}} melalui {{method}}",
@@ -435,11 +435,16 @@
       "wrong_item": "Item salah"
     },
     "blocked": {
-      "REGISTERED_SELLER": "Penjual ini menggunakan PurpleHere, jadi pesanan kekal terbuka. Kekurangan direkodkan pada pesanan.",
       "ALREADY_PAID": "Pesanan ini ada rekod bayaran — batalkan bayaran dahulu, kemudian tutup dengan apa yang diterima.",
       "ALREADY_RECONCILED": "Invois pembekal untuk pesanan ini sudah disemak, jadi pesanan kekal terbuka.",
-      "HAS_INVOICE": "Pesanan ini sudah ada invois, jadi pesanan kekal terbuka."
-    }
+      "HAS_INVOICE": "Pesanan ini sudah ada invois, jadi pesanan kekal terbuka.",
+      "CLAIM_EXISTS": "Kekurangan sudah dilaporkan untuk pesanan ini."
+    },
+    "restCloseAsk": "Tidak akan sampai — masukkan hanya yang diterima ke stok dan minta penjual sahkan jumlah",
+    "ifRewrite": "Apabila penjual sahkan: {{before}} → {{after}}",
+    "ifRefund": "Pesanan ini sudah dibayar — apabila penjual sahkan, {{amount}} akan dipulangkan kepada anda",
+    "ifLocked": "Jumlah diselesaikan selepas penjual mengesahkan bayaran",
+    "nothingCloseAsk": "Jika tiada apa yang sampai, minta penjual batalkan pesanan."
   },
   "cancel": {
     "modalTitle": "Batalkan Pesanan Belian",
@@ -788,7 +793,13 @@
     "qtyDecrease": "Kurangkan kuantiti",
     "qtyIncrease": "Tambah kuantiti",
     "qtyLabel": "Kuantiti",
-    "qtyUpdateFailed": "Tidak dapat menukar kuantiti."
+    "qtyUpdateFailed": "Tidak dapat menukar kuantiti.",
+    "alreadyPaid": "Sudah dibayar",
+    "prepaid": {
+      "done": "Dihantar dan direkod sebagai bayaran pendahuluan.",
+      "nowSend": "Hantar pesanan kepada pembekal dari Sejarah pesanan.",
+      "sentForApproval": "Dihantar kepada Pemilik — ditanda bayar dahulu."
+    }
   },
   "unitCompat": {
     "diff": "{{a}} ↔ {{b}}: unit tidak sepadan — kemasukan manual diperlukan",
@@ -864,7 +875,9 @@
       "undo": "Batal kelulusan dan bayaran",
       "undoConfirm": "Batalkan kelulusan dan bayaran {{po}}? Pesanan kembali menunggu kelulusan. Bayaran tunai direkod semula ke laci syif terbuka.",
       "undone": "Kelulusan dan bayaran dibatalkan."
-    }
+    },
+    "notReceivedYet": "Belum diterima",
+    "approveConfirmPrepaid": "Luluskan {{po}}? Staf sudah bayar dahulu ({{method}}, {{name}}). Kelulusan merekod bayaran dan menghantar pesanan kepada pembekal. Barang diterima kemudian."
   },
   "newPo.viewMode": "Mod paparan",
   "newPo.viewCard": "Kad",
@@ -877,7 +890,8 @@
       "receiveOnly": "Terima tanpa bayar",
       "pay": "Rekod pembayaran",
       "refund": "Batalkan pembayaran ini",
-      "directPurchase": "Rekod sebagai belian terus"
+      "directPurchase": "Rekod sebagai belian terus",
+      "alreadyPaid": "Pesanan sudah dibayar"
     },
     "method": {
       "label": "Kaedah pembayaran",
@@ -897,7 +911,11 @@
       "paysInvoice": "Jumlah invois pembekal yang telah dibandingkan akan dibayar, bukan jumlah yang dipesan.",
       "directSubmit": "Pesanan belian disahkan sebagai dihantar (belian terus).",
       "personalNoDrawer": "Tiada wang keluar dari laci tunai syarikat — ini wang peribadi.",
-      "personalOwed": "Ia kekal dalam senarai “Belum dibayar balik” dan menjadi perbelanjaan apabila dibayar balik."
+      "personalOwed": "Ia kekal dalam senarai “Belum dibayar balik” dan menjadi perbelanjaan apabila dibayar balik.",
+      "prepaidSend": "Pesanan dihantar kepada pembekal seperti biasa.",
+      "prepaidStock": "Stok tidak berubah sekarang — bertambah apabila barang diterima.",
+      "prepaidApproval": "Pesanan ini perlu kelulusan Pemilik. Bayaran direkod apabila Pemilik meluluskan.",
+      "prepaidSendExternal": "Pesanan ditanda sebagai dihantar. Hantar sendiri pesanan kepada pembekal."
     },
     "error": {
       "multipleShifts": "Lebih daripada satu syif dibuka — tutup satu sebelum merekod pembayaran tunai.",
@@ -928,6 +946,12 @@
     "paidAtNote": "Hari wang sebenarnya keluar. Lalai kepada hari ini.",
     "personal": {
       "paidByHint": "Orang yang log masuk sekarang direkod sebagai pembayar."
+    },
+    "goods": {
+      "label": "Barang",
+      "received": "Sudah diterima (dibeli terus)",
+      "notYet": "Belum diterima (bayar dahulu)",
+      "ownerNote": "Direkod sebagai bayaran pendahuluan. Kedai menanda terima apabila barang tiba."
     }
   },
   "ingredients": {
@@ -1315,7 +1339,8 @@
   "claim": {
     "chip": "Sudah dibayar · {{method}}",
     "byLine": "{{name}} · {{date}}",
-    "banner": "Staf menanda pesanan ini sudah dibeli dan dibayar ({{method}} · {{name}}). Ia direkodkan apabila Pemilik meluluskan."
+    "banner": "Staf menanda pesanan ini sudah dibeli dan dibayar ({{method}} · {{name}}). Ia direkodkan apabila Pemilik meluluskan.",
+    "bannerPrepaid": "Staf menanda pesanan ini sebagai bayar dahulu ({{method}}, {{name}}). Bayaran direkod apabila Pemilik meluluskan."
   },
   "evidence": {
     "link": "Resit & invois",
@@ -1417,5 +1442,15 @@
     "rest": "Item baki",
     "bannerLater": "Penjual menghantar sebahagian pesanan ini — bakinya diteruskan dalam pesanan berkaitan",
     "bannerDrop": "Penjual tidak dapat membekalkan sebahagian item"
+  },
+  "shortClaim": {
+    "tag": "Menunggu pengesahan penjual",
+    "open": "Menunggu penjual mengesahkan kekurangan",
+    "openDetail": "{{items}} item kurang · {{amount}}. Jumlah berubah apabila penjual sahkan.",
+    "accepted": "Penjual telah mengesahkan kekurangan",
+    "totalChanged": "Jumlah pesanan {{before}} → {{after}}",
+    "lowered": "{{amount}} telah ditolak daripada pesanan",
+    "refundDue": "{{amount}} akan dipulangkan kepada anda. Invois kekal seperti sedia ada.",
+    "declined": "Penjual mengekalkan jumlah asal"
   }
 }

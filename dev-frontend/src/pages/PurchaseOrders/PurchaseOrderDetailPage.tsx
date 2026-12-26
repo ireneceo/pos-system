@@ -21,6 +21,7 @@ import { shareTextViaApps, AppShareResult } from '../../utils/appShare';
 import { returnShareText, shareReturnViaWhatsApp, shareReturnViaEmail, printReturnSheet } from '../../utils/returnShare';
 import { formatDate, formatDateTime } from '../../utils/timezone';
 import DeliveryTimeline from '../../components/Inventory/DeliveryTimeline';
+import { ShortClaimNotice, ShortClaimInfo } from '../../components/PurchaseOrders/ShortClaimNotice';
 import SplitOrderTag, { SplitOrderRef } from '../../components/PurchaseOrders/SplitOrderTag';
 import { renderIframeToPdf } from '../../utils/invoicePdf';
 import { useAuth } from '../../contexts/AuthContext';
@@ -166,6 +167,7 @@ interface PODetail {
   /** 일부 배송으로 이어진 주문 (2026-12-25 · 서버 services/poSplit) */
   split_root?: SplitOrderRef | null;
   split_children?: SplitOrderRef[] | null;
+  short_claim?: ShortClaimInfo | null;   // 부족 신고 → 판매자 확인 (2026-12-25)
   items: POItem[];
 }
 
@@ -1111,7 +1113,8 @@ const PurchaseOrderDetailPage: React.FC<PurchaseOrderDetailPageProps> = ({ embed
               }}>
                 {(detail as any).direct_claim_method
                   // 직원이 «이미 사 와서 결제함» 으로 신고한 발주 — 승인하면 입고·결제가 기록된다(2026-11-30 po-approval-paid-flag §3-2)
-                  ? t('claim.banner', {
+                  // 선금 신고(결제만 · 아직 안 받음)면 문구가 다르다 (2026-12-26 po-prepaid §2-4)
+                  ? t((detail as any).direct_claim_kind === 'prepaid' ? 'claim.bannerPrepaid' : 'claim.banner', {
                     method: t(`pay.method.${(detail as any).direct_claim_method === 'bank_transfer' ? 'bank' : (detail as any).direct_claim_method}`, (detail as any).direct_claim_method),
                     name: (detail as any).direct_claim_by_name || '-'
                   })
@@ -1163,6 +1166,7 @@ const PurchaseOrderDetailPage: React.FC<PurchaseOrderDetailPageProps> = ({ embed
                 </div>
               );
             })()}
+            <ShortClaimNotice claim={detail.short_claim} formatMoney={(n) => formatMoney(n)} />
             {(detail.split_root || (detail.split_children || []).length > 0) && (
               <div style={{ background: '#F0EFFF', border: '1px solid #C7D2FE', borderRadius: 8, padding: '8px 16px', marginBottom: 16 }}>
                 <SplitOrderTag order={detail} full onOpen={(r) => navigate(`/pos/purchase-orders/${r.id}`)} />

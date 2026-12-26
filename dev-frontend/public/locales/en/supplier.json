@@ -224,7 +224,8 @@
       "completed": "Completed",
       "all": "All",
       "todo": "To do",
-      "delivered": "Awaiting buyer"
+      "delivered": "Awaiting buyer",
+      "shortClaims": "Shortage reported"
     },
     "table": {
       "poNumber": "PO #",
@@ -255,7 +256,8 @@
       "returnItems": "Return items",
       "cancelOrder": "Cancel order",
       "reviewReturn": "Review return",
-      "refund": "Refund"
+      "refund": "Refund",
+      "reviewShort": "Review shortage"
     },
     "confirm": {
       "title": "Confirm Order",
@@ -320,7 +322,8 @@
       "refundDisputed": "Refund not received · {{amount}}",
       "refundSent": "Refund sent · {{amount}}",
       "stockShortShort": "Stock short · {{count}}",
-      "needsDispatchShort": "Record dispatch needed"
+      "needsDispatchShort": "Record dispatch needed",
+      "shortClaim": "Shortage reported · {{count}}"
     },
     "amend": {
       "title": "Edit order items",
@@ -497,7 +500,7 @@
       "approveTitle": "Approve this return?",
       "approveBody": "The buyer's stock goes down, your stock comes back, and the amount is taken off the invoice.",
       "rejectTitle": "Reject this return?",
-      "returnedLine": "Returned −{{amount}}",
+      "returnedLine": "Returned or missing −{{amount}}",
       "netLine": "Net {{amount}}",
       "blocked": {
         "ALREADY_PAID": "This order is already paid — a return cannot reduce the bill. Reverse the payment first.",
@@ -601,7 +604,44 @@
       "deliveryHistory": "Delivery history"
     },
     "emptyTodo": "Nothing to do right now.",
-    "paymentLink": "Payments →"
+    "paymentLink": "Payments →",
+    "shortClaim": {
+      "title": "The buyer received less than ordered",
+      "orderedReceived": "Ordered {{ordered}} · received {{received}}",
+      "missing": "{{qty}} missing",
+      "accept": "Apply as reported",
+      "decline": "Keep as it is",
+      "acceptTitle": "Apply the reported quantities?",
+      "declineTitle": "Keep the amount as it is?",
+      "back": "Back",
+      "stockTitle": "Your stock for the missing quantity",
+      "stockBack": "It was not sent — put it back into my stock",
+      "stockGone": "It was sent (lost or damaged) — leave my stock as it is",
+      "declineHint": "Tell the buyer why the amount stays the same.",
+      "declinePlaceholder": "e.g. All 3 boxes were delivered — see the signed delivery note",
+      "failed": "Could not save. Please try again.",
+      "acceptedTitle": "You confirmed the shortage",
+      "acceptedRefund": "Refund due to the buyer: {{amount}}",
+      "acceptedLowered": "{{amount}} was taken off the order",
+      "declinedTitle": "You kept the amount as it is",
+      "effect": {
+        "rewrite": "Applying this lowers the order and its invoice by {{amount}}.",
+        "refund": "This order is already paid. The invoice does not change — {{amount}} is recorded as a refund you owe the buyer.",
+        "internal": "Applying this lowers the order and its invoice record by {{amount}}. No money moves."
+      },
+      "reason": {
+        "short": "Not delivered",
+        "damaged": "Damaged",
+        "wrong_item": "Wrong item"
+      },
+      "blocked": {
+        "INVOICE_LOCKED": "The invoice for this order is partly paid or cancelled, so its amount can't be changed here.",
+        "SOA_LOCKED": "This invoice is in a statement that is already being paid. Finish that payment first.",
+        "NO_OPEN_CLAIM": "This report was already answered. Refresh the page.",
+        "REASON_REQUIRED": "Please enter a reason.",
+        "INVOICE_SUBMITTED": "The buyer has submitted a payment for this invoice. Confirm or reject the payment first."
+      }
+    }
   },
   "tradeInvoicesPage": {
     "title": "Trade Invoices",

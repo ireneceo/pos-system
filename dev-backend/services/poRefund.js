@@ -30,6 +30,23 @@ function pushHistory(refund, entry) {
   return h;
 }
 
+/** 돌려줄 돈을 pending 환불 행에 더한다 — 있으면 더하고 없으면 만든다(판매자는 한 번에 보낸다). 반품·부족 신고 공용 (2026-12-25) */
+async function pushPending({ po, amount, entry, t, actor }) {
+  const { PurchaseOrderRefund } = require('../models');
+  const row = { event: 'added', ...entry, amount, by_user_id: actor.id || null, by_name: actor.name || actor.full_name || null };
+  const refund = await PurchaseOrderRefund.findOne({
+    where: { purchase_order_id: po.id, status: 'pending' },
+    order: [['id', 'ASC']], lock: t.LOCK.UPDATE, transaction: t
+  });
+  if (refund) {
+    return refund.update({ amount: round2(num(refund.amount) + amount), history: pushHistory(refund, row) }, { transaction: t });
+  }
+  return PurchaseOrderRefund.create({
+    purchase_order_id: po.id, amount, currency: po.currency || null, status: 'pending',
+    history: [{ at: new Date().toISOString(), ...row }]
+  }, { transaction: t });
+}
+
 /**
  * 반품 승인(환불 방식) — approveReturnCore 트랜잭션 안에서 부른다.
  *   같은 발주의 pending 환불 행이 있으면 금액을 더하고, 없으면 새로 만든다(판매자는 한 번에 보낸다).
@@ -37,25 +54,10 @@ function pushHistory(refund, entry) {
  * @returns {{amount:number, refund:object, invoice:null, invoiceTotalBefore:null, invoiceTotalAfter:null}}
  */
 async function addToPending({ po, ret, item, t, actor = {}, initiatedBy = 'buyer' }) {
-  const { PurchaseOrderRefund } = require('../models');
   const amount = round2(num(ret.quantity) * num(ret.unit_price));
   const label = (item && (item.seller_product_name || item.description)) || null;
 
-  let refund = await PurchaseOrderRefund.findOne({
-    where: { purchase_order_id: po.id, status: 'pending' },
-    order: [['id', 'ASC']], lock: t.LOCK.UPDATE, transaction: t
-  });
-  if (refund) {
-    await refund.update({
-      amount: round2(num(refund.amount) + amount),
-      history: pushHistory(refund, { event: 'added', return_id: ret.id, amount, by_user_id: actor.id || null, by_name: actor.name || actor.full_name || null })
-    }, { transaction: t });
-  } else {
-    refund = await PurchaseOrderRefund.create({
-      purchase_order_id: po.id, amount, currency: po.currency || null, status: 'pending',
-      history: [{ at: new Date().toISOString(), event: 'added', return_id: ret.id, amount, by_user_id: actor.id || null, by_name: actor.name || actor.full_name || null }]
-    }, { transaction: t });
-  }
+  const refund = await pushPending({ po, amount, entry: { return_id: ret.id }, t, actor });
 
   const tracking = appendTrackingEvent(po, 'returned', `Return R${ret.id}: ${label || 'item'} × ${num(ret.quantity)} — refund due`, null, {
     return_id: ret.id, item_id: ret.purchase_order_item_id, qty: num(ret.quantity), amount,
@@ -65,6 +67,22 @@ async function addToPending({ po, ret, item, t, actor = {}, initiatedBy = 'buyer
   await po.update({ returned_amount: round2(num(po.returned_amount) + amount), tracking_info: tracking }, { transaction: t });
 
   return { amount, refund, invoice: null, invoiceTotalBefore: null, invoiceTotalAfter: null };
+}
+
+/**
+ * 부족 신고 반영(환불 방식) — 결제된 주문에서 못 받은 양의 금액. 주문 줄·총액·청구서는 그대로다 (2026-12-25 D63).
+ * @param shorts services/poShortClaim.shortLinesOf 결과
+ */
+async function addShortClaimToPending({ po, shorts, t, actor, eventFields = {} }) {
+  const who = actor || {};
+  const amount = round2(shorts.reduce((s, x) => s + num(x.amount), 0));
+  const refund = await pushPending({ po, amount, entry: { source: 'short_claim' }, t, actor: who });
+  const tracking = appendTrackingEvent(po, 'short_claim_accepted', 'Seller confirmed the shortage — refund due', null, {
+    lines: shorts, amount, by_user_id: who.id || null, by_name: who.full_name || who.name || who.username || null,
+    settlement: 'refund', refund_id: refund.id, invoice_id: null, ...eventFields
+  });
+  await po.update({ returned_amount: round2(num(po.returned_amount) + amount), tracking_info: tracking }, { transaction: t });
+  return { amount, refund };
 }
 
 /** 판매자 «환불 보냄» — pending → sent. */
@@ -170,4 +188,4 @@ async function refundSummaryFor(poIds) {
   return out;
 }
 
-module.exports = { addToPending, markSent, confirmReceived, dispute, refundSummaryFor, METHODS };
+module.exports = { addToPending, addShortClaimToPending, markSent, confirmReceived, dispute, refundSummaryFor, METHODS };

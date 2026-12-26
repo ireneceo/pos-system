@@ -296,7 +296,7 @@
         "requested": "Requested",
         "withdrawn": "Withdrawn"
       },
-      "returnedLine": "Returned −{{amount}} · To pay {{pay}}",
+      "returnedLine": "Returned or missing −{{amount}} · To pay {{pay}}",
       "blocked": {
         "ALREADY_PAID": "This order is already paid — a return cannot reduce the bill. Reverse the payment first.",
         "INVOICE_LOCKED": "The invoice is paid, submitted for payment or cancelled — it cannot be reduced.",
@@ -373,7 +373,7 @@
     "cancelledInvoice": "Invoice {{number}} was cancelled — nothing to pay for this order.",
     "cancelledStock": "Your stock was reduced by what you had received.",
     "refunds": {
-      "title": "Refunds for returned items",
+      "title": "Refunds",
       "waiting": "Waiting for the seller to send it",
       "externalHint": "Mark it received once the supplier pays you back.",
       "sentLine": "The seller sent it {{date}} by {{method}}",
@@ -435,11 +435,16 @@
       "wrong_item": "Wrong item"
     },
     "blocked": {
-      "REGISTERED_SELLER": "This seller uses PurpleHere, so the order stays open. What is missing is recorded on the order.",
       "ALREADY_PAID": "This order has a payment recorded — reverse the payment first, then you can close it with what you received.",
       "ALREADY_RECONCILED": "The supplier invoice for this order is already reconciled, so the order stays open.",
-      "HAS_INVOICE": "This order already has an invoice, so the order stays open."
-    }
+      "HAS_INVOICE": "This order already has an invoice, so the order stays open.",
+      "CLAIM_EXISTS": "A shortage was already reported on this order."
+    },
+    "restCloseAsk": "Not coming — add only what I received to stock and ask the seller to confirm the amount",
+    "ifRewrite": "When the seller confirms: {{before}} → {{after}}",
+    "ifRefund": "This order is paid — when the seller confirms, {{amount}} is refunded to you",
+    "ifLocked": "The amount is settled after the seller confirms the payment",
+    "nothingCloseAsk": "If nothing arrived, ask the seller to cancel the order."
   },
   "cancel": {
     "modalTitle": "Cancel Purchase Order",
@@ -788,7 +793,13 @@
     "qtyDecrease": "Decrease quantity",
     "qtyIncrease": "Increase quantity",
     "qtyLabel": "Quantity",
-    "qtyUpdateFailed": "Could not change the quantity."
+    "qtyUpdateFailed": "Could not change the quantity.",
+    "alreadyPaid": "Already paid",
+    "prepaid": {
+      "done": "Sent and recorded as paid in advance.",
+      "nowSend": "Send the order to the supplier from Order history.",
+      "sentForApproval": "Sent to the Owner — marked as paid in advance."
+    }
   },
   "unitCompat": {
     "diff": "{{a}} ↔ {{b}}: unit mismatch — manual entry required",
@@ -864,7 +875,9 @@
       "undo": "Undo approval and payment",
       "undoConfirm": "Undo the approval and the payment for {{po}}? The order goes back to awaiting approval. A cash payment is put back into the open shift drawer.",
       "undone": "Approval and payment undone."
-    }
+    },
+    "notReceivedYet": "Not received yet",
+    "approveConfirmPrepaid": "Approve {{po}}? Staff already paid for this in advance ({{method}}, {{name}}). Approving records the payment and sends the order to the supplier. The goods are received later."
   },
   "newPo.viewMode": "View mode",
   "newPo.viewCard": "Card",
@@ -877,7 +890,8 @@
       "receiveOnly": "Receive without paying",
       "pay": "Record payment",
       "refund": "Reverse this payment",
-      "directPurchase": "Record as a direct purchase"
+      "directPurchase": "Record as a direct purchase",
+      "alreadyPaid": "Order already paid"
     },
     "method": {
       "label": "Payment method",
@@ -897,7 +911,11 @@
       "paysInvoice": "The compared supplier invoice amount is paid, not the ordered amount.",
       "directSubmit": "The purchase order is confirmed as sent (direct purchase).",
       "personalNoDrawer": "Nothing leaves the company cash drawer — this was personal money.",
-      "personalOwed": "It stays under “Owed to staff” and becomes an expense when you pay that person back."
+      "personalOwed": "It stays under “Owed to staff” and becomes an expense when you pay that person back.",
+      "prepaidSend": "The order is sent to the supplier as usual.",
+      "prepaidStock": "Stock does not change now — it goes up when you receive the goods.",
+      "prepaidApproval": "This order needs Owner approval. The payment is recorded when the Owner approves.",
+      "prepaidSendExternal": "The order is marked as sent. Send the order sheet to the supplier yourself."
     },
     "error": {
       "multipleShifts": "More than one shift is open — close one before recording a cash payment.",
@@ -928,6 +946,12 @@
     "paidAtNote": "The day the money actually went out. Defaults to today.",
     "personal": {
       "paidByHint": "The person logged in now is recorded as the payer."
+    },
+    "goods": {
+      "label": "Goods",
+      "received": "Already received (bought it directly)",
+      "notYet": "Not received yet (paid in advance)",
+      "ownerNote": "Recorded as paid in advance. The store marks the goods as received when they arrive."
     }
   },
   "ingredients": {
@@ -1315,7 +1339,8 @@
   "claim": {
     "chip": "Already paid · {{method}}",
     "byLine": "{{name}} · {{date}}",
-    "banner": "Staff marked this order as already bought and paid ({{method}}, {{name}}). It is recorded when the Owner approves."
+    "banner": "Staff marked this order as already bought and paid ({{method}}, {{name}}). It is recorded when the Owner approves.",
+    "bannerPrepaid": "Staff marked this order as paid in advance ({{method}}, {{name}}). The payment is recorded when the Owner approves."
   },
   "evidence": {
     "link": "Receipts & invoices",
@@ -1417,5 +1442,15 @@
     "rest": "Remaining items",
     "bannerLater": "The seller delivered part of this order — the rest continues on a linked order",
     "bannerDrop": "The seller could not supply some items"
+  },
+  "shortClaim": {
+    "tag": "Waiting for seller to confirm",
+    "open": "Waiting for the seller to confirm the shortage",
+    "openDetail": "{{items}} item(s) short · {{amount}}. The amount changes when the seller confirms.",
+    "accepted": "The seller confirmed the shortage",
+    "totalChanged": "Order total {{before}} → {{after}}",
+    "lowered": "{{amount}} was taken off the order",
+    "refundDue": "{{amount}} to be refunded to you. The invoice stays as it is.",
+    "declined": "The seller kept the amount as it is"
   }
 }

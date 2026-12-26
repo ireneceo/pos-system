@@ -1217,6 +1217,9 @@ router.put('/brand-products/:productId', authenticateToken, requireBGScope, asyn
     const nextSelfStock = (nextRecipeId || nextStockItemId)
       ? 0
       : (current_stock !== undefined ? (parseFloat(current_stock) || 0) : prevSelfStock);
+    // 규격을 고치기 전에 — 지금 규격을 따르는 연결을 적어 둔다(고친 뒤엔 사람이 맞춘 값과 구별이 안 된다)
+    const { linksFollowingSpec, followProductSpec } = require('../services/sellerSpecFollow');
+    const following = await linksFollowingSpec({ models: require('../models'), sellerType: 'brand', product });
     await product.update({
       name: name !== undefined ? name.trim() : product.name,
       description: description !== undefined ? description : product.description,
@@ -1298,6 +1301,12 @@ router.put('/brand-products/:productId', authenticateToken, requireBGScope, asyn
 
     // Sync to ingredients table
     await syncProductToIngredients(productId);
+
+    // 규격(1팩에 든 양·단위)이 바뀌면 매장 연결의 환산과 안 받은 발주도 따라간다 (2026-12-26 Irene «브랜드제너럴이 바꾸면 바뀌는 거 아니야?»)
+    const followed = await BrandProduct.sequelize.transaction((t) => followProductSpec({
+      models: require('../models'), sellerType: 'brand', productId: product.id, following, transaction: t
+    }));
+    if (followed.length) console.log(`[spec-follow] 프로덕트 ${productId} →`, followed.map((f) => `연결 ${f.link_id} ${f.from}→${f.to} (발주 줄 ${f.po_lines.length})`).join(', '));
 
     // Fetch updated product with associations
     const updatedProduct = await BrandProduct.findByPk(productId, {

@@ -22,7 +22,7 @@ async function rewriteTradeInvoiceInTx({ invoice, po, lines, reason, source, use
   }
   await InvoiceItem.destroy({ where: { invoice_id: invoice.id }, transaction: t });
   for (const l of plain) {
-    await InvoiceItem.create(tradeInvoiceLineAttrs(invoice.id, l, po.status), { transaction: t });
+    await InvoiceItem.create(tradeInvoiceLineAttrs(invoice.id, l), { transaction: t });
   }
   await finalizeInvoice(invoice.id, t);
   await invoice.reload({ transaction: t });
@@ -38,6 +38,12 @@ async function rewriteTradeInvoiceInTx({ invoice, po, lines, reason, source, use
     await invoice.update({ modification_history: history, is_modified: true }, { transaction: t });
   }
   return { id: invoice.id, invoice_number: invoice.invoice_number, total_before: totalBefore, total_after: totalAfter };
+}
+
+/** 직영 정산 청구서는 처음부터 «결제됨(internal)» — 낸 금액이 자기 총액을 따른다(createTradeInvoice 와 같은 규칙) */
+async function syncInternalPaidAmount({ po, invoice, total }, t) {
+  const { isInternalSettlement } = require('../utils/poAmend');
+  if (isInternalSettlement(po, invoice) && invoice.status === 'paid') await invoice.update({ paid_amount: total }, { transaction: t });
 }
 
 /** 커밋 뒤: 정산서에 묶인 청구서면 정산서 합계가 따라간다(자기 트랜잭션 — 안에서 부르지 않는다). */
@@ -56,4 +62,4 @@ async function followRewriteToSoa(invoice, invOut, user, label) {
   }
 }
 
-module.exports = { rewriteTradeInvoiceInTx, followRewriteToSoa };
+module.exports = { rewriteTradeInvoiceInTx, syncInternalPaidAmount, followRewriteToSoa };

@@ -38,7 +38,7 @@ interface Props {
   /** 구매자가 매장일 때만 드로어(현금서랍)가 있다 — BG·푸드코트는 현금이어도 드로어 이동이 없다. */
   buyerIsRestaurant?: boolean;
   /** 성공 후. drawerSkipped 면 부모가 안내를 띄운다. */
-  onDone: (result: { drawerSkipped?: boolean }) => void;
+  onDone: (result: { drawerSkipped?: boolean; prepaid?: boolean; approvalPending?: boolean }) => void;
   onClose: () => void;
   /** 받는 청구서 화면에서 열 때만(§8-5 E-2′) — mode `pay` 가 **청구서 문** `POST /invoices/:id/mark-paid-external` 로 들어간다.
    *  권한이 청구서 payer 로 정해져 다매장 오너·BG 두 번째 브랜드도 같은 경로로 낸다. 안에서 쓰는 손은 같은 recordPayment.
@@ -46,7 +46,16 @@ interface Props {
   invoiceId?: number | string | null;
   /** mode `direct_purchase` 에서 서버가 400 APPROVAL_REQUIRED(오너 승인 매장)를 주면 — 창을 닫고 고른 수단·사유를 넘긴다.
    *  부모가 «이미 결제함으로 승인 요청» 확인 창을 띄운다(2026-11-30 Fable 설계 po-approval-paid-flag §3-1). 없으면 오류 문구 그대로. */
-  onApprovalRequired?: (claim: { method: string; reason: string }) => void;
+  onApprovalRequired?: (claim: { method: string; reason: string; paidAt?: string }) => void;
+  /** mode `direct_purchase` 의 «아직 안 받음(선금)» — 평소 보내기 주소(submit · mark-sent-external)에 payment 를 얹어 부른다
+   *  (2026-12-26 Irene «직원이 이미 결제를 하고 진행하는 경우도 있어. 선금.» · Fable 설계 po-prepaid §2-2). */
+  prepaidEndpoint?: string;
+  /** false = 선금만(오너 — 받음 처리는 매장 몫) */
+  allowReceived?: boolean;
+  /** 오너 승인이 필요한 발주 — 결제는 승인 순간에 기록된다는 줄을 먼저 보인다 */
+  needsOwnerApproval?: boolean;
+  /** 외부(미가입) 업체 — 시스템이 발주서를 보내지 않는다. 선금 설명 줄이 «직접 보내세요» 로 바뀐다 */
+  externalSeller?: boolean;
 }
 
 // 2026-09-14 (Irene): 「기본적으로 은행송금이 먼저 나오게 해줘」 — 목록 맨 위 + 기본값.
@@ -71,19 +80,29 @@ const todayStr = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-export default function ReceivePayModal({ open, mode, po, buyerIsRestaurant = true, onDone, onClose, onGoReconcile, invoiceId, onApprovalRequired }: Props) {
+export default function ReceivePayModal({ open, mode, po, buyerIsRestaurant = true, onDone, onClose, onGoReconcile, invoiceId, onApprovalRequired, prepaidEndpoint, allowReceived = true, needsOwnerApproval = false, externalSeller = false }: Props) {
   const { t } = useTranslation('purchaseOrders');
   const [method, setMethod] = useState(() => defaultMethodFor(mode));
   // 결제일 — 2026-09-14 (Irene): 「날짜도 넣게 해줘」. 기본은 오늘, 미래 날짜는 못 고르게 막는다.
   const [paidAt, setPaidAt] = useState(todayStr);
   const [reason, setReason] = useState('');
+  const canPrepay = mode === 'direct_purchase' && !!prepaidEndpoint;
+  const [prepaid, setPrepaid] = useState(canPrepay && !allowReceived);
+  // 사람이 수단을 직접 고른 뒤에는 «받았음/선금» 을 바꿔도 덮어쓰지 않는다
+  const [methodTouched, setMethodTouched] = useState(false);
+  const chooseGoods = (v: boolean) => {
+    setPrepaid(v); setError(null);
+    if (!methodTouched) setMethod(v ? DEFAULT_METHOD : defaultMethodFor(mode));
+  };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
-    setMethod(defaultMethodFor(mode)); setPaidAt(todayStr()); setReason(''); setError(null);
-  }, [open, po?.id, mode]);
+    const startPrepaid = canPrepay && !allowReceived;
+    setPrepaid(startPrepaid); setMethodTouched(false);
+    setMethod(startPrepaid ? DEFAULT_METHOD : defaultMethodFor(mode)); setPaidAt(todayStr()); setReason(''); setError(null);
+  }, [open, po?.id, mode, canPrepay, allowReceived]);
 
   if (!open || !po) return null;
 
@@ -95,7 +114,7 @@ export default function ReceivePayModal({ open, mode, po, buyerIsRestaurant = tr
     receive_only: t('pay.title.receiveOnly', 'Receive without paying') as string,
     pay: t('pay.title.pay', 'Record payment') as string,
     refund: t('pay.title.refund', 'Reverse this payment') as string,
-    direct_purchase: t('pay.title.directPurchase', '직접 사온 것으로 기록') as string,
+    direct_purchase: t('pay.title.alreadyPaid', 'Order already paid') as string,
   };
 
   const submit = async () => {
@@ -103,7 +122,8 @@ export default function ReceivePayModal({ open, mode, po, buyerIsRestaurant = tr
     try {
       const viaInvoice = mode === 'pay' && invoiceId != null && invoiceId !== '';
       const endpoint =
-        mode === 'direct_purchase' ? `/api/purchase-orders/${po.id}/direct-purchase`
+        prepaid && prepaidEndpoint ? prepaidEndpoint
+        : mode === 'direct_purchase' ? `/api/purchase-orders/${po.id}/direct-purchase`
         : mode === 'receive_and_pay' ? `/api/purchase-orders/${po.id}/receive-and-pay`
         : mode === 'receive_only' ? `/api/purchase-orders/${po.id}/mark-received`
         : viaInvoice ? `/api/invoices/${invoiceId}/mark-paid-external`
@@ -117,12 +137,12 @@ export default function ReceivePayModal({ open, mode, po, buyerIsRestaurant = tr
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getAuthToken()}` },
-        body: JSON.stringify(body),
+        body: JSON.stringify(prepaid ? { payment: { method, ...(body.paid_at ? { paid_at: body.paid_at } : {}), ...(body.reason ? { reason: body.reason } : {}) } } : body),
       });
       const j = await res.json().catch(() => null);
       if (!res.ok || !j?.success) {
-        if (mode === 'direct_purchase' && j?.code === 'APPROVAL_REQUIRED' && onApprovalRequired) {
-          const claim = { method, reason: reason.trim() };
+        if (mode === 'direct_purchase' && !prepaid && j?.code === 'APPROVAL_REQUIRED' && onApprovalRequired) {
+          const claim = { method, reason: reason.trim(), ...(body.paid_at ? { paidAt: body.paid_at as string } : {}) };
           setBusy(false);
           onClose();
           onApprovalRequired(claim);
@@ -143,7 +163,7 @@ export default function ReceivePayModal({ open, mode, po, buyerIsRestaurant = tr
         setBusy(false);
         return;
       }
-      onDone({ drawerSkipped: !!j.drawerSkipped });
+      onDone({ drawerSkipped: !!j.drawerSkipped, ...(prepaid ? { prepaid: true, approvalPending: !!j.approval_pending } : {}) });
       onClose();
     } catch {
       setError(t('pay.error.network', 'Network error. Please try again.') as string);
@@ -205,13 +225,45 @@ export default function ReceivePayModal({ open, mode, po, buyerIsRestaurant = tr
         </div>
       )}
 
+      {/* 물건을 받았는지 — 하나는 직접 사 온 것(재고까지), 하나는 선금(결제만) */}
+      {canPrepay && (allowReceived ? (
+        <FormGroup role="radiogroup" aria-label={t('pay.goods.label', 'Goods') as string}>
+          <FormLabel as="div">{t('pay.goods.label', 'Goods')}</FormLabel>
+          {[
+            { v: false, label: t('pay.goods.received', 'Already received (bought it directly)') },
+            { v: true, label: t('pay.goods.notYet', 'Not received yet (paid in advance)') },
+          ].map(({ v, label }) => (
+            <label key={String(v)} style={{
+              display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, padding: '8px 12px', marginBottom: 8, boxSizing: 'border-box',
+              border: `1px solid ${prepaid === v ? '#635BFF' : '#C7CED6'}`, borderRadius: 8, background: prepaid === v ? '#F5F3FF' : 'white',
+              fontSize: 14, color: '#0A2540', cursor: 'pointer',
+            }}>
+              <input type="radio" name="po-goods" checked={prepaid === v} onChange={() => chooseGoods(v)}
+                style={{ width: 18, height: 18, flexShrink: 0, accentColor: '#635BFF' }} />
+              <span>{label}</span>
+            </label>
+          ))}
+        </FormGroup>
+      ) : (
+        <div style={{ fontSize: 13, color: '#4B5563', marginBottom: 12 }}>
+          {t('pay.goods.ownerNote', 'Recorded as paid in advance. The store marks the goods as received when they arrive.')}
+        </div>
+      ))}
+
       {/* 되돌리기 어려운 동작이라 **무엇이 일어나는지 먼저 적는다** */}
       <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 8, padding: '10px 12px', marginBottom: 14, fontSize: 12.5, color: '#334155', lineHeight: 1.7 }}>
         <div style={{ fontWeight: 700, marginBottom: 4, color: '#0A2540' }}>{t('pay.effects.title', 'What this does')}</div>
-        {mode === 'direct_purchase' && (
+        {prepaid && needsOwnerApproval && (
+          <div>· {t('pay.effects.prepaidApproval', 'This order needs Owner approval. The payment is recorded when the Owner approves.')}</div>
+        )}
+        {prepaid && <div>· {externalSeller
+          ? t('pay.effects.prepaidSendExternal', 'The order is marked as sent. Send the order sheet to the supplier yourself.')
+          : t('pay.effects.prepaidSend', 'The order is sent to the supplier as usual.')}</div>}
+        {prepaid && <div>· {t('pay.effects.prepaidStock', 'Stock does not change now — it goes up when you receive the goods.')}</div>}
+        {mode === 'direct_purchase' && !prepaid && (
           <div>· {t('pay.effects.directSubmit', '발주가 «보냄»으로 확정됩니다 (직접 구매).')}</div>
         )}
-        {(mode === 'receive_and_pay' || mode === 'receive_only' || mode === 'direct_purchase') && (
+        {(mode === 'receive_and_pay' || mode === 'receive_only' || (mode === 'direct_purchase' && !prepaid)) && (
           <div>· {t('pay.effects.stock', 'Stock goes up by the ordered quantity.')}</div>
         )}
         {needsMethod && <div>· {t('pay.effects.payment', 'The order is marked as paid.')}</div>}
@@ -238,7 +290,7 @@ export default function ReceivePayModal({ open, mode, po, buyerIsRestaurant = tr
       {needsMethod && (
         <FormGroup>
           <FormLabel>{t('pay.method.label', 'Payment method')}</FormLabel>
-          <FormSelect value={method} onChange={(e) => setMethod(e.target.value)}>
+          <FormSelect value={method} onChange={(e) => { setMethod(e.target.value); setMethodTouched(true); }}>
             {METHODS.map(m => <option key={m.value} value={m.value}>{t(m.labelKey, m.fallback)}</option>)}
           </FormSelect>
           {method !== 'cash' && (

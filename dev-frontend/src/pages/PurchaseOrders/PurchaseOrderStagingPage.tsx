@@ -420,17 +420,17 @@ const PurchaseOrderStagingPage: React.FC = () => {
   //   그전에는 이 화면이 draft 만 조회해서, 받는 동작을 하려면 발주 목록으로 나가야 했다.
   const [payModal, setPayModal] = useState<{ po: POStaging; mode: ReceivePayMode } | null>(null);
   // 승인 매장의 «이미 결제함» 신고 확인 (2026-11-30 Fable 설계 po-approval-paid-flag §3-1) — Receive + pay 가 400 APPROVAL_REQUIRED 면 묻는다
-  const [claimAsk, setClaimAsk] = useState<{ po: POStaging; method: string; reason: string } | null>(null);
+  const [claimAsk, setClaimAsk] = useState<{ po: POStaging; method: string; reason: string; paidAt?: string } | null>(null);
   const [claimBusy, setClaimBusy] = useState(false);
   const sendClaim = async () => {
     if (!claimAsk || claimBusy) return;
-    const { po, method, reason } = claimAsk;
+    const { po, method, reason, paidAt } = claimAsk;
     setClaimBusy(true);
     try {
       const res = await fetch(`/api/purchase-orders/${po.id}/direct-purchase`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getAuthToken()}` },
-        body: JSON.stringify({ payment_method: method, send_for_approval: true, ...(reason ? { reason } : {}) }),
+        body: JSON.stringify({ payment_method: method, send_for_approval: true, ...(paidAt ? { paid_at: paidAt } : {}), ...(reason ? { reason } : {}) }),
       });
       const j = await res.json().catch(() => null);
       setClaimAsk(null);
@@ -629,6 +629,11 @@ const PurchaseOrderStagingPage: React.FC = () => {
     }
   };
 
+  // 보내는 주소 한 곳 — 시스템 PO: /submit (자동 알림) · 외부 PO: /mark-sent-external (수동 보냄 표시). 선금도 같은 주소로 나간다.
+  const isExternalPo = (po: POStaging) => !!(po.seller && !po.seller.is_system_registered);
+  const sendUrl = (po: POStaging) =>
+    withOwnerPoScope(`/api/purchase-orders/${po.id}/${isExternalPo(po) ? 'mark-sent-external' : 'submit'}`, user?.role);
+
   const submitAll = async () => {
     if (pos.length === 0) return;
     setConfirmSubmitAll(false);
@@ -636,12 +641,8 @@ const PurchaseOrderStagingPage: React.FC = () => {
     setError(null);
     try {
       const token = getAuthToken();
-      // 시스템 PO: /submit (자동 알림). 외부 PO: /mark-sent-external (수동 가정).
       const tasks = pos.map(po => {
-        const url = po.seller && !po.seller.is_system_registered
-          ? `/api/purchase-orders/${po.id}/mark-sent-external`
-          : `/api/purchase-orders/${po.id}/submit`;
-        return fetch(withOwnerPoScope(url, user?.role), { method: 'POST', headers: { Authorization: `Bearer ${token}` } })
+        return fetch(sendUrl(po), { method: 'POST', headers: { Authorization: `Bearer ${token}` } })
           .then(r => r.ok ? null : `PO #${po.id} failed (${r.status})`);
       });
       const results = await Promise.all(tasks);
@@ -659,15 +660,11 @@ const PurchaseOrderStagingPage: React.FC = () => {
   // 따라서 카드마다 자기 발주만 완료할 수 있어야 한다. 엔드포인트는 submitAll 과 동일
   // (시스템 = /submit 자동발송, 외부 = /mark-sent-external 수동발송 표시).
   const submitOne = async (po: POStaging) => {
-    const isExternal = !!(po.seller && !po.seller.is_system_registered);
     setSubmittingId(po.id);
     setError(null);
     try {
       const token = getAuthToken();
-      const url = isExternal
-        ? `/api/purchase-orders/${po.id}/mark-sent-external`
-        : `/api/purchase-orders/${po.id}/submit`;
-      const res = await fetch(withOwnerPoScope(url, user?.role), { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
+      const res = await fetch(sendUrl(po), { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
       if (!res.ok) {
         const j = await res.json().catch(() => null);
         // 최소주문 미달(옛 초안·담은 뒤 판매자가 최소주문을 올린 경우) — 이 화면에선 수량을 못 고치므로
@@ -970,12 +967,10 @@ const PurchaseOrderStagingPage: React.FC = () => {
                   ? t('staging.submitForApproval', 'Submit for approval')
                   : t('staging.markSent', 'Mark as Sent')}
             </Button>
-            {/* 직접 사왔을 때 — 보냄·받음·결제를 한 번에 닫는다 (2026-09-18 Irene). 수령은 매장 몫 — 오너에겐 없음 */}
-            {!isOwner && (
-              <Button variant="secondary" size="small" onClick={() => setPayModal({ po, mode: 'direct_purchase' })}>
-                {t('staging.directPurchase', 'Receive + pay')}
-              </Button>
-            )}
+            {/* 이미 결제함 — 창에서 «물건도 받았음(직접 사 옴)» / «아직 안 받음(선금)» 을 고른다 (2026-12-26 Irene). 오너는 선금만(받음은 매장 몫) */}
+            <Button variant="secondary" size="small" onClick={() => setPayModal({ po, mode: 'direct_purchase' })}>
+              {t('staging.alreadyPaid', 'Already paid')}
+            </Button>
             {po.seller_type === 'supplier' && (
               <ThemedButton variant="outline" size="small" onClick={() => setRepeatPoId(po.id)}>
                 ↻ {t('recurring.repeat')}
@@ -1001,12 +996,10 @@ const PurchaseOrderStagingPage: React.FC = () => {
                 ? t('staging.submitting', 'Submitting…')
                 : t('staging.submitOne', 'Submit')}
             </Button>
-            {/* 직접 사왔을 때 — 보냄·받음·결제를 한 번에 닫는다 (2026-09-18 Irene). 수령은 매장 몫 — 오너에겐 없음 */}
-            {!isOwner && (
-              <Button variant="secondary" size="small" onClick={() => setPayModal({ po, mode: 'direct_purchase' })}>
-                {t('staging.directPurchase', 'Receive + pay')}
-              </Button>
-            )}
+            {/* 이미 결제함 — 창에서 «물건도 받았음(직접 사 옴)» / «아직 안 받음(선금)» 을 고른다 (2026-12-26 Irene). 오너는 선금만(받음은 매장 몫) */}
+            <Button variant="secondary" size="small" onClick={() => setPayModal({ po, mode: 'direct_purchase' })}>
+              {t('staging.alreadyPaid', 'Already paid')}
+            </Button>
             {po.seller_type === 'supplier' && (
               <ThemedButton variant="outline" size="small" onClick={() => setRepeatPoId(po.id)}>
                 ↻ {t('recurring.repeat')}
@@ -1176,9 +1169,24 @@ const PurchaseOrderStagingPage: React.FC = () => {
           navigate(`/pos/purchase-orders/${id}/reconcile`);
         } : undefined}
         onClose={() => setPayModal(null)}
-        onApprovalRequired={payModal ? ({ method, reason }) => setClaimAsk({ po: payModal.po, method, reason }) : undefined}
-        onDone={({ drawerSkipped }) => {
+        onApprovalRequired={payModal ? ({ method, reason, paidAt }) => setClaimAsk({ po: payModal.po, method, reason, paidAt }) : undefined}
+        prepaidEndpoint={payModal ? sendUrl(payModal.po) : undefined}
+        allowReceived={!isOwner}
+        externalSeller={!!payModal && isExternalPo(payModal.po)}
+        needsOwnerApproval={!isOwner && !!payModal?.po.approval_preview?.required}
+        onDone={({ drawerSkipped, prepaid, approvalPending }) => {
           fetchDrafts({ silent: true });
+          if (prepaid) {
+            const lines = approvalPending
+              ? [t('staging.prepaid.sentForApproval', 'Sent to the Owner — marked as paid in advance.')]
+              : [
+                t('staging.prepaid.done', 'Sent and recorded as paid in advance.'),
+                ...(payModal && isExternalPo(payModal.po) ? [t('staging.prepaid.nowSend', 'Send the order to the supplier from Order history.')] : []),
+                ...(drawerSkipped ? [t('pay.drawerSkipped.desc', 'No shift is open, so this was not recorded as a cash withdrawal from the drawer.')] : []),
+              ];
+            setAlertDlg({ title: t('pay.title.alreadyPaid', 'Order already paid') as string, message: lines.join(' ') });
+            return;
+          }
           // 서버가 드로어에 못 넣었으면 **숨기지 않고 알린다** — 직원이 드로어를 잘못 센다.
           if (drawerSkipped) {
             setAlertDlg({

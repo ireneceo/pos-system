@@ -643,7 +643,8 @@ Frontend:
 
 | Situation | Handling |
 |-----------|---------|
-| 받은 양이 주문보다 적음 | 수령 창(`ReceiveQuantitiesModal`)에서 받은 양만 고친다. «나중에 와요» = `partial_received` 로 열어 둠(금액 그대로). «더 안 와요» = 외부 공급업체 발주만 — 주문 수량·총액을 받은 양으로 낮추고 `received`(원래 양·이유는 이력 `closed_with_received`, `services/poReceiveClose.js`). 결제·대조·청구서가 이미 있으면 막음(`utils/poAmend.buyerCloseShortBlock`) · D61 |
+| 받은 양이 주문보다 적음 | 수령 창(`ReceiveQuantitiesModal`)에서 받은 양만 고친다. «나중에 와요» = `partial_received` 로 열어 둠(금액 그대로). «더 안 와요» + 외부 공급업체 = 주문 수량·총액을 받은 양으로 낮추고 `received`(원래 양·이유는 이력 `closed_with_received`, `services/poReceiveClose.js`). 결제·대조·청구서가 이미 있으면 막음(`utils/poAmend.buyerCloseShortMode`) · D61 |
+| 받은 양이 적음 + 계정 있는 판매자 (D63 · 2026-12-25) | «더 안 와요» = 재고만 받은 만큼 · `received` · `short_claim_state='open'`(금액·청구서 그대로) → 판매자에게 메일 1통 + 할 일 `short_claims`. 판매자 `POST /api/seller-orders/:id/short-claim` 반영: 결제 전 `rewrite`(`services/poCorrection.js` — 출고 뒤 정정과 같은 몸통) · 결제 후 `refund`(`poRefund.addShortClaimToPending`) · 직영 `internal`. 판정 `utils/poAmend.shortClaimSettlement`(= 반품 판정). 판매자 재고는 확인 창에서 고름(기본: 안 옴 = 되돌림, 파손·다른 물건 = 그대로) |
 | 수령 수량 > 주문 수량 | 막음(400) — 더 받은 양은 재고 조정으로 넣는다 |
 | 판매자 상품 가격 변경 | PO 생성 시점 가격 기록 (PurchaseOrderItem.unit_price). 이후 상품 가격 변경에 영향 없음 |
 | PAR Level 미설정 재료 | 자동 제안에서 제외, 수동 발주만 가능 |
@@ -1152,6 +1153,16 @@ draft ──submit──▶ (오너승인 ON & 오너연결) pending_approval �
 - 계약 고정: health-check `inventory` 3건(멱등 sweep · 정상 경로 상태·결제·재고 · 승인 매장 400 + 무변경). 고장주입 1회로 반증.
 - 「Receive only」·「Record payment」는 **외상**(받고 나중 결제)·**선불**(먼저 결제) 용도이며 이력 행·상세에 그대로 있다.
 - 카트 페이지 상단에 **"Pending POs (N) →"** 링크(staging 바로가기, draft 수 표시).
+
+### H-1-b. «이미 결제함» — 물건도 받았음 / 아직 안 받음(선금) (2026-12-26 · D64)
+Irene «직원이 이미 결제를 하고 진행하는 경우도 있어. 선금.» 발주 대기 카드의 옛 «받고 결제»(Receive + pay) 단추 → **«이미 결제함»(Already paid)** 하나. 창(`ReceivePayModal` `direct_purchase`)에서 고른다.
+- **물건도 받았음(직접 사 옴)** = 예전 그대로 `/direct-purchase`(보냄+받음+결제 · 승인 매장이면 받음 신고).
+- **아직 안 받음(선금)** = 평소 보내기 주소(`/submit` · 외부 업체 `/mark-sent-external`)에 `payment:{method, paid_at?, reason?}` 를 얹는다 → 한 트랜잭션에서 `submitted` + `paid`, 재고는 받을 때. 공용 손 `services/poPrepaid.js`(돈 규칙은 `recordPayment` 그대로). `payment` 가 없으면 예전과 같다.
+- **승인 매장**: 돈을 적지 않고 선금 신고(`direct_claim_*` + `direct_claim_kind='prepaid'`)로 승인 대기 → 오너가 승인하면 결제만 기록(낸 사람=직원 · 낸 날=고른 날)되고 발주가 공급업체로 나간다. 그때 신고 칸은 비운다(남으면 결제를 되돌린 뒤 다시 승인할 때 또 결제가 적힌다). 반려도 5칸을 비운다. `kind` NULL = 받음 신고(예전 뜻).
+- **오너**: 선금만(받음은 매장 몫). 승인을 건너뛰어 바로 결제 기록.
+- 월결제·직영 거래는 400(`PAY_VIA_SOA` · `INTERNAL_SETTLEMENT`) · 선금은 **전액** 기준(일부 계약금 원장 없음) · 현금은 적는 순간(승인 매장은 승인 순간)의 열린 시프트에서 출금.
+- 같이 고침: 창에서 고른 결제일이 `/pay`·`/receive-and-pay`·`/direct-purchase` 에 저장됨 · `/pay` 는 초안·승인 대기 발주면 400 `BAD_STATUS`.
+- 계약: health-check A1~A18.
 
 ### H-2. 같은 공급업체 = 한 PO (합치기)
 - **bulk 제출(mergeDraft)**: `createPurchaseOrderCore` 가 같은 `entity+seller_type+seller_entity_id` 의 draft 가 있으면 새로 안 만들고 거기에 품목 합치고 총액 누적(가장 오래된 draft 기준).

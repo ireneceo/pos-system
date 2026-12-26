@@ -70,6 +70,11 @@
       "open": "Open sales orders",
       "urgent": "{{count}} to confirm"
     },
+    "short_claims": {
+      "title": "Shortages reported by buyers",
+      "open": "Open reported orders",
+      "urgent": "{{count}} to confirm"
+    },
     "orders_to_ship": {
       "title": "Orders to ship",
       "open": "Open orders to ship"

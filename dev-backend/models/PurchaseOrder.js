@@ -89,6 +89,8 @@ const PurchaseOrder = sequelize.define('PurchaseOrder', {
   direct_claim_at: { type: DataTypes.DATE, allowNull: true },
   direct_claim_by_user_id: { type: DataTypes.INTEGER, allowNull: true },
   direct_claim_note: { type: DataTypes.STRING(255), allowNull: true },
+  // 'prepaid' = 선금(결제만 · 물건은 아직) · NULL = 받음+결제(위 뜻 그대로) — 2026-12-26 Fable 설계 po-prepaid §1-0
+  direct_claim_kind: { type: DataTypes.STRING(20), allowNull: true },
   // 현금 결제로 만든 드로어 출금 이동. 취소·환불 때 **삭제가 아니라** 반대 방향 in 을 만들기 위해
   // 원본을 가리켜 둔다(감사 기록 보존 · 마감 기대금액 공식이 자동으로 잡는다).
   cash_movement_id: { type: DataTypes.INTEGER, allowNull: true },
@@ -133,7 +135,12 @@ const PurchaseOrder = sequelize.define('PurchaseOrder', {
   schedule_id: { type: DataTypes.INTEGER, allowNull: true },
   // 일부 배송 «이어진 주문» (2026-12-25 · services/poSplit) — 맨 처음 주문 id 와 차례(번호 끝 -B1). NULL = 보통 주문.
   split_root_po_id: { type: DataTypes.INTEGER, allowNull: true },
-  split_seq: { type: DataTypes.SMALLINT, allowNull: true }
+  split_seq: { type: DataTypes.SMALLINT, allowNull: true },
+  // 구매자 부족 신고 → 판매자 확인 (2026-12-25 · services/poShortClaim). open | accepted | declined · NULL = 없음
+  short_claim_state: { type: DataTypes.STRING(16), allowNull: true },
+  short_claim_at: { type: DataTypes.DATE, allowNull: true },
+  short_claim_resolved_at: { type: DataTypes.DATE, allowNull: true },
+  short_claim_amount: { type: DataTypes.DECIMAL(12, 2), allowNull: true }
 }, {
   tableName: 'purchase_orders',
   timestamps: true,

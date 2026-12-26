@@ -175,22 +175,17 @@ function deliveredAtOf(po) {
  *   (2026-11-07 Fable 설계 §3-3 · 같은 줄 모양을 두 곳에 복제하지 않기 위한 기계적 추출 — 동작 변경 0).
  * @param item  attachSellerProductIdentity 를 거친 평문 발주 줄(seller_product_name 이 있으면 그 이름)
  */
-function tradeInvoiceLineAttrs(invoiceId, item, poStatus) {
-  // 받은 양만큼 청구한다 (2026-10-08 · Fable 판정 Ⅱ-4) — 수령이 끝난 발주인데 덜 받은 줄은 받은 양으로.
-  //   수령 전에 발행되는 청구서(브랜드 판매자 확정 시점)·받은 양이 0 인 줄(서비스 등)은 주문량 그대로.
-  const ordered = Number(item.quantity_ordered) || 0;
-  const received = Number(item.quantity_received) || 0;
-  const billReceived = poStatus === 'received' && received > 0 && received < ordered;
-  const qty = billReceived ? received : item.quantity_ordered;
-  const lineTotal = billReceived ? Math.round(received * (Number(item.unit_price) || 0) * 100) / 100 : item.line_total;
+function tradeInvoiceLineAttrs(invoiceId, item) {
+  // 늘 주문량대로 청구한다 (2026-12-25 D63 — 2026-10-08 «받은 양으로 청구» 를 바꿈).
+  //   덜 받은 주문은 판매자가 부족 신고를 반영할 때 줄·청구서가 같이 내려간다(services/poShortClaim).
   return {
     invoice_id: invoiceId,
     description: item.seller_product_name || item.description || `Item #${item.id}`,
-    quantity: qty,
+    quantity: item.quantity_ordered,
     unit: item.unit || null,
     unit_price: item.unit_price,
-    calculated_amount: lineTotal,
-    total_amount: lineTotal,
+    calculated_amount: item.line_total,
+    total_amount: item.line_total,
     tax_amount: 0,
     item_type: 'product',
     calculation_method: 'fixed'
@@ -352,7 +347,7 @@ async function createTradeInvoice(po) {
     console.error('[purchaseOrderService] seller identity attach failed:', e.message);
   }
   for (const item of poItems) {
-    await InvoiceItem.create(tradeInvoiceLineAttrs(invoice.id, item, fullPo.status));
+    await InvoiceItem.create(tradeInvoiceLineAttrs(invoice.id, item));
   }
 
   // 배송비는 **품목 단가에 섞지 않는다** — 세금이 사는 곳과 같은 자리(header.additional_charges)에
@@ -458,11 +453,11 @@ async function invoiceOnConfirm(po) {
  *
  * @param {number} id  - 발주 id
  * @param {object} t   - transaction
- * @param {object} opts - { canAccess(po) → bool, actor, preApproved }
+ * @param {object} opts - { canAccess(po) → bool, actor, preApproved, beforeGate(po, t) — 승인 게이트 직전 검사(선금 · 던지면 롤백) }
  * @returns {Promise<{po, needsApproval}>}
  *   throw: e.code NOT_FOUND / BAD_STATUS / EMPTY_ITEMS · MinOrderError · InactiveSellerProductError
  */
-async function submitDraftInTx(id, t, { canAccess, actor, preApproved } = {}) {
+async function submitDraftInTx(id, t, { canAccess, actor, preApproved, beforeGate } = {}) {
   const { assertLinesMeetMinOrder } = require('../utils/poMinOrder');
   const { assertLinesSellerProductActive } = require('../utils/poSellerProductActive');
   const { computeTotalsWithDelivery } = require('../utils/purchaseOrderTotals');
@@ -505,6 +500,7 @@ async function submitDraftInTx(id, t, { canAccess, actor, preApproved } = {}) {
     delivery_fee_basis: subTotals.delivery_fee_basis,
     total_amount: subTotals.total_amount
   }, { transaction: t });
+  if (beforeGate) await beforeGate(locked, t);
   // Owner approval gate — restaurant POs only, when an Owner is connected
   // and operation_settings.requirePoOwnerApproval !== false (default ON).
   // 승인 게이트는 utils/poOwnerApproval 단일 소스 (submit / bulk / 외부전송 / 정기 발주 경로 공유)

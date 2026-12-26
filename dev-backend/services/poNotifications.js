@@ -125,6 +125,31 @@ async function fireBuyerReceivedNotification(po) {
   }
 }
 
+/** 구매자가 덜 받은 채 끝냈다 — 판매자에게 확인 요청 한 통. 그 주문의 «받음» 알림을 갈음한다 (2026-12-25 D63). */
+async function fireShortClaimNotification(po) {
+  try {
+    const list = await sellerAddressees(po);
+    const userIds = list.map(r => r.id);
+    console.log(`[notify] short_claim po=${po.po_number} seller=${po.seller_type}:${po.seller_entity_id} recipients=${userIds.length ? userIds.join(',') : 'none'}`);
+    if (!userIds.length) return;
+    const { PurchaseOrderItem } = require('../models');
+    const { attachSellerProductIdentity } = require('../utils/sellerProductIdentity');
+    const { shortLinesOf } = require('./poShortClaim');
+    const items = (await PurchaseOrderItem.findAll({ where: { purchase_order_id: po.id }, order: [['id', 'ASC']] })).map(l => l.toJSON());
+    await attachSellerProductIdentity({ id: po.id, items });
+    const lines = shortLinesOf(items);
+    const buyerName = await resolveBuyerName(po);
+    const { shortClaimEmail } = require('../utils/notificationTemplates');
+    const _brandingEntity = sellerBrandingEntity(po);
+    await sendNotificationBatch(userIds, 'buyer_received', mailFor(list, (a, user) =>
+      Object.assign(shortClaimEmail({
+        buyerName, poNumber: po.po_number, lines, currency: po.currency || 'MYR', link: goLink(a, 'seller_orders')
+      }, user.preferred_language || 'en'), { _brandingEntity })));
+  } catch (e) {
+    console.error('[poNotifications] fireShortClaimNotification error:', e.message);
+  }
+}
+
 /** 레스토랑 발주가 오너 승인 대기 — 연결된 오너 통지. */
 async function fireOwnerApprovalPendingNotification(po) {
   try {
@@ -150,7 +175,7 @@ async function fireOwnerApprovalPendingNotification(po) {
         const u = await require('../models').User.findByPk(po.direct_claim_by_user_id, { attributes: ['full_name', 'username'] });
         name = u ? (u.full_name || u.username) : null;
       } catch (_) { /* name optional */ }
-      args.directClaim = { method: po.direct_claim_method, name };
+      args.directClaim = { method: po.direct_claim_method, name, kind: po.direct_claim_kind || null };
     }
     await sendNotificationBatch(ownerIds, 'po_approval_pending', mailFor(list, (a, user) =>
       poApprovalPendingEmail({ ...args, link: goLink(a, 'po_approvals') }, user.preferred_language || 'en')));
@@ -431,4 +456,5 @@ module.exports = {
   fireOwnerApprovalPendingNotification,
   fireOwnerApprovalResultNotification,
   fireBuyerReceivedNotification,
+  fireShortClaimNotification,
 };

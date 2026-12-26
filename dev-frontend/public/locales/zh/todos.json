@@ -70,6 +70,11 @@
       "open": "打开销售订单",
       "urgent": "{{count}} 待确认"
     },
+    "short_claims": {
+      "title": "买家报告的缺货",
+      "open": "打开相关订单",
+      "urgent": "{{count}} 待确认"
+    },
     "orders_to_ship": {
       "title": "待发货订单",
       "open": "打开待发货订单"

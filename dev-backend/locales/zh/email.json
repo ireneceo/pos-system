@@ -109,7 +109,8 @@
       "method_cash": "现金",
       "method_bank_transfer": "银行转账",
       "method_card": "银行卡",
-      "method_personal": "个人垫付"
+      "method_personal": "个人垫付",
+      "alreadyPaidValuePrepaid": "员工已预付款 — {{method}} · {{name}}。尚未收货。批准后记录付款并发出订单。"
     },
     "approvalResult": {
       "subjectApproved": "已批准：{{poNumber}}",
@@ -155,6 +156,25 @@
       "unitPrice": "单价",
       "lineTotal": "金额",
       "grandTotal": "合计"
+    },
+    "shortClaim": {
+      "subject": "缺货报告：{{poNumber}} · {{buyer}}",
+      "heading": "买家收到的数量少于订购量",
+      "body": "<strong>{{buyer}}</strong> 已收到采购单 <strong>{{poNumber}}</strong>，并报告 {{count}} 个商品数量不足。请查看并确认。",
+      "item": "商品",
+      "ordered": "订购",
+      "received": "收到",
+      "short": "缺少",
+      "reason": "原因",
+      "reasons": {
+        "short": "未送达",
+        "damaged": "损坏",
+        "wrong_item": "送错商品"
+      },
+      "amount": "缺少数量的金额：<strong>{{amount}}</strong>",
+      "hint": "在您确认之前，订单金额不会改变。请打开订单，按报告数量调整或保持不变。",
+      "cta": "查看订单",
+      "textFallback": "{{buyer}} 已收到 {{poNumber}}，并报告 {{count}} 个商品数量不足。请查看。"
     },
     "buyerReceived": {
       "subject": "记录发货：{{poNumber}} · {{buyer}} 已收货",

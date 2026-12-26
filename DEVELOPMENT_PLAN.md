@@ -2,7 +2,11 @@
 
 > **옛 완료 기록(2026-10-31 이전):** [docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md](docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md) — 정리 점검 amxwo1g419f-15 (2026-12-21) 로 옮김. 새 기록은 이 파일에 계속 쓴다.
 
-> **최종 업데이트:** 2026-12-25 — [Claude Code] /개발완료(작업방 2991732a): 휴대폰 발주 화면 목록 넓히기 · 위쪽 접기 (Fable 설계·점검 · 개발서버만)
+> **최종 업데이트:** 2026-12-26 — [Claude Code] (작업방 cd826493): 발주할 때 «이미 결제함» — 받음/선금 (D64 · `docs/PURCHASE_ORDER_SYSTEM.md` §H-1-b · Fable 통과 · 개발서버만 · 미커밋)
+>
+> **이전:** 2026-12-25 — [Claude Code] /개발완료(작업방 331e0ba3): 덜 받은 발주 2단계 — 판매자가 확인하면 금액이 줄어듦 (D63 · `docs/PURCHASE_ORDER_SYSTEM.md` · Fable 설계·검증 · 개발서버만)
+>
+> **이전:** 2026-12-25 — [Claude Code] /개발완료(작업방 2991732a): 휴대폰 발주 화면 목록 넓히기 · 위쪽 접기 (Fable 설계·점검 · 개발서버만)
 >
 > **이전:** 2026-12-25 — [Claude Code] /개발완료(작업방 4cdb8121): 일부 배송 나누기 — 남은 품목을 이어진 주문으로 (D62 · `docs/PURCHASE_ORDER_SYSTEM.md` · Fable 통과 · 개발서버만)
 

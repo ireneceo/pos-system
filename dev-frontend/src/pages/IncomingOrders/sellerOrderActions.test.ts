@@ -17,6 +17,13 @@ describe('sellerOrderActions — primary 고르는 순서 (설계 §3-1 1~9)', (
   test('5 일부만 보냄 → Ship remaining', () => expect(prim({ status: 'shipped', shipped_at: '2026-11-01', unshipped_count: 2 })).toBe('shipRemaining'));
   test('6 배송 중 + 남은 것 없음 → Delivered', () => expect(prim({ status: 'shipped', shipped_at: '2026-11-01', unshipped_count: 0 })).toBe('deliver'));
   test('7 반품 신청 → Review return', () => expect(prim({ status: 'received', shipped_at: 'x', pending_return_count: 1 })).toBe('reviewReturn'));
+  test('7-1 부족 신고 확인 대기 → Review shortage (반품보다 먼저) · 처리 끝나면 없음', () => {
+    expect(prim({ status: 'received', shipped_at: 'x', pending_return_count: 1, short_claim: { state: 'open', lines: [1] } })).toBe('reviewShort');
+    expect(prim({ status: 'received', shipped_at: 'x', short_claim: { state: 'accepted' } })).toBeNull();
+    const un = sellerOrderActions({ status: 'received', short_claim: { state: 'open' } });   // 출고 기록 전 — 신고 확인이 먼저, 출고 기록은 ⋯
+    expect([un.primary?.id, ids(un.more).includes('recordDispatch')]).toEqual(['reviewShort', true]);
+    expect(sellerOrderAlerts({ status: 'received', shipped_at: 'x', short_claim: { state: 'open', lines: [1, 2] } })[0]).toMatchObject({ id: 'shortClaim', count: 2 });
+  });
   test('8 환불 줄 돈 → Refund', () => expect(prim({ status: 'received', shipped_at: 'x', refund: { pending_amount: 12.5 } })).toBe('refund'));
   test('9 그 밖(완료) → 없음', () => expect(prim({ status: 'received', shipped_at: 'x' })).toBeNull());
   test('취소됨 → 없음', () => expect(prim({ status: 'cancelled' })).toBeNull());

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { ShortClaimTag, ShortClaimInfo } from '../../components/PurchaseOrders/ShortClaimNotice';
 import SplitOrderTag, { SplitOrderRef } from '../../components/PurchaseOrders/SplitOrderTag';
 import { formatCurrency } from '../../utils/currency';
 import styled from 'styled-components';
@@ -262,6 +263,7 @@ interface POListRow {
   status: POStatus;
   split_root?: SplitOrderRef | null;   // 일부 배송으로 이어진 주문(2026-12-25)
   split_children?: SplitOrderRef[] | null;
+  short_claim?: ShortClaimInfo | null;
   schedule_id?: number | null;   // 정기 발주에서 만든 발주(2026-10-22 recurring-po)
   item_count?: number;
   total_quantity?: number;
@@ -914,6 +916,7 @@ const PurchaseOrdersPage: React.FC = () => {
                       {row.created_by_name && (
                         <div style={{ fontSize: 12, color: '#4B5563', marginTop: 2 }}>{t('list.createdBy', { defaultValue: 'by {{name}}', name: row.created_by_name })}</div>
                       )}
+                      <ShortClaimTag claim={row.short_claim} />
                       <SplitOrderTag order={row} onOpen={(r) => setSelectedPoId(r.id)} />
                     </DataTableCell>
                     <DataTableCell data-label={t('list.table.seller') as string}>

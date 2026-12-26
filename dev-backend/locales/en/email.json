@@ -109,7 +109,8 @@
       "method_cash": "Cash",
       "method_bank_transfer": "Bank transfer",
       "method_card": "Card",
-      "method_personal": "Personal money"
+      "method_personal": "Personal money",
+      "alreadyPaidValuePrepaid": "Paid in advance by staff — {{method}} · {{name}}. Goods not received yet. Approving records the payment and sends the order."
     },
     "approvalResult": {
       "subjectApproved": "Approved: {{poNumber}}",
@@ -155,6 +156,25 @@
       "unitPrice": "Unit Price",
       "lineTotal": "Amount",
       "grandTotal": "Total"
+    },
+    "shortClaim": {
+      "subject": "Shortage reported: {{poNumber}} · {{buyer}}",
+      "heading": "Buyer Received Less Than Ordered",
+      "body": "<strong>{{buyer}}</strong> received purchase order <strong>{{poNumber}}</strong> and reported {{count}} item(s) short. Please review and confirm.",
+      "item": "Item",
+      "ordered": "Ordered",
+      "received": "Received",
+      "short": "Short",
+      "reason": "Reason",
+      "reasons": {
+        "short": "Not delivered",
+        "damaged": "Damaged",
+        "wrong_item": "Wrong item"
+      },
+      "amount": "Amount for the missing quantity: <strong>{{amount}}</strong>",
+      "hint": "The order amount does not change until you confirm. Open the order to apply the reported quantities or keep it as it is.",
+      "cta": "Review Order",
+      "textFallback": "{{buyer}} received {{poNumber}} and reported {{count}} item(s) short. Please review."
     },
     "buyerReceived": {
       "subject": "Record dispatch: {{poNumber}} · received by {{buyer}}",

@@ -219,6 +219,20 @@ const KINDS = [
     },
   },
   {
+    // 구매자 «덜 받았어요» — 금액 확인 대기 (2026-12-25 D63 · 조건 = 판매자 목록 short_claim=open · stats.short_claims)
+    kind: 'short_claims', group: 'orders', roles: [...BRAND, ...FC, 'Supplier Admin'],
+    applies: (ctx) => mgrPerm(ctx.user, 'operations'),
+    guard: sellerGuard,
+    async run(ctx, g, { preview }) {
+      const sw = await C.livePoSellerWhere(ctx.user); if (!sw) return null;
+      const where = { ...sw, ...require('../poShortClaim').OPEN_CLAIM };
+      const count = await models.PurchaseOrder.count({ where });
+      const link = `${sellerOrdersLink(ctx.user.role)}?short_claim=open`;
+      const items = preview && count ? await poPreview(where, PREVIEW_N, () => link) : [];
+      return { count, urgent: count, link, items };
+    },
+  },
+  {
     kind: 'orders_to_ship', group: 'orders', roles: [...BRAND, ...FC, 'Supplier Admin'],
     applies: (ctx) => mgrPerm(ctx.user, 'operations'),
     guard: sellerGuard,
