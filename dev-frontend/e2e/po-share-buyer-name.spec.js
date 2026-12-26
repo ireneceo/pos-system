@@ -3,7 +3,7 @@
  * 2026-12-03 Irene «발주하면 붙는 왓츠앱 메시지들 모두 … 상단에 레스토랑 이름 … 위치가 달라서 공급업체가 바로 바로 알아야 해» → «권고대로»(지점 이름 포함)
  *   발주 상세 «WhatsApp» 글의 첫 줄 = «매장명 (지점명)» 굵게.
  * 데모 매장 38(지점명 «Bangsar» — 확인용으로 넣어 둠) · 외부 업체 «Fresh Farms KL» 로 보낸 발주 PO-R38-20261102-001(submitted).
- * 외부 업체 + 보낸 뒤 상태일 때만 WhatsApp·카톡·Email 단추가 보인다(PurchaseOrderDetailPage externalShare).
+ * 보낸 뒤 상태면 WhatsApp·카톡·Email 단추가 보인다(utils/poShare canSharePo · 2026-12-26 부터 가입 업체도).
  */
 const { test, expect } = require('@playwright/test');
 require('/var/www/dev-backend/node_modules/dotenv').config({ path: '/var/www/dev-backend/.env' });

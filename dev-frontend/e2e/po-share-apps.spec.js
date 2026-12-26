@@ -20,6 +20,9 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => { await sequelize.close().catch(() => {}); });
 
+// 상세 머리칸에도 같은 이름의 단추가 있다(2026-12-26 다 받은 발주도 공유) → 창 안의 것 = 마지막. 데모 계정 언어는 다른 확인이 바꿔 둘 수 있어 영어·한국어 둘 다.
+const appsBtn = (page) => page.getByRole('button', { name: /^(KakaoTalk \/ other apps|카톡·다른 앱)$/ }).last();
+
 const open = async (page, { touch }) => {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -36,8 +39,8 @@ const open = async (page, { touch }) => {
   }, [token, touch]);
   await page.goto(`/pos/purchase-orders/${po.id}`, { waitUntil: 'domcontentloaded' });
   // 반품 보내기 버튼은 «Request return» 창 안 «Existing returns» 에 있다
-  await page.getByRole('button', { name: 'Request return' }).first().click({ timeout: 30000 });
-  await page.getByRole('button', { name: 'KakaoTalk / other apps' }).first().waitFor({ timeout: 15000 });
+  await page.getByRole('button', { name: /^(Request return|반품 요청)$/ }).first().click({ timeout: 30000 });
+  await appsBtn(page).waitFor({ timeout: 15000 });
   return errors;
 };
 
@@ -45,10 +48,10 @@ test('PC: «KakaoTalk / other apps» → 글 복사 + 안내, 공유하기 창�
   test.skip(!ra || !po, '데모 RA 또는 [확인용] 반품 없음');
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const errors = await open(page, { touch: false });
-  const btn = page.getByRole('button', { name: 'KakaoTalk / other apps' }).first();
+  const btn = appsBtn(page);
   await expect(btn).toBeVisible();
   await btn.click();
-  await expect(page.getByText('Copied', { exact: true })).toBeVisible();
+  await expect(page.getByText(/^(Copied|복사했습니다)$/)).toBeVisible();
   const clip = await page.evaluate(() => navigator.clipboard.readText());
   expect(clip).toContain('RETURN REQUEST');
   expect(clip).toContain('PO-R38-20261022-002');
@@ -61,13 +64,13 @@ test('휴대폰: «KakaoTalk / other apps» → 공유하기 창에 굵게 없�
   test.skip(!ra || !po, '데모 RA 또는 [확인용] 반품 없음');
   await page.setViewportSize({ width: 390, height: 844 });
   const errors = await open(page, { touch: true });
-  await page.getByRole('button', { name: 'KakaoTalk / other apps' }).first().click();
+  await appsBtn(page).click();
   await expect.poll(() => page.evaluate(() => /** @type any */ (window).__shared)).not.toBeNull();
   const shared = await page.evaluate(() => /** @type any */ (window).__shared);
   expect(shared.text).toContain('RETURN REQUEST');
   expect(shared.text).not.toContain('*');
   expect(shared.title).toBe('PO-R38-20261022-002');
-  await expect(page.getByText('Copied', { exact: true })).toHaveCount(0);
+  await expect(page.getByText(/^(Copied|복사했습니다)$/)).toHaveCount(0);
   const [row] = await Q("SELECT sent_channel FROM purchase_order_returns WHERE purchase_order_id = ? AND reason LIKE '[확인용]%' ORDER BY id DESC LIMIT 1", [po.id]);
   expect(row.sent_channel).toBe('share');
   expect(errors).toEqual([]);

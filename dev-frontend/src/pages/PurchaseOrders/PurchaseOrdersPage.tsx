@@ -30,6 +30,8 @@ import ReceiveQuantitiesModal from '../../components/PurchaseOrders/ReceiveQuant
 import OwnerPoTabs from '../../components/PurchaseOrders/OwnerPoTabs';
 import ConfirmDialog from '../../components/Common/ConfirmDialog';
 import PoFileManageModal from '../../components/PurchaseOrders/PoFileManageModal';
+import PoShareModal from '../../components/PurchaseOrders/PoShareModal';
+import { canSharePo } from '../../utils/poShare';
 import { useAuth } from '../../contexts/AuthContext';
 import { isOwnerRole, setOwnerPoRestaurantId, withOwnerPoScope, getOwnerPoListView, setOwnerPoListView, OWNER_PO_ALL } from '../../utils/ownerPoScope';
 import { useParSuggestions, ParSuggestionsBadge, ParSuggestionsPanel } from '../../components/PurchaseOrders/ParSuggestions';
@@ -298,6 +300,8 @@ interface POListRow {
   /** 오너 승인취소 가능 — 서버 revoke-approval 라우트와 같은 판정(utils/poOwnerApproval.canRevokeApproval) */
   approval_revocable?: boolean;
   entity_type?: string | null;
+  /** «이미 사 왔음» 신고 — 남아 있으면 공급업체에 보낼 주문이 아니다(utils/poShare.canSharePo) */
+  direct_claim_method?: string | null;
   /** 대조 결과 — 청구가가 발주가와 다른 줄 수와 금액 차이 */
   reconcile_diff_lines?: number;
   reconcile_invoiced_lines?: number;
@@ -371,6 +375,8 @@ const PurchaseOrdersPage: React.FC = () => {
   const [payModal, setPayModal] = useState<{ mode: ReceivePayMode; row: PurchaseOrderRow } | null>(null);
   // «수량 고쳐 받기» — 상세와 같은 창 (2026-12-25 D61)
   const [receivePoId, setReceivePoId] = useState<number | null>(null);
+  // «공유» — 왓츠앱 · 카톡·다른 앱 · 이메일 (2026-12-26)
+  const [shareRow, setShareRow] = useState<POListRow | null>(null);
   // 개인금액 미정산만 보기 (2026-09-18) — 서버에 새 조회를 만들지 않고 받은 목록을 거른다.
   const [owedOnly, setOwedOnly] = useState(false);
   // 오너 «승인 완료만» (2026-10-22 Fable 설계 owner-po-approval-revoke) — 승인 화면 «승인 완료» 탭이 ?approved=1 로 연다.
@@ -1018,6 +1024,13 @@ const PurchaseOrdersPage: React.FC = () => {
                             <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
                           </svg>
                         </IconBtn>
+                        {canSharePo(row) && (
+                          <ThemedButton size="small" variant="outline"
+                            onClick={() => { scopeToRow(row); setShareRow(row); }}
+                            title={t('share.modalTitle', 'Share order') as string}>
+                            {t('share.button', 'Share')}
+                          </ThemedButton>
+                        )}
                         {/* 2026-08-31 Irene: "여기에 전체 리시브만 있는데 뭐 하나 안왔으면 어떻게 해?"
                             부분 입고는 원래 지원된다(상세 화면에서 품목별 수량·부족 사유 입력, status partial_received).
                             그런데 목록에는 전량 처리 버튼 하나뿐이라 **그 길이 있다는 걸 알 수 없었다.**
@@ -1252,6 +1265,15 @@ const PurchaseOrdersPage: React.FC = () => {
           )}
         </PanelBody>
       </PanelWrap>
+      {shareRow && (
+        <PoShareModal
+          poId={shareRow.id}
+          poNumber={shareRow.po_number}
+          sellerName={shareRow.seller_name}
+          scopeUrl={(u) => withOwnerPoScope(u, role)}
+          onClose={() => setShareRow(null)}
+        />
+      )}
       {fileManage && (
         <PoFileManageModal
           poId={fileManage.row.id}

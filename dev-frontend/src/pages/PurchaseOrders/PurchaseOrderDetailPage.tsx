@@ -16,7 +16,7 @@ import EditPoItemsModal from '../../components/PurchaseOrders/EditPoItemsModal';
 import ConfirmModal from '../../components/ConfirmModal';
 import { getAuthToken } from '../../utils/auth';
 import { formatQuantity, qtyStepForUnit, lineQtyText, inactiveSellerProductText, brandStockShortText } from '../../utils/unitConversion';
-import { sharePoViaWhatsApp, sharePoViaEmail, isRealSupplierSku, poItemName, poShareText } from '../../utils/poShare';
+import { sharePoViaWhatsApp, sharePoViaEmail, isRealSupplierSku, poItemName, poShareText, canSharePo } from '../../utils/poShare';
 import { shareTextViaApps, AppShareResult } from '../../utils/appShare';
 import { returnShareText, shareReturnViaWhatsApp, shareReturnViaEmail, printReturnSheet } from '../../utils/returnShare';
 import { formatDate, formatDateTime } from '../../utils/timezone';
@@ -910,9 +910,9 @@ const PurchaseOrderDetailPage: React.FC<PurchaseOrderDetailPageProps> = ({ embed
     const s = detail.status;
     const paid = (detail as any).payment_status === 'paid';
     /* 외부공급업체는 시스템이 자동 발송하지 않는다 → 승인/제출 이후 여기서 사람이 보낸다.
-       승인 필요 매장에서는 Staging 의 발송 버튼이 잠겨 있으므로 이 경로가 유일한 발송 수단이다.
-       오너(승인자)에게도 같은 버튼을 보인다 — 승인한 사람이 바로 보낼 수 있게(2026-10-04 Fable §5-1 ③). */
-    const externalShare = detail.is_external && ['submitted', 'confirmed', 'shipped', 'in_transit', 'delivered', 'partial_received'].includes(s) && (
+       오너(승인자)에게도 같은 버튼을 보인다 — 승인한 사람이 바로 보낼 수 있게(2026-10-04 Fable §5-1 ③).
+       가입 업체·다 받은 발주에도 보인다(2026-12-26 Irene «승인완료한 것에도») — 조건은 목록과 같은 canSharePo 한 곳. */
+    const shareActions = canSharePo(detail as any) && (
       <>
         <ThemedButton variant="outline" onClick={() => sharePoViaWhatsApp(detail as any, formatQuantity)}>
           {t('detail.actions.whatsapp', 'WhatsApp')}
@@ -1004,7 +1004,7 @@ const PurchaseOrderDetailPage: React.FC<PurchaseOrderDetailPageProps> = ({ embed
             {t('detail.actions.cancel')}
           </ThemedButton>
         )}
-        {externalShare}
+        {shareActions}
         {/* 반품 — 노출·가능 여부는 서버 판정(utils/poAmend.returnMoneyBlock) 그대로. 결제된 주문은 이유를 띄운 채 비활성 (2026-11-17) */}
         {(detail as any).return_blocked?.code !== 'BAD_STATUS' && (detail as any).can_return !== undefined && (
           <ThemedButton
@@ -1017,7 +1017,7 @@ const PurchaseOrderDetailPage: React.FC<PurchaseOrderDetailPageProps> = ({ embed
           </ThemedButton>
         )}
         </>)}
-        {/* 오너 — 초안 제출 + 보내기(외부 공급업체) + 취소. 수령·결제·대조는 매장 몫이라 계속 숨긴다(2026-10-04 Fable ①·§5·§6).
+        {/* 오너 — 초안 제출 + 보내기(공유) + 취소. 수령·결제·대조는 매장 몫이라 계속 숨긴다(2026-10-04 Fable ①·§5·§6).
             오너가 제출하면 승인 생략(서버 applySubmitGate). «삭제» 가 아니라 취소다: 행은 cancelled 로 남는다. 조건은 서버 cancel 과 같다(초안·발주됨·승인 대기). */}
         {ownerView && (<>
           {s === 'draft' && (
@@ -1025,7 +1025,7 @@ const PurchaseOrderDetailPage: React.FC<PurchaseOrderDetailPageProps> = ({ embed
               {submitting ? t('common.submitting') : t('detail.actions.submit')}
             </ThemedButton>
           )}
-          {externalShare}
+          {shareActions}
           {detail.can_amend === true && (
             <ThemedButton variant="outline" onClick={() => setEditItemsOpen(true)}>
               {t('detail.actions.editItems', 'Edit items')}

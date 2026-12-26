@@ -1257,6 +1257,9 @@
     "colDelivery": "送货"
   },
   "share": {
+    "button": "分享",
+    "modalTitle": "分享订单",
+    "loadFailed": "无法加载此订单。请关闭后重试。",
     "apps": "KakaoTalk·其他应用",
     "copiedTitle": "已复制",
     "copied": "内容已复制。请打开 KakaoTalk（或其他聊天应用），选择对话后粘贴。",

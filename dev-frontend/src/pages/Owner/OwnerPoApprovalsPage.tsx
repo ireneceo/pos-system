@@ -96,7 +96,7 @@ function scheduleReason(row: PendingPO): string | null {
  *  - 가입 공급업체: 승인 = 공급업체 앱으로 전달(서버 통지) + 급할 땐 WhatsApp·카톡·이메일로도 직접 알릴 수 있게 같은 단추를 보인다(2026-12-05).
  *  - 외부 공급업체: 시스템이 보내지 않는다 → 승인 뒤 이 화면(또는 상세)에서 WhatsApp·PDF·이메일로 보낸다.
  *  - 승인 전에는 WhatsApp·Email 잠금(승인 안 된 발주를 공급업체에 보내지 않는다). PDF 보기는 검토용으로 열림.
- *  - 방금 승인한 행은 화면 상태로만 남는다(새 DB 칸 0) — 떠나면 사라지고 이후는 상세 화면에서 보낸다.
+ *  - 방금 승인한 행은 화면 상태로만 남는다(새 DB 칸 0) — 떠나면 사라지고 이후는 «승인 완료» 목록의 공유 단추·상세 화면에서 보낸다(2026-12-26).
  */
 const scopedUrl = (url: string, row: PendingPO) =>
   `${url}${url.includes('?') ? '&' : '?'}entity_type=restaurant&entity_id=${row.entity_id}`;

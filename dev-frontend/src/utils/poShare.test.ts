@@ -12,11 +12,21 @@
  *   ④«x» 곱셈 표기·«(ref: 내부명)» 꼬리는 없어졌다(공급업체 문서에서 내부명을 빼기로 한 Irene 지시).
  *   화면 jest 는 verify-all 게이트에 들어 있지 않다 — 프론트 유틸을 고치면 이 파일을 직접 돌릴 것.
  */
-import { poItemLines, poItemName, SharePO, groupItemsBySellerCategory, shareSellerOrderViaWhatsApp, shareSellerPackingListViaWhatsApp, sharePoViaWhatsApp, poShareText, sellerOrderShareText, sellerPackingListText } from './poShare';
+import { poItemLines, poItemName, SharePO, groupItemsBySellerCategory, shareSellerOrderViaWhatsApp, shareSellerPackingListViaWhatsApp, sharePoViaWhatsApp, poShareText, sellerOrderShareText, sellerPackingListText, canSharePo } from './poShare';
 import { returnShareText, shareReturnViaWhatsApp } from './returnShare';
 import { shareTextViaApps } from './appShare';
 
 const fmt = (q: any) => String(q);
+
+describe('canSharePo — 승인(보낸) 뒤에는 언제든, 승인 전에는 절대 안 됨', () => {
+  test.each(['submitted', 'confirmed', 'shipped', 'in_transit', 'delivered', 'partial_received', 'received'])('%s → 공유', (status) => {
+    expect(canSharePo({ status })).toBe(true);
+    expect(canSharePo({ status, direct_claim_method: 'cash' })).toBe(false); // 이미 사 온 물건
+  });
+  test.each(['draft', 'pending_approval', 'cancelled', '', null, undefined])('%s → 막음', (status) => {
+    expect(canSharePo({ status })).toBe(false);
+  });
+});
 
 describe('poItemLines — 공급업체에게 나가는 품목 줄', () => {
   it('매핑 있음: 판매품목명이 주, SKU 병기, 내부명은 ref 로', () => {

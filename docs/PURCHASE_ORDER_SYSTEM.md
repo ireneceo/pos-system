@@ -1216,6 +1216,8 @@ Irene «직원이 이미 결제를 하고 진행하는 경우도 있어. 선금.
 
 승인 후 발송(외부공급업체): 승인 필요 매장은 Staging 의 WhatsApp/Email 이 **잠기고**(승인 전 발송 유도 금지), 승인된 뒤 **발주 상세 페이지**에서 보낸다. 메시지 빌더는 `utils/poShare.ts` 단일 소스(두 화면 공유).
 
+**2026-12-26 Irene «승인완료한 것에도 나와야 하는데 승인했을 때 한번만 되고 나머지는 안나와»** — 승인·발송 뒤에는 언제든 다시 공유한다. 발주내역 목록 줄의 «공유»(`components/PurchaseOrders/PoShareModal.tsx`)와 발주 상세가 같은 조건 `poShare.canSharePo` 를 쓴다: 가입·외부 업체 모두, 다 받은 뒤에도 보임 · 초안·승인 대기·취소·«이미 사 왔음» 신고 발주는 안 보임. 검사 `e2e/po-share-approved.spec.js`.
+
 ### 공유 메시지 형식 (2026-08-31 확정 · 운영 실사용 피드백)
 
 Irene 이 실제로 발주를 보내며 세 번 고친 끝의 형태다. **한 줄 = 한 품목**:
@@ -1248,7 +1250,7 @@ WhatsApp 은 `*텍스트*` 를 굵게 렌더한다. 메일(mailto 평문)은 굵
 #### 카톡·다른 앱으로 보내기 (2026-10-30 Irene «권고대로»)
 Irene: «발주할 때 여기 저기에 있는 왓츠앱으로 보내기처럼 카톡으로 보내기도 가능해?»
 - 카톡에는 wa.me 같은 «번호 + 글 채운 대화 열기» 링크가 없다 → 받는 사람은 카톡 안에서 고른다.
-- 버튼 «KakaoTalk / other apps»(한국어 «카톡·다른 앱»): 왓츠앱 버튼이 있는 6곳 전부 — 발주 확정(Staging) · 발주 상세 · 오너 승인 · 반품(«Request return» 창의 기존 반품) · 판매자 받은 주문 · 배송 준비 목록.
+- 버튼 «KakaoTalk / other apps»(한국어 «카톡·다른 앱»): 왓츠앱 버튼이 있는 7곳 전부 — 발주 확정(Staging) · 발주내역 목록 «공유»(2026-12-26) · 발주 상세 · 오너 승인 · 반품(«Request return» 창의 기존 반품) · 판매자 받은 주문 · 배송 준비 목록.
 - 동작 `utils/appShare.ts shareTextViaApps`: **휴대폰·태블릿**(pointer: coarse) = 공유하기 창(navigator.share) · **PC** = 글 복사 + «복사했습니다 — 카톡에서 붙여 넣기» 안내 · 취소는 아무 일 없음.
 - 글은 왓츠앱과 **같은 빌더**(`poShareText` · `sellerOrderShareText` · `sellerPackingListText` · `returnShareText`)에 굵게만 항등함수로 — 카톡은 `*` 를 굵게 바꾸지 않는다. 승인 전 잠금도 왓츠앱과 같다.
 - 반품 «보냄» 기록 채널 = `share`(`po-returns.js mark-sent-external` 허용 목록). 공유하기 창에서 취소하면 기록 안 남김.

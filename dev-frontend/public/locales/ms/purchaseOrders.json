@@ -1257,6 +1257,9 @@
     "colDelivery": "Penghantaran"
   },
   "share": {
+    "button": "Kongsi",
+    "modalTitle": "Kongsi pesanan",
+    "loadFailed": "Tidak dapat memuatkan pesanan ini. Sila tutup dan cuba lagi.",
     "apps": "KakaoTalk / aplikasi lain",
     "copiedTitle": "Disalin",
     "copied": "Mesej telah disalin. Buka KakaoTalk (atau aplikasi sembang lain), pilih sembang dan tampal.",

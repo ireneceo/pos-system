@@ -46,6 +46,20 @@ export interface SharePO {
   buyer?: { name?: string | null } | null;
 }
 
+const SHAREABLE_PO_STATUSES = ['submitted', 'confirmed', 'shipped', 'in_transit', 'delivered', 'partial_received', 'received'];
+
+/**
+ * 구매자 쪽에서 이 발주를 공급업체에 공유(왓츠앱·카톡·메일)할 수 있나 — 발주 목록·상세가 같이 쓰는 한 조건.
+ *
+ * Irene 2026-12-26 «승인완료한 것에도 나와야 하는데 승인했을 때 한번만 되고 나머지는 안나와»
+ *   → 보낸 뒤(= 승인 뒤)면 가입·외부 업체 가리지 않고, 다 받은 뒤에도 언제든 다시 보낼 수 있다.
+ * 초안·승인 대기·취소는 안 된다(승인 전 발송 금지 — PURCHASE_ORDER_SYSTEM.md §G-5).
+ * direct_claim_method 가 남은 발주 = 이미 사 온 물건 신고라 보낼 주문이 아니다(선금 신고는 승인 때 서버가 비운다).
+ */
+export function canSharePo(po: { status?: string | null; direct_claim_method?: string | null }): boolean {
+  return SHAREABLE_PO_STATUSES.includes(String(po.status || '')) && !po.direct_claim_method;
+}
+
 /** 공급업체에 나가는 글의 날짜 기준 시간대 — 시장 = 말레이시아(백엔드 PDF 도 같은 값). */
 export const SUPPLIER_DATE_TZ = 'Asia/Kuala_Lumpur';
 

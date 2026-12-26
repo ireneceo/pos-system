@@ -1257,6 +1257,9 @@
     "colDelivery": "Delivery"
   },
   "share": {
+    "button": "Share",
+    "modalTitle": "Share order",
+    "loadFailed": "Could not load this order. Please close and try again.",
     "apps": "KakaoTalk / other apps",
     "copiedTitle": "Copied",
     "copied": "The message is copied. Open KakaoTalk (or another chat app), pick the chat and paste it.",
