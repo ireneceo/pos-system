@@ -9,6 +9,10 @@ const IS_LONG_RUNNING_SERVER = [process.argv[1], require.main && require.main.fi
   .some(f => /(^|[\\/])server\.js$/.test(f || ''));
 
 
+// 서버 풀 크기 — 개발서버 MySQL 은 접속 50개를 다른 솔루션과 나눠 쓴다(상시 ~25개). 서버 20 + 검사 5 + 백업(mysqldump) 2 면
+//   천장을 넘겨 «Too many connections» 로 배포 검사가 떨어진다(2026-12-26). 개발만 12 — 운영은 20 그대로.
+const serverPoolMax = () => (process.env.NODE_ENV === 'development' ? 12 : 20);
+
 // 간단한 .env 파일 로드 (Codespace에서는 env-loader 사용)
 if (process.env.CODESPACES === 'true' || process.env.CODESPACE_NAME) {
   // Codespace 환경: env-loader 사용 (.env.codespace 로드)
@@ -39,7 +43,7 @@ console.log(`   Host: ${dbConfig.host}`);
 console.log(`   Port: ${dbConfig.port}`);
 console.log(`   Database: ${dbConfig.database}`);
 console.log(`   User: ${dbConfig.username}`);
-console.log(`   Pool max: ${IS_LONG_RUNNING_SERVER ? 20 : 5} (${IS_LONG_RUNNING_SERVER ? "server" : "script"})`);
+console.log(`   Pool max: ${IS_LONG_RUNNING_SERVER ? serverPoolMax() : 5} (${IS_LONG_RUNNING_SERVER ? "server" : "script"})`);
 
 // 연결 상태 추적
 let isConnected = false;
@@ -87,7 +91,7 @@ const sequelize = new Sequelize(
     //   떨어진다 — 코드가 멀쩡한데 배포가 막힌다(실측: Max_used 51, Aborted_connects 195).
     //   서버(server.js)만 큰 풀이 필요하다. 한 번 돌고 끝나는 스크립트는 작게 쓴다.
     pool: {
-      max: IS_LONG_RUNNING_SERVER ? 20 : 5,
+      max: IS_LONG_RUNNING_SERVER ? serverPoolMax() : 5,
       min: IS_LONG_RUNNING_SERVER ? 2 : 0,
       acquire: 60000, // 연결 획득 타임아웃 (1분)
       idle: 10000, // 유휴 연결 타임아웃 (10초)

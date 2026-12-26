@@ -151,6 +151,50 @@ function request(method, path, body, headers = {}) {
   });
 }
 
+// ============================================
+// 시작 전 자리 잡기 (2026-12-26 배포 막힘)
+// ============================================
+// 전체 1회가 요청을 약 2,900번 쓰는데 서버 한도는 주소당 15분 5,000번이다. 두 번이 겹치거나 바로 이어지면
+//   중간부터 전부 429 로 떨어져 «코드가 멀쩡한데 배포가 막힌다»(배포 게이트 + 다른 방이 16초 차이로 겹침).
+//   검사는 그대로 두고, 전체 실행은 한 번에 하나만 · 남은 한도가 1회분보다 적으면 풀릴 때까지 기다린다.
+const HC_FULL_RUN_REQUESTS = 3500;   // 실측 2,921 + 여유
+const HC_LOCK = require('path').join(require('os').tmpdir(), 'purplehere-health-check.lock');
+const hcSleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function hcTakeTurn() {
+  const fs = require('fs');
+  const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+  const deadline = Date.now() + 20 * 60 * 1000;
+  let told = false;
+  for (;;) {
+    try {
+      fs.writeFileSync(HC_LOCK, String(process.pid), { flag: 'wx' });
+      process.on('exit', () => { try { if (fs.readFileSync(HC_LOCK, 'utf8') === String(process.pid)) fs.unlinkSync(HC_LOCK); } catch { /* 이미 없음 */ } });
+      for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(1));
+      return;
+    } catch (e) { if (e.code !== 'EEXIST') throw e; }
+    let holder = 0;
+    try { holder = Number(fs.readFileSync(HC_LOCK, 'utf8')); } catch { continue; }
+    // 빈 파일 = 막 만드는 중 — 다음 바퀴에 다시 본다. 주인이 죽었으면 치우고 다시 잡는다.
+    if (holder && !alive(holder)) { try { fs.unlinkSync(HC_LOCK); } catch { /* 남이 먼저 치움 */ } continue; }
+    if (Date.now() > deadline) throw new Error(`다른 전체 health-check(pid ${holder})가 20분 넘게 끝나지 않음 — ${HC_LOCK}`);
+    if (!told) { console.log(c.yellow(`   다른 전체 health-check(pid ${holder})가 도는 중 — 끝나면 시작합니다.`)); told = true; }
+    await hcSleep(2000);
+  }
+}
+
+async function hcWaitForBudget(need) {
+  for (let i = 0; i < 3; i++) {
+    const r = await request('GET', '/auth/me');
+    const left = Number(r.headers?.['ratelimit-remaining']);
+    const reset = Number(r.headers?.['ratelimit-reset']);
+    if (!Number.isFinite(left) || !Number.isFinite(reset) || left >= need) return;
+    console.log(c.yellow(`   요청 한도 ${left}번 남음(필요 ${need}) — ${reset + 1}초 뒤 풀리면 시작합니다.`));
+    await hcSleep((reset + 1) * 1000);
+  }
+  throw new Error(`요청 한도(429)가 세 번 기다려도 ${need}번만큼 비지 않음 — 다른 곳에서 개발서버를 계속 부르는 중`);
+}
+
 // 손님(익명) 주문은 서버가 메뉴 가격으로 다시 계산한다(2026-10-09 S1) — 메뉴에 없는 이름은 400.
 //   그래서 익명 주문을 만드는 검사는 그 매장의 실제 상품(옵션·세트 없는 활성 상품) 한 줄을 쓴다.
 const HC_MENU = {};
@@ -189,6 +233,8 @@ function test(category, name, fn) {
 // ============================================
 // 사전 준비: 토큰 발급
 // ============================================
+// 5분짜리였더니 서버가 바빠 검사가 5분을 넘기면 뒤쪽이 전부 403 «Invalid token» 으로 떨어졌다(2026-12-26).
+const HC_TOKEN_TTL = '60m';
 async function setup() {
   if (!process.env.JWT_SECRET) {
     console.error(c.red('✗ JWT_SECRET 환경변수가 없습니다. dev-backend/.env 확인 필요.'));
@@ -214,7 +260,7 @@ async function setup() {
     process.exit(1);
   }
 
-  const adminToken = jwt.sign({ userId: adminUser.id }, process.env.JWT_SECRET, { expiresIn: '5m' });
+  const adminToken = jwt.sign({ userId: adminUser.id }, process.env.JWT_SECRET, { expiresIn: HC_TOKEN_TTL });
 
   let customerToken;
   try {
@@ -233,7 +279,7 @@ async function setup() {
     const { User } = require('../models');
     restaurantAdminUser = await User.findOne({ where: { role: 'Restaurant Admin' } });
     if (restaurantAdminUser) {
-      restaurantAdminToken = jwt.sign({ userId: restaurantAdminUser.id }, process.env.JWT_SECRET, { expiresIn: '5m' });
+      restaurantAdminToken = jwt.sign({ userId: restaurantAdminUser.id }, process.env.JWT_SECRET, { expiresIn: HC_TOKEN_TTL });
     }
   } catch { /* optional — tests that need it will gracefully skip */ }
 
@@ -248,7 +294,7 @@ async function setup() {
       'SELECT id FROM restaurants WHERE is_demo = 1 LIMIT 1', { type: sequelize.QueryTypes.SELECT }))[0];
     if (demoRest) {
       const ra = await User.findOne({ where: { role: 'Restaurant Admin', restaurant_id: demoRest.id } });
-      if (ra) { demoRestId = demoRest.id; demoRaToken = jwt.sign({ userId: ra.id }, process.env.JWT_SECRET, { expiresIn: '5m' }); }
+      if (ra) { demoRestId = demoRest.id; demoRaToken = jwt.sign({ userId: ra.id }, process.env.JWT_SECRET, { expiresIn: HC_TOKEN_TTL }); }
     }
     // 브랜드 축은 매장이 없다 — 그래도 `is_test` 하나만 믿으면 안 된다.
     //   운영 실측(2026-08-30): `with MIN`(brand 1)·`The Fire`(brand 5) 의 BG 계정에 `is_test=1` 이
@@ -265,7 +311,7 @@ async function setup() {
       { type: sequelize.QueryTypes.SELECT }
     );
     const bg = bgRows[0];
-    if (bg) { demoBgUserId = bg.id; demoBgToken = jwt.sign({ userId: bg.id }, process.env.JWT_SECRET, { expiresIn: '5m' }); }
+    if (bg) { demoBgUserId = bg.id; demoBgToken = jwt.sign({ userId: bg.id }, process.env.JWT_SECRET, { expiresIn: HC_TOKEN_TTL }); }
   } catch { /* optional — 없으면 해당 케이스가 건너뛴다고 출력한다 */ }
 
   return { adminUser, adminToken, member, customerToken, restId, restaurantAdminUser, restaurantAdminToken,
@@ -19691,6 +19737,27 @@ test('pos', '스탭밀 매출 제외 — 라이브오더·대시보드·일별·
   }
 });
 
+// 개발 MySQL 은 접속 50개를 다른 솔루션과 나눠 쓴다. 남의 일로 꽉 차면 멀쩡한 검사가 «Too many connections» 로 떨어진다.
+//   실패한 검사 동안 MySQL 이 접속을 **실제로 거절했을 때만**(거절 횟수가 늘었을 때만) 자리가 빈 뒤 한 번 더 판정한다.
+//   거절이 없었거나 다시 해도 실패하면 그대로 실패다 — 진짜 회귀는 가려지지 않는다.
+async function hcDbStatus() {
+  const { sequelize } = require('../config/database');
+  try {
+    const [rows] = await sequelize.query("SHOW GLOBAL STATUS WHERE Variable_name IN ('Connection_errors_max_connections','Threads_connected')");
+    const v = Object.fromEntries(rows.map((r) => [r.Variable_name, Number(r.Value)]));
+    return { refused: v.Connection_errors_max_connections, connected: v.Threads_connected };
+  } catch { return { refused: Infinity, connected: Infinity }; }   // 상태를 물을 접속조차 못 얻음 = 꽉 참
+}
+async function hcRefusedDuring(before) {
+  const now = await hcDbStatus();
+  if (before.refused !== Infinity && !(now.refused > before.refused)) return false;
+  for (let i = 0; i < 60; i++) {   // 최대 2분 — 자리가 35개 아래로 빌 때까지
+    if ((await hcDbStatus()).connected <= 35) break;
+    await hcSleep(2000);
+  }
+  return true;
+}
+
 async function runTests(allTests, category) {
   const filtered = (category ? allTests.filter((t) => t.category === category) : allTests)
     .filter((t) => !opts.grep || t.name.includes(opts.grep));
@@ -19717,8 +19784,15 @@ async function runTests(allTests, category) {
     for (const t of tests) {
       let ok = false;
       let err = null;
+      const dbBefore = await hcDbStatus();
       try { ok = await t.fn(); }
       catch (e) { err = e; }
+      if (!ok && await hcRefusedDuring(dbBefore)) {
+        console.log(c.yellow(`  ↻ 개발 DB 접속 초과가 났던 검사 — 한 번 더 판정: ${t.name}`));
+        err = null;
+        try { ok = await t.fn(); }
+        catch (e) { err = e; }
+      }
 
       if (ok) {
         totalPass++;
@@ -19762,6 +19836,11 @@ async function runTests(allTests, category) {
     console.error(c.gray('   pm2 status로 dev-backend 확인하세요.'));
     process.exit(1);
   }
+
+  // 오래 기다릴 수 있으니 토큰을 만드는 setup 보다 먼저 한다.
+  const fullRun = !opts.category && !opts.grep;
+  if (fullRun) await hcTakeTurn();
+  await hcWaitForBudget(fullRun ? HC_FULL_RUN_REQUESTS : 300);
 
   const ctx = await setup();
 
