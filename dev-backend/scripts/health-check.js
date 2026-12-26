@@ -1159,6 +1159,48 @@ function defineSecurityTests({ customerToken, member, restId, adminToken }) {
       await sequelize.query(`DELETE FROM users WHERE id = ?`, { replacements: [uid] });
     }
   });
+  // 2026-12-26: 같은 판매자 초안 합치기 — 사라진 번호를 열면 남은 번호를 알려 준다. 남의 발주·없는 번호는 똑같은 404.
+  //   consolidate 는 그 매장의 초안을 전부 합치므로 초안이 하나도 없는 데모 매장에서만 한다.
+  test('security', '초안 합치기 — 옛 번호 404+PO_MERGED+남은 번호 · 남의 매장·없는 번호는 표시 없는 404', async () => {
+    const { sequelize } = require('../config/database');
+    const M = require('../models');
+    const jwt = require('jsonwebtoken');
+    const Q = (sql, rep) => sequelize.query(sql, { replacements: rep, type: sequelize.QueryTypes.SELECT });
+    const tag = 'zzhcmrg' + Date.now().toString(36);
+    const [store] = await Q(`SELECT r.id FROM restaurants r WHERE r.is_demo = 1 AND r.id <> 38 AND NOT EXISTS
+      (SELECT 1 FROM purchase_orders p WHERE p.entity_type = 'restaurant' AND p.entity_id = r.id AND p.status = 'draft' AND p.deleted_at IS NULL) ORDER BY r.id LIMIT 1`);
+    if (!store) { console.log(c.gray('      (준비물 없음 — 초안이 없는 데모 매장)')); return false; }
+    const [uid] = await sequelize.query(`INSERT INTO users (username, email, password, role, is_active, email_verified, createdAt, updatedAt) VALUES (?, ?, 'x', 'Restaurant Owner', 1, 1, NOW(), NOW())`, { replacements: [tag, `${tag}@example.com`] });
+    const pos = []; let sup = null;
+    try {
+      await sequelize.query(`INSERT INTO restaurant_managers (restaurant_id, manager_id, is_primary, relationship_type, assigned_at, createdAt, updatedAt) VALUES (?, ?, 0, 'ownership', NOW(), NOW(), NOW()), (38, ?, 0, 'ownership', NOW(), NOW(), NOW())`, { replacements: [store.id, uid, uid] });
+      const auth = { Authorization: `Bearer ${jwt.sign({ userId: uid }, process.env.JWT_SECRET, { expiresIn: '5m' })}` };
+      const sw = (rid) => `entity_type=restaurant&entity_id=${rid}`;
+      sup = await M.SupplierCompany.create({ name: tag, status: 'active', is_system_registered: false, registered_by_entity_type: 'restaurant', registered_by_entity_id: store.id });
+      for (let i = 0; i < 2; i++) {
+        const po = await M.PurchaseOrder.create({ po_number: `${tag}-${i}`, entity_type: 'restaurant', entity_id: store.id, seller_type: 'supplier', seller_entity_id: sup.id,
+          status: 'draft', subtotal: 0, tax_amount: 0, total_amount: 0, currency: 'MYR', payment_status: 'unpaid', created_by_user_id: uid, created_at: new Date(Date.now() - (2 - i) * 60000) });
+        pos.push(po.id);
+      }
+      const [keep, gone] = pos;
+      const m = await request('POST', `/purchase-orders/consolidate-drafts?${sw(store.id)}`, {}, auth);
+      const mine = await request('GET', `/purchase-orders/${gone}?${sw(store.id)}`, null, auth);
+      const kept = await request('GET', `/purchase-orders/${keep}?${sw(store.id)}`, null, auth);
+      const others = await request('GET', `/purchase-orders/${gone}?${sw(38)}`, null, auth);
+      const none = await request('GET', `/purchase-orders/2000000000?${sw(store.id)}`, null, auth);
+      const plain404 = (r) => r.status === 404 && r.body && !r.body.code && r.body.merged_into === undefined;
+      const ok = m.status === 200 && mine.status === 404 && mine.body.code === 'PO_MERGED' && Number(mine.body.merged_into) === keep
+        && kept.status === 200 && plain404(others) && plain404(none);
+      if (!ok) console.log(c.gray(`      (합치기 ${m.status} · 옛 번호 ${mine.status}/${JSON.stringify(mine.body)} · 남은 번호 ${kept.status}/${keep} · 남의 매장 ${JSON.stringify(others.body)} · 없는 번호 ${JSON.stringify(none.body)})`));
+      return ok;
+    } catch (e) { console.log(c.gray(`      (예외: ${e.message})`)); return false; }
+    finally {
+      try { await hcCleanupPurchaseOrders(pos, { waitMs: 0 }); } catch {}
+      if (sup) await sequelize.query('DELETE FROM supplier_companies WHERE id = ?', { replacements: [sup.id] });
+      await sequelize.query(`DELETE FROM restaurant_managers WHERE manager_id = ?`, { replacements: [uid] });
+      await sequelize.query(`DELETE FROM users WHERE id = ?`, { replacements: [uid] });
+    }
+  });
   // 2026-12-21 보안 점검 amxwpssvd69-1: 발주서 인쇄 HTML 은 사람이 넣은 값(거래처 이름·품목·메모·주소)을 글자로만 싣고,
   //   인쇄 스크립트 하나만 돌게 하는 보안 정책 헤더를 붙인다. 데모 매장 38 만 쓰고 finally 로 지운다.
   test('security', '발주서 인쇄 HTML — 넣은 값은 글자로만(이스케이프) · 보안 정책 헤더 · 인쇄 스크립트 nonce', async () => {

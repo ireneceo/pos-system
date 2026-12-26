@@ -1704,6 +1704,9 @@ router.post('/purchase-orders/consolidate-drafts', async (req, res) => {
           const dup = list[i];
           moved.push(...evOf(dup).filter(e => e && e.source === 'stock'));
           await PurchaseOrderItem.update({ purchase_order_id: primary.id }, { where: { purchase_order_id: dup.id }, transaction: t });
+          // 어디로 합쳐졌는지 남긴다 — 옛 번호로 연 상세가 남은 초안으로 간다(GET /purchase-orders/:id · PO_MERGED)
+          const dupInfo = (dup.tracking_info && typeof dup.tracking_info === 'object' && !Array.isArray(dup.tracking_info)) ? dup.tracking_info : {};
+          await dup.update({ tracking_info: { ...dupInfo, merged_into: primary.id } }, { transaction: t });
           await dup.destroy({ transaction: t });
           removed++;
         }

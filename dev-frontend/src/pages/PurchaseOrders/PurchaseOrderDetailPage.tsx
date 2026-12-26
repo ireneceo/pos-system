@@ -602,6 +602,11 @@ const PurchaseOrderDetailPage: React.FC<PurchaseOrderDetailPageProps> = ({ embed
         headers: { 'Authorization': `Bearer ${token}` }
       });
       const data = await res.json();
+      // 같은 판매자 초안끼리 합쳐져 사라진 번호 — 품목이 옮겨 간 발주로 보낸다(2026-12-26)
+      if (data?.code === 'PO_MERGED' && Number(data.merged_into) && Number(data.merged_into) !== id) {
+        navigate(`/pos/purchase-orders/${data.merged_into}${window.location.search}`, { replace: true });
+        return;
+      }
       if (!res.ok || !data.success) {
         setError(data?.message || (t('detail.loadFailed') as string));
         setDetail(null);
@@ -614,7 +619,7 @@ const PurchaseOrderDetailPage: React.FC<PurchaseOrderDetailPageProps> = ({ embed
     } finally {
       setLoading(false);
     }
-  }, [id, t, poRole]);
+  }, [id, t, poRole, navigate]);
   fetchDetailRef.current = fetchDetail;
 
   useEffect(() => { fetchDetail(); }, [fetchDetail]);

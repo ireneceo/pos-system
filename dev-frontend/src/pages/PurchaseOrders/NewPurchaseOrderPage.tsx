@@ -1488,6 +1488,11 @@ const NewPurchaseOrderPage: React.FC = () => {
               seller_product_name: s.seller_product_name ?? null,
               seller_product_sku: s.seller_product_sku ?? null,
               seller_product_active: s.seller_product_active !== false,
+              // 규격 — 빠지면 «팩 값 /g» 처럼 재고 단위로 찍힌다(2026-12-26)
+              seller_unit: s.seller_unit ?? null,
+              base_quantity: s.base_quantity != null ? Number(s.base_quantity) : 1,
+              seller_package_unit: s.seller_package_unit ?? null,
+              order_mode: s.order_mode ?? 'pack',
               seller_stock: s.seller_stock ?? null,
               // 배송 조건 — 매장 재료 목록과 같은 칸(2026-11-20 · 빠져 있으면 장바구니가 «판매자 미설정» 으로 보였다)
               seller_min_order_amount: s.seller_min_order_amount ?? null,
@@ -1548,6 +1553,11 @@ const NewPurchaseOrderPage: React.FC = () => {
                 seller_product_name: s.seller_product_name ?? null,
                 seller_product_sku: s.seller_product_sku ?? null,
                 seller_product_active: s.seller_product_active !== false,
+                // 규격 — 빠지면 «팩 값 /g» 처럼 재고 단위로 찍힌다(2026-12-26)
+                seller_unit: s.seller_unit ?? null,
+                base_quantity: s.base_quantity != null ? Number(s.base_quantity) : 1,
+                seller_package_unit: s.seller_package_unit ?? null,
+                order_mode: s.order_mode ?? 'pack',
               seller_stock: s.seller_stock ?? null,
               })),
             }));
@@ -1593,6 +1603,11 @@ const NewPurchaseOrderPage: React.FC = () => {
               seller_product_name: s.seller_product_name ?? null,
               seller_product_sku: s.seller_product_sku ?? null,
               seller_product_active: s.seller_product_active !== false,
+              // 규격 — 빠지면 «팩 값 /g» 처럼 재고 단위로 찍힌다(2026-12-26)
+              seller_unit: s.seller_unit ?? null,
+              base_quantity: s.base_quantity != null ? Number(s.base_quantity) : 1,
+              seller_package_unit: s.seller_package_unit ?? null,
+              order_mode: s.order_mode ?? 'pack',
               seller_stock: s.seller_stock ?? null,
             })),
           }));

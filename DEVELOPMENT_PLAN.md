@@ -2,7 +2,9 @@
 
 > **옛 완료 기록(2026-10-31 이전):** [docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md](docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md) — 정리 점검 amxwo1g419f-15 (2026-12-21) 로 옮김. 새 기록은 이 파일에 계속 쓴다.
 
-> **최종 업데이트:** 2026-12-26 — [Claude Code] (작업방 cd826493): 발주할 때 «이미 결제함» — 받음/선금 (D64 · `docs/PURCHASE_ORDER_SYSTEM.md` §H-1-b · Fable 통과 · 개발서버만 · 미커밋)
+> **최종 업데이트:** 2026-12-26 — [Claude Code] (작업방 aabb2fd7): 발주 카드 가격 단위 = 주문 단위 · 합쳐진 초안 번호를 열면 남은 발주로 이동 (개발서버만)
+>
+> **이전:** 2026-12-26 — [Claude Code] (작업방 cd826493): 발주할 때 «이미 결제함» — 받음/선금 (D64 · `docs/PURCHASE_ORDER_SYSTEM.md` §H-1-b · Fable 통과 · 개발서버만 · 미커밋)
 >
 > **이전:** 2026-12-25 — [Claude Code] /개발완료(작업방 331e0ba3): 덜 받은 발주 2단계 — 판매자가 확인하면 금액이 줄어듦 (D63 · `docs/PURCHASE_ORDER_SYSTEM.md` · Fable 설계·검증 · 개발서버만)
 >

@@ -1167,6 +1167,7 @@ Irene «직원이 이미 결제를 하고 진행하는 경우도 있어. 선금.
 ### H-2. 같은 공급업체 = 한 PO (합치기)
 - **bulk 제출(mergeDraft)**: `createPurchaseOrderCore` 가 같은 `entity+seller_type+seller_entity_id` 의 draft 가 있으면 새로 안 만들고 거기에 품목 합치고 총액 누적(가장 오래된 draft 기준).
 - **staging 자동 통합**: staging 진입(fetchDrafts)마다 `POST /api/purchase-orders/consolidate-drafts` 호출 — 같은 공급업체 draft 들을 oldest 로 합치고 나머지 soft-delete. 항상 공급업체당 1 PO 유지.
+  - 지워지는 초안에는 `tracking_info.merged_into`(남은 발주 id)를 남긴다. 옛 번호로 `GET /purchase-orders/:id` 하면 **내 발주일 때만** 404 에 `code: PO_MERGED, merged_into` 를 실어 상세 화면이 남은 발주로 이동한다(2026-12-26).
 - ⚠️ **PurchaseOrder 는 paranoid(soft-delete)** — destroy 는 deleted_at 세팅. raw SQL count 는 deleted_at 필터 안 하면 오해 유발(모델 쿼리로 확인).
 
 ### H-3. 삭제
