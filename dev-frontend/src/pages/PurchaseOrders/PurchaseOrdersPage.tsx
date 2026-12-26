@@ -19,6 +19,7 @@ import { useStore } from '../../contexts/StoreContext';
 import { getAuthToken } from '../../utils/auth';
 import { formatDate, formatDateTime } from '../../utils/timezone';
 import { renderIframeToPdf } from '../../utils/invoicePdf';
+import { poPaidText } from '../../utils/poPaymentText';
 import PurchaseOrderDetailPage from './PurchaseOrderDetailPage';
 import AlertDialog from '../../components/Common/AlertDialog';
 import { Modal as CommonModal } from '../../components/UI/Modal';
@@ -972,11 +973,7 @@ const PurchaseOrdersPage: React.FC = () => {
                           color: row.payment_status === 'paid' ? '#047857' : row.payment_status === 'refunded' ? '#6B7280' : '#B45309'
                         }}>
                           {row.payment_status === 'paid'
-                            ? [
-                                t('list.payment.paid', 'Paid'),
-                                row.payment_method ? t(`pay.method.${row.payment_method === 'bank_transfer' ? 'bank' : row.payment_method}`, row.payment_method) : null,
-                                row.paid_at ? formatDate(row.paid_at) : null,
-                              ].filter(Boolean).join(' · ')
+                            ? poPaidText(t, row)
                             : row.payment_status === 'refunded'
                               ? t('list.payment.refunded', 'Refunded')
                               : row.pay_via_soa

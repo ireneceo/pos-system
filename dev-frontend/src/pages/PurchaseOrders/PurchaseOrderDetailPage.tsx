@@ -20,6 +20,7 @@ import { sharePoViaWhatsApp, sharePoViaEmail, isRealSupplierSku, poItemName, poS
 import { shareTextViaApps, AppShareResult } from '../../utils/appShare';
 import { returnShareText, shareReturnViaWhatsApp, shareReturnViaEmail, printReturnSheet } from '../../utils/returnShare';
 import { formatDate, formatDateTime } from '../../utils/timezone';
+import { poPaidText } from '../../utils/poPaymentText';
 import DeliveryTimeline from '../../components/Inventory/DeliveryTimeline';
 import { ShortClaimNotice, ShortClaimInfo } from '../../components/PurchaseOrders/ShortClaimNotice';
 import SplitOrderTag, { SplitOrderRef } from '../../components/PurchaseOrders/SplitOrderTag';
@@ -62,7 +63,8 @@ const EmbeddedTitle = styled.div`
   background: white;
   display: flex;
   align-items: center;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 6px 12px;
   min-height: 56px;
   box-sizing: border-box;
 
@@ -177,6 +179,28 @@ const Subtitle = styled.div`
   margin-top: 4px;
 `;
 
+// 결제 여부 한 줄 — 발주 목록과 같은 글자·색(utils/poPaymentText)
+const PaymentLine = styled.div`
+  margin-top: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #047857;
+`;
+
+// 공용 Header 는 1025px 이상에서 높이 80px 고정이라, 단추가 많은 이 화면에서는 줄바꿈된 단추가
+// 위아래로 넘쳐 잘렸다(1280·1440). 이 화면만 내용만큼 늘어나게 한다.
+const DetailHeader = styled(Header)`
+  height: auto;
+  max-height: none;
+
+  @media (min-width: 769px) {
+    & > div:first-child {
+      flex: 0 0 auto;
+      max-width: 45%;
+    }
+  }
+`;
+
 const HeaderActions = styled.div`
   display: flex;
   gap: 8px;
@@ -191,6 +215,11 @@ const HeaderActionBar = styled.div`
   flex-wrap: wrap;
   justify-content: flex-end;
   align-items: center;
+
+  /* 안쪽 묶음을 풀어 «+ 추가 발주» 와 나머지 단추가 한 흐름으로 줄바꿈되게 */
+  & > ${HeaderActions} {
+    display: contents;
+  }
 
   @media (max-width: 768px) {
     width: 100%;
@@ -1052,6 +1081,12 @@ const PurchaseOrderDetailPage: React.FC<PurchaseOrderDetailPageProps> = ({ embed
     );
   };
 
+  const paymentLine = !detail ? null
+    : (detail as any).payment_status === 'paid' ? poPaidText(t, detail as any)
+      : (detail as any).payment_status === 'refunded' ? t('list.payment.refunded', 'Refunded') as string
+        : null;
+  const paymentColor = (detail as any)?.payment_status === 'refunded' ? '#6B7280' : undefined;
+
   const Outer: any = embedded ? React.Fragment : Container;
   return (
     <Outer>
@@ -1074,10 +1109,13 @@ const PurchaseOrderDetailPage: React.FC<PurchaseOrderDetailPageProps> = ({ embed
             {detail.seller_name && (
               <span style={{ marginLeft: 8, color: '#4B5563', fontSize: 13 }}>· {detail.seller_name}</span>
             )}
+            {paymentLine && (
+              <PaymentLine data-testid="po-payment-line" style={{ color: paymentColor, flexBasis: '100%', marginTop: 0 }}>{paymentLine}</PaymentLine>
+            )}
           </EmbeddedTitle>
         )
       ) : (
-        <Header>
+        <DetailHeader>
           <div>
             <Title>
               {detail ? detail.po_number : (loading ? '...' : '')}
@@ -1090,6 +1128,7 @@ const PurchaseOrderDetailPage: React.FC<PurchaseOrderDetailPageProps> = ({ embed
               )}
             </Title>
             <Subtitle>{detail?.seller_name || ''}</Subtitle>
+            {paymentLine && <PaymentLine data-testid="po-payment-line" style={{ color: paymentColor }}>{paymentLine}</PaymentLine>}
           </div>
           <HeaderActionBar>
             {!ownerView && (
@@ -1099,7 +1138,7 @@ const PurchaseOrderDetailPage: React.FC<PurchaseOrderDetailPageProps> = ({ embed
             )}
             {renderActions()}
           </HeaderActionBar>
-        </Header>
+        </DetailHeader>
       )}
 
       <Content>
