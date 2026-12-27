@@ -753,6 +753,7 @@
   "selectTableToContinue": "Please select your table to continue.",
   "cartEmptyHint": "Your cart is empty.",
   "enterContactToContinue": "Please enter your name and phone to continue.",
+  "enterNameToContinue": "Please enter your name to continue.",
   "selectPaymentToContinue": "Please select a payment method to continue.",
   "storeNotLoaded": "Store is still loading. Please wait a moment and try again.",
   "deliveryZone.within": "within {{km}}km",

@@ -52,6 +52,11 @@ export default function ReservationPage() {
   const [guestEmail, setGuestEmail] = useState<string>((guestInfo as any)?.email || '');
   const [notes, setNotes] = useState('');
 
+  // 비회원 번호로 로그인하면 서버가 옛 이름을 비워서 준다(guestSafe) → 이번 예약에 쓸 이름을 손님에게 직접 받는다
+  const needsName = !!currentCustomer && !currentCustomer.name?.trim();
+  const [typedName, setTypedName] = useState('');
+  useEffect(() => { setTypedName(''); }, [currentCustomer?.id]);
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -71,7 +76,7 @@ export default function ReservationPage() {
     })().catch(() => {});
   }, [slug]);
 
-  const resolvedName = currentCustomer?.name || (activeTab === 'guest' ? guestName : '');
+  const resolvedName = needsName ? typedName.trim() : currentCustomer?.name || (activeTab === 'guest' ? guestName : '');
   const resolvedPhone = currentCustomer?.phone || (activeTab === 'guest' ? guestPhone : '');
   const resolvedEmail = currentCustomer?.email || (activeTab === 'guest' ? guestEmail : '');
 
@@ -79,6 +84,10 @@ export default function ReservationPage() {
     if (!restaurant) return;
     if (!activeTab && !currentCustomer) {
       setError('Please choose Guest or Member to continue');
+      return;
+    }
+    if (needsName && !resolvedName) {
+      setError('Please enter your name');
       return;
     }
     if (!resolvedName || !resolvedPhone) {
@@ -135,7 +144,7 @@ export default function ReservationPage() {
       // ?new=1 → ReservationDetailPage 에서 "Submitted" 성공 배너 노출
       // 비회원은 예약 조회(/me)가 막혀 있어(회원 전용) 방금 만든 예약을 그대로 넘겨 확인 화면을 보여 준다.
       navigate(`/mobile/${slug}/reservations/${json.data.id}?new=1`,
-        currentCustomer ? undefined : { state: { guestReservation: json.data } });
+        currentCustomer && currentCustomer.type !== 'guest' ? undefined : { state: { guestReservation: json.data } });
     } catch (e: any) {
       setError(e.message || 'Failed');
     } finally { setLoading(false); }
@@ -307,6 +316,12 @@ export default function ReservationPage() {
               </CustomerInfoContent>
               <ClearButton type="button" onClick={() => { logoutCustomer(); setActiveTab(null); setShowGuestForm(false); setShowMemberForm(false); }} title="Clear customer info">×</ClearButton>
             </CustomerInfoBox>
+          )}
+          {needsName && (
+            <FormGroup>
+              <Label htmlFor="reservation-name">Name *</Label>
+              <Input id="reservation-name" type="text" maxLength={100} placeholder="Enter your name" value={typedName} onChange={e => setTypedName(e.target.value)} />
+            </FormGroup>
           )}
         </Section>
 

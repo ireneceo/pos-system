@@ -749,6 +749,10 @@ const PaymentPage: React.FC = () => {
   const [guestName, setGuestName] = useState(() => guestInfo?.name || '');
   const [guestPhone, setGuestPhone] = useState(() => guestInfo?.phone || '');
   const [guestEmail, setGuestEmail] = useState(() => (guestInfo as any)?.email || '');
+  // 비회원 번호로 로그인하면 서버가 옛 이름을 비워서 준다(guestSafe) → 이번 주문에 쓸 이름을 손님에게 직접 받는다
+  const needsName = !!currentCustomer && !currentCustomer.name?.trim();
+  const [typedName, setTypedName] = useState('');
+  React.useEffect(() => { setTypedName(''); }, [currentCustomer?.id]);
   const [showGuestForm, setShowGuestForm] = useState(false);
   const [showMemberForm, setShowMemberForm] = useState(false);
 
@@ -1558,11 +1562,11 @@ const PaymentPage: React.FC = () => {
 
     // Tab switching already clears the other state, so just use what's available
     const useGuest = !currentCustomer;
-    const orderCustomer = currentCustomer || null;
+    const orderCustomer = currentCustomer && needsName ? { ...currentCustomer, name: typedName.trim() } : currentCustomer || null;
     const orderGuestInfo = !currentCustomer ? guestInfo : null;
 
     // Customer info check — button is already disabled, but double-check
-    if (!orderCustomer && !orderGuestInfo) {
+    if ((!orderCustomer && !orderGuestInfo) || (needsName && !typedName.trim())) {
       return;
     }
 
@@ -2372,10 +2376,11 @@ const PaymentPage: React.FC = () => {
     if (cartItems.length === 0) return t('common:cartEmptyHint', 'Your cart is empty.');
     if (tableRequired && isDineIn && !selectedTable) return t('common:selectTableToContinue', 'Please select your table to continue.');
     if (!currentCustomer && !guestInfo) return t('common:enterContactToContinue', 'Please enter your name and phone to continue.');
+    if (needsName && !typedName.trim()) return t('common:enterNameToContinue', 'Please enter your name to continue.');
     if (!paymentMethod) return t('common:selectPaymentToContinue', 'Please select a payment method to continue.');
     return '';
   })();
-  const payDisabled = isProcessing || cartItems.length === 0 || !paymentMethod || (!currentCustomer && !guestInfo) || (tableRequired && isDineIn && !selectedTable);
+  const payDisabled = isProcessing || cartItems.length === 0 || !paymentMethod || (!currentCustomer && !guestInfo) || (needsName && !typedName.trim()) || (tableRequired && isDineIn && !selectedTable);
   const payButtonContent = isProcessing ? (
     <>
       <LoadingSpinner />
@@ -2820,6 +2825,19 @@ const PaymentPage: React.FC = () => {
                 ×
               </ClearButton>
             </CustomerInfoBox>
+          )}
+          {needsName && (
+            <FormGroup style={{ marginTop: '16px' }}>
+              <Label htmlFor="order-name">Name *</Label>
+              <Input
+                id="order-name"
+                type="text"
+                maxLength={100}
+                placeholder="Enter your name"
+                value={typedName}
+                onChange={(e) => setTypedName(e.target.value)}
+              />
+            </FormGroup>
           )}
         </Section>
         )}
