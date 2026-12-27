@@ -194,11 +194,14 @@ export async function postDeviceReport(isDiag = false): Promise<void> {
   try {
     const token = getAuthToken();
     if (!token) return;
-    await fetch('/api/print-diagnostics/device-report', {
+    const res = await fetch('/api/print-diagnostics/device-report', {
       method: 'POST',
       headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(buildDeviceReport(isDiag)),
     });
+    // 답 내용을 끝까지 읽어야 브라우저가 이 요청을 «끝남» 으로 본다. 안 읽으면 계속 «진행 중» 으로 남아
+    //   화면 일괄 검사(networkidle)가 20초를 채우고 실패했다(2026-12-27 배포 막힘).
+    await res.text();
   } catch { /* fire-and-forget */ }
 }
 
