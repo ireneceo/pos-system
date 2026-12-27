@@ -164,6 +164,9 @@ const hcSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function hcTakeTurn() {
   const fs = require('fs');
   const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+  // 배포 검사 묶음(gate-stack.js)이 잠금을 쥐고 부른 실행 — 이미 내 차례다.
+  const heldBy = Number(process.env.HC_LOCK_HELD_BY);
+  try { if (heldBy && Number(fs.readFileSync(HC_LOCK, 'utf8')) === heldBy && alive(heldBy)) return; } catch { /* 잠금 없음 — 보통처럼 잡는다 */ }
   const deadline = Date.now() + 20 * 60 * 1000;
   let told = false;
   for (;;) {
@@ -4694,9 +4697,9 @@ function definePosTests({ adminToken }) {
 // ============================================
 // 크롤러용 마케팅 HTML (2026-09-24 SEO C1 · routes/seo-html.js) — /api 밖이라 BASE 가 아닌 host 로 직접 부른다
 function defineSeoHtmlTests() {
-  // 백엔드 직접(포트 3001 개발·3002 운영)이면 /seo-html 프리픽스, nginx 를 거치는 주소(--host=https://purplehere.com)면
+  // 백엔드 직접(3001 개발·3002 운영·3011 배포 검사 전용)이면 /seo-html 프리픽스, nginx 를 거치는 주소(--host=https://purplehere.com)면
   // 실제 공개 주소 그대로 — 운영 끝단 검증을 이 검사 하나로 하려는 것. nginx 에 프리픽스를 붙이면 정적 파일이 와 늘 오탐한다.
-  const isLocal = /^https?:\/\/[^/]+:(3001|3002)(\/|$)/.test(opts.host);
+  const isLocal = /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(opts.host);
   const get = async (p) => {
     const r = await fetch(`${opts.host}${isLocal ? '/seo-html' : ''}${p}`, { redirect: 'manual' });
     return { status: r.status, h: r.headers, body: await r.text() };
@@ -9559,7 +9562,8 @@ function defineInventoryTests({ demoRestId, demoRaToken, demoBgUserId, demoBgTok
   test('inventory', 'Q6 구매자 수령 → 판매자에게 발송 시도(로그 관측) + status received', async () => {
     if (!demoRaToken) { console.log(c.gray('      (건너뜀: 데모 매장 관리자 없음)')); return true; }
     const fs = require('fs'); const os = require('os'); const path = require('path');
-    const logPath = path.join(os.homedir(), '.pm2/logs/dev-backend-out.log');
+    // 배포 검사 묶음(gate-stack.js)은 따로 띄운 백엔드의 로그 자리를 준다
+    const logPath = process.env.HC_SERVER_LOG || path.join(os.homedir(), '.pm2/logs/dev-backend-out.log');
     const sizeBefore = fs.existsSync(logPath) ? fs.statSync(logPath).size : null;
     if (sizeBefore === null) { console.log(c.gray('      (건너뜀: pm2 out 로그 없음 — 관측 불가)')); return true; }
 

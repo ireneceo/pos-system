@@ -190,6 +190,12 @@ echo -e "\n${YELLOW}🔐 파일 권한 설정 중...${NC}"
 chmod -R 755 "$BUILD_DIR"
 find "$BUILD_DIR" -type f -exec chmod 644 {} \;
 
+# 빌드만 (2026-12-27) — 배포·배포 미리 검사는 사본에서 빌드하고 개발 화면을 덮어쓰지 않는다(화면 열기는 gate-stack.js 가 따로 연다).
+if [ "${DEV_PUBLISH:-1}" = "0" ]; then
+    echo -e "\n${GREEN}✓ 빌드만 끝 (개발 화면에 올리지 않음): $BUILD_DIR${NC}"
+    exit 0
+fi
+
 echo -e "\n${YELLOW}🗑️ 이전 빌드 파일 정리 중...${NC}"
 # 2026-07-23: DEPLOY_DIR(dev-frontend-build)은 irene 소유 + lua ACL → sudo 불필요.
 # nginx(www-data)는 other 읽기(755/644)만 필요하므로 소유자가 irene 이어도 서빙 정상.

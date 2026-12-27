@@ -106,9 +106,10 @@ function postJson(url, body) {
 // 그래서 번들 지문이 **직전 통과와 같으면** 건너뛴다. 번들이 한 바이트라도 다르면 무조건 돈다.
 //   ⛔ 캐시 무효화 키는 "빌드 산출물 내용" 이다 — 시각·크기가 아니라 sha256.
 //   `--no-sweep-cache` 로 강제 전수. 배포 스크립트도 같은 키를 쓴다.
-const SWEEP_CACHE = path.join(__dirname, '..', '.sweep-cache.json');   // dev-backend/.sweep-cache.json
+// 배포 검사 묶음(gate-stack.js)은 개발 화면이 아니라 사본 번들을 연다 — 지문 폴더·캐시 파일을 환경변수로 받는다(BASE_URL 과 한 벌).
+const SWEEP_CACHE = process.env.SWEEP_CACHE_FILE || path.join(__dirname, '..', '.sweep-cache.json');   // dev-backend/.sweep-cache.json
 function servedBundleFingerprint() {
-  const dir = '/var/www/dev-frontend-build';
+  const dir = process.env.SWEEP_BUNDLE_DIR || '/var/www/dev-frontend-build';
   try {
     const js = fs.readdirSync(path.join(dir, 'static', 'js')).filter((f) => /^main\..*\.js$/.test(f)).sort();
     const h = crypto.createHash('sha256');

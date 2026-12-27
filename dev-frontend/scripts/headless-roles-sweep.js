@@ -130,7 +130,7 @@ const ERR_MARKERS = [
   'Sesuatu telah berlaku',
 ];
 
-async function visit(context, route) {
+async function visit(context, route, timeout = 25000) {
   const page = await context.newPage();
   const errors = [];
   const consoleErrs = [];
@@ -146,7 +146,7 @@ async function visit(context, route) {
   let status = '';
   let fallback = false;
   try {
-    await page.goto(BASE + route, { waitUntil: 'networkidle', timeout: 25000 });
+    await page.goto(BASE + route, { waitUntil: 'networkidle', timeout });
     if (isGateLogin(page.url())) { await page.close(); return { route, status: 'GATE_BLOCKED', pageerrors: [], consoleErrs: [], fallback: false }; }
     await page.waitForTimeout(2500);
     const body = await page.evaluate(() => document.body?.innerText?.slice(0, 5000) || '');
@@ -164,7 +164,7 @@ async function visit(context, route) {
            : emptyRender ? 'EMPTY_RENDER'
            : (nsLeak ? `STAFF_NS_LEAK(${nsLeak[0]})` : 'OK');
   } catch (e) {
-    status = 'NAV_FAIL';
+    status = e.name === 'TimeoutError' ? 'TIMEOUT' : 'NAV_FAIL';
   }
   await page.close();
   return { route, status, pageerrors: errors, consoleErrs, fallback };
@@ -192,8 +192,12 @@ async function runRole(label, cfg) {
     // 2026-07-10: 전이적 flake(배포 빌드 직후 blip) 흡수 — 실패 시 1회 재검. 진짜 크래시는 재검도 실패 → 여전히 차단.
     if (v.status !== 'OK' || v.pageerrors.length > 0) {
       await new Promise((res) => setTimeout(res, 1500));
-      const retry = await visit(context, r);
-      if (retry.status === 'OK' && retry.pageerrors.length === 0) console.log(`  ↻ [${label}] ${r} 재검 통과(전이적 flake 흡수)`);
+      // 2026-12-27(Fable 원인 판정): «시간 초과» 로 걸린 화면은 다시 열 때 60초까지 기다린다 — 서버가 잠깐 바쁜 것과 안 뜨는 화면을 가른다.
+      //   크래시·빈 화면·오류 화면은 기다리는 시간을 늘리지 않는다. 60초에도 안 뜨면 그대로 실패.
+      const slow = v.status === 'TIMEOUT';
+      const t0 = Date.now();
+      const retry = await visit(context, r, slow ? 60000 : 25000);
+      if (retry.status === 'OK' && retry.pageerrors.length === 0) console.log(`  ↻ [${label}] ${r} 재검 통과(${slow ? `시간 초과 → 다시 ${((Date.now() - t0) / 1000).toFixed(1)}초` : '전이적 flake 흡수'})`);
       v = retry;
     }
     const flag = v.status === 'OK' && v.pageerrors.length === 0 ? '✓' : '✗';

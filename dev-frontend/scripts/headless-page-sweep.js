@@ -124,7 +124,7 @@ const ERROR_BOUNDARY_MARKERS = [
   'Sesuatu telah berlaku',
 ];
 
-async function visitRoute(context, route, label) {
+async function visitRoute(context, route, label, timeout = 20000) {
   const page = await context.newPage();
   const errors = [];
   const consoleErrors = [];
@@ -145,7 +145,7 @@ async function visitRoute(context, route, label) {
   let fallbackDetected = false;
   let status = '';
   try {
-    await page.goto(url, { waitUntil: 'networkidle', timeout: 20000 });
+    await page.goto(url, { waitUntil: 'networkidle', timeout });
     if (isGateLogin(page.url())) { await page.close(); return { route, label, status: 'GATE_BLOCKED', pageerrors: [], consoleErrors: [], fallbackDetected: false }; }
     // Settle async data loads
     await page.waitForTimeout(2500);
@@ -158,7 +158,7 @@ async function visitRoute(context, route, label) {
     else if (rootKids === 0 || bodyText.trim().length === 0) status = 'EMPTY_RENDER';
     else status = 'OK';
   } catch (e) {
-    status = 'TIMEOUT/NAV_FAIL: ' + e.message.slice(0, 80);
+    status = (e.name === 'TimeoutError' ? 'TIMEOUT' : 'NAV_FAIL') + ': ' + e.message.slice(0, 80);
   }
 
   await page.close();
@@ -201,8 +201,12 @@ async function runFor(label, token, routes) {
     // 진짜 페이지 크래시는 재검도 실패 → 여전히 잡힌다(가드 약화 아님). e2e playwright retries:2 와 동일 원리.
     if (r.status !== 'OK' || r.pageerrors.length > 0) {
       await new Promise((res) => setTimeout(res, 1500));
-      const retry = await visitRoute(context, route, label);
-      if (retry.status === 'OK' && retry.pageerrors.length === 0) console.log(`  ↻ [${label}] ${route} 재검 통과(전이적 flake 흡수)`);
+      // 2026-12-27(Fable 원인 판정): «시간 초과» 로 걸린 화면은 다시 열 때 60초까지 기다린다 — 서버가 잠깐 바쁜 것과 안 뜨는 화면을 가른다.
+      //   크래시·빈 화면·오류 화면은 기다리는 시간을 늘리지 않는다. 60초에도 안 뜨면 그대로 실패.
+      const slow = r.status.startsWith('TIMEOUT');
+      const t0 = Date.now();
+      const retry = await visitRoute(context, route, label, slow ? 60000 : 20000);
+      if (retry.status === 'OK' && retry.pageerrors.length === 0) console.log(`  ↻ [${label}] ${route} 재검 통과(${slow ? `시간 초과 → 다시 ${((Date.now() - t0) / 1000).toFixed(1)}초` : '전이적 flake 흡수'})`);
       r = retry;
     }
     const flag = r.status === 'OK' && r.pageerrors.length === 0 ? '✓' : '✗';

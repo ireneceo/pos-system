@@ -26,7 +26,7 @@ const { enrichItemsWithStation } = require('../utils/stationEnrichment');
 
 const RID = 5;
 const RA_USER_ID = 9; // admin@kdine.com
-const BASE = 'http://localhost:3001';
+const BASE = process.env.HC_HOST || 'http://localhost:3001';   // 배포 검사 묶음(gate-stack.js)은 사본 백엔드 주소를 준다
 
 const TEST_PROD_MAPPED = { menu_item_id: 279, id: 279, name: 'IMG_FIX_VERIFY', price: 5.50, quantity: 1, options: [] };
 const TEST_PROD_UNMAPPED = { menu_item_id: 14, id: 14, name: '555', price: 23.00, quantity: 1, options: [] };

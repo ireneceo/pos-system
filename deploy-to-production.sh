@@ -55,7 +55,7 @@ SYNC_CONTENT=true                  # default ON: 랜딩/블로그 콘텐츠는 �
 SYNC_CONTENT_SINCE="90d"           # 최근 90일 발행/수정분 sync (그 이상 과거 글은 사용자가 별도 --group=N 지정)
 # 미리 보기 (2026-10-24 · ~/dev-server/DEPLOY_STRUCTURE.md 5절 ②) — 상황판 배포 버튼 시험용.
 #   운영 접속은 읽기·연결 확인만(SSH 연결 · .env grep · 운영 칸 순서 검사(읽기 전용) · 스키마 export 를 stdout 으로).
-#   덤프·백업·빌드·rsync·마이그·재시작은 하지 않는다 — 3단계(확인) 앞에서 끝난다. 묻는 창도 띄우지 않는다.
+#   사본 빌드·전체 화면 열기까지 돌고(2026-12-27), 덤프·백업·rsync·마이그·재시작은 하지 않는다 — 3단계(확인) 앞에서 끝난다. 묻는 창도 띄우지 않는다.
 DRY_RUN=false
 DRY_BLOCKERS=""
 
@@ -199,7 +199,8 @@ if [ "$SKIP_SAFETY" = true ]; then
 else
     # 파일·마이그 검사(1·2·3·3b·4·4b·4c·4d·4e·5·9·10)는 **운영에 갈 사본**을 본다 — 보내는 것을 검사한다.
     # 6 hydration 은 git 이 필요해 작업 폴더에서 «지난 배포..이번 배포 커밋» 범위로 본다.
-    # 살아 있는 dev 서버·dev 데이터 상태를 보는 검사(7 health-check · 8 인스펙션)는 작업 폴더에서 돈다.
+    # 7 health-check · 8 인스펙션은 **사본 코드로 따로 띄운 검사 전용 백엔드**에 돈다(gate-stack.js · 2026-12-27) —
+    #   다른 방이 작업 폴더에서 반쯤 고친 코드는 배포를 막지도, 통과시키지도 않는다. dev DB 만 같이 쓴다.
     cd $SRC_BACKEND
 
     log "Safety gate (1/10): 🔒 인쇄/주문 보호 파일 무결성..."
@@ -246,7 +247,7 @@ else
     fi
     success "require 대상 전부 사본에 있음"
 
-    # 사본 백엔드는 운영 pm2 재시작 전까지 한 번도 실행되지 않는다(health-check 는 작업 폴더 dev 서버를 때린다).
+    # 문법은 빠르고 전수라 먼저 본다(실제 기동은 7·8 에서).
     #   자동 저장이 편집 도중 상태를 커밋했을 수 있으니 최소한 문법은 전수 확인한다(≈800파일 · 25초). Fable 게이트 C3.
     log "Safety gate (4e/10): 🧾 사본 백엔드 문법 전수 (node --check)..."
     SYNTAX_FAIL=$(find . \( -name node_modules -o -name tests -o -name logs -o -name backups -o -name uploads -o -name tmp \) -prune \
@@ -297,20 +298,22 @@ $SYNTAX_FAIL
     if ! (cd $LOCAL_DEV_FRONTEND && $HYDRATION_CMD); then
         error "💧 hydration warning — 새 state field 의 defensive merge/accessor 누락 = legacy 사용자 runtime crash. /검증 0단계 가이드 참조. (긴급 우회: --skip-safety)"
     fi
-    cd $LOCAL_DEV_BACKEND
+    cd $SRC_BACKEND
     success "state hydration 안전 OK (warning 0)"
 
-    log "Safety gate (7/10): 회귀 테스트 (health-check 전체 — 인쇄 계약 + 보안 + API)..."
-    if ! node scripts/health-check.js --quiet; then
-        error "회귀 테스트 실패 — 인쇄/주문/보안 등 기능 회귀 감지. 위 실패 항목 수정 후 재배포. (긴급 우회: --skip-safety)"
+    log "Safety gate (7·8/10): 나갈 사본을 따로 띄워 검사 — 자동인쇄 회귀 · health-check 전체 · 인스펙션..."
+    GATE_RESULT="$(dirname "$CLEAN_ROOT")/gate-result.json"
+    rm -f "$GATE_RESULT"
+    if ! node scripts/gate-stack.js run --result "$GATE_RESULT"; then
+        GATE_FAILED=$(node -e 'try{console.log((JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).steps.find(s=>!s.ok)||{}).id||"")}catch{console.log("")}' "$GATE_RESULT")
+        case "$GATE_FAILED" in
+            autoprint)  error "자동인쇄 회귀 실패(7/10) — 나갈 코드가 자동인쇄 규칙을 깼습니다. 위 실패 항목 수정 후 재배포. (긴급 우회: --skip-safety)" ;;
+            health)     error "회귀 테스트 실패(7/10) — 인쇄/주문/보안 등 기능 회귀 감지. 위 실패 항목 수정 후 재배포. (긴급 우회: --skip-safety)" ;;
+            inspection) error "🔎 신규 구조 위반(8/10) — 공급망(자기참조/고아/미러/카테고리)·플랜모듈(buyer 게이트)·주문돈무결성(금액재구성/멱등중복/고아결제/결제합) 불변식 위반 감지. scripts/inspection 참조. (긴급 우회: --skip-safety)" ;;
+            *)          error "검사를 시작하지 못함(7·8/10) — 나갈 백엔드가 뜨지 않았거나 포트·잠금 문제. 위 줄 확인 후 재배포. (긴급 우회: --skip-safety)" ;;
+        esac
     fi
-    success "회귀 테스트 통과 — 인쇄/주문 계약 + 전체 기능 정상"
-
-    log "Safety gate (8/10): 인스펙션 하니스 (공급망·플랜모듈·주문돈무결성 구조 불변식)..."
-    if ! node scripts/inspection/run.js; then
-        error "🔎 신규 구조 위반 — 공급망(자기참조/고아/미러/카테고리)·플랜모듈(buyer 게이트)·주문돈무결성(금액재구성/멱등중복/고아결제/결제합) 불변식 위반 감지. scripts/inspection 참조. 정식/의도된 부채면 'node scripts/inspection/run.js --bless'. (긴급 우회: --skip-safety)"
-    fi
-    success "인스펙션 하니스 통과 — 구조 불변식 신규 위반 0"
+    success "자동인쇄·회귀 테스트·인스펙션 통과 — 나갈 사본 기준"
 
     log "Safety gate (9/10): 🖨️ 인쇄 라우트 가드 (자동인쇄 디스패치 전 루트: 방식×프린터×native/web 실제 실행)..."
     cd $SRC_FRONTEND
@@ -439,8 +442,68 @@ else
     warn "Could not export prod schema (compare-schema.js may not exist on prod yet). Will sync after deploy."
 fi
 
+# 빌드 메모리 게이트를 **운영에 손대기 전에** 기다린다 (2026-10-17 · Irene «이거 반복 안하게 조치 안돼?»).
+#   예전엔 덤프·백업을 다 만든 뒤 빌드 단계에서 게이트에 막혀 실패했다(다른 솔루션 빌드·검사가 4GB+ 쓰던 중).
+#   공용 규칙: 메모리 게이트가 막으면 **기다린다**(우회·강제 종료 금지). 최대 60분, 30초마다 다시 본다.
+MEMGATE_WAIT_MAX=${MEMGATE_WAIT_MAX:-3600}
+memgate_wait() {   # $1 = 어디서(로그용)
+    local waited=0
+    until bash /var/www/scripts/heavy-task-gate.sh build >/tmp/memgate.log 2>&1; do
+        if [ "$waited" -ge "$MEMGATE_WAIT_MAX" ]; then
+            cat /tmp/memgate.log
+            error "빌드 메모리 게이트가 ${MEMGATE_WAIT_MAX}초 동안 계속 막음($1) — 다른 무거운 작업이 끝난 뒤 재배포."
+        fi
+        if [ "$waited" -eq 0 ]; then warn "빌드 메모리 게이트가 막는 중($1) — 기다립니다(최대 $((MEMGATE_WAIT_MAX/60))분):"; sed 's/^/    /' /tmp/memgate.log; fi
+        sleep 30; waited=$((waited+30))
+    done
+    if [ "$waited" -gt 0 ]; then success "빌드 메모리 게이트 풀림 ($1 · ${waited}초 기다림)"; fi
+}
+
 # ──────────────────────────────────────────
-# 미리 보기는 여기서 끝 — 아래(덤프·백업·빌드·rsync·마이그·재시작)는 운영을 바꾼다.
+# 2b. Build frontend locally — **운영에 처음 손대기(덤프·백업) 전에** (2026-12-27 Fable 원인 판정)
+#   예전엔 덤프·백업 뒤에 빌드·화면 열기를 해서 미리 보기가 못 닿았고, 실제 배포가 늘 그 검사의 첫 실행이었다.
+#   이제 미리 보기(--dry-run)도 여기까지 돈다 — 이 아래에는 개발서버 쪽 검사가 하나도 없다.
+# ──────────────────────────────────────────
+# 사본의 deploy-dev.sh 는 자기 폴더(SCRIPT_DIR) 기준이라 **사본에서 빌드**한다. DEV_PUBLISH=0 = 빌드만 —
+# 개발 화면(다른 방이 보는 것)을 덮어쓰지 않는다. 아래 2c 가 이 번들을 따로 열어 검사한다(2026-12-27).
+# 빌드 속 자동인쇄 회귀는 작업 폴더 서버를 보므로, 7·8 묶음이 사본에 이미 돌렸으면 건너뛴다(--skip-safety 면 예전처럼 돈다).
+memgate_wait "빌드 직전 — 운영 아직 무변경"
+log "Building frontend from clean source (commit ${DEPLOY_COMMIT:0:9})..."
+cd $SRC_FRONTEND
+BUILT_REGRESSION=1; [ "$SKIP_SAFETY" = true ] && BUILT_REGRESSION=0
+DEV_PUBLISH=0 SKIP_REGRESSION=$BUILT_REGRESSION npm run build:dev > /tmp/build.log 2>&1 || {
+    error "Frontend build failed. Check /tmp/build.log"
+}
+# 빌드 안의 node 가 메모리로 죽어도 react-scripts 는 «Compiled with warnings» 로 exit 0 을 낼 수 있다
+#   (2026-10-23 실측: 타입 검사기 SIGABRT 뒤 번들이 그대로 나옴). 그런 빌드는 «통과» 가 아니다.
+if grep -qE "heap out of memory|RpcIpcMessagePortClosedError|Ineffective mark-compacts" /tmp/build.log; then
+    grep -nE "heap out of memory|RpcIpcMessagePortClosedError|Ineffective mark-compacts" /tmp/build.log | head -5
+    error "빌드 중 node 가 메모리 부족으로 죽음(위 줄) — exit 0 이어도 실패로 본다. 다른 무거운 작업이 끝난 뒤 재배포. Check /tmp/build.log"
+fi
+success "Frontend built successfully (clean source)"
+
+# ──────────────────────────────────────────
+# 2c. POST-BUILD SAFETY GATE — 실브라우저 mount sweep (fail-closed)
+# build 통과 ≠ runtime 안전 (v3.37 TDZ 크래시 교훈 — CLAUDE.md CRITICAL).
+# 방금 사본에서 만든 번들을 검사 전용 주소(127.0.0.1:3012 + 사본 백엔드)로 열어 Playwright 로 실제 mount 해
+# 운영 critical 페이지 크래시/console.error/ErrorBoundary 를 잡는다. (~5분)
+# ──────────────────────────────────────────
+if [ "$SKIP_SAFETY" = true ]; then
+    warn "⚠️  mount sweep 건너뜀 (--skip-safety)"
+else
+    # 2026-09-06: verify-all 이 **번들 지문**으로 sweep 결과를 캐시한다. 방금 빌드한
+    #   번들이 직전 통과와 바이트 동일하면 즉시 통과로 재사용된다(sweep 은 번들만 보므로 안전).
+    #   번들이 한 바이트라도 다르면 무조건 11분 전수를 돈다. 배포 미리 검사(scripts/deploy-preflight.sh)가 같은 번들을 이미 통과시켰으면 재사용된다.
+    log "Post-build gate: 실브라우저 mount sweep (RA+BG 전 페이지 크래시 0)..."
+    cd $SRC_BACKEND
+    if ! node scripts/gate-stack.js run --mount-only --mount "$SRC_FRONTEND/build"; then
+        error "실브라우저 mount 실패 — 운영 critical 페이지 크래시/console.error 감지 (build 는 통과했어도 runtime 사고). 수정 후 재배포. (긴급 우회: --skip-safety)"
+    fi
+    success "mount sweep 통과 — 실브라우저 크래시 0"
+fi
+
+# ──────────────────────────────────────────
+# 미리 보기는 여기서 끝 — 아래(덤프·백업·rsync·마이그·재시작)는 운영을 바꾼다.
 # ──────────────────────────────────────────
 if [ "$DRY_RUN" = true ]; then
     echo ""
@@ -448,17 +511,17 @@ if [ "$DRY_RUN" = true ]; then
     if [ -n "$DRY_BLOCKERS" ]; then
         echo -e "${YELLOW}  DRY-RUN 끝 — 게이트는 통과했지만 실제 배포를 막을 것이 있음:${NC}"
         echo -e "$DRY_BLOCKERS"
-        echo "  운영 변경 0 (덤프·백업·빌드·보내기·마이그·재시작 안 함)"
+        echo "  운영 변경 0 (덤프·백업·보내기·마이그·재시작 안 함)"
         echo "============================================"
         exit 1
     fi
     if [ "$SKIP_SAFETY" = true ]; then
-        echo -e "${YELLOW}  DRY-RUN 끝 — 안전 게이트 건너뜀(--skip-safety) · 깨끗한 사본·스키마 대조만 통과 (커밋 ${DEPLOY_COMMIT:0:9})${NC}"
+        echo -e "${YELLOW}  DRY-RUN 끝 — 안전 게이트 건너뜀(--skip-safety) · 깨끗한 사본·스키마 대조·빌드만 통과 (커밋 ${DEPLOY_COMMIT:0:9})${NC}"
     else
-        echo -e "${GREEN}  DRY-RUN 끝 — 깨끗한 사본·안전 게이트·스키마 대조 통과 (커밋 ${DEPLOY_COMMIT:0:9})${NC}"
+        echo -e "${GREEN}  DRY-RUN 끝 — 깨끗한 사본·안전 게이트·스키마 대조·빌드·전체 화면 열기 통과 (커밋 ${DEPLOY_COMMIT:0:9})${NC}"
     fi
-    echo "  운영 변경 0 (덤프·백업·빌드·보내기·마이그·재시작 안 함)"
-    echo "  남은 것(실제 배포 때만 확인됨): 빌드·실브라우저 전 화면 검사·운영 마이그·스모크"
+    echo "  운영 변경 0 (덤프·백업·보내기·마이그·재시작 안 함)"
+    echo "  남은 것(실제 배포 때만 확인됨): 운영 마이그·재시작·스모크"
     echo "============================================"
     exit 0
 fi
@@ -490,24 +553,6 @@ fi
 #   프로세스는 옛 코드인 반쪽 상태가 남고, 누가 pm2 를 재시작하면 마이그 없이 새 코드가 뜬다.
 #
 # 복구: gunzip -c <덤프경로> | mysql -u <DB_USER> -p<DB_PASSWORD> <DB_NAME>
-# 빌드 메모리 게이트를 **운영에 손대기 전에** 기다린다 (2026-10-17 · Irene «이거 반복 안하게 조치 안돼?»).
-#   예전엔 덤프·백업을 다 만든 뒤 빌드 단계에서 게이트에 막혀 실패했다(다른 솔루션 빌드·검사가 4GB+ 쓰던 중).
-#   공용 규칙: 메모리 게이트가 막으면 **기다린다**(우회·강제 종료 금지). 최대 60분, 30초마다 다시 본다.
-MEMGATE_WAIT_MAX=${MEMGATE_WAIT_MAX:-3600}
-memgate_wait() {   # $1 = 어디서(로그용) · 두 번 부른다: 운영 덤프 전 + 빌드 직전(그 사이 다른 빌드가 시작될 수 있음 — Fable 10-17 남은 위험 1)
-    local waited=0
-    until bash /var/www/scripts/heavy-task-gate.sh build >/tmp/memgate.log 2>&1; do
-        if [ "$waited" -ge "$MEMGATE_WAIT_MAX" ]; then
-            cat /tmp/memgate.log
-            error "빌드 메모리 게이트가 ${MEMGATE_WAIT_MAX}초 동안 계속 막음($1) — 다른 무거운 작업이 끝난 뒤 재배포."
-        fi
-        if [ "$waited" -eq 0 ]; then warn "빌드 메모리 게이트가 막는 중($1) — 기다립니다(최대 $((MEMGATE_WAIT_MAX/60))분):"; sed 's/^/    /' /tmp/memgate.log; fi
-        sleep 30; waited=$((waited+30))
-    done
-    if [ "$waited" -gt 0 ]; then success "빌드 메모리 게이트 풀림 ($1 · ${waited}초 기다림)"; fi
-}
-memgate_wait "운영 덤프 전 — 운영 아직 무변경"
-
 log "Creating pre-deploy DB dump (rollback point)..."
 PREDEPLOY_DIR="$PROD_PREDEPLOY_DIR"
 DUMP_FILE="$(predeploy_dump_of "$TIMESTAMP")"
@@ -630,46 +675,6 @@ fi
 DISK_PCT=$(ssh $PROD_SERVER "df --output=pcent / | tail -1 | tr -dc '0-9'" 2>/dev/null || echo 0)
 if [ "${DISK_PCT:-0}" -ge 85 ] 2>/dev/null; then
     warn "운영 디스크 ${DISK_PCT}% — 백업 보관일수를 줄이거나(BACKUP_KEEP_DAYS) 다른 큰 폴더를 확인하세요"
-fi
-
-# ──────────────────────────────────────────
-# 5. Build frontend locally
-# ──────────────────────────────────────────
-# 사본의 deploy-dev.sh 는 자기 폴더(SCRIPT_DIR) 기준이라 **사본에서 빌드**하고, 그 결과를 dev nginx 폴더에도
-# 올린다 → 아래 mount sweep 이 «운영에 갈 바로 그 번들» 을 검사한다. 그 대신 배포 뒤 개발서버 화면은
-# 커밋된 상태로 보인다 — 진행 중인 방은 이어서 일할 때 자기 build:dev 로 다시 올리면 된다.
-memgate_wait "빌드 직전"
-log "Building frontend from clean source (commit ${DEPLOY_COMMIT:0:9})..."
-cd $SRC_FRONTEND
-npm run build:dev > /tmp/build.log 2>&1 || {
-    error "Frontend build failed. Check /tmp/build.log"
-}
-# 빌드 안의 node 가 메모리로 죽어도 react-scripts 는 «Compiled with warnings» 로 exit 0 을 낼 수 있다
-#   (2026-10-23 실측: 타입 검사기 SIGABRT 뒤 번들이 그대로 나옴). 그런 빌드는 «통과» 가 아니다.
-if grep -qE "heap out of memory|RpcIpcMessagePortClosedError|Ineffective mark-compacts" /tmp/build.log; then
-    grep -nE "heap out of memory|RpcIpcMessagePortClosedError|Ineffective mark-compacts" /tmp/build.log | head -5
-    error "빌드 중 node 가 메모리 부족으로 죽음(위 줄) — exit 0 이어도 실패로 본다. 다른 무거운 작업이 끝난 뒤 재배포. Check /tmp/build.log"
-fi
-success "Frontend built successfully (clean source)"
-
-# ──────────────────────────────────────────
-# 5b. POST-BUILD SAFETY GATE — 실브라우저 mount sweep (fail-closed)
-# build 통과 ≠ runtime 안전 (v3.37 TDZ 크래시 교훈 — CLAUDE.md CRITICAL).
-# 방금 dev 에 배포된 번들(build:dev = dev nginx 서빙)을 Playwright 로 실제 mount 해
-# 운영 critical 페이지 크래시/console.error/ErrorBoundary 를 잡는다. (~5분)
-# ──────────────────────────────────────────
-if [ "$SKIP_SAFETY" = true ]; then
-    warn "⚠️  mount sweep 건너뜀 (--skip-safety)"
-else
-    # 2026-09-06: verify-all 이 **서빙 중인 번들 지문**으로 sweep 결과를 캐시한다. 방금 빌드한
-    #   번들이 직전 통과와 바이트 동일하면 즉시 통과로 재사용된다(sweep 은 번들만 보므로 안전).
-    #   번들이 한 바이트라도 다르면 무조건 11분 전수를 돈다. 강제 전수는 `--no-sweep-cache`.
-    log "Post-build gate: 실브라우저 mount sweep (RA+BG 전 페이지 크래시 0)..."
-    cd $LOCAL_DEV_BACKEND
-    if ! node scripts/verify-all.js --only mount; then
-        error "실브라우저 mount 실패 — 운영 critical 페이지 크래시/console.error 감지 (build 는 통과했어도 runtime 사고). 수정 후 재배포. (긴급 우회: --skip-safety)"
-    fi
-    success "mount sweep 통과 — 실브라우저 크래시 0"
 fi
 
 # ──────────────────────────────────────────

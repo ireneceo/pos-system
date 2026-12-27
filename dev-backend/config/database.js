@@ -11,7 +11,12 @@ const IS_LONG_RUNNING_SERVER = [process.argv[1], require.main && require.main.fi
 
 // 서버 풀 크기 — 개발서버 MySQL 은 접속 50개를 다른 솔루션과 나눠 쓴다(상시 ~25개). 서버 20 + 검사 5 + 백업(mysqldump) 2 면
 //   천장을 넘겨 «Too many connections» 로 배포 검사가 떨어진다(2026-12-26). 개발만 12 — 운영은 20 그대로.
-const serverPoolMax = () => (process.env.NODE_ENV === 'development' ? 12 : 20);
+//   배포 검사 전용 백엔드(scripts/gate-stack.js)는 개발 백엔드와 같이 떠 있으므로 DB_POOL_MAX 로 더 작게 쓴다(개발에서만 읽음 · 2~12).
+const serverPoolMax = () => {
+  if (process.env.NODE_ENV !== 'development') return 20;
+  const n = Number(process.env.DB_POOL_MAX);
+  return Number.isInteger(n) && n >= 2 && n <= 12 ? n : 12;
+};
 
 // 간단한 .env 파일 로드 (Codespace에서는 env-loader 사용)
 if (process.env.CODESPACES === 'true' || process.env.CODESPACE_NAME) {
