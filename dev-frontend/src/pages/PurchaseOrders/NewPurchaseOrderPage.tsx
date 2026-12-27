@@ -1038,7 +1038,7 @@ const CartLine = styled.div`
 
 const CartLineHead = styled.div`
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 70px 70px 22px;
+  grid-template-columns: minmax(0, 1fr) minmax(70px, auto) 70px 22px;
   align-items: start;
   gap: 6px;
   /* 폰: 이름·× 윗줄 / 수량·금액 아랫줄 */
@@ -1071,6 +1071,9 @@ const QtyWrap = styled.div`
   position: relative;
   display: flex;
   align-items: center;
+  /* 단위 자리(--qty-unit)를 뺀 나머지에 숫자 6자리 + 칸 안 위아래 화살표(약 16px)가 들어가게 — 70px 고정이면 100 pack 이 «10» 으로 보인다 */
+  width: calc(64px + var(--qty-unit, 6px));
+  @media (max-width: 768px) { width: 100%; }
 `;
 
 const QtyUnit = styled.span`
@@ -3144,11 +3147,12 @@ const NewPurchaseOrderPage: React.FC = () => {
                         //     measure → `1.5 kg` (무게 자체가 주문 단위)
                         //   규칙 단일 소스 = utils/unitConversion sellerOrderUnitOf (서버 utils/poLineSpec.js 와 같다)
                         const suffix = sellerOrderUnitOf(seller, row.ingredient_unit);
+                        const unitRoom = Math.min(64, 12 + (suffix || '').length * 6); // 숫자 오른쪽에 비워 둘 단위 자리
                         // 최소주문 하한 — 판매자가 정한 값 아래로는 담을 수 없다(서버도 같은 규칙으로 막는다 · Fable 설계 §4-A).
                         //   타이핑 중(22 를 치려고 2 를 친 순간)에는 두고, 칸을 벗어날 때 하한으로 되돌린다. 줄을 없애는 길은 × 하나.
                         const minQ = minQtyOf(seller);
                         return (
-                          <QtyWrap title={minQ != null ? (t('newPo.cart.minHint', { defaultValue: 'Minimum {{min}} {{unit}}', min: formatQuantity(minQ), unit: suffix }) as string) : undefined}>
+                          <QtyWrap style={suffix ? { '--qty-unit': `${unitRoom}px` } as React.CSSProperties : undefined} title={minQ != null ? (t('newPo.cart.minHint', { defaultValue: 'Minimum {{min}} {{unit}}', min: formatQuantity(minQ), unit: suffix }) as string) : undefined}>
                             <QtyInput
                               type="number"
                               min={minQ ?? 0}
@@ -3158,7 +3162,7 @@ const NewPurchaseOrderPage: React.FC = () => {
                                 quantity: Math.max(0, parseFloat(e.target.value) || 0)
                               })}
                               onBlur={() => { if (minQ != null && row.quantity < minQ) updateRow(row.cart_key, { quantity: minQ }); }}
-                              style={suffix ? { paddingRight: Math.min(64, 12 + suffix.length * 6), textAlign: 'left' } : undefined}
+                              style={suffix ? { paddingRight: unitRoom, textAlign: 'left' } : undefined}
                             />
                             {suffix && <QtyUnit title={suffix}>{suffix}</QtyUnit>}
                           </QtyWrap>
