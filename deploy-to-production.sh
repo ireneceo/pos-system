@@ -412,38 +412,17 @@ if [ -f /tmp/deploy_prod_schema.json ] && [ -s /tmp/deploy_prod_schema.json ]; t
         # 등록된 마이그가 만들어 줄 테이블도 여기선 "없음"으로 보인다. 따라서 **레지스트리 마이그가
         # 그 이름을 실제로 다루는지 대조**해서, 커버되면 통과·커버 안 되면 차단한다(fail-closed).
         # (2026-07-12 Fable 지적: 무조건 차단하면 합법 배포까지 막고 --skip-safety 남용을 부른다.)
-        MISSING_NAMES=$(echo "$SCHEMA_DIFF" | grep -E "^   \+ " | sed -E 's/^   \+ ([A-Za-z0-9_.]+).*/\1/' | sort -u)
-        if [ -n "$MISSING_NAMES" ]; then
-            UNCOVERED=""
-            DEV_ONLY=""
-            for NAME in $MISSING_NAMES; do
-                BARE=${NAME##*.}   # table.column 형태면 컬럼명만
-                # 2026-10-23 (Irene «권고대로» A) — dev DB 는 미커밋 작업(다른 방)이 만든 표·칸도 갖고 있다.
-                # 배포는 커밋된 사본만 내보내므로, 사본 코드가 그 이름을 전혀 안 쓰면 운영에 없어도 무해 → 제외(경고만).
-                # 표 = 사본 앱 코드(scripts·tests·node_modules 제외) 어디에도 이름이 없을 때 / 칸 = 그 표의 사본 모델에 칸 이름이 없을 때.
-                if [ "$NAME" = "$BARE" ]; then
-                    REF_IN="$SRC_BACKEND"
-                else
-                    REF_IN=$(grep -ls -- "tableName: *['\"]${NAME%%.*}['\"]" $SRC_BACKEND/models/*.js 2>/dev/null | head -1)
-                    [ -z "$REF_IN" ] && REF_IN="$SRC_BACKEND"
-                fi
-                if ! grep -rqsw --include='*.js' --exclude-dir=node_modules --exclude-dir=scripts --exclude-dir=tests -- "$BARE" $REF_IN 2>/dev/null; then
-                    DEV_ONLY="$DEV_ONLY $NAME"
-                    continue
-                fi
-                if ! grep -rqs -- "$BARE" $SRC_BACKEND/scripts/migrate-*.js $SRC_BACKEND/scripts/sprint*-migration.js 2>/dev/null; then
-                    UNCOVERED="$UNCOVERED $NAME"
-                fi
-            done
-            [ -n "$DEV_ONLY" ] && warn "dev DB 에만 있고 이번 사본 코드는 안 쓰는 스키마(미커밋 작업 것) — 이번 배포와 무관해 제외:${DEV_ONLY}"
-            if [ -n "$UNCOVERED" ]; then
-                if [ "$SKIP_SAFETY" = true ]; then
-                    warn "마이그가 없는 스키마 드리프트(${UNCOVERED} ) — --skip-safety 로 진행 (의식적 선택)."
-                else
-                    error "🗄️ 운영에 없고 **마이그레이션도 없는** 스키마 항목:${UNCOVERED} — 배포는 스키마를 만들지 않는다(sync-database 는 --alter 없이 돈다). 멱등 마이그(scripts/migrate-*.js)를 작성하고 scripts/migrations.registry.json 의 deploy 에 등록한 뒤 재배포. (긴급 우회: --skip-safety)"
-                fi
+        # 판정은 check-schema-coverage.js 하나 — 배포 준비 방도 같은 파일을 미리 돌린다(2026-12-27: 여기서만 돌아
+        #   배포를 누르고 16분 뒤에야 막혔다). dev 에만 있고 사본 코드가 안 쓰는 것(미커밋 작업)은 제외하고 알린다.
+        if COVERAGE_OUT=$(node $SRC_BACKEND/scripts/check-schema-coverage.js --src $SRC_BACKEND --dev /tmp/deploy_dev_schema.json --prod /tmp/deploy_prod_schema.json 2>&1); then
+            echo "$COVERAGE_OUT"
+            success "스키마 차이는 등록된 마이그레이션이 커버함 — 배포 중 생성됨"
+        else
+            echo "$COVERAGE_OUT"
+            if [ "$SKIP_SAFETY" = true ]; then
+                warn "스키마 대조 실패(위 줄) — --skip-safety 로 진행 (의식적 선택)."
             else
-                success "스키마 차이는 등록된 마이그레이션이 커버함 — 배포 중 생성됨"
+                error "🗄️ $(echo "$COVERAGE_OUT" | grep '^✗' | head -1) — 배포는 스키마를 만들지 않는다(sync-database 는 --alter 없이 돈다). 위 «고치는 법» 대로 고쳐 커밋한 뒤 재배포. (긴급 우회: --skip-safety)"
             fi
         fi
 
