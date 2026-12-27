@@ -86,6 +86,17 @@ ContactInquiry.init({
   email_sent_at: {
     type: DataTypes.DATE,
     allowNull: true
+  },
+  // 카드단말기 신청(2026-12-27) — services/cardTerminalRequest.js 만 채운다
+  restaurant_id: {
+    type: DataTypes.INTEGER,
+    allowNull: true,
+    comment: 'Outlet that sent the request from store settings; NULL for public forms'
+  },
+  details: {
+    type: DataTypes.JSON,
+    allowNull: true,
+    comment: 'Structured answers of the card terminal request form'
   }
 }, {
   sequelize: database.sequelize,

@@ -1,5 +1,12 @@
 ## 현재 작업 상태
 
+### ✅ 완료(개발서버): GHL 카드단말기 안내·신청 화면 (작업방 f1d99592 · 2026-12-27) [Claude Code]
+- 안내·신청 화면 `/card-terminal`(4언어) · 매장 설정 › 결제 › 카드 안의 신청 창(매장 관리자만 · 매장당 열린 신청 1건) · 신청 저장(`contact_inquiries` 칸 2개)·메일 · 관리자 문의함 상세 · 옛 주소 `/contact?type=card_terminal` 넘김. 결정 D70 · `docs/CARD_TERMINAL_ECR_DESIGN.md` §4-5
+- **Fable 통과**(고칠 것 0): `.claude/fable-verdict-20261227-ghl-apply-route.md`. 자체: 신청 길 검사 4건(고장주입 4/4 잡힘) · 브라우저 15/15 · verify-all 24/26(«배포 준비» 는 배포 단계 몫 · nginx 초안은 고쳐 단독 통과)
+- 다음에 그 파일을 손댈 때: 설정 창에서 이미 열린 신청(409)이 와도 «사본을 보냈습니다» 로 보임(두 사람이 동시에 누를 때만) — «이미 신청됨» 으로
+- GHL 인증 시험 통과 뒤 한 묶음: 화면에 «확인 문장» 넣기 · DuitNow 글자 7곳 대조 · 수수료 FAQ 보강 / 따로: `routes/public.js` 문의 폼의 잘못된 종류 500·메일 escape
+- 운영 반영: 다음 배포 때(마이그 1) · 그 뒤 Irene 할 일 카드 «가입·보안·카드단말기 화면 검색용 설정»
+
 ### ✅ 완료(개발서버): «No printer» 안내가 열린 창의 단추를 가리던 것 (작업방 f31c0ca1 · 2026-12-27) [Claude Code]
 - `PrinterSetupGapBanner` 층 100010 → 900(앱 설치 안내와 같은 층 · 창·서랍보다 아래). 위치·왼쪽 기준·폰 POS 결제 단추 위는 그대로. 인쇄 동작·보호파일 무접촉(8/8)
 - 필요 없어진 비키기 코드 제거: `TaskModal`(72px · 자리 재기) · `StoreTaskDrawer`(폰 88px). 새 창에 다시 넣지 않는다(`docs/STORE_TASKS_DESIGN.md`)

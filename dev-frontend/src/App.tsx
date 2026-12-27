@@ -53,6 +53,7 @@ const SignupPage = React.lazy(() => import('./pages/Landing/SignupPage'));
 const ForgotPasswordPage = React.lazy(() => import('./pages/Landing/ForgotPasswordPage'));
 const ResetPasswordPage = React.lazy(() => import('./pages/Landing/ResetPasswordPage'));
 const CompanyPage = React.lazy(() => import('./pages/Landing/CompanyPage'));
+const CardTerminalPage = React.lazy(() => import('./pages/Landing/CardTerminalPage'));
 const SecurityPage = React.lazy(() => import('./pages/Landing/SecurityPage'));
 const PrivacyPolicyPage = React.lazy(() => import('./pages/Landing/PrivacyPolicyPage'));
 const AccountDeletionPage = React.lazy(() => import('./pages/Landing/AccountDeletionPage'));
@@ -574,6 +575,7 @@ function App() {
                       <Route path="/shop/:slug" element={<ShopCatalogPage />} />
                       <Route path="/packages" element={<PlayGate><PackagesPage /></PlayGate>} />
                       <Route path="/contact" element={<ContactPage />} />
+                      <Route path="/card-terminal" element={<CardTerminalPage />} />
                       <Route path="/demo" element={<DemoPage />} />
                       <Route path="/signup" element={<PlayGate><SignupPage /></PlayGate>} />
                       <Route path="/forgot-password" element={<ForgotPasswordPage />} />

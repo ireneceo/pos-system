@@ -3521,6 +3521,7 @@ function defineAdminSearchDiscountTests({ adminToken }) {
 // 카테고리 3: POS 핵심 API
 // ============================================
 function definePosTests({ adminToken }) {
+  require('./hc-card-terminal-request')({ test, request });
   const auth = { Authorization: `Bearer ${adminToken}` };
 
   test('pos', 'admin /dashboard/restaurant/1/stats → 200', async () => (await request('GET', '/dashboard/restaurant/1/stats', null, auth)).status === 200);

@@ -491,5 +491,31 @@
       "step3": "Semak laporan jualan selepas beberapa pesanan",
       "cta": "Buka papan pemuka"
     }
+  },
+  "cardTerminalRequest": {
+    "subject": "Kami telah menerima permohonan terminal kad anda",
+    "heading": "Permohonan diterima",
+    "greeting": "{{name}} yang dihormati,",
+    "intro": "Terima kasih atas permohonan anda untuk menyambungkan terminal kad GHL ke PurpleHere.",
+    "nextTitle": "Langkah seterusnya:",
+    "next1": "Kami menghubungi anda dan mengesahkan model terminal GHL yang bersambung ke PurpleHere. Model dan perisian berbeza, jadi sila uruskan terminal melalui kami.",
+    "next2": "Apabila terminal sampai di outlet, sambungkannya ke Wi-Fi yang sama dengan kaunter dan hidupkan Tetapan › Pembayaran › Kad.",
+    "summaryTitle": "Maklumat yang anda hantar",
+    "outlet": "Nama outlet",
+    "city": "Bandar / kawasan",
+    "counters": "Bilangan kaunter",
+    "device": "Peranti kaunter",
+    "currentTerminal": "Terminal kad semasa",
+    "note": "Nota",
+    "deviceValue": {
+      "android": "Tablet Android",
+      "windows": "PC Windows",
+      "not_yet": "Belum ada"
+    },
+    "terminalValue": {
+      "none": "Tiada",
+      "ghl": "GHL",
+      "other": "Penyedia lain"
+    }
   }
 }

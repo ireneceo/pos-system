@@ -1,7 +1,7 @@
 /**
  * «태블릿 + 프린터 + 카드단말기면 끝» 띠 — 랜딩 기능 페이지(매장 탭)·다운로드 페이지가 함께 쓴다.
  * 설계: .claude/fable-design-20261109-ghl-terminal-promo.md §4 (2026-11-09 Irene «태블릿+프린터+카드단말기 이렇게만 있으면 끝»).
- * 행동은 하나 — 카드단말기 신청은 문의 페이지(종류 card_terminal)로. 랜딩 전용(앱 화면엔 쓰지 않음).
+ * 행동은 하나 — 카드단말기 안내·신청 화면(/card-terminal)으로. 랜딩 전용(앱 화면엔 쓰지 않음).
  */
 import React from 'react';
 import styled from 'styled-components';
@@ -56,7 +56,7 @@ const CounterSetupStrip: React.FC<Props> = ({ hideDownload, className }) => {
         ))}
       </Cols>
       <Actions>
-        <Button variant="primary" onClick={() => navigate('/contact?type=card_terminal', { state: { inquiry_type: 'card_terminal' } })}>
+        <Button variant="primary" onClick={() => navigate('/card-terminal')}>
           {t('counterSetup.request')}
         </Button>
         {!hideDownload && <TextLink to="/download">{t('counterSetup.download')} &rarr;</TextLink>}

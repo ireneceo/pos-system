@@ -79,7 +79,7 @@ function build({ L, plans, faqs, blog, news }, full) {
   out.push('');
   out.push(`> ${SITE_DEFINITION} POS terminal, QR mobile ordering, self-order kiosk, kitchen display and printing, inventory and purchasing, staff attendance, profitability and billing run in one system.`);
   out.push('');
-  out.push(`Website: ${SITE} · Pricing: ${SITE}/pricing · Features: ${SITE}/features · FAQ: ${SITE}/faq · Sign up: ${SITE}/signup · Security: ${SITE}/security`);
+  out.push(`Website: ${SITE} · Pricing: ${SITE}/pricing · Features: ${SITE}/features · FAQ: ${SITE}/faq · Sign up: ${SITE}/signup · Card terminal: ${SITE}/card-terminal · Security: ${SITE}/security`);
   out.push('');
   out.push('## Key facts');
   out.push('');

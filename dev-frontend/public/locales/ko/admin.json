@@ -1970,5 +1970,9 @@
   "restaurantsPage.chargeCombinedShort": "혼합 (최소 {{pct}}%)",
   "restaurantsPage.chargeFixedPlus": "고정 + {{pct}}%",
   "restaurantsPage.chargeFixed": "고정",
-  "restaurantsPage.billingDay": " · 매월 {{day}}일 청구"
+  "restaurantsPage.billingDay": " · 매월 {{day}}일 청구",
+  "contactInquiriesPage.requestDetails": "신청 내용",
+  "contactInquiriesPage.sentFrom": "들어온 곳",
+  "contactInquiriesPage.fromPublic": "공개 화면",
+  "contactInquiriesPage.fromStore": "매장 설정"
 }

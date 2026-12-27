@@ -2,7 +2,7 @@
 
 > PurpleHere is a cloud POS and restaurant management platform from Malaysia for restaurants, multi-outlet brands and franchises, food court operators, restaurant owners and food suppliers. POS terminal, QR mobile ordering, self-order kiosk, kitchen display and printing, inventory and purchasing, staff attendance, profitability and billing run in one system.
 
-Website: https://purplehere.com · Pricing: https://purplehere.com/pricing · Features: https://purplehere.com/features · FAQ: https://purplehere.com/faq · Sign up: https://purplehere.com/signup · Security: https://purplehere.com/security
+Website: https://purplehere.com · Pricing: https://purplehere.com/pricing · Features: https://purplehere.com/features · FAQ: https://purplehere.com/faq · Sign up: https://purplehere.com/signup · Card terminal: https://purplehere.com/card-terminal · Security: https://purplehere.com/security
 
 ## Key facts
 
@@ -655,6 +655,7 @@ Need training for your team? Contact us via the Contact page or help@purplehere.
 - [Contact Us](https://purplehere.com/contact): Contact PurpleHere for pricing, a demo, partnership, or technical support. We typically respond within 24 hours. Start a 14-day free trial yourself at purplehere.com/signup.
 - [Try Demo](https://purplehere.com/demo): Try PurpleHere POS system live with our interactive demo. Explore features for restaurants, brands, and food courts - no signup required.
 - [Start Your 14-Day Free Trial](https://purplehere.com/signup): Create a PurpleHere account and use the POS right away. 14-day free trial of any paid plan, no credit card. Add your menu, take a test order and switch on QR ordering.
+- [GHL Card Terminal Integration for Restaurant POS](https://purplehere.com/card-terminal): The amount goes from the POS to the GHL card terminal by itself, and the sale is recorded only when the terminal approves. Request a terminal through PurpleHere.
 - [Security & Data](https://purplehere.com/security): How PurpleHere protects restaurant data: encrypted connections, hashed passwords, role-based access, store-level separation, daily backups and no stored card numbers.
 - [Referral Program](https://purplehere.com/referral-program): Tell other restaurant operators about PurpleHere. They get 20% off their first month. You earn 15% commission every time they pay — for as long as they stay subscribed.
 - [Company Information](https://purplehere.com/company): GIT Consulting Sdn. Bhd. operates PurpleHere, a cloud-based POS platform for restaurants, brands, and food courts based in Malaysia.

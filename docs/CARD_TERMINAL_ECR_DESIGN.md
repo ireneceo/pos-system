@@ -110,6 +110,14 @@ void 자식: sent ─00─▶ approved(부모 voided) · C5 → declined(부모 
 - **엑셀**: `node scripts/ghl-uat-export.js --template <양식.xlsx> [--restaurant 13] [--from YYYY-MM-DD]` → `*_filled.xlsx`(운영은 `prod-query.js` 로 읽기만). 결과 칸은 실제 상태코드, 안 한 케이스는 빈 칸, 서명란 무접촉.
 - **검사**: `node scripts/check-terminal-uat.js`(목 단말기 · 데모 38) · `tests/ghl-ecr-uat.test.js` · `src/utils/terminalSale.uat.test.ts` · `e2e/terminal-uat.spec.js`. **실단말기가 E4·E5·A3·A5·승인된 거래 조회에 어떻게 답하는지는 매장 시험 전엔 모른다.**
 
+## 4-5. 안내·신청 화면 `/card-terminal` (2026-12-27, 개발서버)
+- 설계: `.claude/fable-design-20261227-ghl-apply-route.md`. §4-3 의 «일반 문의 폼» 도착지를 **전용 화면(안내 + 신청 폼)** 으로 바꿨다. 옛 주소 `/contact?type=card_terminal` 은 이 화면으로 넘긴다.
+- **폼은 부품 하나** `components/Common/CardTerminalRequestForm.tsx` — 공개 화면과 매장 설정(결제 › 카드) 창이 같이 쓴다. 매장 창은 매장 이름·지역을 묻지 않고 서버가 채운다.
+- **서버** `services/cardTerminalRequest.js` · `routes/card-terminal-requests.js`: 공개 `POST /api/public/card-terminal-request`(IP 당 1시간 5건 · 안 보이는 칸) / 매장 `GET·POST /api/restaurants/:id/card-terminal-request`(**Restaurant Admin·System Admin 만** + 매장 접근). 매장당 열린 신청 1건(409 `ALREADY_REQUESTED`), 문의함에서 resolved·closed 로 바꾸면 다시 신청 가능.
+- **저장** = `contact_inquiries`(종류 `card_terminal`) + 새 칸 `restaurant_id`·`details`(`migrate-contact-inquiry-terminal-fields.js`). 새 표 없음. 메일 = 신청자 접수 확인 + 운영자 알림(4언어 `cardTerminalRequest.*`).
+- **쓰지 않는 말**: 인증 완료·공식 파트너·수수료 숫자·기간·무료 단말기·DuitNow·MyDebit·선승인. GHL 인증 시험을 통과하기 전에는 근거가 없다 — `check-seo-pipeline.js` 가 4언어 화면·폼·메일에서 0건인지 본다.
+- **검사**: `scripts/hc-card-terminal-request.js`(health-check 4건) · `e2e/card-terminal-request.spec.js`.
+
 ## 5. 남은 것
 
 - **2026-10-07 키오스크 단말기 결제(운영 SW 5.89)**: 등록된 키오스크 태블릿(기기 토큰)이 같은 `/api/terminal` 을 5개 호출(설정·판매·응답·복구·상태조회)만 쓴다 — 수동 기록·Void·찾기는 403, 자기 기기 거래만(`device_label` 머리 `kiosk#<id> `), 판매는 키오스크 주문만, 기기별 단말기 주소 override. 결제 기록은 `POST /orders/:id/payments {terminal_transaction_id}` 가 승인 거래에서 금액·수단을 읽는다. 상세 `docs/KIOSK_MODE.md` §5. **실기(앱 기기 + 실단말기)는 GHL 파일럿 날.**

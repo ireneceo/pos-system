@@ -1970,5 +1970,9 @@
   "restaurantsPage.chargeCombinedShort": "组合（最低 {{pct}}%）",
   "restaurantsPage.chargeFixedPlus": "固定 + {{pct}}%",
   "restaurantsPage.chargeFixed": "固定",
-  "restaurantsPage.billingDay": " · 每月 {{day}} 日计费"
+  "restaurantsPage.billingDay": " · 每月 {{day}} 日计费",
+  "contactInquiriesPage.requestDetails": "申请详情",
+  "contactInquiriesPage.sentFrom": "来源",
+  "contactInquiriesPage.fromPublic": "公开页面",
+  "contactInquiriesPage.fromStore": "门店设置"
 }

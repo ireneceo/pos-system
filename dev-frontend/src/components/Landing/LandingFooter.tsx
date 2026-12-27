@@ -199,6 +199,7 @@ const LandingFooter: React.FC = () => {
             <LinkList>
               <li><FooterLink href="/features" onClick={(e: React.MouseEvent) => { e.preventDefault(); navigate('/features'); }}>{t('nav.features')}</FooterLink></li>
               <li><FooterLink href="/pricing" onClick={(e: React.MouseEvent) => { e.preventDefault(); navigate('/pricing'); }}>{t('nav.pricing')}</FooterLink></li>
+              <li><FooterLink href="/card-terminal" onClick={(e: React.MouseEvent) => { e.preventDefault(); navigate('/card-terminal'); }}>{t('footer.cardTerminal')}</FooterLink></li>
               <li><FooterLink href="/demo" onClick={(e: React.MouseEvent) => { e.preventDefault(); navigate('/demo'); }}>{t('footer.demo')}</FooterLink></li>
               <li><FooterLink href="/signup" onClick={(e: React.MouseEvent) => { e.preventDefault(); navigate('/signup'); }}>{t('footer.freeTrial')}</FooterLink></li>
               <li><FooterLink href="/referral-program" onClick={(e: React.MouseEvent) => { e.preventDefault(); navigate('/referral-program'); }}>{t('nav.referral', 'Referral')}</FooterLink></li>

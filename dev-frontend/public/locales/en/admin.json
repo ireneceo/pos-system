@@ -1970,5 +1970,9 @@
   "restaurantsPage.chargeCombinedShort": "Combined ({{pct}}% min)",
   "restaurantsPage.chargeFixedPlus": "Fixed + {{pct}}%",
   "restaurantsPage.chargeFixed": "Fixed",
-  "restaurantsPage.billingDay": " · billing day {{day}}"
+  "restaurantsPage.billingDay": " · billing day {{day}}",
+  "contactInquiriesPage.requestDetails": "Request details",
+  "contactInquiriesPage.sentFrom": "Sent from",
+  "contactInquiriesPage.fromPublic": "Public page",
+  "contactInquiriesPage.fromStore": "Store settings"
 }

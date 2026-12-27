@@ -83,7 +83,7 @@
 
 - **정의 한 문장·이름**: `config/seoPages.js` `SITE_DEFINITION`·`SITE_NAMES` — Organization·SoftwareApplication·홈 «한눈에 보기»·llms 첫 줄·RSS 가 같은 문장. 화면 쪽 같은 값은 `SEOHead.tsx`(자동 대조). 공식 프로필 주소(`sameAs`)는 **확인된 주소가 생길 때만** 더한다.
 - **페이지 성격**: about=AboutPage · contact=ContactPage · demo·security·signup=WebPage · packages=ItemList(장비 상품 + MYR 가격).
-- **새 크롤러 주소**: `/signup`(가입) · `/security`(보안과 데이터). 운영 nginx 정규식에 `signup|security` 를 더해야 크롤러 HTML 이 나간다 — 순서는 §5-1(백엔드 배포 → `/seo-html/security` 200 확인 → nginx). 그 전에는 공통 HTML 이 나갈 뿐 깨지지 않는다.
+- **새 크롤러 주소**: `/signup`(가입) · `/security`(보안과 데이터) · `/card-terminal`(카드단말기 안내·신청, 2026-12-27). 운영 nginx 정규식에 `signup|security|card-terminal` 를 더해야 크롤러 HTML 이 나간다 — 순서는 §5-1(백엔드 배포 → `/seo-html/security` 200 확인 → nginx). 그 전에는 공통 HTML 이 나갈 뿐 깨지지 않는다.
 - **`/security` 문구 규칙**: 코드·운영 문서로 확인되는 것만. 인증서·가동률·저장 데이터 암호화는 근거가 생기기 전에는 쓰지 않는다.
 - **RSS**: `generate-rss.js` → `public/rss.xml`(영어 뉴스+블로그 최신 30 · 운영 공개 API).
 - **IndexNow**: `scripts/indexnow-ping.js` — 운영 sitemap 주소를 Bing 계열 색인에 알린다. 기본은 미리보기, `--send` 만 실제 전송. 열쇠 파일이 운영에 있어야 보낸다. 2026-12-23 Irene «권고대로» 로 `deploy-to-production.sh` 맨 끝에 연결(스모크 실패 0일 때만 · 실패해도 배포 결과 무관).

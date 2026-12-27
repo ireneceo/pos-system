@@ -19,7 +19,7 @@
 const fs = require('fs');
 const path = require('path');
 const { STATIC_PAGES, SITE, SITE_DEFINITION, SITE_NAMES, INDEXNOW_KEY } = require('../config/seoPages');
-const { FEATURE_TABS, SECURITY_ITEMS } = require('../utils/seoLandingBody');
+const { FEATURE_TABS, SECURITY_ITEMS, CARD_TERMINAL } = require('../utils/seoLandingBody');
 
 const REPO = path.resolve(__dirname, '../..');
 const FE = path.join(REPO, 'dev-frontend');
@@ -98,8 +98,20 @@ const secMissing = SECURITY_ITEMS.filter((k) => !L[`securityPage.${k}.title`] ||
 const secScreen = [...(read('src/pages/Landing/SecurityPage.tsx').match(/SECURITY_ITEMS = \[([^\]]*)\]/) || ['', ''])[1].matchAll(/'(\w+)'/g)].map((m) => m[1]);
 ok(!secMissing.length && secScreen.join() === SECURITY_ITEMS.join(), `보안 페이지: 항목 ${SECURITY_ITEMS.length} 화면 = 크롤러${secMissing.length ? ` · 글 없음 ${secMissing}` : ''}`);
 
+// 카드단말기 화면 — 화면 키 = 크롤러 키 · 글 있음 · 근거 없는 약속(인증·제휴·수수료 숫자·DuitNow/MyDebit) 0 (4언어)
+const ctScreen = read('src/pages/Landing/CardTerminalPage.tsx');
+const ctKeys = [...CARD_TERMINAL.auto, ...CARD_TERMINAL.steps, ...CARD_TERMINAL.needs, ...CARD_TERMINAL.faqs];
+const ctSame = ctKeys.every((k) => ctScreen.includes(`'${k}'`));
+const ctText = ['en', 'ko', 'zh', 'ms'].map((l) => {
+  const land = JSON.parse(read(`public/locales/${l}/landing.json`)); const com = JSON.parse(read(`public/locales/${l}/common.json`));
+  const mail = JSON.parse(fs.readFileSync(path.join(REPO, `dev-backend/locales/${l}/email.json`), 'utf8')).cardTerminalRequest || {};
+  return [...Object.entries(land).filter(([k]) => k.startsWith('cardTerminalPage.')), ...Object.entries(com).filter(([k]) => k.startsWith('cardTerminalRequest.'))].map(([, v]) => v).join('\n') + JSON.stringify(mail);
+}).join('\n') + ctScreen.split('export default')[0].replace(/\/\*[\s\S]*?\*\//g, '');
+const ctBad = ctText.match(/certif|official|partner|duitnow|mydebit|pre-?auth|settlement|free terminal|RM ?\d|\d ?%|인증|공식|제휴|무료 단말기|认证|官方|合作伙伴|disahkan|rasmi|rakan kongsi/gi) || [];
+ok(ctSame && ctText.length > 4000 && !ctBad.length, `카드단말기 화면: 키 ${ctKeys.length} 화면 = 크롤러 · 근거 없는 약속 ${ctBad.length}건${ctBad.length ? ` (${[...new Set(ctBad)]})` : ''}`);
+
 // ── B 실호출
-const MIN_TEXT = { '/': 1500, '/features': 8000, '/pricing': 1200, '/faq': 6000, '/about': 2000, '/signup': 600, '/security': 1200 };
+const MIN_TEXT = { '/': 1500, '/features': 8000, '/pricing': 1200, '/faq': 6000, '/about': 2000, '/signup': 600, '/security': 1200, '/card-terminal': 1800 };
 const textOf = (html) => {
   const m = html.match(/<div id="root">([\s\S]*)<\/div>\s*<\/body>/);
   return (m ? m[1] : '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -137,8 +149,9 @@ const textOf = (html) => {
       checks.push([org && org.description === SITE_DEFINITION && SITE_NAMES.every((n) => names.includes(n)), `회사 정보 이름 ${names.join('/')} · 정의 문장`]);
       checks.push([types.includes('Organization') && types.includes('SoftwareApplication'), `홈 구조화 ${types.join(',')}`]);
     }
-    const wantType = { '/about': 'AboutPage', '/contact': 'ContactPage', '/demo': 'WebPage', '/security': 'WebPage', '/signup': 'WebPage', '/packages': 'ItemList' }[p.loc];
+    const wantType = { '/about': 'AboutPage', '/contact': 'ContactPage', '/demo': 'WebPage', '/security': 'WebPage', '/card-terminal': 'WebPage', '/signup': 'WebPage', '/packages': 'ItemList' }[p.loc];
     if (wantType) checks.push([types.includes(wantType), `구조화 ${types.join(',')} (${wantType} 필요)`]);
+    if (p.loc === '/card-terminal') checks.push([(parsed.find((o) => o['@type'] === 'FAQPage') || { mainEntity: [] }).mainEntity.length === 4, 'FAQPage 질문 4개']);
     if (p.loc === '/faq') {
       const faq = parsed.find((o) => o['@type'] === 'FAQPage');
       checks.push([faq && faq.mainEntity.length >= 10, `FAQPage 질문 ${faq ? faq.mainEntity.length : 0}개 ≥ 10`]);

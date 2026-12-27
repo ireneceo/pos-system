@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useLocation, useSearchParams, Link } from 'react-router-dom';
+import { useLocation, useSearchParams, Link, Navigate } from 'react-router-dom';
 import styled from 'styled-components';
 import { LandingLayout } from '../../components/Landing';
 import SEOHead, { generatePageSchema } from '../../components/Common/SEOHead';
@@ -309,10 +309,10 @@ interface CompanyInfo {
 }
 
 const ContactPage: React.FC = () => {
-  const { t, ready: i18nReady } = useTranslation('landing');
+  const { t } = useTranslation('landing');
   const location = useLocation();
   const navState = location.state as { inquiry_type?: string; interested_plan?: string } | null;
-  // 2026-11-09 카드단말기 신청 길(Fable 설계 §3-2) — state 또는 주소 ?type= 둘 다 받는다(설정 화면은 새 탭이라 state 가 안 넘어감).
+  // state 또는 주소 ?type= 둘 다 받는다. 카드단말기(card_terminal)는 전용 화면 /card-terminal 로 넘긴다(FAQ·옛 메일의 주소가 여기로 온다 · 2026-12-27).
   //   허용 목록에 있는 종류만. 옛 «체험 신청»(free_trial) 은 문의 종류에서 빠졌다 — 들어와도 빈 선택으로.
   const [searchParams] = useSearchParams();
   const ALLOWED_TYPES = ['pricing', 'card_terminal', 'demo', 'support', 'partnership', 'other'];
@@ -333,13 +333,6 @@ const ContactPage: React.FC = () => {
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState('');
   const [companyInfo, setCompanyInfo] = useState<CompanyInfo | null>(null);
-
-  // 카드단말기 신청으로 들어왔으면 본문 틀을 미리 채운다(지우고 써도 됨) — 문구 파일이 다 읽힌 뒤, 본문이 비어 있을 때만.
-  useEffect(() => {
-    if (!i18nReady || initialType !== 'card_terminal') return;
-    setFormData(prev => (prev.message ? prev : { ...prev, message: t('landing:contactPage.cardTerminalPrefill') }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [i18nReady]);
 
   useEffect(() => {
     fetch('/api/site-settings')
@@ -402,6 +395,7 @@ const ContactPage: React.FC = () => {
       setSubmitting(false);
     }
   };
+  if (initialType === 'card_terminal') return <Navigate to="/card-terminal" replace />;
   return (
     <LandingLayout>
       <SEOHead
@@ -493,12 +487,12 @@ const ContactPage: React.FC = () => {
                     </Select>
                     {formData.inquiry_type === 'card_terminal' && (
                       <p style={{ fontSize: '13px', color: '#6B7C93', margin: '8px 0 0', lineHeight: 1.55 }} data-testid="contact-card-terminal-help">
-                        {t('landing:contactPage.cardTerminalHelp')}
+                        <Link to="/card-terminal" style={{ color: '#635BFF', fontWeight: 600 }}>{t('landing:contactPage.cardTerminalGo')} &rarr;</Link>
                       </p>
                     )}
                   </FormGroup>
 
-                  {formData.inquiry_type && (
+                  {formData.inquiry_type && formData.inquiry_type !== 'card_terminal' && (
                     <FormGroup>
                       <Label>{t('landing:contactPage.interestedPlan')}</Label>
                       <Select

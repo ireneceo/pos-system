@@ -1970,5 +1970,9 @@
   "restaurantsPage.chargeCombinedShort": "Gabungan (min {{pct}}%)",
   "restaurantsPage.chargeFixedPlus": "Tetap + {{pct}}%",
   "restaurantsPage.chargeFixed": "Tetap",
-  "restaurantsPage.billingDay": " · hari bil {{day}}"
+  "restaurantsPage.billingDay": " · hari bil {{day}}",
+  "contactInquiriesPage.requestDetails": "Butiran permohonan",
+  "contactInquiriesPage.sentFrom": "Dihantar dari",
+  "contactInquiriesPage.fromPublic": "Halaman awam",
+  "contactInquiriesPage.fromStore": "Tetapan kedai"
 }

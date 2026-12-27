@@ -11,7 +11,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { FormInput, FormSelect, ModalButton as Button } from '../../components/UI/Modal';
+import { FormInput, FormSelect, Modal, ModalButton as Button } from '../../components/UI/Modal';
+import CardTerminalRequestForm, { CardTerminalRequest } from '../../components/Common/CardTerminalRequestForm';
+import { useAuth } from '../../contexts/AuthContext';
+import { useStore } from '../../contexts/StoreContext';
+import { formatDate } from '../../utils/dateFormat';
 import { getEcrBridge, ecrExchange, ecrDiscoverAndReport, ecrErrorBody } from '../../utils/nativeEcr';
 import { getAuthToken } from '../../utils/auth';
 
@@ -32,6 +36,25 @@ const CardTerminalSettings: React.FC<Props> = ({ value, restaurantId, onChange, 
   const { t } = useTranslation('settings');
   const { t: tUat, ready: uatReady } = useTranslation('terminalUat');
   const navigate = useNavigate();
+  // 카드단말기 신청(2026-12-27) — 새 탭·다시 적기 없이 여기서. 매장 책임자만 보낸다(서버 가드와 같은 역할 묶음).
+  const { t: tc } = useTranslation('common');
+  const { user } = useAuth();
+  const { getStoreInfo } = useStore();
+  const storeInfo = getStoreInfo();
+  const canRequest = user?.role === 'Restaurant Admin' || user?.role === 'System Admin';
+  const [request, setRequest] = useState<CardTerminalRequest | null>(null);
+  const [requestLoaded, setRequestLoaded] = useState(false);
+  const [requestOpen, setRequestOpen] = useState(false);
+  const [requestSentTo, setRequestSentTo] = useState<string | null>(null);
+  useEffect(() => {
+    if (value?.enabled || !restaurantId || !canRequest) return;
+    let alive = true;
+    fetch(`/api/restaurants/${restaurantId}/card-terminal-request`, { headers: { Authorization: `Bearer ${getAuthToken()}` } })
+      .then((r) => r.json()).then((j) => { if (alive && j?.success) setRequest(j.data || null); })
+      .catch(() => { /* 못 읽으면 단추를 보인다 — 두 번째 신청은 서버가 막는다 */ })
+      .finally(() => { if (alive) setRequestLoaded(true); });
+    return () => { alive = false; };
+  }, [value?.enabled, restaurantId, canRequest]);
   // GHL 인증 시험 화면 링크 — 서버가 허락한 매장(데모 + 관리자)에서만 보인다
   const [uatAllowed, setUatAllowed] = useState(false);
   useEffect(() => {
@@ -135,8 +158,8 @@ const CardTerminalSettings: React.FC<Props> = ({ value, restaurantId, onChange, 
         {toggle(!!v.enabled, (on) => set({ enabled: on }, true))}
       </div>
 
-      {/* 2026-11-09 Irene «GHL 가입은 꼭 우리 문의로» — 꺼져 있을 때만 «필요한 것» 3줄 + 신청 버튼(Fable 설계 §3-1 · 상자 없음).
-          새 탭: 자동 저장 중인 설정 화면을 떠나지 않게. 새 탭엔 state 가 안 넘어가 주소 ?type= 로 넘긴다. */}
+      {/* 2026-11-09 Irene «GHL 가입은 꼭 우리 문의로» — 꺼져 있을 때만 «필요한 것» 3줄 + 신청(상자 없음).
+          2026-12-27 신청을 이 자리 창에서 — .claude/fable-design-20261227-ghl-apply-route.md §4 */}
       {!v.enabled && (
         <div style={{ marginTop: '12px' }} data-testid="card-terminal-get-started">
           <div style={title}>{t('settingsPage.cardTerminal.getStarted.title')}</div>
@@ -146,13 +169,44 @@ const CardTerminalSettings: React.FC<Props> = ({ value, restaurantId, onChange, 
             <li>{t('settingsPage.cardTerminal.getStarted.step3')}</li>
           </ol>
           <div style={{ marginTop: '10px' }}>
-            <Button variant="secondary" onClick={() => { window.open('/contact?type=card_terminal', '_blank', 'noopener'); }}>
-              {t('settingsPage.cardTerminal.getStarted.request')}
-            </Button>
+            {!canRequest ? (
+              <div style={hint}>{tc('cardTerminalRequest.askAdmin')}</div>
+            ) : request?.open ? (
+              <div data-testid="card-terminal-requested" style={{ fontSize: '13px', fontWeight: 600, color: '#0A2540' }}>
+                {tc('cardTerminalRequest.requestedOn', { date: formatDate(request.createdAt, storeInfo.timeZone), email: request.email })}
+              </div>
+            ) : (
+              <Button variant="secondary" disabled={!requestLoaded} onClick={() => { setRequestSentTo(null); setRequestOpen(true); }}>
+                {t('settingsPage.cardTerminal.getStarted.request')}
+              </Button>
+            )}
           </div>
           <div style={{ ...hint, marginTop: '8px' }}>{t('settingsPage.cardTerminal.getStarted.after')}</div>
         </div>
       )}
+
+      <Modal
+        isOpen={requestOpen}
+        onClose={() => setRequestOpen(false)}
+        title={requestSentTo ? tc('cardTerminalRequest.received') : tc('cardTerminalRequest.title')}
+        footer={requestSentTo ? <Button variant="primary" onClick={() => setRequestOpen(false)}>{tc('button.close')}</Button> : undefined}
+      >
+        {requestSentTo ? (
+          <div style={{ fontSize: '14px', color: '#425466' }} role="status">{tc('cardTerminalRequest.copySent', { email: requestSentTo })}</div>
+        ) : (
+          <>
+            <div style={{ fontSize: '14px', color: '#425466', marginBottom: '16px' }}>
+              {tc('cardTerminalRequest.forOutlet', { outlet: storeInfo.name || user?.restaurantName || '' })}
+            </div>
+            <CardTerminalRequestForm
+              mode="store"
+              restaurantId={restaurantId}
+              initial={{ name: user?.full_name || user?.name || '', email: user?.email || '', phone: storeInfo.phone || '' }}
+              onSent={(s) => { setRequest(s.request); setRequestSentTo(s.email); }}
+            />
+          </>
+        )}
+      </Modal>
 
       {v.enabled && (
         <div style={{ marginTop: '12px' }}>

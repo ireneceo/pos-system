@@ -491,5 +491,31 @@
       "step3": "完成几笔订单后查看销售报表",
       "cta": "打开仪表板"
     }
+  },
+  "cardTerminalRequest": {
+    "subject": "我们已收到您的刷卡机申请",
+    "heading": "已收到申请",
+    "greeting": "{{name}}，您好：",
+    "intro": "感谢您申请将 GHL 刷卡机连接到 PurpleHere。",
+    "nextTitle": "接下来：",
+    "next1": "我们会与您联系，确认能连接 PurpleHere 的 GHL 刷卡机型号。型号和软件各不相同，请通过我们安排刷卡机。",
+    "next2": "刷卡机到店后，将它连到与收银台相同的 Wi-Fi，并打开 设置 › 付款 › 银行卡。",
+    "summaryTitle": "您提交的内容",
+    "outlet": "门店名称",
+    "city": "城市／地区",
+    "counters": "收银台数量",
+    "device": "收银台设备",
+    "currentTerminal": "目前的刷卡机",
+    "note": "备注",
+    "deviceValue": {
+      "android": "Android 平板",
+      "windows": "Windows 电脑",
+      "not_yet": "还没有"
+    },
+    "terminalValue": {
+      "none": "没有",
+      "ghl": "GHL",
+      "other": "其他供应商"
+    }
   }
 }

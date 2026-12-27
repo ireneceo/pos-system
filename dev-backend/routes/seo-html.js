@@ -27,7 +27,7 @@ const PlanTemplate = require('../models/PlanTemplate');
 const PlanPrice = require('../models/PlanPrice');
 const { SystemProduct, SystemProductPrice } = require('../models');
 const { SITE, SITE_DEFINITION, SITE_NAMES, STATIC_PAGES, NEWS_CATEGORY_SLUGS } = require('../config/seoPages');
-const { pageBodyHtml, featureCatalog, faqSchema, planOffers } = require('../utils/seoLandingBody');
+const { pageBodyHtml, featureCatalog, faqSchema, planOffers, cardTerminalFaqs } = require('../utils/seoLandingBody');
 
 const router = express.Router();
 
@@ -266,7 +266,7 @@ function softwareLd(L, plans) {
 }
 
 // 페이지 성격 — 화면 SEOHead.generatePageSchema 와 같은 모양
-const PAGE_TYPES = { '/about': 'AboutPage', '/contact': 'ContactPage', '/demo': 'WebPage', '/security': 'WebPage', '/signup': 'WebPage' };
+const PAGE_TYPES = { '/about': 'AboutPage', '/contact': 'ContactPage', '/demo': 'WebPage', '/security': 'WebPage', '/card-terminal': 'WebPage', '/signup': 'WebPage' };
 function pageLd(page, canonical) {
   return {
     '@context': 'https://schema.org',
@@ -316,6 +316,10 @@ async function renderStatic(page, tpl) {
     jsonLd = [crumbs, faqSchema(faqs)].filter(Boolean);
   } else if (page.loc === '/packages') {
     jsonLd = [crumbs, packagesLd(packages, canonical)].filter(Boolean);
+  } else if (page.loc === '/card-terminal') {
+    // 화면 CardTerminalPage 의 jsonLd 와 같은 모양(WebPage + FAQPage)
+    const faqLd = L && { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: cardTerminalFaqs(L).map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) };
+    jsonLd = [crumbs, pageLd(page, canonical), organizationLd(siteName), faqLd].filter(Boolean);
   } else if (PAGE_TYPES[page.loc]) {
     jsonLd = [crumbs, pageLd(page, canonical), organizationLd(siteName)];
   } else {

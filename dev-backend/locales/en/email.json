@@ -491,5 +491,31 @@
       "step3": "Check your sales report after a few orders",
       "cta": "Open my dashboard"
     }
+  },
+  "cardTerminalRequest": {
+    "subject": "We received your card terminal request",
+    "heading": "Request received",
+    "greeting": "Dear {{name}},",
+    "intro": "Thank you for your request to connect a GHL card terminal to PurpleHere.",
+    "nextTitle": "What happens next:",
+    "next1": "We contact you and confirm a GHL terminal model that connects to PurpleHere. Models and software differ, so please arrange the terminal through us.",
+    "next2": "When the terminal is in your outlet, put it on the same Wi-Fi as the counter and turn on Settings › Payment › Card.",
+    "summaryTitle": "What you sent",
+    "outlet": "Outlet name",
+    "city": "City / area",
+    "counters": "Number of counters",
+    "device": "Counter device",
+    "currentTerminal": "Current card terminal",
+    "note": "Note",
+    "deviceValue": {
+      "android": "Android tablet",
+      "windows": "Windows PC",
+      "not_yet": "Not yet"
+    },
+    "terminalValue": {
+      "none": "None",
+      "ghl": "GHL",
+      "other": "Other provider"
+    }
   }
 }

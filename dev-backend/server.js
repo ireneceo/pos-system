@@ -453,6 +453,9 @@ app.use('/', indexRouter);
 app.use('/api/coupons', couponsRouter);
 app.use('/api/coupon-groups', couponGroupsRouter);
 app.use('/api/upload', uploadRouter);
+// GHL 카드단말기 신청 — 공개 길은 로그인 가드가 있는 라우터보다 앞에 (routes/card-terminal-requests.js)
+app.use('/api/public/card-terminal-request', require('./routes/card-terminal-requests').publicRouter);
+app.use('/api/restaurants', require('./routes/card-terminal-requests').storeRouter);
 app.use('/api/public', publicRouter);
 app.use('/api/contents', contentsRouter);
 app.use('/api/auth', authRouter);

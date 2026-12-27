@@ -250,6 +250,19 @@ function securityHtml(L) {
     + '<p><a href="/privacy">Privacy Policy</a> · <a href="/terms">Terms of Service</a> · <a href="/contact">Contact us</a></p>';
 }
 
+/** 카드단말기 — 화면 CardTerminalPage 와 같은 키(cardTerminalPage.*) */
+const CARD_TERMINAL = { auto: ['auto1', 'auto2', 'auto3'], steps: ['step1', 'step2', 'step3'], needs: ['need1', 'need2', 'need3'], faqs: ['faq1', 'faq2', 'faq3', 'faq4'] };
+const cardTerminalText = (L, k) => tx(L, `cardTerminalPage.${k}`);
+const cardTerminalFaqs = (L) => CARD_TERMINAL.faqs.map((k) => ({ q: cardTerminalText(L, `${k}.q`), a: cardTerminalText(L, `${k}.a`) }));
+function cardTerminalHtml(L) {
+  const c = (k) => esc(cardTerminalText(L, k));
+  const list = (tag, keys) => `<${tag}>${keys.map((k) => `<li>${c(k)}</li>`).join('')}</${tag}>`;
+  return `<p>${c('heroSubtitle')}</p><h2>${c('autoTitle')}</h2><ul>${CARD_TERMINAL.auto.map((k) => `<li><strong>${c(`${k}.title`)}</strong> — ${c(`${k}.body`)}</li>`).join('')}</ul>`
+    + `<h2>${c('stepsTitle')}</h2>${list('ol', CARD_TERMINAL.steps)}<h2>${c('needTitle')}</h2>${list('ul', CARD_TERMINAL.needs)}`
+    + `<h2>${c('faqTitle')}</h2>${cardTerminalFaqs(L).map((f) => `<h3>${esc(f.q)}</h3><p>${esc(f.a)}</p>`).join('')}`
+    + '<p><a href="/download">Download the POS app</a> · <a href="/pricing">Pricing</a> · <a href="/contact">Contact us</a></p>';
+}
+
 /** 장비 묶음 — /api/public/packages 와 같은 상품(이름·설명·MYR 가격) */
 function packagesHtml(packages) {
   if (!packages || !packages.length) return '';
@@ -267,11 +280,12 @@ function pageBodyHtml(loc, { L, plans, faqs, packages, sanitize }) {
     case '/about': return aboutHtml(L);
     case '/signup': return signupHtml(L, plans);
     case '/security': return securityHtml(L);
+    case '/card-terminal': return cardTerminalHtml(L);
     case '/packages': return keysHtml(L, PAGE_KEYS[loc]) + packagesHtml(packages);
     default: return PAGE_KEYS[loc] ? keysHtml(L, PAGE_KEYS[loc]) : '';
   }
 }
 
 module.exports = {
-  pageBodyHtml, featureCatalog, faqSchema, planOffers, planPrice, plain, FEATURE_TABS, PAGE_KEYS, SECURITY_ITEMS,
+  pageBodyHtml, featureCatalog, faqSchema, planOffers, planPrice, plain, FEATURE_TABS, PAGE_KEYS, SECURITY_ITEMS, CARD_TERMINAL, cardTerminalFaqs,
 };

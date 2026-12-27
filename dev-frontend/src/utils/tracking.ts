@@ -28,7 +28,7 @@ export function getTrackingEnv(): TrackingEnv {
 // /referral/dashboard 등·/dev-login·/login)은 넣지 않는다 — 허용목록.
 export const MARKETING_PATHS = {
   exact: ['/', '/install', '/about', '/features', '/service', '/pricing', '/packages', '/contact', '/demo',
-    '/signup', '/forgot-password', '/reset-password', '/company', '/security', '/privacy', '/account-deletion',
+    '/signup', '/forgot-password', '/reset-password', '/company', '/security', '/card-terminal', '/privacy', '/account-deletion',
     '/terms', '/faq', '/referral-program', '/blog', '/docs', '/download', '/news',
     '/verify-email', '/referral/signup', '/referral/login'],
   prefix: ['/blog/', '/news/', '/docs/', '/shop/'],

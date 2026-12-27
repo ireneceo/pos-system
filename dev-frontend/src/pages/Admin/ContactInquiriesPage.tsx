@@ -20,6 +20,9 @@ interface ContactInquiry {
   interested_plan?: string;
   preferred_username?: string;
   message: string;
+  restaurant_id?: number | null;
+  /** 카드단말기 신청의 고른 값들(서버 services/cardTerminalRequest.js) — DB 종류에 따라 글자로 올 수 있다 */
+  details?: Record<string, string | null> | string | null;
   status: 'new' | 'in_progress' | 'resolved' | 'closed';
   notes?: string;
   reply_message?: string;
@@ -639,6 +642,25 @@ const ContactInquiriesPage: React.FC = () => {
     return labels[type] || type;
   };
 
+  // 카드단말기 신청 상세(매장·계산대 수·기기·지금 단말기·들어온 곳)
+  const requestDetailRows = (inquiry: ContactInquiry): Array<[string, string]> => {
+    let d: Record<string, string | null> | null = null;
+    try { d = typeof inquiry.details === 'string' ? JSON.parse(inquiry.details) : inquiry.details || null; } catch { d = null; }
+    if (!d) return [];
+    const tr = (key: string) => t(`common:cardTerminalRequest.${key}`) as string;
+    const terminal = d.current_terminal ? tr(`terminal_${d.current_terminal}`) + (d.current_terminal_model ? ` — ${d.current_terminal_model}` : '') : '';
+    const rows: Array<[string, string | null | undefined]> = [
+      [tr('outlet'), inquiry.restaurant_id ? `#${inquiry.restaurant_id} · ${d.outlet_name || ''}` : d.outlet_name],
+      [tr('city'), d.city],
+      [tr('counters'), d.counters],
+      [tr('device'), d.device && tr(`device_${d.device}`)],
+      [tr('currentTerminal'), terminal],
+      [tr('uses'), d.uses_purplehere && tr(`uses_${d.uses_purplehere}`)],
+      [t('admin:contactInquiriesPage.sentFrom'), t(d.source === 'store_settings' ? 'admin:contactInquiriesPage.fromStore' : 'admin:contactInquiriesPage.fromPublic')],
+    ];
+    return rows.filter((r): r is [string, string] => !!r[1]);
+  };
+
   return (
     <>
       <Container>
@@ -819,6 +841,20 @@ const ContactInquiriesPage: React.FC = () => {
                     <DetailItemValue>{formatDate(selectedInquiry.createdAt)}</DetailItemValue>
                   </DetailItem>
                 </DetailGrid>
+
+                {requestDetailRows(selectedInquiry).length > 0 && (
+                  <FormGroup data-testid="inquiry-request-details">
+                    <FormLabel>{t('admin:contactInquiriesPage.requestDetails')}</FormLabel>
+                    <DetailGrid>
+                      {requestDetailRows(selectedInquiry).map(([label, text]) => (
+                        <DetailItem key={label}>
+                          <DetailItemLabel>{label}</DetailItemLabel>
+                          <DetailItemValue>{text}</DetailItemValue>
+                        </DetailItem>
+                      ))}
+                    </DetailGrid>
+                  </FormGroup>
+                )}
 
                 <FormGroup>
                   <FormLabel>{t('admin:contactInquiriesPage.message')}</FormLabel>
