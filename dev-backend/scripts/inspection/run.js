@@ -27,6 +27,12 @@ const BASELINE_FILE = path.join(__dirname, 'baseline.json');
 const readBaseline = () => { try { return JSON.parse(fs.readFileSync(BASELINE_FILE, 'utf8')); } catch { return {}; } };
 
 async function main() {
+  // 도는 health-check 의 시험 데이터를 «결함» 으로 읽지 않게 기다리고, 끊긴 검사의 잔재는 치운 뒤 본다 (2026-12-27 · scripts/lib/hc-residue.js)
+  const residue = require('../lib/hc-residue');
+  const log = wantJson ? console.error : console.log;
+  await residue.waitForChecks({ log });
+  if (!await residue.begin({ snapshot: false, log })) throw new Error('시험 데이터 잔재를 치우지 못함 — 위 줄 확인');
+
   const files = fs.readdirSync(SUITE_DIR).filter(f => f.endsWith('.js'));
   const suites = files.map(f => require(path.join(SUITE_DIR, f))).filter(s => s && s.name && typeof s.run === 'function');
   const selected = only.length ? suites.filter(s => only.includes(s.name)) : suites;

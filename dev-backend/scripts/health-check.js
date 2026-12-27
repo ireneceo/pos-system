@@ -183,6 +183,27 @@ async function hcTakeTurn() {
   }
 }
 
+// 끊긴 검사가 남긴 것 치우기 (2026-12-27 Fable 설계 §4 · scripts/lib/hc-residue.js)
+//   시작: 죽은 검사가 바꿔 둔 설정 되돌리기 → 주인 없는 표지 행 정리 → 설정 찍기 · 끝: 정리 + «잔재 0» 확인
+//   종료 신호: 도는 시험이 스스로 정리하도록 잠깐 기다린 뒤 치우고 나간다(전엔 바로 나가 아무것도 안 치웠다).
+const hcResidue = require('./lib/hc-residue');
+let hcStopping = false;
+let hcTestRunning = null;
+function hcCleanOnSignal() {
+  const onSignal = (sig) => {
+    if (hcStopping) return;
+    hcStopping = true;
+    console.log(c.yellow(`\n   ${sig} — 멈추고 시험 데이터를 치웁니다(최대 20초).`));
+    setTimeout(() => { console.log(c.red('   20초 안에 다 치우지 못함 — 남은 것은 다음 검사가 시작할 때 치웁니다.')); process.exit(1); }, 20000).unref();
+    Promise.race([hcTestRunning, hcSleep(10000)]).catch(() => {})
+      .then(() => hcResidue.abort())
+      .catch((e) => console.log(c.red(`   정리 실패: ${e.message} — 다음 검사가 시작할 때 치웁니다.`)))
+      .finally(() => process.exit(1));
+  };
+  // config/database 가 같은 신호에 DB 연결을 닫아 버린다 — 도는 시험의 정리 코드가 돌 수 있게 이 처리만 남긴다.
+  for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) { process.removeAllListeners(sig); process.on(sig, () => onSignal(sig)); }
+}
+
 async function hcWaitForBudget(need) {
   for (let i = 0; i < 3; i++) {
     const r = await request('GET', '/auth/me');
@@ -19826,13 +19847,14 @@ async function runTests(allTests, category) {
     for (const t of tests) {
       let ok = false;
       let err = null;
+      if (hcStopping) await new Promise(() => {});   // 종료 신호 처리가 치우고 나간다
       const dbBefore = await hcDbStatus();
-      try { ok = await t.fn(); }
+      try { hcTestRunning = t.fn(); ok = await hcTestRunning; }
       catch (e) { err = e; }
       if (!ok && await hcRefusedDuring(dbBefore)) {
         console.log(c.yellow(`  ↻ 개발 DB 접속 초과가 났던 검사 — 한 번 더 판정: ${t.name}`));
         err = null;
-        try { ok = await t.fn(); }
+        try { hcTestRunning = t.fn(); ok = await hcTestRunning; }
         catch (e) { err = e; }
       }
 
@@ -19885,6 +19907,8 @@ async function runTests(allTests, category) {
   await hcWaitForBudget(fullRun ? HC_FULL_RUN_REQUESTS : 300);
 
   const ctx = await setup();
+  hcCleanOnSignal();
+  const residueOk = await hcResidue.begin();
 
   defineAuthTests(ctx);
   defineAdminSearchDiscountTests(ctx);
@@ -19940,10 +19964,13 @@ async function runTests(allTests, category) {
   if (leaked > 0) {
     console.log(c.red(`\n✗ 검사 잔재 ${leaked}건 — 고아 거래청구서가 늘었다 (실행 전 ${leakBefore.고아청구서} → 후 ${leakAfter.고아청구서}).`));
     console.log(c.gray('   계약이 만든 발주를 hcCleanupPurchaseOrders 로 지우는지 확인하세요.'));
+    await hcResidue.finish();
     process.exit(1);
   }
   if (!opts.quiet) console.log(c.gray(`   잔재 감시: 고아청구서 ${leakBefore.고아청구서} → ${leakAfter.고아청구서} (증가 0)`));
-  process.exit(allPass ? 0 : 1);
+  const clean = await hcResidue.finish({ full: fullRun });
+  if (!clean || !residueOk) console.log(c.red('✗ 시험 데이터 잔재 — 위 줄 확인'));
+  process.exit(allPass && clean && residueOk ? 0 : 1);
 })().catch((e) => {
   console.error(c.red('\n✗ Health check 실행 중 에러:'), e.message);
   console.error(c.gray(e.stack));
