@@ -1,5 +1,12 @@
 ## 현재 작업 상태
 
+### ✅ 완료(개발서버): «No printer» 안내가 열린 창의 단추를 가리던 것 (작업방 f31c0ca1 · 2026-12-27) [Claude Code]
+- `PrinterSetupGapBanner` 층 100010 → 900(앱 설치 안내와 같은 층 · 창·서랍보다 아래). 위치·왼쪽 기준·폰 POS 결제 단추 위는 그대로. 인쇄 동작·보호파일 무접촉(8/8)
+- 필요 없어진 비키기 코드 제거: `TaskModal`(72px · 자리 재기) · `StoreTaskDrawer`(폰 88px). 새 창에 다시 넣지 않는다(`docs/STORE_TASKS_DESIGN.md`)
+- 확인(크롬 · 휴대폰은 흉내 — 사파리 아님): 근무 시간·업무·직원 창, 폰 메뉴·POS 업무 서랍에서 안내가 뒤로 · 닫으면 다시 보임 · 창 없는 화면은 그대로 위 · e2e `store-missions` 관련 43건 통과
+- Fable 안 씀 — 표시 층 하나, 기계로 갈림. 훅이 잡은 민감 변경은 다른 방 미커밋
+- 운영 반영: 다음 배포 때 — 화면 버전(SW)은 배포 준비에서
+
 ### ✅ 완료(개발서버): GHL 카드 단말기 인증 시험(UAT) 도구 (작업방 22e8d9b3 · 2026-12-27) [Claude Code]
 - 데모 매장 전용 시험 화면 `/restaurant/:id/terminal-uat`(진입 설정 › 결제 › 카드 단말기 «고급») + `/api/terminal/uat/*` — GHL 시험표 22케이스를 번호와 함께 남김. 계산대 결제 화면은 그대로. 상세 `docs/CARD_TERMINAL_ECR_DESIGN.md` §4-4
 - 엑셀 채우기: `node scripts/ghl-uat-export.js --template /home/irene/ghl-uat/NDPSTestScript_ECR_integration_230226.xlsx --restaurant 13 --from <시험 날짜>` → 같은 폴더 `*_filled.xlsx`(운영은 읽기만)

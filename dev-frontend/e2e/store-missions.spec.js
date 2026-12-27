@@ -279,14 +279,15 @@ for (const [lng, width, height] of [['ko', 390, 844], ['en', 360, 740], ['ms', 3
   });
 }
 
-// PC 매장·POS — 펼친 «프린터 미지정» 알림이 안내를 덮던 것(2026-12-27 AI 테스트). 주방 이름이 두 줄이면(4곳 흉내 — 화면 글자만) 알림이 더 높다
-/** 알림이 실제로 떠 있고, 대상과 한 점도 겹치지 않는가 */
+// PC 매장·POS — 펼친 «프린터 미지정» 알림이 안내를 덮던 것(2026-12-27 AI 테스트). 알림은 열린 창 뒤에 있다(PrinterSetupGapBanner Z_NOTICE)
+/** 알림이 떠 있는데도 대상의 어느 점도 그 알림에 덮이지 않는가 */
 async function apart(page, target, name) {
-  const gap = page.getByTestId('printer-gap-banner'); await expect(gap).toBeVisible();
-  await expect.poll(async () => {
-    const [a, b] = [await gap.boundingBox(), await target.boundingBox()];
-    return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height ? `${name} 겹침 ${JSON.stringify({ a, b })}` : 'ok';
-  }, { timeout: 3000 }).toBe('ok');
+  await expect(page.getByTestId('printer-gap-banner')).toBeVisible();
+  expect(await target.evaluate((el) => {
+    const b = el.getBoundingClientRect(); let n = 0;
+    for (let i = 0; i < 20; i += 1) for (const y of [0.2, 0.5, 0.8]) if (document.elementFromPoint(b.left + b.width * (i + 0.5) / 20, b.top + b.height * y)?.closest('[data-testid="printer-gap-banner"]')) n += 1;
+    return n;
+  }), `${name} — 알림이 덮은 점`).toBe(0);
 }
 async function openForm(page, where, w) {
   await page.goto(where === 'pos' ? '/restaurant/38/pos-terminal' : '/restaurant/38/todos?tab=tasks', { waitUntil: 'domcontentloaded' });
@@ -297,7 +298,7 @@ async function openForm(page, where, w) {
   await expect(page.getByTestId('printer-gap-banner')).toBeVisible({ timeout: 20000 });   // 알림이 없으면 이 검사는 뜻이 없다
 }
 for (const where of ['store', 'pos']) for (const [lng, width, height] of [['en', 1280, 800], ['ms', 1280, 800], ['ko', 1280, 800], ['ms', 1920, 1080]]) for (const names of [2, 4]) {
-  test(`PC ${where} 업무 창 — 안내와 «프린터 미지정» 알림이 안 겹침 — ${lng} ${width}px 주방 ${names}곳`, async ({ page }) => {
+  test(`PC ${where} 업무 창 — «프린터 미지정» 알림이 안내·단추를 안 덮음 — ${lng} ${width}px 주방 ${names}곳`, async ({ page }) => {
     test.setTimeout(90000);
     const w = words(lng); const at = `${where}-${lng}-${width}-${names}`;
     await page.setViewportSize({ width, height });
@@ -354,6 +355,25 @@ for (const [where, width, height] of [['store', 1024, 768], ['store', 1280, 800]
     }
     await next.locator('../..').getByRole('button', { name: 'Today', exact: true }).click(); await expect(next).toHaveCount(0);
     await expect(page.locator('#task-time')).toBeEnabled();   // 날짜가 들어갔다
+    expect(errors).toEqual([]);
+  });
+}
+
+// 창이 열리면 알림이 뒤로, 닫으면 다시 맨 위 — 업무 창 말고 다른 창(근무 시간)도 (2026-12-27)
+for (const [width, height] of [[390, 844], [1280, 800]]) {
+  test(`근무 시간 창 — «프린터 미지정» 알림이 창 뒤로 가고 닫으면 다시 눌림 — ${width}px`, async ({ page }) => {
+    test.setTimeout(90000);
+    await page.setViewportSize({ width, height });
+    const errors = await login(page, who.ra, 'Restaurant Admin');
+    await page.goto('/restaurant/38/attendance?tab=schedule', { waitUntil: 'domcontentloaded' });
+    const gap = page.getByTestId('printer-gap-banner'); await expect(gap).toBeVisible({ timeout: 40000 });
+    const gapOnTop = () => gap.evaluate((el) => { const b = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)); });
+    expect(await gapOnTop(), '창이 없을 때는 위').toBe(true);
+    await page.getByRole('button', { name: 'Weekly hours' }).filter({ visible: true }).first().click({ timeout: 40000 });
+    const cancel = page.getByRole('button', { name: 'Cancel', exact: true });
+    await apart(page, cancel, `weekly-${width}`); expect(await gapOnTop(), '창이 열리면 뒤').toBe(false); await shot(page, `gap-behind-${width}`);
+    await cancel.click(); await expect(cancel).toHaveCount(0);
+    expect(await gapOnTop(), '닫으면 다시 위').toBe(true); await shot(page, `gap-back-${width}`);
     expect(errors).toEqual([]);
   });
 }

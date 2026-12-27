@@ -1,5 +1,5 @@
 /** 팀 업무 한 건 적기·고치기 — 누구 앞 · 마감 · 중요도 (docs/STORE_TASKS_DESIGN.md §6-1). stores 를 주면 여러 매장에 한 번에 보낸다(주인 · §6-6) */
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import styled from 'styled-components';
 import { useTranslation } from 'react-i18next';
 import { Modal, FormGroup, FormInput, FormLabel, FormRow, FormTextArea, ModalWarning } from '../../components/UI/Modal';
@@ -16,43 +16,7 @@ const StickyWarning = styled(ModalWarning)`
   position: sticky;
   bottom: -12px;   /* 본문 안쪽 여백(24·폰 16) 안으로 — 아래 틈으로 뒤 글자가 비치지 않게 */
   z-index: 2;
-  /* 휴대폰 POS 는 단추 줄 위에 «프린터 미지정» 표시가 떠 있다(PrinterSetupGapBanner bottom 100) — 그 위에 붙인다 */
-  @media (max-width: 768px) { &[data-pos='1'] { bottom: 72px; } }
 `;
-// 끝까지 내렸을 때 마지막 줄도 그 표시 위로 올라오게
-const PosPhoneRoom = styled.div`
-  @media (max-width: 768px) { height: 72px; }
-`;
-
-// 창이 열린 동안 왼쪽 아래 «프린터 미지정» 알림(PrinterSetupGapBanner · 창보다 위에 뜸)과 겹치지 않게 —
-// 알림은 그대로 두고 이 창의 안내(note)와 폰의 단추 줄(foot)이 알림 위로 비킨다. 주방 이름이 길면 알림이 높아져 잰다.
-function useClearOfPrinterNotice(inBody: React.RefObject<HTMLElement | null>, buttons: React.RefObject<HTMLElement | null>) {
-  const [note, setNote] = useState(0);
-  const [foot, setFoot] = useState(0);
-  const measure = () => {
-    const el = document.querySelector('[data-testid="printer-gap-banner"]');
-    const body = inBody.current?.parentElement; const row = buttons.current;
-    let n = 0; let f = 0;
-    if (el && body && row) {
-      const a = el.getBoundingClientRect(); const b = body.getBoundingClientRect(); const r = row.getBoundingClientRect();
-      const beside = (x: DOMRect) => a.right <= x.left || a.left >= x.right;
-      if (!beside(b)) n = Math.max(0, Math.round(b.bottom - parseFloat(getComputedStyle(body).paddingBottom) - a.top + 8));
-      // 폰은 창이 화면 전체라 접힌 알림이 «취소» 를 덮는다(펼친 알림은 바깥을 누르면 접힌다)
-      const natural = r.bottom + foot;
-      if (window.innerWidth <= 768 && el.hasAttribute('data-compact') && !beside(r) && a.top < natural && a.bottom > natural - r.height) f = Math.round(natural - a.top + 8);
-    }
-    setNote(n); setFoot(f);
-  };
-  const latest = useRef(measure); latest.current = measure;
-  useLayoutEffect(() => { latest.current(); });
-  useEffect(() => {
-    const run = () => latest.current();
-    const id = window.setInterval(run, 400);   // 알림은 따로 떴다 사라지고 자리도 바뀐다
-    window.addEventListener('resize', run);
-    return () => { window.clearInterval(id); window.removeEventListener('resize', run); };
-  }, []);
-  return { note, foot };
-}
 
 interface Props {
   storeId?: string;       // 한 매장 — people 과 같이
@@ -83,8 +47,6 @@ const TaskModal: React.FC<Props> = ({ storeId = '', people, stores, task, onClos
   const each = who === 'each';
   const titleRef = useRef<HTMLDivElement>(null);
   const storesRef = useRef<HTMLDivElement>(null);
-  const buttonsRef = useRef<HTMLDivElement>(null);
-  const clear = useClearOfPrinterNotice(titleRef, buttonsRef);
   /** 빈칸 — 안내를 띄우고 채울 칸으로 올려 준다 */
   const missing = (text: string, field: React.RefObject<HTMLDivElement | null>) => { setError(text); field.current?.scrollIntoView({ block: 'nearest' }); };
 
@@ -118,10 +80,10 @@ const TaskModal: React.FC<Props> = ({ storeId = '', people, stores, task, onClos
       onClose={onClose}
       title={task ? t('form.editTitle') : stores ? t('owner.send') : t('newTask')}
       phoneFullScreen
-      footer={<div ref={buttonsRef} style={{ display: 'flex', justifyContent: 'flex-end', gap: 'inherit', marginBottom: clear.foot }}>
+      footer={<>
         <Button type="button" variant="secondary" onClick={onClose}>{t('cancel')}</Button>
         <Button type="button" variant="primary" disabled={busy} onClick={save}>{stores ? t('owner.sendGo') : t('save')}</Button>
-      </div>}
+      </>}
     >
       {stores && <div ref={storesRef}><StorePicker label={t('owner.sendTo')} stores={stores} value={to} onChange={setTo} /></div>}
       <FormGroup ref={titleRef}>
@@ -186,8 +148,7 @@ const TaskModal: React.FC<Props> = ({ storeId = '', people, stores, task, onClos
       )}
       <PosAlertCheck priority={priority} checked={pos} onChange={setPos} />
       <Hint>{t('form.posOnly')} {t('form.posFrom')}</Hint>
-      {error && <StickyWarning role="alert" data-pos={onScreenKeyboard ? '1' : undefined} style={clear.note ? { bottom: clear.note } : undefined}>{error}</StickyWarning>}
-      {error && clear.note > 0 ? <div style={{ height: clear.note }} /> : onScreenKeyboard && <PosPhoneRoom />}
+      {error && <StickyWarning role="alert">{error}</StickyWarning>}
     </Modal>
   );
 };

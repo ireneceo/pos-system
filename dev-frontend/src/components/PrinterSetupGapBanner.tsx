@@ -51,6 +51,9 @@ const contentLeft = (): number => {
     return Math.round(right) + 16;
   } catch { return 16; }
 };
+// 2026-12-27 (Irene «고쳐 줘»): 창·서랍(1000~ · POS 업무 서랍 901)보다 아래, 화면 내용보다 위 — 예전 100010 은 열린 창의 «Cancel» 을 덮었다.
+// 앱 설치·새 버전 안내(PwaInstallBanner·NativeAppUpdateBanner)와 같은 층. 창이 닫히면 그대로 다시 보인다.
+const Z_NOTICE = 900;
 const COMPACT_MAX = 1024; // 이 폭 이하(폰·태블릿)는 한 줄 알약으로 접어 둔다(Fable 설계 B1)
 
 const readDismissed = (): { sig: string; until: number } | null => {
@@ -150,7 +153,7 @@ const PrinterSetupGapBanner: React.FC = () => {
         onClick={() => setOpen(true)}
         aria-expanded={false}
         style={{
-          position: 'fixed', left: leftPx, bottom: bottomPx, zIndex: 100010,
+          position: 'fixed', left: leftPx, bottom: bottomPx, zIndex: Z_NOTICE,
           maxWidth: 260, height: 40, boxSizing: 'border-box', display: 'inline-flex', alignItems: 'center', gap: 6,
           background: '#FFFBEB', color: '#92400E', border: '1px solid #FCD34D', borderRadius: 20,
           padding: '0 14px', boxShadow: '0 4px 14px rgba(0,0,0,0.16)', fontSize: 13, fontWeight: 700, cursor: 'pointer',
@@ -172,7 +175,7 @@ const PrinterSetupGapBanner: React.FC = () => {
       role="alert"
       data-testid="printer-gap-banner"
       style={{
-        position: 'fixed', left: vw <= COMPACT_MAX ? leftPx : left, bottom: bottomPx, zIndex: 100010,
+        position: 'fixed', left: vw <= COMPACT_MAX ? leftPx : left, bottom: bottomPx, zIndex: Z_NOTICE,
         width: `calc(100vw - ${(vw <= COMPACT_MAX ? leftPx : left) + 16}px)`, maxWidth: 440, boxSizing: 'border-box',
         background: '#FFFBEB', color: '#92400E', border: '1px solid #FDE68A', borderRadius: 10,
         padding: '12px 14px', boxShadow: '0 6px 20px rgba(0,0,0,0.18)', fontSize: 14,

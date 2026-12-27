@@ -2,7 +2,9 @@
 
 > **옛 완료 기록(2026-10-31 이전):** [docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md](docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md) — 정리 점검 amxwo1g419f-15 (2026-12-21) 로 옮김. 새 기록은 이 파일에 계속 쓴다.
 
-> **최종 업데이트:** 2026-12-27 — [Claude Code] /개발완료(작업방 22e8d9b3): GHL 카드 단말기 인증 시험 화면(데모 매장 전용)·시험표 엑셀 자동 채우기 (`docs/CARD_TERMINAL_ECR_DESIGN.md` §4-4 · Fable 설계·검증 · 개발서버만)
+> **최종 업데이트:** 2026-12-27 — [Claude Code] /개발완료(작업방 f31c0ca1): «No printer» 안내가 열린 창의 단추를 가리던 것 — 안내를 모든 창·서랍 뒤로 (개발서버만)
+>
+> **이전:** 2026-12-27 — [Claude Code] /개발완료(작업방 22e8d9b3): GHL 카드 단말기 인증 시험 화면(데모 매장 전용)·시험표 엑셀 자동 채우기 (`docs/CARD_TERMINAL_ECR_DESIGN.md` §4-4 · Fable 설계·검증 · 개발서버만)
 >
 > **이전:** 2026-12-27 — [Claude Code] /개발완료(작업방 f8f43780): 비회원 번호 로그인 뒤 모바일 예약·주문에 이름 칸 (개발서버만)
 >
