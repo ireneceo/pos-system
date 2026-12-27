@@ -1,5 +1,13 @@
 ## 현재 작업 상태
 
+### ✅ 완료(개발서버): 오너 공급업체 «Manage suppliers for» 칸의 뜻 없는 «0» (작업방 71aab891 · 2026-12-27) [Claude Code]
+- 원인: `components/Common/SearchableSelect.tsx` 가 고른 값이 숫자 0(공유 = OWNER_SUPPLIER_COMMON)이면 0 을 글자로 찍음 → `!!value`. 값 0 이면 지우기(×) 단추도 없음(전과 같음)
+- 이 부품을 쓰는 화면·같은 모양의 다른 줄을 봄: 0 을 넘기는 고정 선택지는 이 화면뿐 · 다른 부품의 비슷한 줄은 글자 값이라 0 이 안 찍힘
+- 확인(컴퓨터·휴대폰 흉내 — 사파리 아님): 공유 → 매장 → 공유(목록 · × 둘 다) → 새로고침에 0 없음 · 고치기 전 화면에서 같은 검사가 0 을 잡음 · verify-all --full 26/26
+- Fable 안 씀 — 표시만 고친 단순 버그. 훅이 잡은 민감 변경은 다른 방 미커밋
+- /개발완료: 이 방 것만 커밋(다른 방의 끝나지 않은 일 200여 줄은 그대로 둠)
+- 운영 반영: 다음 배포 때
+
 ### ✅ 완료(개발서버): 브랜드 상품 긴 이름 — 남은 글자 수 · 저장 단추 위 안내 · 400 (작업방 d175b466 · 2026-12-27) [Claude Code]
 - 제한 = DB 칸(개발·운영 모두 255자 · SKU 100자). 서버 `utils/fieldLimits.js` 가 모델에서 숫자를 읽어 400 `FIELD_TOO_LONG` · 화면 공용 부품 `components/UI/FormSaveError.tsx`(CharsLeft · FormSaveError · fieldTooLongText, 글 `common:fieldLimit.*` 4언어)
 - **다음 일 «직원 추가 창 안내 개선»(대기열 my5cewh4)은 이 두 파일을 그대로 쓸 것** — 이름 칸은 users.full_name 255자, DB 오류 원문 막기는 `tooLongFromDbError`

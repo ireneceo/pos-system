@@ -280,7 +280,8 @@ const SearchableSelect: React.FC<SearchableSelectProps> = ({
           placeholder={placeholder}
           disabled={disabled}
         />
-        {allowClear && value && !disabled && (
+        {/* 값 0 은 «공유» 같은 기본 선택 — !! 없으면 글자 0 이 찍히고, 지우기 단추도 내지 않는다 */}
+        {allowClear && !!value && !disabled && (
           <ClearButton onClick={handleClear} type="button">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <path d="M18 6L6 18M6 6l12 12" />
