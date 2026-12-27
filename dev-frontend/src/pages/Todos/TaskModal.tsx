@@ -164,7 +164,7 @@ const TaskModal: React.FC<Props> = ({ storeId = '', people, stores, task, onClos
       <FormRow>
         <FormGroup>
           <FormLabel>{t('form.dueDate')}</FormLabel>
-          <DateField value={date} onChange={setDate} />
+          <DateField value={date} onChange={setDate} dropdownPortal="fit" />
         </FormGroup>
         <FormGroup>
           <FormLabel htmlFor="task-time">{t('form.dueTime')}</FormLabel>

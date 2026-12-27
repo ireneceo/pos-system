@@ -329,3 +329,31 @@ for (const [lng, width, height] of [['ms', 390, 844], ['en', 360, 740], ['ms', 3
     expect(errors).toEqual([]);
   });
 }
+
+// Due date 달력이 창 아래쪽에 잘려 날짜가 하나도 안 보이던 것(2026-12-27 AI 테스트) — 휠을 굴리지 않고 모든 날짜·Today·‹ › 가 바로 눌리는가
+for (const [where, width, height] of [['store', 1024, 768], ['store', 1280, 800], ['store', 1366, 768], ['store', 1440, 900], ['store', 1920, 1080], ['store', 390, 844], ['store', 768, 1024], ['pos', 1024, 768], ['pos', 1280, 800], ['pos', 1920, 1080], ['pos', 390, 844]]) {
+  test(`업무 창 Due date 달력이 다 보이고 눌림 — ${where} ${width}x${height}`, async ({ page }) => {
+    test.setTimeout(90000);
+    const w = words('en'); const at = `${where}-${width}x${height}`;
+    await page.setViewportSize({ width, height });
+    const errors = await login(page, who.ra, 'Restaurant Admin');
+    await openForm(page, where, w);
+    await page.locator('label', { hasText: w.form.dueDate }).locator('..').locator('button').first().click();
+    const next = page.getByRole('button', { name: 'Next month' }); await expect(next).toBeVisible(); await page.waitForTimeout(300);
+    const hits = () => next.evaluate((n) => {
+      const panel = n.parentElement.parentElement; const b = panel.getBoundingClientRect();
+      const can = (e) => { const r = e.getBoundingClientRect(); const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!h && (h === e || e.contains(h)); };
+      const days = [...panel.querySelectorAll('div')].filter((e) => !e.children.length && /^\d{1,2}$/.test(e.textContent.trim()));
+      return { days: days.length, blocked: days.filter((e) => !can(e)).map((e) => e.textContent), buttons: [...panel.querySelectorAll('button')].every(can), inside: b.top >= 0 && b.left >= 0 && b.right <= window.innerWidth && b.bottom <= window.innerHeight, navY: Math.round(n.getBoundingClientRect().top) };
+    });
+    const first = await hits(); await shot(page, `due-${at}`);
+    for (let i = 0; i < 6; i++) {   // 다섯 줄·여섯 줄인 달 모두
+      const r = await hits(); expect(r, `${at} +${i}달 ${JSON.stringify(r)}`).toMatchObject({ blocked: [], buttons: true, inside: true }); expect(r.days).toBeGreaterThanOrEqual(28);
+      if (width > 480) expect(r.navY, '달을 넘겨도 단추가 제자리').toBe(first.navY);
+      await next.click(); await page.waitForTimeout(80);
+    }
+    await next.locator('../..').getByRole('button', { name: 'Today', exact: true }).click(); await expect(next).toHaveCount(0);
+    await expect(page.locator('#task-time')).toBeEnabled();   // 날짜가 들어갔다
+    expect(errors).toEqual([]);
+  });
+}

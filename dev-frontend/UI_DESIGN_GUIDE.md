@@ -562,6 +562,7 @@ import DateRangeField from '../../components/Common/DateRangeField';
 - 날짜 표시 포맷 자동 적용 (`Apr 17, 2026` 형식)
 - Clear(×) 버튼 자동 제공
 - Today 단축 버튼 포함 (DateField)
+- 창(Modal) 안에서 쓸 때는 `dropdownPortal="fit"` — 창 아래에 잘리지 않고, 자리가 없으면 위로 펼침 (폰은 아래에서 올라오는 모양 그대로)
 
 ### 6.4 금액/퍼센트 입력 (Contract 등)
 

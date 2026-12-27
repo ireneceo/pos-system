@@ -8,7 +8,7 @@
  *   <DateField value={form.signing_date} onChange={(v) => updateField('signing_date', v)} />
  *   <DateField value={dueDate} onChange={setDueDate} disabled placeholder="Select date" />
  */
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
 import ReactDOM from 'react-dom';
 import styled from 'styled-components';
 import { getRestaurantTimezone } from '../../utils/timezone';
@@ -28,9 +28,13 @@ interface DateFieldProps {
   required?: boolean;
   // 2026-06-28 (Irene): 모달(overflow 잘림 + footer 가림) 안에서 쓸 때 캘린더를 body 로 portal
   // → footer 뒤로 깔리거나 잘리지 않음. 기본 false(기존 동작 그대로, 다른 사용처 무영향).
-  dropdownPortal?: boolean;
+  // 'fit'(2026-12-27): 거기에 더해 화면 안에 다 들어가게 — 아래에 자리가 없으면 위로 펼치고, 떠 있는 알림보다 위에 그린다.
+  // 폰(≤480px)은 아래에서 올라오는 모양 그대로. true 를 쓰던 화면은 자리·모양이 바뀌지 않는다.
+  dropdownPortal?: boolean | 'fit';
 }
 
+const SHEET_MAX = 480;      // PickerPanel 이 아래에서 올라오는 폭 — 아래 @media 와 같은 값
+const FIT_Z = 100020;       // «프린터 미지정» 알림(PrinterSetupGapBanner 100010) 위
 
 const formatDate = (d: Date): string =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -90,11 +94,12 @@ const DateField: React.FC<DateFieldProps> = ({
   const [viewYear, setViewYear] = useState(initial.getFullYear());
   const wrapperRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const fit = dropdownPortal === 'fit';
   const [portalCoords, setPortalCoords] = useState<{ top: number; left: number } | null>(null);
 
   // portal 모드: 입력칸 위치 기준으로 캘린더 fixed 좌표 계산(열 때 + 스크롤/리사이즈 시 갱신).
   useEffect(() => {
-    if (!dropdownPortal || !isOpen) return;
+    if (!dropdownPortal || fit || !isOpen) return;
     const compute = () => {
       const r = wrapperRef.current?.getBoundingClientRect();
       if (r) setPortalCoords({ top: r.bottom + 6, left: r.left });
@@ -106,7 +111,34 @@ const DateField: React.FC<DateFieldProps> = ({
       window.removeEventListener('scroll', compute, true);
       window.removeEventListener('resize', compute);
     };
-  }, [dropdownPortal, isOpen]);
+  }, [dropdownPortal, fit, isOpen]);
+
+  // 'fit': 달력 크기를 재서 아래 → 위 → 화면 안으로 당기기 순으로 놓는다(그리기 전에 재서 깜빡이지 않음).
+  useLayoutEffect(() => {
+    if (!fit || !isOpen) return;
+    const compute = () => {
+      const r = wrapperRef.current?.getBoundingClientRect();
+      const panel = panelRef.current;
+      if (!r || !panel) return;
+      if (window.innerWidth <= SHEET_MAX) { setPortalCoords(null); return; }
+      const h = panel.offsetHeight;
+      const lowest = window.innerHeight - h - 8;
+      let top = r.bottom + 6;
+      if (top > lowest) top = r.top - 6 - h >= 8 ? r.top - 6 - h : Math.max(8, lowest);
+      setPortalCoords({ top, left: Math.max(8, Math.min(r.left, window.innerWidth - panel.offsetWidth - 8)) });
+    };
+    compute();
+    // 여섯 줄로 채운 뒤의 높이로 다시 잰다 · 화면 크기가 바뀌어도 같음
+    const ro = new ResizeObserver(compute);
+    if (panelRef.current) ro.observe(panelRef.current);
+    window.addEventListener('scroll', compute, true);
+    window.addEventListener('resize', compute);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('scroll', compute, true);
+      window.removeEventListener('resize', compute);
+    };
+  }, [fit, isOpen]);
 
   const selected = parseDate(value || '');
   const minDate = parseDate(min || '');
@@ -170,6 +202,8 @@ const DateField: React.FC<DateFieldProps> = ({
 
     for (let i = 0; i < firstDay; i++) days.push(null);
     for (let d = 1; d <= daysInMonth; d++) days.push(new Date(viewYear, viewMonth, d));
+    // 위로 펼친 달력은 달마다 줄 수가 다르면 ‹ › 단추가 움직인다 — 늘 여섯 줄로
+    if (fit && window.innerWidth > SHEET_MAX) while (days.length < 42) days.push(null);
 
     return (
       <MonthContainer>
@@ -232,8 +266,8 @@ const DateField: React.FC<DateFieldProps> = ({
           <PickerPanel
             ref={panelRef}
             style={dropdownPortal && portalCoords
-              ? { position: 'fixed', top: portalCoords.top, left: portalCoords.left, zIndex: 3000 }
-              : undefined}
+              ? { position: 'fixed', top: portalCoords.top, left: portalCoords.left, zIndex: fit ? FIT_Z : 3000, ...(fit ? { maxHeight: 'calc(100vh - 16px)', overflowY: 'auto' as const } : {}) }
+              : fit ? { zIndex: FIT_Z } : undefined}
           >
             <CalendarHeader>
               <NavButton onClick={handlePrevMonth} type="button" aria-label="Previous month">
