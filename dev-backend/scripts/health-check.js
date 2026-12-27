@@ -19165,8 +19165,8 @@ function defineAttendanceTests() {
       const keptOk = kept && kept.late_minutes === rec.late_minutes && kept.scheduled_start_at === rec.scheduled_start_at && (expect > 0 ? kept.late_reason_code === 'traffic' : true);
       const lateOnly = await request('GET', `${P}/records?user_id=${a}&late=1`, null, auth(m));
       const lateFilterOk = expect > 0 ? (lateOnly.body?.data?.records || []).length === 1 : (lateOnly.body?.data?.records || []).length === 0;
-      // 고치기: 출근을 근무 시작 1분 전으로 → 0
-      const fixedIn = new Date(new Date(rec.scheduled_start_at).getTime() - 60000).toISOString();
+      // 고치기: 출근을 근무 시작 1분 전으로 → 0 (매장 0시~0시 30분엔 시작이 0:00 이라 1분 전이 어제가 됨 — 오늘 목록에서 빠지므로 정각으로 · 2026-12-27)
+      const fixedIn = new Date(new Date(rec.scheduled_start_at).getTime() - (startMin > 0 ? 60000 : 0)).toISOString();
       const patch = await request('PATCH', `${P}/records/${rec.id}`, { clock_in_at: fixedIn, reason: '[확인용] hc' }, auth(m));
       const patchOk = patch.status === 200 && patch.body?.data?.late_minutes === 0;
       await request('POST', `${P}/clock`, { action: 'out' }, auth(a));
