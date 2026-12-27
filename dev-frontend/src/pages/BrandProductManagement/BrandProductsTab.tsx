@@ -11,6 +11,7 @@ import { ThemedButton } from '../../components/Theme/ThemedButton';
 import { FilterBar, SearchInput, FilterSelect } from '../../components/Common/FilterComponents';
 import SortDropdown, { SortKey, sortItems } from '../../components/Common/SortDropdown';
 import { Modal, ModalButton, FormGroup as UIFormGroup, FormLabel, FormInput, FormSelect, FormTextArea, FormRow } from '../../components/UI/Modal';
+import FormSaveError, { CharsLeft, charLength, fieldTooLongText } from '../../components/UI/FormSaveError';
 import ImageUploadDropzone from '../../components/Common/ImageUploadDropzone';
 import ConfirmModal from '../../components/ConfirmModal';
 import SimilarNameDialog, { SimilarCandidate, candidatesFrom409 } from '../../components/UI/SimilarNameDialog';
@@ -29,6 +30,10 @@ import OverflowMenu from '../../components/UI/OverflowMenu';
 import FilterSheetButton from '../../components/UI/FilterSheetButton';
 
 import { getAuthToken } from '../../utils/auth';
+
+// DB 칸 길이(brand_products.name·sku) — 서버도 같은 수로 막는다(utils/fieldLimits.js, 400 FIELD_TOO_LONG)
+const NAME_MAX = 255;
+const SKU_MAX = 100;
 
 // 상품 종류 — 재고 상품 / 주문제작 / 서비스·기타 (2026-09-13 · models/BrandProduct.js ENUM 과 같은 값)
 type ProductKind = 'stock' | 'made_to_order' | 'service';
@@ -890,16 +895,24 @@ const BrandProductsTab: React.FC<BrandProductsTabProps> = ({
     await submitProduct(false);
   };
 
+  const fieldLabel = (k: 'name' | 'sku') => (k === 'name'
+    ? t('products.nameLabel', 'Product name') : t('products.skuLabel', 'SKU')) as string;
+
   // linkStockItemId: 비슷한 이름 창에서 «이 재고아이템을 그대로 팔기»를 고른 경우 — 그 재고아이템을 연결해 등록한다(TRADE_STRUCTURE §2-1)
   const submitProduct = async (force: boolean, linkStockItemId?: number) => {
     setFormError(null);
 
     if (!formData.name.trim()) {
-      setFormError('Product name is required');
+      setFormError(t('products.nameRequired', 'Enter a product name.') as string);
+      return;
+    }
+    const tooLong = ([['name', NAME_MAX], ['sku', SKU_MAX]] as const).find(([k, max]) => charLength(formData[k]) > max);
+    if (tooLong) {
+      setFormError(fieldTooLongText(t, fieldLabel(tooLong[0]), tooLong[1], charLength(formData[tooLong[0]])));
       return;
     }
     if (!formData.unit) {
-      setFormError('Unit is required');
+      setFormError(t('products.unitRequired', 'Choose a unit.') as string);
       return;
     }
 
@@ -1019,12 +1032,17 @@ const BrandProductsTab: React.FC<BrandProductsTabProps> = ({
         setFormError(
           `${data.error.message || 'Already exists.'} — "${ex.name}"${ex.sku ? ` (SKU ${ex.sku})` : ''}`
         );
+      } else if (data?.error?.code === 'FIELD_TOO_LONG') {
+        const { field, max, length } = data.error;
+        setFormError(field === 'name' || field === 'sku'
+          ? fieldTooLongText(t, fieldLabel(field), max, length)
+          : t('common:fieldLimit.generic', 'A field is too long. Please shorten it and save again.') as string);
       } else {
-        setFormError(getErrorMessage(data, 'Failed to save product'));
+        setFormError(getErrorMessage(data, t('products.saveFailed', 'Could not save the product. Please try again.') as string));
       }
     } catch (error) {
       console.error('Failed to save product:', error);
-      setFormError('Failed to save product. Please try again.');
+      setFormError(t('products.saveFailed', 'Could not save the product. Please try again.') as string);
     } finally {
       setIsSubmitting(false);
     }
@@ -1648,7 +1666,11 @@ const BrandProductsTab: React.FC<BrandProductsTabProps> = ({
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                   placeholder="Product name"
                   required
+                  aria-describedby="bp-name-left"
+                  aria-invalid={charLength(formData.name) > NAME_MAX}
+                  style={charLength(formData.name) > NAME_MAX ? { borderColor: '#DC2626' } : undefined}
                 />
+                <CharsLeft id="bp-name-left" value={formData.name} max={NAME_MAX} />
               </UIFormGroup>
 
               <UIFormGroup>
@@ -2238,31 +2260,20 @@ const BrandProductsTab: React.FC<BrandProductsTabProps> = ({
               </CheckboxLabel>
             </UIFormGroup>
 
-            {/* 폰: 긴 폼에서도 저장·취소가 늘 아래에 보이게(2026-11-30 설계 §5-3) */}
+            {/* 폰: 긴 폼에서도 저장·취소가 늘 아래에 보이게(2026-11-30 설계 §5-3) · 저장 실패 안내는 단추 바로 위 */}
             <div style={isPhone
-              ? { display: 'flex', gap: '12px', justifyContent: 'flex-end', marginTop: '24px', position: 'sticky', bottom: -16, background: 'white', padding: '12px 0', borderTop: '1px solid #E5E7EB', zIndex: 1 }
-              : { display: 'flex', gap: '12px', justifyContent: 'flex-end', marginTop: '24px' }}>
-              <ModalButton type="button" onClick={handleCloseModal} disabled={isSubmitting}>
-                Cancel
-              </ModalButton>
-              <ModalButton type="submit" variant="primary" disabled={isSubmitting}>
-                {isSubmitting ? 'Saving...' : (editingProduct ? 'Update' : 'Create')}
-              </ModalButton>
-            </div>
-
-            {formError && (
-              <div style={{
-                marginTop: '16px',
-                padding: '12px 16px',
-                background: '#FEF2F2',
-                border: '1px solid #FCA5A5',
-                borderRadius: '8px',
-                color: '#DC2626',
-                fontSize: '14px'
-              }}>
-                {formError}
+              ? { marginTop: '24px', position: 'sticky', bottom: -16, background: 'white', padding: '12px 0', borderTop: '1px solid #E5E7EB', zIndex: 1 }
+              : { marginTop: '24px' }}>
+              <FormSaveError message={formError} />
+              <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end' }}>
+                <ModalButton type="button" onClick={handleCloseModal} disabled={isSubmitting}>
+                  Cancel
+                </ModalButton>
+                <ModalButton type="submit" variant="primary" disabled={isSubmitting}>
+                  {isSubmitting ? 'Saving...' : (editingProduct ? 'Update' : 'Create')}
+                </ModalButton>
               </div>
-            )}
+            </div>
           </form>
         </Modal>
       )}

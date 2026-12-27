@@ -1,5 +1,13 @@
 ## 현재 작업 상태
 
+### ✅ 완료(개발서버): 브랜드 상품 긴 이름 — 남은 글자 수 · 저장 단추 위 안내 · 400 (작업방 d175b466 · 2026-12-27) [Claude Code]
+- 제한 = DB 칸(개발·운영 모두 255자 · SKU 100자). 서버 `utils/fieldLimits.js` 가 모델에서 숫자를 읽어 400 `FIELD_TOO_LONG` · 화면 공용 부품 `components/UI/FormSaveError.tsx`(CharsLeft · FormSaveError · fieldTooLongText, 글 `common:fieldLimit.*` 4언어)
+- **다음 일 «직원 추가 창 안내 개선»(대기열 my5cewh4)은 이 두 파일을 그대로 쓸 것** — 이름 칸은 users.full_name 255자, DB 오류 원문 막기는 `tooLongFromDbError`
+- 같이 막은 것: 재고아이템·재료 이름 칸은 100자라 101~255자 상품이면 재고아이템 만들기 500 · 규격/원가 따라가기가 조용히 멈춤 → 복사되는 이름만 100자로 자름(`stockItemMirror`·`restaurantCatalogLink`·stock-item 라우트) · 상품 «복사» 의 « (Copy)» 자리
+- 확인: 데스크탑·휴대폰 흉내(사파리 아님) 334·256자 막힘, 255자 저장, 규격 60→70→60 에 재료·연결·발주 84712 따라감, 원래 값 복원 · API POST/PUT 256자 400
+- Fable 안 씀 — 돈·권한·DB 구조 무접촉, 정해진 수정
+- 운영 반영: 다음 배포 때
+
 ### ✅ 완료(개발서버): 업무 창 알림 겹침 · 발주 수량칸 잘림 (작업방 a04c1d4a · 2026-12-27) [Claude Code]
 - 업무 창: `TaskModal` 이 «프린터 미지정» 알림 자리를 재서 안내·폰 단추 줄이 위로 비킴. 알림·인쇄 파일은 안 바꿈
 - 수량 칸: `NewPurchaseOrderPage` QtyWrap 폭 = 64px + 단위 자리(전에는 70px 고정). 폰은 그대로. 이 파일의 다른 방 미커밋(매장 메뉴 줄 버리기 등)은 커밋에 넣지 않음

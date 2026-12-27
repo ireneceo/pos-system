@@ -7,6 +7,12 @@
   "storeBadge.cashlessHint": "Kedai ini tidak menerima pembayaran tunai",
   "storeBadge.cashlessNoticeTitle": "Kedai tanpa tunai — tunai tidak diterima",
   "storeBadge.cashlessNoticeSub": "Sila bayar dengan kad atau e-dompet sahaja.",
+  "fieldLimit": {
+    "left": "Baki {{n}} aksara",
+    "over": "Lebih {{n}} aksara",
+    "tooLong": "{{label}} terlalu panjang. Kurangkan {{over}} aksara (had {{max}}).",
+    "generic": "Ada ruangan yang terlalu panjang. Pendekkan dan simpan semula."
+  },
   "backToDashboard": "Kembali ke Papan Pemuka",
   "visitHomepage": "Lawat laman utama PurpleHere",
   "backToKiosk": "Kembali ke kiosk",

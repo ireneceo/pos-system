@@ -37,6 +37,11 @@ const { Op } = require('sequelize');
  *   ⛔ **0 은 "공짜"가 아니라 "아직 안 정함"** 이다 — 아이템 원가가 0 이면 전파하지 않는다.
  *     안 그러면 출처가 없어 못 채운 아이템이 거울의 살아 있는 원가를 지운다.
  */
+// 재료 이름 칸(100자)은 상품 이름(255자)보다 짧다 — 자르지 않으면 긴 이름 하나 때문에 규격·원가까지 안 따라간다(2026-12-27).
+const mirrorName = (name) => {
+  const { cutChars, maxLengthOf } = require('../utils/fieldLimits');
+  return cutChars(name, maxLengthOf(require('../models').Ingredient, 'name'));
+};
 const MIRRORED_FIELDS = ['name', 'unit', 'base_quantity', 'package_unit', 'package_quantity', 'is_active', 'unit_cost'];
 
 /**
@@ -58,7 +63,7 @@ async function syncMirrors(stockItem, { transaction, sourceKey = 'source_product
     if (stockItem[f] === undefined || stockItem[f] === null) continue;
     // 0 은 미정 — 위 주석 참조. 0 을 옮기면 거울의 살아 있는 원가를 지운다.
     if (f === 'unit_cost' && !(parseFloat(stockItem[f]) > 0)) continue;
-    base[f] = stockItem[f];
+    base[f] = f === 'name' ? mirrorName(stockItem[f]) : stockItem[f];
   }
   if (!Object.keys(base).length) return { updated: 0 };
 
@@ -238,7 +243,7 @@ async function shareProductToBrand(brandProduct, brandId, { transaction } = {}) 
       owner_type: 'brand', brand_id: brandId, restaurant_id: null,
       source_brand_product_id: brandProduct.id,
       // 재료 단위는 정해진 목록(ENUM)만 받는다 — 상품의 «hour»·«tray» 같은 값은 매장 담기와 같은 규칙으로 맞춘다(catalogLink.normalizeUnit)
-      name: brandProduct.name, unit: require('../utils/catalogLink').normalizeUnit(brandProduct.unit || 'pack'),
+      name: mirrorName(brandProduct.name), unit: require('../utils/catalogLink').normalizeUnit(brandProduct.unit || 'pack'),
       base_quantity: brandProduct.base_quantity || 1,
       // 기준단위(포장)도 상품 규격대로 (2026-10-15 Fable D4 — 같은 정규화 catalogLink.stockFieldsFromSellerProduct)
       package_unit: require('../utils/catalogLink').stockFieldsFromSellerProduct(brandProduct,

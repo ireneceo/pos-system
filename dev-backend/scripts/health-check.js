@@ -13353,6 +13353,30 @@ function defineInventoryTests({ demoRestId, demoRaToken, demoBgUserId, demoBgTok
     finally { await cleanupMenuProbe(probeName); }
   });
 
+  // 2026-12-27: 334자 이름이 500 «Failed to update product» 로만 끝났다 — 255자는 저장, 256자는 400 + 이유, 행 무변화.
+  test('inventory', '프로덕트 이름 길이 — 255자 저장 · 256자는 만들기·고치기 모두 400 FIELD_TOO_LONG', async () => {
+    const { sequelize } = require('../config/database');
+    if (!demoBgToken || !demoBgUserId) { console.log(c.gray('      (건너뜀: 데모 브랜드 관리자 없음 — 계약 미검증)')); return true; }
+    const auth = { Authorization: `Bearer ${demoBgToken}` };
+    const probeName = PROBE + Date.now();
+    const full = probeName.padEnd(255, 'x');
+    const isLong = (r, field, max) => r.status === 400 && r.body?.error?.code === 'FIELD_TOO_LONG' && r.body.error.field === field && r.body.error.max === max;
+    try {
+      const c0 = await request('POST', '/brand-products', { name: full + 'x', unit: 'ea', unit_price: 1, force: true }, auth);
+      const c1 = await request('POST', '/brand-products', { name: probeName, unit: 'ea', unit_price: 1, force: true }, auth);
+      const pid = c1.body?.data?.id;
+      if (!pid || !isLong(c0, 'name', 255)) return false;
+      const u0 = await request('PUT', `/brand-products/${pid}`, { name: full + 'x', force: true }, auth);
+      const s0 = await request('PUT', `/brand-products/${pid}`, { sku: 'S'.repeat(101) }, auth);
+      const [[row]] = await sequelize.query('SELECT name FROM brand_products WHERE id = ?', { replacements: [pid] });
+      const u1 = await request('PUT', `/brand-products/${pid}`, { name: full, force: true }, auth);
+      const ok = isLong(u0, 'name', 255) && isLong(s0, 'sku', 100) && row.name === probeName && u1.status === 200 && u1.body?.data?.name === full;
+      if (u1.status === 200) await request('PUT', `/brand-products/${pid}`, { name: probeName, force: true }, auth); // 정리 함수가 이름으로 찾는다
+      return ok;
+    } catch { return false; }
+    finally { await cleanupBrandProbe(probeName); }
+  });
+
   test('inventory', '프로덕트 PUT — 남의 재고아이템은 400 + 행 무변화', async () => {
     const { sequelize } = require('../config/database');
     if (!demoBgToken || !demoBgUserId) { console.log(c.gray('      (건너뜀: 데모 브랜드 관리자 없음 — 계약 미검증)')); return true; }

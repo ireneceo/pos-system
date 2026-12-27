@@ -24,6 +24,8 @@ const { requireBGScope, applyBGFilter, assertBGOwnsRow } = require('../middlewar
 const { requireBrandUserModule } = require('../middleware/requireModule');
 const { normalizeImageField } = require('../utils/imageProcessor');
 const { sanitizeString } = require('../middleware/validation');
+const { findTooLong, tooLongFromDbError, maxLengthOf, cutChars } = require('../utils/fieldLimits');
+const FIELD_LABELS = { name: 'Product name', sku: 'SKU' };
 // 상품 창이 연결된 재고아이템의 원가·재고를 보여 주고 고친다 — 목록·상세가 같은 칸을 내려준다
 // (2026-10-22 Fable 설계 D3 · .claude/fable-design-20261021-product-form-cost-stock.md).
 const STOCK_ITEM_ATTRS = ['id', 'name', 'unit', 'base_quantity', 'package_unit', 'package_quantity', 'unit_cost', 'current_stock'];
@@ -914,6 +916,8 @@ router.post('/brand-products', authenticateToken, requireBGScope, async (req, re
     if (!name || !name.trim()) {
       return res.status(400).json({ success: false, error: { message: 'Product name is required', code: 'VALIDATION_ERROR' } });
     }
+    const tooLong = findTooLong(BrandProduct, { name: name.trim(), sku }, FIELD_LABELS);
+    if (tooLong) return res.status(400).json(tooLong);
 
     // Set menu validation
     if (is_set_menu) {
@@ -1124,6 +1128,8 @@ router.post('/brand-products', authenticateToken, requireBGScope, async (req, re
 
     res.status(201).json({ success: true, data: createdProduct });
   } catch (error) {
+    const tooLong = tooLongFromDbError(error);
+    if (tooLong) return res.status(400).json(tooLong);
     console.error('Create brand product error:', error);
     res.status(500).json({ success: false, error: { message: 'Failed to create product', code: 'INTERNAL_ERROR' } });
   }
@@ -1148,6 +1154,9 @@ router.put('/brand-products/:productId', authenticateToken, requireBGScope, asyn
 
     const product = await BrandProduct.findByPk(productId);
     if (!assertBGOwnsRow(product, req, res)) return;
+
+    const tooLong = findTooLong(BrandProduct, { name: typeof name === 'string' ? name.trim() : name, sku }, FIELD_LABELS);
+    if (tooLong) return res.status(400).json(tooLong);
 
     // 이름을 바꿀 때 비슷한 이름 묻기(자기 자신 제외) — 2026-10-11 similar-name-guard
     if (name !== undefined && req.body.force !== true) {
@@ -1334,6 +1343,8 @@ router.put('/brand-products/:productId', authenticateToken, requireBGScope, asyn
 
     res.json({ success: true, data: updatedProduct });
   } catch (error) {
+    const tooLong = tooLongFromDbError(error);
+    if (tooLong) return res.status(400).json(tooLong);
     console.error('Update brand product error:', error);
     res.status(500).json({ success: false, error: { message: 'Failed to update product', code: 'INTERNAL_ERROR' } });
   }
@@ -1411,7 +1422,7 @@ router.post('/brand-products/:productId/copy', authenticateToken, requireBGScope
     const copy = await BrandProduct.create({
       owner_user_id: original.owner_user_id,
       category_id: original.category_id,
-      name: `${original.name} (Copy)`,
+      name: `${cutChars(original.name, maxLengthOf(BrandProduct, 'name') - 7)} (Copy)`, // ' (Copy)' 7자 자리
       description: original.description,
       sku: newSku,
       unit: original.unit,
@@ -1548,7 +1559,8 @@ router.post('/brand-products/:productId/stock-item', authenticateToken, requireB
       const incompatible = unitIncompatible(stockItem, product);
       if (incompatible) { await t.rollback(); return res.status(incompatible.status).json(incompatible.body); }
     } else {
-      const name = sanitizeString(String(body.name || product.name || '')).slice(0, 255);
+      // 재고아이템 이름 칸은 상품보다 짧다(100자) — 넘는 뒤쪽은 자른다(전에는 상품만 저장되고 여기서 500)
+      const name = cutChars(sanitizeString(String(body.name || product.name || '')), maxLengthOf(ProductIngredientModel, 'name'));
       if (!name) {
         await t.rollback();
         return res.status(400).json({ success: false, message: 'name is required' });

@@ -7,6 +7,12 @@
   "storeBadge.cashlessHint": "이 매장은 현금 결제를 받지 않습니다",
   "storeBadge.cashlessNoticeTitle": "캐시리스 매장 — 현금 결제 불가",
   "storeBadge.cashlessNoticeSub": "카드 또는 전자지갑으로만 결제해 주세요.",
+  "fieldLimit": {
+    "left": "{{n}}자 남음",
+    "over": "{{n}}자 넘음",
+    "tooLong": "{{label}}: 너무 깁니다. {{over}}자 줄여 주세요 (최대 {{max}}자).",
+    "generic": "너무 긴 칸이 있습니다. 줄인 뒤 다시 저장해 주세요."
+  },
   "backToDashboard": "대시보드로 돌아가기",
   "visitHomepage": "PurpleHere 홈페이지로",
   "backToKiosk": "키오스크로 돌아가기",

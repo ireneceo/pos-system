@@ -7,6 +7,12 @@
   "storeBadge.cashlessHint": "本店不接受现金支付",
   "storeBadge.cashlessNoticeTitle": "无现金门店 — 不接受现金",
   "storeBadge.cashlessNoticeSub": "请仅使用银行卡或电子钱包付款。",
+  "fieldLimit": {
+    "left": "还可输入 {{n}} 个字",
+    "over": "超出 {{n}} 个字",
+    "tooLong": "{{label}}太长，请减少 {{over}} 个字（最多 {{max}} 个字）。",
+    "generic": "有一栏内容太长，请缩短后再保存。"
+  },
   "backToDashboard": "返回仪表盘",
   "visitHomepage": "前往 PurpleHere 主页",
   "backToKiosk": "返回自助点餐机",

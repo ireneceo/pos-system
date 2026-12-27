@@ -7,6 +7,12 @@
   "storeBadge.cashlessHint": "This store does not accept cash payments",
   "storeBadge.cashlessNoticeTitle": "Cashless store — cash not accepted",
   "storeBadge.cashlessNoticeSub": "Please pay by card or e-wallet only.",
+  "fieldLimit": {
+    "left": "{{n}} characters left",
+    "over": "{{n}} characters over the limit",
+    "tooLong": "{{label}} is too long. Make it {{over}} characters shorter (limit {{max}}).",
+    "generic": "A field is too long. Please shorten it and save again."
+  },
   "backToDashboard": "Back to Dashboard",
   "visitHomepage": "Visit PurpleHere homepage",
   "backToKiosk": "Back to kiosk",
