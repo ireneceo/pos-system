@@ -278,3 +278,54 @@ for (const [lng, width, height] of [['ko', 390, 844], ['en', 360, 740], ['ms', 3
     expect(errors).toEqual([]);
   });
 }
+
+// PC 매장·POS — 펼친 «프린터 미지정» 알림이 안내를 덮던 것(2026-12-27 AI 테스트). 주방 이름이 두 줄이면(4곳 흉내 — 화면 글자만) 알림이 더 높다
+/** 알림이 실제로 떠 있고, 대상과 한 점도 겹치지 않는가 */
+async function apart(page, target, name) {
+  const gap = page.getByTestId('printer-gap-banner'); await expect(gap).toBeVisible();
+  await expect.poll(async () => {
+    const [a, b] = [await gap.boundingBox(), await target.boundingBox()];
+    return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height ? `${name} 겹침 ${JSON.stringify({ a, b })}` : 'ok';
+  }, { timeout: 3000 }).toBe('ok');
+}
+async function openForm(page, where, w) {
+  await page.goto(where === 'pos' ? '/restaurant/38/pos-terminal' : '/restaurant/38/todos?tab=tasks', { waitUntil: 'domcontentloaded' });
+  if (where === 'pos') {
+    await page.getByTestId('pos-task-button').or(page.getByTestId('pos-task-strip').getByRole('button').first()).first().click({ timeout: 40000 });
+    await page.getByTestId('pos-task-drawer').getByRole('button', { name: w.newTask }).click();
+  } else await page.getByRole('button', { name: w.newTask }).first().click({ timeout: 40000 });
+  await expect(page.getByTestId('printer-gap-banner')).toBeVisible({ timeout: 20000 });   // 알림이 없으면 이 검사는 뜻이 없다
+}
+for (const where of ['store', 'pos']) for (const [lng, width, height] of [['en', 1280, 800], ['ms', 1280, 800], ['ko', 1280, 800], ['ms', 1920, 1080]]) for (const names of [2, 4]) {
+  test(`PC ${where} 업무 창 — 안내와 «프린터 미지정» 알림이 안 겹침 — ${lng} ${width}px 주방 ${names}곳`, async ({ page }) => {
+    test.setTimeout(90000);
+    const w = words(lng); const at = `${where}-${lng}-${width}-${names}`;
+    await page.setViewportSize({ width, height });
+    const errors = await login(page, who.ra, 'Restaurant Admin', lng);
+    await openForm(page, where, w);
+    if (names === 4) {
+      const [before, after] = await page.getByTestId('printer-gap-banner').evaluate((el) => { const h = el.offsetHeight; el.firstElementChild.append(', Noodle Station, Dessert Station'); return [h, el.offsetHeight]; });
+      expect(after, '두 줄이 됨').toBeGreaterThan(before);
+    }
+    const save = page.getByRole('button', { name: w.save, exact: true });
+    await save.click(); let note = page.getByText(w.form.needTitle, { exact: true }); await apart(page, note, `gap-top-${at}`); await seen(page, w.form.needTitle, `gap-top-${at}`);
+    await page.locator('#task-who').selectOption('each'); await page.locator('#task-title').fill(`${MARK} refused`); await refuse(page); await save.click();
+    note = page.getByText('Refused by the check', { exact: true }); await expect(note).toBeVisible(); await toEnd(page);
+    await apart(page, note, `gap-end-${at}`); await seen(page, 'Refused by the check', `gap-end-${at}`); await toEnd(page);
+    await apart(page, save, `gap-save-${at}`); await apart(page, page.getByRole('button', { name: w.cancel, exact: true }), `gap-cancel-${at}`);
+    expect(errors).toEqual([]);
+  });
+}
+for (const [lng, width, height] of [['ms', 390, 844], ['en', 360, 740], ['ms', 320, 640]]) {
+  test(`폰 매장 업무 창 — 알림 알약이 취소·안내를 안 덮음 — ${lng} ${width}px`, async ({ page }) => {
+    test.setTimeout(90000);
+    const w = words(lng); const at = `${lng}-${width}`;
+    await page.setViewportSize({ width, height });
+    const errors = await login(page, who.ra, 'Restaurant Admin', lng);
+    await openForm(page, 'store', w);
+    const save = page.getByRole('button', { name: w.save, exact: true });
+    await save.click(); await apart(page, page.getByText(w.form.needTitle, { exact: true }), `pill-note-${at}`); await seen(page, w.form.needTitle, `pill-${at}`);
+    await apart(page, page.getByRole('button', { name: w.cancel, exact: true }), `pill-cancel-${at}`); await apart(page, save, `pill-save-${at}`);
+    expect(errors).toEqual([]);
+  });
+}
