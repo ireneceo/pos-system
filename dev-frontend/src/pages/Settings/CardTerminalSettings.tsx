@@ -10,6 +10,7 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router-dom';
 import { FormInput, FormSelect, ModalButton as Button } from '../../components/UI/Modal';
 import { getEcrBridge, ecrExchange, ecrDiscoverAndReport, ecrErrorBody } from '../../utils/nativeEcr';
 import { getAuthToken } from '../../utils/auth';
@@ -29,6 +30,17 @@ const title: React.CSSProperties = { fontSize: '14px', fontWeight: 600, color: '
 
 const CardTerminalSettings: React.FC<Props> = ({ value, restaurantId, onChange, toggle }) => {
   const { t } = useTranslation('settings');
+  const { t: tUat, ready: uatReady } = useTranslation('terminalUat');
+  const navigate = useNavigate();
+  // GHL 인증 시험 화면 링크 — 서버가 허락한 매장(데모 + 관리자)에서만 보인다
+  const [uatAllowed, setUatAllowed] = useState(false);
+  useEffect(() => {
+    if (!value?.enabled || !restaurantId) { setUatAllowed(false); return; }
+    let alive = true;
+    fetch(`/api/terminal/config?restaurant_id=${restaurantId}`, { headers: { Authorization: `Bearer ${getAuthToken()}` } })
+      .then((r) => r.json()).then((j) => { if (alive) setUatAllowed(j?.data?.uat === true); }).catch(() => { /* 링크만 안 보인다 */ });
+    return () => { alive = false; };
+  }, [value?.enabled, restaurantId]);
   const v: CardTerminalValue = { enabled: false, provider: 'ghl_ecr', host: '', port: 33898, transport: 'http-hex', ...(value || {}) };
   const set = (patch: Partial<CardTerminalValue>, saveNow: boolean) => onChange({ ...v, ...patch }, saveNow);
   const [testing, setTesting] = useState(false);
@@ -234,6 +246,11 @@ const CardTerminalSettings: React.FC<Props> = ({ value, restaurantId, onChange, 
               </FormSelect>
             </div>
           </div>
+          {uatAllowed && uatReady && (
+            <div style={{ marginTop: '12px' }}>
+              <Button variant="secondary" onClick={() => navigate(`/restaurant/${restaurantId}/terminal-uat`)}>{tUat('link')}</Button>
+            </div>
+          )}
         </details>
       )}
     </div>

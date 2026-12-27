@@ -32,6 +32,10 @@ router.use((req, res, next) => {
   return authenticateToken(req, res, () => requirePaymentAccess(req, res, next));
 });
 
+// GHL 인증 시험(데모 매장만) — 위 로그인·결제 권한 문을 지난 뒤에만 닿는다. 키오스크는 허용 목록에 없어 위에서 403.
+const uat = require('../services/terminalUat');
+router.use('/uat', require('./terminal-uat'));
+
 const send = (res, e, where) => {
   if (e && e.status) return res.status(e.status).json({ success: false, code: e.code, message: e.message, ...(e.extra ? { data: e.extra } : {}) });
   console.error(`terminal-payments ${where} error:`, e);
@@ -68,7 +72,8 @@ router.get('/config', async (req, res) => {
     const r = await restaurantFrom(req, req.query.restaurant_id);
     if (!r.rid) return res.status(r.status).json({ success: false, message: r.message });
     const cfg = await svc.terminalConfig(r.rid, req.kioskDevice || null);
-    res.json({ success: true, data: { enabled: cfg.enabled, provider: cfg.provider, transport: cfg.transport, duitnow: cfg.duitnow } });
+    res.json({ success: true, data: { enabled: cfg.enabled, provider: cfg.provider, transport: cfg.transport, duitnow: cfg.duitnow,
+      uat: !req.kioskDevice && await uat.isAllowed(req.user, r.rid, cfg) } });
   } catch (e) { send(res, e, 'GET /config'); }
 });
 

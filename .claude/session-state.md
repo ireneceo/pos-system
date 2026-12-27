@@ -1,5 +1,15 @@
 ## 현재 작업 상태
 
+### ✅ 완료(개발서버): GHL 카드 단말기 인증 시험(UAT) 도구 (작업방 22e8d9b3 · 2026-12-27) [Claude Code]
+- 데모 매장 전용 시험 화면 `/restaurant/:id/terminal-uat`(진입 설정 › 결제 › 카드 단말기 «고급») + `/api/terminal/uat/*` — GHL 시험표 22케이스를 번호와 함께 남김. 계산대 결제 화면은 그대로. 상세 `docs/CARD_TERMINAL_ECR_DESIGN.md` §4-4
+- 엑셀 채우기: `node scripts/ghl-uat-export.js --template /home/irene/ghl-uat/NDPSTestScript_ECR_integration_230226.xlsx --restaurant 13 --from <시험 날짜>` → 같은 폴더 `*_filled.xlsx`(운영은 읽기만)
+- Fable 설계 1 + 검증 1(조건부 통과 · `.claude/fable-verdict-20261227-ghl-uat-gate.md`) → 조건 4가지 반영: 거절된 응답 원본 남김 · A5·승인번호 매입 예비 단추 · 실수 승인 취소 단추 · 정산 금액 대조 면제
+- 확인: check-terminal-uat 전부(고장주입 6가지 다 잡힘) · 시험 화면 7/7 · 기존 계산대 결제 16/16 · 전체 검사 26개 중 24 + 타입 검사 단독 통과(처음엔 서버가 붐벼 10분 초과) · «배포 준비» 는 배포 단계 몫
+- **실단말기가 선승인·매입·정산·MyDebit·승인된 거래 조회에 어떻게 답하는지는 매장 시험 전엔 모름**
+- 운영 반영: 다음 배포 때(ENUM 마이그 1 · 화면 버전은 배포 준비에서) · 매장 시험은 그 뒤 평일에
+- 남은 일: `health-check.js` 에 시험 길 검사 넣기(다른 방 미커밋이 풀린 뒤 · 지금은 `scripts/check-terminal-uat.js` 로 따로)
+- 본 것(안 고침): 계산대에서 DuitNow QR 이 90초 넘게 «미확인» 이면 다시 조회·취소할 길이 없음 · «새 앱 버전» 알림이 1280×720 POS 에서 Pay Now 단추를 가림
+
 ### ✅ 완료(개발서버): 비회원 번호로 로그인하면 모바일 예약이 안 되던 것 — 이름 칸 (작업방 f8f43780 · 2026-12-27) [Claude Code]
 - 원인: 26628b291 뒤 비회원 로그인 응답의 이름이 비어 옴(guestSafe · 그대로 둠). 고침: 로그인 정보에 이름이 없으면 `ReservationPage`·`PaymentPage` 에 «Name *» 칸 — 입력한 이름은 그 예약·주문에만 쓰고 로그인 정보·옛 손님 줄에는 저장 안 함. 결제 안내 `common:enterNameToContinue` 4언어
 - 같이: 비회원 로그인 상태의 예약 뒤 확인 화면은 응답을 그대로 넘김(회원 전용 조회라 막히던 것 · 2fae66d53 은 로그인 없는 손님만 처리)

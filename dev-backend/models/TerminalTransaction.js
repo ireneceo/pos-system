@@ -11,7 +11,7 @@ const TerminalTransaction = sequelize.define('TerminalTransaction', {
   order_payment_id: { type: DataTypes.INTEGER, allowNull: true },
   parent_id: { type: DataTypes.INTEGER, allowNull: true }, // reprint/check_status/void 가 가리키는 원 거래
   provider: { type: DataTypes.ENUM('ghl_ecr'), allowNull: false, defaultValue: 'ghl_ecr' },
-  command: { type: DataTypes.ENUM('sale', 'void', 'refund', 'reprint', 'check_status', 'settlement', 'echo'), allowNull: false },
+  command: { type: DataTypes.ENUM('sale', 'void', 'refund', 'reprint', 'check_status', 'settlement', 'echo', 'preauth', 'completion', 'inquiry'), allowNull: false },
   ecr_invoice_no: { type: DataTypes.STRING(40), allowNull: true, unique: true },
   amount: { type: DataTypes.DECIMAL(10, 2), allowNull: true },
   currency: { type: DataTypes.CHAR(3), allowNull: false, defaultValue: 'MYR' },

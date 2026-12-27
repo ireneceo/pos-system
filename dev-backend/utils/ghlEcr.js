@@ -23,6 +23,8 @@ const ADDR_TERMINAL = Buffer.from([0x0b, 0x01]);
 const CMD = Object.freeze({
   sale: 0xa1, void: 0xa2, settlement: 0xa3, refund: 0xb1, cancel: 0xc1,
   notify: 0xc2, echo: 0xc3, getLastSettlement: 0xc5, checkStatus: 0xe3, reprint: 0xe6,
+  // GHL 인증 시험 전용(.claude/fable-design-20261227-ghl-uat.md) — 계산대 화면은 쓰지 않는다
+  inquiry: 0xa5, preauth: 0xe4, completion: 0xe5,
 });
 const CMD_NAME = Object.freeze(Object.fromEntries(Object.entries(CMD).map(([k, v]) => [v, k])));
 
@@ -31,7 +33,7 @@ const TAG = Object.freeze({
   txnDateTime: 'C006', maskedPan: 'C007', approvalCode: 'C00A', rrn: 'C00B', cvmMerchant: 'C010',
   cashierId: 'C012', ecrInvoice: 'C013', cvmCustomer: 'C017', productId: 'C01A',
   originalResponseCode: 'C01B', originalResponseMessage: 'C01C',
-  cardType: 'D002', paymentType: 'D003', entryMode: 'D008', saleCount: 'D010', saleAmount: 'D011',
+  cardType: 'D002', paymentType: 'D003', accountType: 'D007', entryMode: 'D008', saleCount: 'D010', saleAmount: 'D011',
   refundCount: 'D012', refundAmount: 'D013', txnRef: 'D017', productBrand: 'D018',
   messagePrompt: 'D019', entryModeText: 'D01A',
 });
@@ -333,7 +335,10 @@ function requestProduct(requestHex) {
   } catch { return null; }
 }
 
-function saleRequest({ amount, ecrInvoiceNo, cashierId, paymentType, product }) {
+/** 직불 계좌 종류(D007) — 인증 시험(/uat/sale)만 싣는다. 제품 판매는 보내지 않는다(카드를 대기 전엔 직불인지 모른다). */
+const ACCOUNT_TYPE = Object.freeze({ saving: 0x10, current: 0x20 });
+
+function saleRequest({ amount, ecrInvoiceNo, cashierId, paymentType, product, accountType }) {
   if (!ecrInvoiceOk(ecrInvoiceNo)) throw new Error('ECR invoice number must be 1-40 alphanumerics');
   const tags = [[TAG.amount, encodeAmount(amount)], [TAG.ecrInvoice, ecrInvoiceNo]];
   if (product) {
@@ -343,6 +348,10 @@ function saleRequest({ amount, ecrInvoiceNo, cashierId, paymentType, product }) 
   if (paymentType) {
     if (!/^[0-9A-Fa-f]{2}$/.test(paymentType)) throw new Error('Invalid payment type');
     tags.push([TAG.paymentType, Buffer.from(paymentType, 'hex')]);
+  }
+  if (accountType) {
+    if (!ACCOUNT_TYPE[accountType]) throw new Error('Invalid account type');
+    tags.push([TAG.accountType, Buffer.from([ACCOUNT_TYPE[accountType]])]);
   }
   if (cashierId) tags.push([TAG.cashierId, String(cashierId).replace(/[^\x20-\x7e]/g, '').slice(0, 40)]);
   return buildFrame({ command: CMD.sale, tags });
@@ -359,11 +368,31 @@ function voidRequest({ amount, ecrInvoiceNo, terminalInvoiceNo }) {
   else if (terminalInvoiceNo) tags.push([TAG.terminalInvoice, Buffer.from(String(terminalInvoiceNo).padStart(6, '0'), 'hex')]);
   return buildFrame({ command: CMD.void, tags });
 }
+/** 선승인(E4) — C001 금액 + C013 ECR 송장. */
+function preauthRequest({ amount, ecrInvoiceNo }) {
+  if (!ecrInvoiceOk(ecrInvoiceNo)) throw new Error('ECR invoice number must be 1-40 alphanumerics');
+  return buildFrame({ command: CMD.preauth, tags: [[TAG.amount, encodeAmount(amount)], [TAG.ecrInvoice, ecrInvoiceNo]] });
+}
+/** 매입(E5) — GHL 시험 «only TAG D017»: C001 + D017 뿐. 예비 = 승인번호 C00A(카드를 다시 대는 길). */
+function completionRequest({ amount, txnRef, approvalCode }) {
+  if (!txnRef && !approvalCode) throw new Error('Completion needs a transaction reference or approval code');
+  return buildFrame({ command: CMD.completion, tags: [[TAG.amount, encodeAmount(amount)],
+    txnRef ? [TAG.txnRef, txnRef] : [TAG.approvalCode, approvalCode]] });
+}
+/** 수동 조회(A5) — GHL 이 E3 가 아니라 A5 라고 답할 때의 예비. */
+function inquiryRequest({ amount, ecrInvoiceNo, txnRef }) {
+  const tags = [[TAG.amount, encodeAmount(amount)], [TAG.ecrInvoice, ecrInvoiceNo]];
+  if (txnRef) tags.push([TAG.txnRef, txnRef]);
+  return buildFrame({ command: CMD.inquiry, tags });
+}
+/** 정산(A3) — 태그 없이 보내면 전체 배치(GHL 메일 샘플과 같은 바이트). */
+const settlementRequest = () => buildFrame({ command: CMD.settlement });
 const echoRequest = () => buildFrame({ command: CMD.echo });
 
 module.exports = {
   STX, ETX, CMD, CMD_NAME, TAG, STATUS_TEXT, CARD_CODE,
   crc16Arc, toCents, encodeAmount, decodeAmount, tlv, buildFrame, parseFrame, pickResultFrame, hexToBuf, bufToHex,
   cardTypeCode, mapCardType, tenderFromResult, readResult, classifyStatus, parseHttpRaw,
-  saleRequest, reprintRequest, checkStatusRequest, voidRequest, echoRequest, PRODUCT, requestProduct,
+  saleRequest, reprintRequest, checkStatusRequest, voidRequest, echoRequest,
+  preauthRequest, completionRequest, inquiryRequest, settlementRequest, ACCOUNT_TYPE, PRODUCT, requestProduct,
 };

@@ -156,6 +156,7 @@
     "migrate-subscription-item-type-repair.js",
     "migrate-brand-menu-push-frozen-ipc.js",
     "migrate-contact-inquiry-type-card-terminal.js",
+    "migrate-terminal-command-uat.js",
     "migrate-faq-card-terminal-20261109.js",
     "migrate-faq-landing-aeo-20261206.js",
     "migrate-create-print-watch-findings.js",

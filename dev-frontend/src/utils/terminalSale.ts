@@ -23,9 +23,9 @@ export type TerminalOutcome =
   | { kind: 'choose'; hosts: string[]; message: string }
   | { kind: 'error'; message: string };
 
-interface Job { id: number; request_hex: string; timeout_ms: number; connection: { host: string; port: number; transport: EcrTransport } }
+export interface Job { id: number; request_hex: string; timeout_ms: number; connection: { host: string; port: number; transport: EcrTransport } }
 
-async function api(path: string, body: any): Promise<{ ok: boolean; status: number; json: any }> {
+export async function api(path: string, body: any): Promise<{ ok: boolean; status: number; json: any }> {
   try {
     const res = await fetch(`/api/terminal${path}`, {
       method: 'POST',
@@ -73,7 +73,8 @@ export async function roundTrip(job: Job, restaurantId: number): Promise<{ row: 
     }
   }
   let up = await api(`/transactions/${job.id}/response`, r.ok === true ? { response_hex: r.responseHex } : ecrErrorBody(r as { error: string; rawHex?: string }));
-  if (!up.ok && up.status === 422) up = await api(`/transactions/${job.id}/response`, { error: 'BAD_RESPONSE' });
+  // 서버가 거절한 응답(422)도 원본은 남긴다 — 안 그러면 단말기가 무엇을 보냈는지 알 길이 없다(인증 시험 엑셀·원인 조사)
+  if (!up.ok && up.status === 422) up = await api(`/transactions/${job.id}/response`, { error: 'BAD_RESPONSE', ...(r.ok === true ? { raw_hex: r.responseHex } : {}) });
   if (!up.ok) return { row: null, parent: null, error: up.json?.message || 'Server error' };
   const notConnected = r.ok !== true && isConnectFailure((r as { error: string }).error);
   return { row: up.json.data, parent: up.json.data?.parent || null, error: notConnected ? 'NOT_CONNECTED' : undefined, linkError: up.json.data?.link_error || null };
@@ -98,6 +99,8 @@ export async function runTerminalSale(opts: {
   shouldStop?: () => boolean;
   /** 'duitnow' = 단말기 화면에 DuitNow QR 을 띄우는 판매(서버가 C01A 를 싣는다). 결과는 보류 → 아래 Check Status 반복 */
   product?: 'duitnow' | null;
+  /** GHL 인증 시험 화면(TerminalUatPage)만 — 판매 생성을 /uat/sale 로 보내 케이스 번호를 남긴다. 없으면 평소와 같다 */
+  uat?: { case: string; accountType?: 'saving' | 'current' };
 }): Promise<TerminalOutcome> {
   opts.onPhase?.('starting');
   const saleBody = {
@@ -105,7 +108,10 @@ export async function runTerminalSale(opts: {
     amount: (Math.round(opts.amount * 100) / 100).toFixed(2), cashier_name: opts.cashierName,
     ...(opts.product ? { product: opts.product } : {}),
   };
-  const created = await api('/transactions', saleBody);
+  const createSale = () => (opts.uat
+    ? api('/uat/sale', { ...saleBody, case: opts.uat.case, ...(opts.uat.accountType ? { account_type: opts.uat.accountType } : {}) })
+    : api('/transactions', saleBody));
+  const created = await createSale();
   if (!created.ok) {
     // 이 주문엔 같은 금액의 승인이 이미 있다(앞 결제 기록만 실패) — 새로 긁지 않고 그 승인으로 기록한다
     if (created.json?.code === 'ALREADY_APPROVED' && created.json?.data?.txn) return { kind: 'approved', txn: created.json.data.txn, reused: true };
@@ -133,7 +139,7 @@ export async function runTerminalSale(opts: {
     while (isBusy(txn) && Date.now() < until) {
       await sleep(3000);
       if (opts.shouldStop?.()) break;
-      const again = await api('/transactions', saleBody);
+      const again = await createSale();
       if (!again.ok) break;
       sale = again.json.data;
       const r = await roundTrip(sale, opts.restaurantId);

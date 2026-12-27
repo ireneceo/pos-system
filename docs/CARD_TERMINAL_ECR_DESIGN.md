@@ -100,6 +100,16 @@ void 자식: sent ─00─▶ approved(부모 voided) · C5 → declined(부모 
 - 노출: 설정 › 결제 › 카드 꺼짐 안내 + 신청 버튼 · 홈/기능/다운로드 «태블릿 + 프린터 + 카드단말기면 끝» · FAQ 2문항×4언어(마이그) · 관리자 문의 목록 배지.
 - 설계·판정: `.claude/fable-design-20261109-ghl-terminal-promo.md` · `.claude/fable-verdict-20261109-ghl-terminal-promo-gate.md`(PASS). 단말기 통신(ECR) 코드는 무접촉.
 
+## 4-4. GHL 인증 시험(UAT) 도구 (2026-12-27, 개발서버)
+- 설계: `.claude/fable-design-20261227-ghl-uat.md`. GHL 시험표 22케이스를 케이스 번호와 함께 남기고, 받은 양식(엑셀)을 자동으로 채운다. **계산대 결제 화면은 그대로다.**
+- **문**: `/api/terminal/uat/*`(`routes/terminal-uat.js` · `services/terminalUat.js`) = 로그인 + 결제 권한 + 매장 접근 + System Admin/Restaurant Admin + **`is_demo` 매장** + 단말기 켜짐. 실매장은 언제나 403, 키오스크 403. 화면 `/restaurant/:id/terminal-uat`, 진입은 설정 › 결제 › 카드 단말기 «고급»(`config.uat` 일 때만). 한 번에 RM10 이하.
+- **새 명령**: 선승인 E4(C001+C013) · 매입 E5(C001+**D017** 만 · 예비 `by:'approval_code'`) · 정산 A3(태그 없음 = GHL 샘플 바이트) · 수동 조회 A5(예비). `command` ENUM 에 `preauth`·`completion`·`inquiry`(`migrate-terminal-command-uat.js`).
+- **부모 상태 규칙**(`applyResponse`): 조회(E3) 결과는 부모가 `pending` 일 때만 올라간다 · A5·매입 결과는 자식에만 · 이미 `voided` 인 것을 또 취소하면 부모 그대로(8.3). 두 번째 매입은 409 `ALREADY_COMPLETED`, 주문에 붙은 결제는 409 `HAS_ORDER`.
+- **D007**: 시험 판매(`/uat/sale`)만 싣는다. 3.1 을 먼저 없이 해 보고 거절되면 Saving/Current. 제품 판매는 이 결과를 보고 정한다.
+- **케이스 번호** = `device_label` 머리 `uat#<번호> `. 같은 케이스를 다시 하면 마지막 것이 결과(BUSY H4xx 제외) — 화면·엑셀 같은 규칙.
+- **엑셀**: `node scripts/ghl-uat-export.js --template <양식.xlsx> [--restaurant 13] [--from YYYY-MM-DD]` → `*_filled.xlsx`(운영은 `prod-query.js` 로 읽기만). 결과 칸은 실제 상태코드, 안 한 케이스는 빈 칸, 서명란 무접촉.
+- **검사**: `node scripts/check-terminal-uat.js`(목 단말기 · 데모 38) · `tests/ghl-ecr-uat.test.js` · `src/utils/terminalSale.uat.test.ts` · `e2e/terminal-uat.spec.js`. **실단말기가 E4·E5·A3·A5·승인된 거래 조회에 어떻게 답하는지는 매장 시험 전엔 모른다.**
+
 ## 5. 남은 것
 
 - **2026-10-07 키오스크 단말기 결제(운영 SW 5.89)**: 등록된 키오스크 태블릿(기기 토큰)이 같은 `/api/terminal` 을 5개 호출(설정·판매·응답·복구·상태조회)만 쓴다 — 수동 기록·Void·찾기는 403, 자기 기기 거래만(`device_label` 머리 `kiosk#<id> `), 판매는 키오스크 주문만, 기기별 단말기 주소 override. 결제 기록은 `POST /orders/:id/payments {terminal_transaction_id}` 가 승인 거래에서 금액·수단을 읽는다. 상세 `docs/KIOSK_MODE.md` §5. **실기(앱 기기 + 실단말기)는 GHL 파일럿 날.**

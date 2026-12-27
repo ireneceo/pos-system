@@ -310,6 +310,7 @@ const MySuppliersPage = React.lazy(() => import('./pages/SupplierDirectory/MySup
 // Sprint 3 — Purchase Orders (buyer-side ordering)
 const PurchaseOrdersPage = React.lazy(() => import('./pages/PurchaseOrders/PurchaseOrdersPage'));
 const StockLedgerLinkPage = React.lazy(() => import('./pages/StockLedger/StockLedgerLinkPage'));
+const TerminalUatPage = React.lazy(() => import('./pages/Settings/TerminalUatPage'));
 const NewPurchaseOrderPage = React.lazy(() => import('./pages/PurchaseOrders/NewPurchaseOrderPage'));
 const PurchaseOrderStagingPage = React.lazy(() => import('./pages/PurchaseOrders/PurchaseOrderStagingPage'));
 const RecurringOrdersPage = React.lazy(() => import('./pages/PurchaseOrders/RecurringOrdersPage'));
@@ -1470,6 +1471,12 @@ function App() {
                       <Route path="/restaurant/:restaurantId/settings" element={
                         <ProtectedRoute requireRestaurantMatch={true} requiredRole={['System Admin', 'Foodcourt General', 'Brand General', 'Foodcourt Manager', 'Brand Manager', 'Restaurant Admin', 'Staff']}>
                           <SettingsPage />
+                        </ProtectedRoute>
+                      } />
+                      {/* GHL 카드 단말기 인증 시험 — 데모 매장 전용(서버가 막음). 진입 = 설정 › 결제 › 카드 단말기 «고급» */}
+                      <Route path="/restaurant/:restaurantId/terminal-uat" element={
+                        <ProtectedRoute requireRestaurantMatch={true} requiredRole={['System Admin', 'Restaurant Admin']}>
+                          <TerminalUatPage />
                         </ProtectedRoute>
                       } />
                       {/* floor-plan-editor moved to standalone (above) — Floor Plan 본 페이지와 동일 풀화면 */}

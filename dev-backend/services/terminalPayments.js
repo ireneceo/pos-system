@@ -16,7 +16,8 @@ const { enforceVoidPin } = require('../utils/voidPinGuard');
 
 const TIMEOUT_MS = 120000; // GHL 테스트 스크립트 «POS Timeout: MUST set 120 seconds»
 const FINAL = new Set(['approved', 'declined', 'cancelled', 'not_found', 'voided', 'manual']);
-const CMD_OF = { sale: ecr.CMD.sale, reprint: ecr.CMD.reprint, check_status: ecr.CMD.checkStatus, void: ecr.CMD.void, echo: ecr.CMD.echo };
+const CMD_OF = { sale: ecr.CMD.sale, reprint: ecr.CMD.reprint, check_status: ecr.CMD.checkStatus, void: ecr.CMD.void, echo: ecr.CMD.echo,
+  settlement: ecr.CMD.settlement, preauth: ecr.CMD.preauth, completion: ecr.CMD.completion, inquiry: ecr.CMD.inquiry };
 
 const err = (status, code, message, extra) => Object.assign(new Error(message), { status, code, extra });
 
@@ -61,7 +62,7 @@ function job(row, cfg, requestHex) {
     connection: { host: cfg.host, port: cfg.port, transport: cfg.transport } };
 }
 
-async function createSale({ restaurantId, orderId, amount, user, cashierName, deviceLabel, device = null, product = null }) {
+async function createSale({ restaurantId, orderId, amount, user, cashierName, deviceLabel, device = null, product = null, accountType = null }) {
   const cfg = await terminalConfig(restaurantId, device);
   if (!cfg.enabled) throw err(409, 'TERMINAL_DISABLED', 'Card terminal is not set up for this restaurant');
   if (product && !ecr.PRODUCT[product]) throw err(400, 'BAD_PRODUCT', 'Unknown terminal product');
@@ -96,27 +97,27 @@ async function createSale({ restaurantId, orderId, amount, user, cashierName, de
   });
   // ECR 송장 = 행 PK 로 전역 유일, 영숫자만(규격 C013 AN..40). 단말기 무응답 때 Reprint/Void 로 되찾는 열쇠.
   const inv = `PH${restaurantId}A${row.id}`;
-  const req = ecr.bufToHex(ecr.saleRequest({ amount: amt, ecrInvoiceNo: inv, cashierId: row.cashier_id ? String(row.cashier_id) : null, product }));
+  const req = ecr.bufToHex(ecr.saleRequest({ amount: amt, ecrInvoiceNo: inv, cashierId: row.cashier_id ? String(row.cashier_id) : null, product, accountType }));
   await row.update({ ecr_invoice_no: inv, request_hex: req, status: 'sent', sent_at: new Date() });
   return job(row, cfg, req);
 }
 
-async function createChild(parent, command, allowed, buildReq, device = null) {
+async function createChild(parent, command, allowed, buildReq, device = null, label = null) {
   if (!allowed.includes(parent.status)) throw err(409, 'BAD_STATE', `Cannot ${command} a ${parent.status} transaction`);
   const cfg = await terminalConfig(parent.restaurant_id, device);
   if (!cfg.enabled) throw err(409, 'TERMINAL_DISABLED', 'Card terminal is not set up for this restaurant');
-  const req = ecr.bufToHex(buildReq({ amount: parent.amount, ecrInvoiceNo: parent.ecr_invoice_no }));
+  const req = ecr.bufToHex(buildReq({ amount: parent.amount, ecrInvoiceNo: parent.ecr_invoice_no, txnRef: parent.txn_ref, approvalCode: parent.approval_code }));
   const child = await TerminalTransaction.create({
     restaurant_id: parent.restaurant_id, order_id: parent.order_id, parent_id: parent.id, command,
     amount: parent.amount, status: 'sent', request_hex: req, sent_at: new Date(),
-    cashier_id: parent.cashier_id, cashier_name: parent.cashier_name, device_label: parent.device_label,
+    cashier_id: parent.cashier_id, cashier_name: parent.cashier_name, device_label: label || parent.device_label,
   });
   if (command === 'reprint') await parent.update({ status: 'recovering' });
   return job(child, cfg, req);
 }
 
 /** 응답 없음/통신오류 → Reprint(E6) 로 단말기의 마지막 결과를 다시 받는다. */
-const recover = (parent, device = null) => createChild(parent, 'reprint', ['timeout', 'comm_error', 'recovering'], ecr.reprintRequest, device);
+const recover = (parent, device = null, label = null) => createChild(parent, 'reprint', ['timeout', 'comm_error', 'recovering'], ecr.reprintRequest, device, label);
 /** EA(보류) → Check Status(E3). */
 const checkStatus = (parent, device = null) => createChild(parent, 'check_status', ['pending'], ecr.checkStatusRequest, device);
 
@@ -210,7 +211,9 @@ async function applyResponse(row, { response_hex, error, raw_hex }) {
   }
   if (frame.command !== CMD_OF[row.command]) throw err(422, 'FRAME_COMMAND', 'Response is for a different command');
   const result = ecr.readResult(frame);
-  if (result.amount != null && money(result.amount) !== money(row.amount) && row.command !== 'echo') {
+  // 정산(A3)은 금액·보류가 없는 명령 — echo 처럼 00 이냐 아니냐만 본다(다시 할 수 없으니 금액 칸이 와도 거절하지 않는다)
+  const noAmount = row.command === 'echo' || row.command === 'settlement';
+  if (result.amount != null && money(result.amount) !== money(row.amount) && !noAmount) {
     throw err(422, 'AMOUNT_MISMATCH', 'Terminal amount does not match the requested amount');
   }
   const parentForInv = row.parent_id ? await TerminalTransaction.findByPk(row.parent_id) : null;
@@ -226,11 +229,11 @@ async function applyResponse(row, { response_hex, error, raw_hex }) {
     Object.assign(result, { tender_method: 'ewallet', ewallet_type: 'duitnow', card_type: null });
   }
 
-  let status = row.command === 'echo'
+  let status = noAmount
     ? (frame.status === '00' ? 'approved' : 'declined')
     : ecr.classifyStatus(frame.command, frame.status, result.original_response_code);
   // 승인인데 금액이 없으면 «얼마가 승인됐는지» 증명이 없다 — 승인으로 받지 않는다
-  if (status === 'approved' && row.command !== 'echo' && result.amount == null) {
+  if (status === 'approved' && !noAmount && result.amount == null) {
     throw err(422, 'AMOUNT_MISSING', 'Approved response carries no amount');
   }
   await row.update({
@@ -240,7 +243,14 @@ async function applyResponse(row, { response_hex, error, raw_hex }) {
 
   // 자식(복구/상태조회) 결과를 부모 거래로 올린다 — 부모가 그 판매의 단일 기록이다
   let parent = null; let linkError = null;
-  if (parentForInv && (row.command === 'reprint' || row.command === 'check_status')) {
+  if (parentForInv && row.command === 'check_status' && parentForInv.status !== 'pending') {
+    // 이미 끝난 판매를 다시 조회한 것(인증 시험) — 결과는 자식에만 남기고 부모의 승인 기록을 덮지 않는다
+    parent = parentForInv;
+  } else if (parentForInv && ['completion', 'inquiry'].includes(row.command)) {
+    parent = parentForInv; // 매입·수동 조회 결과도 자식에만
+  } else if (parentForInv && row.command === 'void' && parentForInv.status === 'voided') {
+    parent = parentForInv; // 이미 취소된 것을 다시 취소(인증 시험 8.3) — 부모는 그대로
+  } else if (parentForInv && (row.command === 'reprint' || row.command === 'check_status')) {
     parent = parentForInv;
     if (status === 'approved') {
       await parent.update({ status: 'approved', status_code: '00', status_message: `Recovered via ${row.command}`, responded_at: new Date(), ...pick(result) });
@@ -389,5 +399,6 @@ function summarizeDiscovery(body) {
 }
 
 module.exports = {
+  createChild, job, VOIDABLE,
   summarizeDiscovery, saveDiscoveredHost, TIMEOUT_MS, terminalConfig, createSale, recover, checkStatus, createVoid, applyResponse, link, markManual, createEcho, publicRow,
   kioskLabel, isKioskTxnOf, transactionRef };

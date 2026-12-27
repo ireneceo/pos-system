@@ -8,6 +8,7 @@
  * 실행:  node scripts/mock-ghl-terminal.js [--port 33898] [--scenario approve]
  * 시나리오 바꾸기:  curl -X POST http://localhost:33898/__scenario -d decline
  *   approve | approve-tng(손님 TnG QR) | decline(51) | cancel(C7) | unsupported(C1) | timeout(응답 없음) | pending(EA → 다음 E3 승인) | notfound(Reprint C3)
+ *   debit-needs-account(D007 없는 판매는 D5, 있으면 MyDebit 승인) | settle-empty(정산 CB)
  *   bank-timeout(B0 — 카드는 읽었고 은행 무응답, 운영 tx29 꼴) | busy(HTTP 400 «BUSY», 운영 tx30 꼴) | void-notfound(Void C3)
  * 코드에서 쓰기:  const { respond } = require('./mock-ghl-terminal'); respond(requestHex, 'approve') → 응답 hex | null(=타임아웃)
  */
@@ -16,6 +17,7 @@ const ecr = require('../utils/ghlEcr');
 const ADDR_T = Buffer.from([0x0b, 0x01]);
 const ADDR_E = Buffer.from([0x0c, 0x01]);
 const ledger = new Map(); // ECR 송장 → 마지막 결과(Reprint·Check Status 용)
+const auths = new Map(); // 선승인 참조번호 → 금액·승인번호
 let invoiceSeq = 1000;
 
 function responseFrame(command, status, tags) {
@@ -52,6 +54,12 @@ function respond(requestHex, scenario = 'approve') {
         const tags = approvedTags(amount, inv).filter(([t]) => ![ecr.TAG.cardType, ecr.TAG.productBrand, ecr.TAG.maskedPan, ecr.TAG.entryModeText].includes(t));
         ledger.set(inv, { status: '00', tags });
         return hex(responseFrame(ecr.CMD.sale, 'EA', [[ecr.TAG.amount, amount], [ecr.TAG.ecrInvoice, inv]]));
+      }
+      if (scenario === 'debit-needs-account') {
+        if (!req.tags[ecr.TAG.accountType]) return hex(responseFrame(ecr.CMD.sale, 'D5', [[ecr.TAG.ecrInvoice, inv]]));
+        const tags = approvedTags(amount, inv, { code: '09', brand: 'MYDEBIT', pan: '533349******7182' });
+        ledger.set(inv, { status: '00', tags });
+        return hex(responseFrame(ecr.CMD.sale, '00', tags));
       }
       if (scenario === 'timeout') { ledger.set(inv, { status: '00', tags: approvedTags(amount, inv) }); return null; }
       if (scenario === 'decline') return hex(responseFrame(ecr.CMD.sale, '51', [[ecr.TAG.amount, amount], [ecr.TAG.ecrInvoice, inv]]));
@@ -92,6 +100,30 @@ function respond(requestHex, scenario = 'approve') {
       last.voided = true;
       return hex(responseFrame(ecr.CMD.void, '00', last.tags));
     }
+    // ── GHL 인증 시험(2026-12-27) — 실단말기 응답은 매장 시험으로 확인한다. 여기 모양은 규격 «판매와 같은 꼴» 을 따른 것 ──
+    case ecr.CMD.inquiry: {
+      const last = ledger.get(inv);
+      return hex(last ? responseFrame(ecr.CMD.inquiry, '00', last.tags) : responseFrame(ecr.CMD.inquiry, 'C3', []));
+    }
+    case ecr.CMD.preauth: {
+      const tags = approvedTags(amount, inv);
+      const ref = tags.find(([t]) => t === ecr.TAG.txnRef)[1];
+      auths.set(ref, { amount: ecr.bufToHex(amount), code: tags.find(([t]) => t === ecr.TAG.approvalCode)[1] });
+      return hex(responseFrame(ecr.CMD.preauth, '00', tags));
+    }
+    case ecr.CMD.completion: {
+      const ref = req.tags[ecr.TAG.txnRef] && req.tags[ecr.TAG.txnRef].toString('latin1');
+      const code = req.tags[ecr.TAG.approvalCode] && req.tags[ecr.TAG.approvalCode].toString('latin1');
+      const auth = ref ? auths.get(ref) : [...auths.values()].find((a) => a.code === code);
+      if (!auth || auth.amount !== ecr.bufToHex(amount)) return hex(responseFrame(ecr.CMD.completion, 'C3', []));
+      return hex(responseFrame(ecr.CMD.completion, '00', approvedTags(amount, '').filter(([t]) => t !== ecr.TAG.ecrInvoice)));
+    }
+    case ecr.CMD.settlement: {
+      if (scenario === 'settle-empty') return hex(responseFrame(ecr.CMD.settlement, 'CB', []));
+      const host = (name, cnt, amt) => [['D00A', name], [ecr.TAG.saleAmount, ecr.encodeAmount(amt)], [ecr.TAG.saleCount, cnt], [ecr.TAG.refundAmount, ecr.encodeAmount('0')], [ecr.TAG.refundCount, '0']];
+      return hex(responseFrame(ecr.CMD.settlement, '00', [[ecr.TAG.terminalId, '10000831'], [ecr.TAG.merchantId, '000000026620037'],
+        [ecr.TAG.batchNo, '000142'], ['D000', '2'], ...host('Mastercard', '1', '1.00'), ...host('MyDebit', '1', '1.00')]));
+    }
     default:
       return hex(responseFrame(req.command, 'D3', []));
   }
@@ -101,7 +133,7 @@ function respond(requestHex, scenario = 'approve') {
 const BUSY_HTTP_TEXT = 'HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: 4\r\n\r\nBUSY';
 const BUSY_RAW_HEX = Buffer.from(BUSY_HTTP_TEXT, 'latin1').toString('hex').toUpperCase();
 
-module.exports = { respond, _ledger: ledger, BUSY_RAW_HEX };
+module.exports = { respond, responseFrame, _ledger: ledger, BUSY_RAW_HEX };
 
 if (require.main === module) {
   const http = require('http');

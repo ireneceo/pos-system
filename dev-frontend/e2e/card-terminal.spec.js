@@ -107,7 +107,7 @@ test.describe('카드단말기 ECR — 결제 창 흐름(목 브릿지)', () => 
     const r = await createDemoOrder(request, baseURL, token, user, { needs_print: false, total_amount: 30, payment_status: 'pending', status: 'pending' });
     orderId = r.id;
     orderNumber = (await getOrder(request, baseURL, token, orderId)).order_number;
-    await page.context().addInitScript(([t, ro]) => { localStorage.setItem('auth_token', t); localStorage.setItem('currentUserRole', ro); }, [token, 'Restaurant Admin']);
+    await page.context().addInitScript(([t, ro]) => { localStorage.setItem('auth_token', t); localStorage.setItem('currentUserRole', ro); localStorage.setItem('i18nextLng', 'en'); }, [token, 'Restaurant Admin']);
   });
   test.afterEach(async ({ request, baseURL }) => {
     if (orderId) await softDeleteOrder(request, baseURL, token, orderId);
@@ -392,7 +392,7 @@ test.describe('카드단말기 ECR — POS 신규 주문(주문 생성 직후 �
 
   test('H POS 메뉴 담기 → Pay Now → TnG QR 승인 → 새 주문이 이월렛(tng) · 단말기 거래가 그 주문에 연결', async ({ page, request, baseURL }) => {
     const pageErrors = []; page.on('pageerror', (e) => pageErrors.push(String(e)));
-    await page.context().addInitScript(([t, ro]) => { localStorage.setItem('auth_token', t); localStorage.setItem('currentUserRole', ro); }, [token, 'Restaurant Admin']);
+    await page.context().addInitScript(([t, ro]) => { localStorage.setItem('auth_token', t); localStorage.setItem('currentUserRole', ro); localStorage.setItem('i18nextLng', 'en'); }, [token, 'Restaurant Admin']);
     const state = { scenario: 'approve-tng', calls: [] };
     await installBridge(page, state);
     await page.goto(`/restaurant/${user.restaurant_id}/pos-terminal`, { waitUntil: 'networkidle' });
@@ -401,12 +401,14 @@ test.describe('카드단말기 ECR — POS 신규 주문(주문 생성 직후 �
     await page.getByText(/^RM\s?\d/).first().click();
     await page.waitForTimeout(600);
     // 옵션 창(세트·옵션 메뉴)이면 첫 선택지를 고르고 «Add · RM …» 로 담는다
-    const addBtn = page.getByRole('button', { name: /^Add\b/ });
+    const addBtn = page.getByRole('button', { name: /^Add\s*·/ });
     if (await addBtn.count()) {
       const firstChoice = page.getByRole('button', { name: 'Small', exact: true });
       if (await firstChoice.count()) await firstChoice.first().click().catch(() => {});
       await addBtn.last().click();
     }
+    // «새 앱 버전» 알림(목 앱은 버전이 없어 뜬다)이 1280×720 에서 Pay Now 를 가린다 — 뜨면 닫는다
+    await page.addLocatorHandler(page.getByTestId('native-update-banner'), async (b) => { await b.getByRole('button', { name: 'Later' }).click(); });
     await page.getByRole('button', { name: /Pay Now/ }).first().click();
     await expect(page.getByRole('button', { name: 'Confirm Payment' }).last(), '결제 모달').toBeVisible({ timeout: 15000 });
     await page.getByText(/^Card( \/ QR \(Terminal\))?$/).last().click();
