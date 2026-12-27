@@ -5,9 +5,33 @@ const Brand = require('../models/Brand');
 const Foodcourt = require('../models/Foodcourt');
 const bcrypt = require('bcrypt');
 const { authenticateToken, requireRole, demoProtection, userCanAccessRestaurant } = require('../middleware/auth');
+const { findTooLong, tooLongFromDbError } = require('../utils/fieldLimits');
 const { logActivity } = require('../utils/activityLogger');
 const { currencySymbol } = require('../utils/currency');
 const { emitContextChanged } = require('../services/contextSignals');
+
+// 저장 실패 응답 — 글자 칸 길이·DB 오류 (2026-12-27 «직원 추가» 창에 DB 오류 원문이 그대로 뜨던 것).
+//   이 파일을 부르는 화면들은 error 를 글자로 읽으므로 글자로 두고, code·field 는 바깥에 둔다(EMAIL_IN_USE 와 같은 모양).
+const USER_FIELD_LABELS = {
+  username: 'Staff ID', email: 'Email', full_name: 'Name', phone: 'Phone number',
+  department: 'Department', company_name: 'Company name', position: 'Position', pin_code: 'PIN'
+};
+const flatTooLong = (body) => {
+  if (!body) return null;
+  const { message, ...rest } = body.error;
+  return { success: false, error: message, message, ...rest };
+};
+const userTooLong = (values) => {
+  const picked = Object.fromEntries(Object.keys(USER_FIELD_LABELS).map((k) => [k, values[k]]));
+  return flatTooLong(findTooLong(User, picked, USER_FIELD_LABELS));
+};
+const userSaveError = (error) => {
+  const tooLong = flatTooLong(tooLongFromDbError(error));
+  if (tooLong) return tooLong;
+  const dup = error?.original?.code === 'ER_DUP_ENTRY' && /Duplicate entry '(.+?)' for key/.exec(error.original.message);
+  if (dup) return { success: false, error: `"${dup[1].replace(/^r\d+:/i, '')}" is already in use by another user`, code: 'ALREADY_IN_USE' };
+  return { success: false, error: 'Could not save. Please try again.', code: 'SAVE_FAILED' };
+};
 
 // Get all users (System Admin only)
 router.get('/', authenticateToken, async (req, res) => {
@@ -526,6 +550,21 @@ router.post('/', authenticateToken, async (req, res) => {
     console.log('📝 Parsed username:', username, '→ effective:', effectiveUsername);
     console.log('📝 Parsed email:', email);
 
+    // 칸 길이 — DB 오류로 가기 전에 어느 칸인지 알려 준다
+    const tooLong = userTooLong({
+      username: effectiveUsername, email, phone, department, company_name, pin_code,
+      full_name: full_name || [first_name, last_name].filter(Boolean).join(' ')
+    });
+    if (tooLong) {
+      // 매장 앞머리(r38:)는 사람이 친 글자가 아니다 — 화면에 보이는 ID 기준 수로
+      const ns = tooLong.field === 'username' ? (/^r\d+:/i.exec(effectiveUsername) || [''])[0].length : 0;
+      if (ns) {
+        tooLong.max -= ns; tooLong.length -= ns;
+        tooLong.error = tooLong.message = `Staff ID is too long — ${tooLong.length} characters, the limit is ${tooLong.max}.`;
+      }
+      return res.status(400).json(tooLong);
+    }
+
     // Check if user already exists (by email or username).
     // 2026-06-03: 무이메일 직원 지원 — email 이 있을 때만 OR 조건에 포함(NULL 매칭 방지).
     const _orConds = [{ username: effectiveUsername }];
@@ -559,7 +598,8 @@ router.post('/', authenticateToken, async (req, res) => {
       if (pinExists) {
         return res.status(400).json({
           success: false,
-          error: `PIN ${pin_code} is already used by another staff member in this restaurant`
+          error: `PIN ${pin_code} is already used by another staff member in this restaurant`,
+          code: 'PIN_IN_USE'
         });
       }
     }
@@ -576,6 +616,7 @@ router.post('/', authenticateToken, async (req, res) => {
         if (currentStaffCount >= restaurant.staff_limit) {
           return res.status(403).json({
             success: false,
+            code: 'STAFF_LIMIT_REACHED',
             error: `Staff limit reached. Your plan allows up to ${restaurant.staff_limit} staff members (including Restaurant Admin). Currently: ${currentStaffCount}.`,
             limit: restaurant.staff_limit,
             current: currentStaffCount,
@@ -590,7 +631,7 @@ router.post('/', authenticateToken, async (req, res) => {
     if (email) {
       const mxResult = await verifyMxRecord(email);
       if (!mxResult.valid) {
-        return res.status(400).json({ success: false, message: mxResult.message });
+        return res.status(400).json({ success: false, error: mxResult.message, message: mxResult.message, code: 'EMAIL_DOMAIN_INVALID' });
       }
     }
 
@@ -772,7 +813,7 @@ router.post('/', authenticateToken, async (req, res) => {
     res.status(201).json(response);
   } catch (error) {
     console.error('✗ Error creating user:', error);
-    res.status(400).json({ success: false, error: error.message });
+    res.status(400).json(userSaveError(error));
   }
 });
 
@@ -922,6 +963,10 @@ router.put('/:id', authenticateToken, demoProtection, async (req, res) => {
 
     const { Op } = require('sequelize');
 
+    // 칸 길이 — DB 오류로 가기 전에 어느 칸인지 알려 준다
+    const tooLong = userTooLong(updateData);
+    if (tooLong) return res.status(400).json(tooLong);
+
     // Email duplicate check (only if email is being changed)
     if (updateData.email && updateData.email !== user.email) {
       const emailExists = await User.findOne({
@@ -933,7 +978,8 @@ router.put('/:id', authenticateToken, demoProtection, async (req, res) => {
       if (emailExists) {
         return res.status(400).json({
           success: false,
-          error: `Email "${updateData.email}" is already used by another user`
+          error: `Email "${updateData.email}" is already used by another user`,
+          code: 'EMAIL_IN_USE'
         });
       }
       // 이메일 변경 → 재인증 필요 (Irene 2026-06-01: "변경하려면 인증해야"). 미인증 처리.
@@ -947,7 +993,8 @@ router.put('/:id', authenticateToken, demoProtection, async (req, res) => {
       if (pinExists) {
         return res.status(400).json({
           success: false,
-          error: `PIN ${updateData.pin_code} is already used by another staff member`
+          error: `PIN ${updateData.pin_code} is already used by another staff member`,
+          code: 'PIN_IN_USE'
         });
       }
     }
@@ -1079,14 +1126,7 @@ router.put('/:id', authenticateToken, demoProtection, async (req, res) => {
     res.json({ success: true, data: userWithoutPassword });
   } catch (error) {
     console.error('✗ Error updating user:', error);
-    // Duplicate entry 에러를 사용자 친화적 메시지로 변환
-    if (error.original && error.original.code === 'ER_DUP_ENTRY') {
-      const match = error.original.message.match(/Duplicate entry '(.+?)' for key '(.+?)'/);
-      if (match) {
-        return res.status(400).json({ success: false, error: `"${match[1]}" is already in use by another user` });
-      }
-    }
-    res.status(400).json({ success: false, error: error.message });
+    res.status(400).json(userSaveError(error));
   }
 });
 

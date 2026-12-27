@@ -18605,6 +18605,33 @@ function defineStaffRemoveTests() {
       (SELECT COUNT(*) FROM activity_logs WHERE user_id = :u) al,
       (SELECT COUNT(*) FROM attendance_records WHERE user_id = :u) ar`, { u: uid });
 
+  // 2026-12-27: «직원 추가/수정» 창에 «Data too long for column …» 이 그대로 뜨던 것 — 어느 칸·몇 자인지 code 로 준다
+  test('security', '직원 추가·수정 저장 실패 = code 로(FIELD_TOO_LONG·PIN_IN_USE) · DB 오류 원문 안 나감', async () => {
+    await cleanup();
+    const limit0 = await getLimit();
+    try {
+      const ra = await raId();
+      await setLimit(0);
+      const a = await make(ra, 'a', '7381');
+      const b = await make(ra, 'b', '7382');
+      if (!a || !b) return false;
+      const long = (n) => 'x'.repeat(n);
+      const base = { username: 'chk-rm-c', full_name: 'Check Remove c', role: 'Staff', restaurant_id: R, pin_code: '7383' };
+      const rs = [
+        [await request('POST', '/users', { ...base, full_name: long(256) }, auth(ra)), 'FIELD_TOO_LONG', 'full_name', 255],
+        [await request('POST', '/users', { ...base, username: long(47) }, auth(ra)), 'FIELD_TOO_LONG', 'username', 46], // 50 − «r38:»
+        [await request('POST', '/users', { ...base, pin_code: '7381' }, auth(ra)), 'PIN_IN_USE'],
+        [await request('PUT', `/users/${b}`, { full_name: long(256) }, auth(ra)), 'FIELD_TOO_LONG', 'full_name', 255],
+        [await request('PUT', `/users/${b}`, { pin_code: '7381' }, auth(ra)), 'PIN_IN_USE'],
+      ];
+      const edge = await request('PUT', `/users/${b}`, { full_name: long(255) }, auth(ra));
+      const none = await one("SELECT COUNT(*) n FROM users WHERE username = 'r38:chk-rm-c'");
+      return edge.status === 200 && Number(none.n) === 0 && rs.every(([r, code, field, max]) =>
+        r.status === 400 && r.body?.code === code && typeof r.body.error === 'string' && !/column|Duplicate entry/i.test(r.body.error)
+        && (!field || (r.body.field === field && r.body.max === max)));
+    } finally { await cleanup(); await setLimit(limit0); }
+  });
+
   test('security', '직원 퇴사 · Remove = 행 보존(기록 줄 그대로) · ID·이메일·PIN 비움 · 살아 있던 토큰 401 · 비밀번호·PIN 로그인 막힘 · 목록에서 빠짐 · 두 번째 404 · 같은 ID·PIN 새 직원 가능', async () => {
     await cleanup();
     const limit0 = await getLimit();

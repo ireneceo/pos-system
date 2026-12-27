@@ -6,6 +6,7 @@ import { DataTableContainer, DataTable, DataTableHead, DataTableHeaderCell, Data
 import { useAuth } from '../../contexts/AuthContext';
 import { StatsGrid, StatCard, StatValue, StatLabel } from '../../components/UI';
 import { Modal, ModalButton, ModalWarning, FormRow, FormGroup, FormLabel, FormInput, FormSelect } from '../../components/UI/Modal';
+import FormSaveError, { fieldTooLongText } from '../../components/UI/FormSaveError';
 import { FilterBar, SearchInput, FilterSelect } from '../../components/Common/FilterComponents';
 import PhoneInput from '../../components/Common/PhoneInput';
 import { useTranslation } from 'react-i18next';
@@ -48,6 +49,24 @@ interface Staff {
   hasPin?: boolean;
   isSelf?: boolean;
 }
+
+/** 저장 실패 안내 자리 — 창 내용 맨 위에 붙어 스크롤해도 늘 보인다. 아래 단추 쪽은 «프린터 미지정» 알림이 가린다 (2026-12-27) */
+const StickyError = styled.div`
+  /* 창 안쪽 여백(ModalBody 24 · 폰 16)까지 덮는다 — 안 그러면 위 틈으로 스크롤한 내용이 비친다 */
+  position: sticky;
+  top: -24px;
+  z-index: 2;
+  margin-top: -24px;
+  padding: 24px 0 12px;
+  @media (max-width: 640px) {
+    top: -16px;
+    margin-top: -16px;
+    padding-top: 16px;
+  }
+  background: var(--pos-surface, white);
+  > [data-form-save-error] { margin: 0; }
+  > button { margin-top: 8px; }
+`;
 
 const StaffContainer = styled.div`
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -533,6 +552,32 @@ const StaffPage: React.FC = () => {
     }
   };
 
+  // 추가·수정 저장 실패 안내 — 서버가 준 code 로 고른다. 서버 원문(영어·DB 오류 글자)은 띄우지 않는다 (2026-12-27)
+  const saveErrorText = (body: any): string => {
+    const fieldLabels: Record<string, string> = {
+      username: t('staff:staffPage.staffIdUsername'),
+      full_name: t('staff:staffPage.fullName', 'Full Name'),
+      email: t('staff:staffPage.email', 'Email'),
+      phone: t('staff:staffPage.phone'),
+      department: t('staff:staffPage.department'),
+      company_name: t('staff:staffPage.companyName'),
+    };
+    switch (body?.code) {
+      case 'FIELD_TOO_LONG':
+        return fieldLabels[body.field] && body.max
+          ? fieldTooLongText(t, fieldLabels[body.field], body.max, body.length)
+          : t('common:fieldLimit.generic', 'A field is too long. Please shorten it and save again.');
+      case 'PIN_IN_USE': return t('staff:staffPage.myPinInUse', 'This PIN is already used in this store. Choose another.');
+      case 'STAFF_ID_IN_USE':
+      case 'EMAIL_AND_STAFF_ID_IN_USE': return t('staff:staffPage.errStaffIdInUse', 'This Staff ID is already used in this store. Choose another.');
+      case 'EMAIL_IN_USE': return t('staff:staffPage.errEmailInUse', 'Another account already uses this email.');
+      case 'EMAIL_DOMAIN_INVALID': return t('staff:staffPage.errEmailDomain', 'This email address cannot receive mail. Check the part after @.');
+      case 'STAFF_LIMIT_REACHED': return t('staff:staffPage.errStaffLimit', { defaultValue: 'Your plan allows up to {{limit}} staff, including the admin. Remove someone or upgrade the plan.', limit: body.limit });
+      case 'ROLE_NOT_ALLOWED': return t('staff:staffPage.errRoleNotAllowed', 'You can only add accounts with the Staff role here.');
+      default: return t('staff:staffPage.errSaveFailed', 'Could not save this staff member. Please try again.');
+    }
+  };
+
   const handleSubmitStaff = async () => {
     if (!newStaff.username || newStaff.username.trim() === '') {
       setFormError(t('staff:staffPage.errStaffId', "Staff ID (Username) is required."));
@@ -590,17 +635,18 @@ const StaffPage: React.FC = () => {
           setShowPasswordModal(true);
         }
       } else {
-        const errorData = await response.json();
+        const errorData = await response.json().catch(() => ({}));
         // v1.4: 이미 계정이 있는 이메일(RA) → 서버가 canInvite 를 준다. 같은 자리에서 «초대» 로 잇는다.
         if (errorData.code === 'EMAIL_IN_USE' && errorData.canInvite) {
           setFormError(t('staff:staffPage.emailExistsInvite'));
           setInviteOffer(true);
         } else {
-          setFormError(errorData.error || 'Failed to create staff');
+          setFormError(saveErrorText(errorData));
         }
       }
     } catch (error) {
-      setFormError((error as Error).message);
+      console.error('[Staff] save failed:', error);
+      setFormError(saveErrorText(null));
     }
   };
 
@@ -680,11 +726,11 @@ const StaffPage: React.FC = () => {
         await fetchStaff();
         handleCloseEditModal();
       } else {
-        const errorData = await response.json();
-        setFormError(errorData.error || 'Failed to update staff');
+        setFormError(saveErrorText(await response.json().catch(() => ({}))));
       }
     } catch (error) {
-      setFormError((error as Error).message);
+      console.error('[Staff] save failed:', error);
+      setFormError(saveErrorText(null));
     }
   };
 
@@ -970,6 +1016,14 @@ const StaffPage: React.FC = () => {
             </>
           }
         >
+          {formError && (
+            <StickyError>
+              <FormSaveError message={formError} />
+              {inviteOffer && (
+                <ModalButton variant="secondary" onClick={handleInviteFromAdd}>{t('staff:staffPage.inviteSend')}</ModalButton>
+              )}
+            </StickyError>
+          )}
           <FormRow>
             <FormGroup>
               <FormLabel>{t('staff:staffPage.staffIdUsername')} *</FormLabel>
@@ -1083,17 +1137,6 @@ const StaffPage: React.FC = () => {
               onChange={(updated) => setNewStaff(prev => ({ ...prev, permissions: updated }))}
             />
           )}
-
-          {formError && showAddModal && (
-            <ModalWarning>{formError}</ModalWarning>
-          )}
-          {inviteOffer && showAddModal && (
-            <div style={{ marginTop: 8 }}>
-              <ModalButton variant="secondary" onClick={handleInviteFromAdd}>
-                {t('staff:staffPage.inviteSend')}
-              </ModalButton>
-            </div>
-          )}
         </Modal>
 
         {/* ===== Edit Staff Modal (Portal) ===== */}
@@ -1111,6 +1154,7 @@ const StaffPage: React.FC = () => {
         >
           {editingStaff && (
             <>
+              {formError && <StickyError><FormSaveError message={formError} /></StickyError>}
               <FormRow>
                 <FormGroup>
                   <FormLabel>{t('staff:staffPage.staffIdUsername')}</FormLabel>
@@ -1218,10 +1262,6 @@ const StaffPage: React.FC = () => {
                   value={editForm.permissions}
                   onChange={(updated) => setEditForm(prev => ({ ...prev, permissions: updated }))}
                 />
-              )}
-
-              {formError && showEditModal && (
-                <ModalWarning>{formError}</ModalWarning>
               )}
             </>
           )}
