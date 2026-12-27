@@ -1,5 +1,12 @@
 ## 현재 작업 상태
 
+### ✅ 완료(개발서버): 옛 로그인 주소 /login → /pos 넘김 (작업방 d930a067 · 2026-12-27) [Claude Code]
+- `App.tsx` 에 `/login` 길 하나(`LegacyLoginRedirect` · replace · ?…·#… 유지). /pos·로그인 동작·다른 주소는 그대로
+- 확인(크롬 · 휴대폰은 흉내 — 사파리 아님): 로그아웃 → 로그인 칸 · 로그인한 상태 → /pos 와 같은 화면 · 뒤로 가기 안 갇힘 · 없는 주소·/login/abc 는 여전히 «없는 페이지» · verify-all 26/26(화면 열기 포함)
+- 본 것(안 고침): 자격이 2개 이상인 계정(데모 등)이 로그인된 채 /pos 를 열면 «어디서 일할지 선택» 과 대시보드가 그때그때 갈림(/login 과 무관 · 원인 확정 안 함 — 자격 목록이 늦게 오면 대시보드로 가는 것으로 보임, `LoginPage.tsx` 의 넘김)
+- Fable 안 씀 — 주소 넘김 한 줄. 훅이 잡은 민감 변경은 다른 방 미커밋
+- 운영 반영: 다음 배포 때
+
 ### ✅ 완료(개발서버): «직원 추가·수정» 창 안내 — 위치·일상어·DB 오류 원문 (작업방 5587a624 · 2026-12-27) [Claude Code]
 - 안내를 창 내용 맨 위에 붙임(스크롤해도 늘 보임 · `StaffPage.tsx` StickyError + 공용 `FormSaveError`). 단추 바로 위는 1280 화면에서 «프린터 미지정» 알림이 글자를 가려 안 씀 — **다른 창도 저장 안내를 아래 단추 쪽에 두면 같은 문제**
 - 서버 `routes/users.js`: 길이는 저장 전에 400 `FIELD_TOO_LONG`(field·max) · `PIN_IN_USE`·`STAFF_LIMIT_REACHED`·`EMAIL_DOMAIN_INVALID`·`SAVE_FAILED` code 추가. `error` 는 글자 그대로(다른 화면이 글자로 읽음). 화면은 code 로 4언어 문구를 고름

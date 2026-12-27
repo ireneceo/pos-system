@@ -412,6 +412,12 @@ const PosRootRedirect: React.FC = () => {
   }
 };
 
+// 옛 로그인 주소 /login → /pos (주소 뒤 ?…·#… 유지, 뒤로 가기에 안 남게 replace)
+const LegacyLoginRedirect: React.FC = () => {
+  const { search, hash } = useLocation();
+  return <Navigate to={{ pathname: '/pos', search, hash }} replace />;
+};
+
 // Legacy /pos/restaurant/* routes redirect to new /restaurant/:restaurantId/* structure
 const LegacyRestaurantRedirect: React.FC = () => {
   const { user } = useAuth();
@@ -588,6 +594,7 @@ function App() {
 
                       {/* Login & Email Verification */}
                       <Route path="/pos" element={<KioskEntryGate><LoginPage /></KioskEntryGate>} />
+                      <Route path="/login" element={<LegacyLoginRedirect />} />
                       {/* 컨텍스트 선택 — 부여받은 모자가 2개 이상인 사용자만 도달한다 */}
                       <Route path="/pos/select-context" element={<ProtectedRoute><ContextSelectPage /></ProtectedRoute>} />
                       {/* 알림(메일·앱) 버튼 진입 — 받는 자격으로 모자를 맞춘 뒤 목적 화면으로 (2026-10-22 notification-addressee) */}
