@@ -52,6 +52,10 @@ const Card = styled.section`
   padding: 24px;
   margin-bottom: 24px;
   @media (max-width: 768px) { padding: 16px; }
+  /* 표가 카드로 바뀌는 폭: 전체 폭 칸이 맨 위 이름이라, 아래쪽 단추 칸용 구분선·위 여백을 뺀다 */
+  @media (max-width: 1024px) {
+    tbody td:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+  }
 `;
 const CardHead = styled.div`
   display: flex;

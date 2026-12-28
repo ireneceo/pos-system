@@ -331,6 +331,7 @@ GA4·픽셀과 따로, 동의·광고 차단과 상관없이 보는 숫자. 화�
 - **흐름:** `PageViewTracker` → `utils/firstTouch.ts recordVisit` → 공개 `POST /api/landing-visits`(항상 204) → `landing_visits`(날짜·페이지·유입·기기·나라·언어별 숫자)·`landing_visitors`(하루 단위 되돌릴 수 없는 코드). 가입·문의·견적·카드단말기 신청·추천 파트너 가입은 요청의 `src` 칸 → `services/acquisition.js` → `acquisition_sources` 한 줄. 실패해도 가입·문의는 성공한다.
 - **정의가 있는 곳은 하나씩:** 유입 판정 `services/trafficSource.js` · 통계 `services/growthStats.js` 머리말 · 세는 주소 `services/landingPaths.js`(`seoPages` + 발행 글). 화면에서 다시 계산하지 않는다.
 - **세지 않는 것:** 봇 · 로그인된 브라우저(고객·직원) · `/shop/` 공유 상점 · 소개 화면이 아닌 주소. 방문자는 «하루 한 번» 이라 기간 합은 사람 수가 아니다.
+- **기간:** 하루의 경계는 사이트 시간대다. 화면의 기간 칸도 같은 시간대로 잡는다(브라우저 시간대 금지 — `e2e/growth-stats.spec.js` 가 검사).
 - **개인정보:** 쿠키 없음 · IP·브라우저 이름은 저장하지 않음(나라와 하루짜리 코드에만 사용) · 처음 들어온 곳은 브라우저에 30일. 방침 문단 `privacyPolicyPage.visitCounts`. 방문 숫자는 400일 뒤 지움(가입 출처는 남김).
 - **새 가입·문의 길을 만들면:** 요청에 `src: touchPayload()` 를 싣고, 서버에서 만든 뒤 `acquisition.record(종류, id, { src, req })` 를 try/catch 안에서 부른다. 빠지면 «모름» 으로 보인다.
 - **링크를 뿌릴 때:** `docs/GROWTH_KEYWORDS.md` 의 표시(utm)를 그대로 쓴다 — 그 이름으로 묶인다.

@@ -17,9 +17,9 @@ const STAMP = Date.now();
 const EMAIL = `test-${STAMP}@purplehere.com`;
 let adminToken;
 
-async function open(browser, path, { vp = { width: 1280, height: 900 }, lang = 'en', auth = null, referer } = {}) {
+async function open(browser, path, { vp = { width: 1280, height: 900 }, lang = 'en', auth = null, referer, tz } = {}) {
   const errors = [];
-  const ctx = await browser.newContext({ viewport: vp, userAgent: UA });
+  const ctx = await browser.newContext({ viewport: vp, userAgent: UA, ...(tz ? { timezoneId: tz } : {}) });
   await ctx.addInitScript(([t, l]) => {
     localStorage.setItem('i18nextLng', l);
     localStorage.setItem('pos.pwa-install.dismissed_until', String(Date.now() + 864e5));
@@ -119,3 +119,24 @@ for (const [lang, vp, name] of /** @type {const} */ ([['en', { width: 1280, heig
     await ctx.close();
   });
 }
+
+// 2026-12-28 (작업방 2835e4a5): 숫자는 사이트 시간대, 기간 칸은 브라우저 시간대로 잡아 칸의 날짜가 하루 어긋나 보였다
+test('브라우저 시간대가 달라도 기간 칸 날짜 = 실제로 읽은 기간', async ({ browser }) => {
+  for (const tz of ['Pacific/Pago_Pago', 'Pacific/Kiritimati']) { // 하루 중 언제 돌려도 둘 중 하나는 사이트와 날짜가 다르다
+    const { ctx, page } = await open(browser, '/pos/admin/report', { auth: adminToken, tz });
+    const asked = page.waitForRequest((r) => r.url().includes('/api/landing-visits/admin/summary'));
+    await page.getByText('Growth', { exact: true }).click();
+    const u = new URL((await asked).url());
+    await expect(page.getByText(`${u.searchParams.get('from')} ~ ${u.searchParams.get('to')}`)).toBeVisible();
+    await ctx.close();
+  }
+});
+
+test('휴대폰 카드 — 이름 칸 위에 빈 줄·선 없음', async ({ browser }) => {
+  const { ctx, page } = await open(browser, '/pos/admin/report?tab=growth', { auth: adminToken, vp: { width: 390, height: 844 } });
+  await expect(page.locator('ol li').first()).toBeVisible({ timeout: 25000 });
+  const tops = await page.locator('section tbody td:first-child').evaluateAll((els) => els.map((e) => { const c = getComputedStyle(e); return `${c.borderTopWidth} ${c.marginTop} ${c.paddingTop}`; }));
+  expect(tops.length).toBeGreaterThan(0);
+  expect([...new Set(tops)]).toEqual(['0px 0px 0px']);
+  await ctx.close();
+});

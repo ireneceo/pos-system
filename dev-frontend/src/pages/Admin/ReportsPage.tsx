@@ -228,7 +228,7 @@ const ReportsPage: React.FC = () => {
   const defaultCurrency = operationSettings?.currency || 'MYR';
   const [activeTab, handleTabChange] = useTabParam<TabType>('revenue');
   const [activePeriod, setActivePeriod] = useState<PeriodType>('month');
-  const [dateRange, setDateRange] = useState(() => calculatePeriodDateRange('month'));
+  const [dateRange, setDateRange] = useState(() => calculatePeriodDateRange('month', siteTimezone));
   const [isCustomDateRange, setIsCustomDateRange] = useState(false);
   const [currency, setCurrency] = useState('');
   const [loading, setLoading] = useState(false);
@@ -282,7 +282,7 @@ const ReportsPage: React.FC = () => {
   const handlePeriodChange = (period: PeriodType) => {
     setActivePeriod(period);
     setIsCustomDateRange(false);
-    setDateRange(calculatePeriodDateRange(period));
+    setDateRange(calculatePeriodDateRange(period, siteTimezone));
   };
 
   const handleCalendarRangeSelect = (start: string, end: string) => {
@@ -394,7 +394,7 @@ const ReportsPage: React.FC = () => {
     loadTab();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab, activePeriod, currency, dateRange, currencyLoaded]);
-  useLiveStats(() => loadTab(true), { busy: loading, period: { active: activePeriod, custom: isCustomDateRange, range: dateRange, setRange: setDateRange } });
+  useLiveStats(() => loadTab(true), { busy: loading, period: { active: activePeriod, custom: isCustomDateRange, range: dateRange, setRange: setDateRange, timeZone: siteTimezone } });
 
   // CSV Export
   const handleExport = () => {
