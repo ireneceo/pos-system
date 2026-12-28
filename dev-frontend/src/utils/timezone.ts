@@ -177,6 +177,22 @@ export const getDateStringInTimezone = (
  */
 export const dayBoundsInTimezone = (ymd: string, timezone: string = 'Asia/Kuala_Lumpur'): { start: Date; end: Date } => {
   const [y, m, d] = ymd.slice(0, 10).split('-').map(Number);
+  const midnight = (day: number) => wallToInstant(Date.UTC(y, m - 1, day), timezone);
+  return { start: new Date(midnight(d)), end: new Date(midnight(d + 1) - 1) };
+};
+
+/**
+ * 고른 날짜(YYYY-MM-DD)·시간(HH:mm)을 **그 타임존의 시계**로 읽은 시각. 브라우저 시간대는 쓰지 않는다.
+ *   new Date(`${ymd}T${hm}`) 는 기기 시간대로 읽어, 한국 폰에서 고른 말레이시아 매장 20:00 이 19:00 으로 저장됐다(2026-12-28 예약).
+ */
+export const wallTimeInTimezone = (ymd: string, hm: string, timezone: string = 'Asia/Kuala_Lumpur'): Date => {
+  const [y, m, d] = ymd.slice(0, 10).split('-').map(Number);
+  const [hh, mm] = hm.split(':').map(Number);
+  return new Date(wallToInstant(Date.UTC(y, m - 1, d, hh, mm), timezone));
+};
+
+/** 시계에 적힌 값(UTC 인 것처럼 담은 ms) → 실제 시각(ms) */
+function wallToInstant(wall: number, timezone: string): number {
   const fmt = new Intl.DateTimeFormat('en-US', {
     timeZone: timezone, hourCycle: 'h23',
     year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric'
@@ -186,13 +202,9 @@ export const dayBoundsInTimezone = (ymd: string, timezone: string = 'Asia/Kuala_
     fmt.formatToParts(new Date(t)).forEach(x => { p[x.type] = Number(x.value); });
     return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - t;
   };
-  const midnight = (day: number) => {
-    const wall = Date.UTC(y, m - 1, day);
-    const first = wall - offsetAt(wall);
-    return wall - offsetAt(first);   // 서머타임이 바뀌는 날 — 그 시각의 차이로 한 번 더
-  };
-  return { start: new Date(midnight(d)), end: new Date(midnight(d + 1) - 1) };
-};
+  const first = wall - offsetAt(wall);
+  return wall - offsetAt(first);   // 서머타임이 바뀌는 날 — 그 시각의 차이로 한 번 더
+}
 
 /**
  * Calculate time elapsed (for "X mins ago" displays)

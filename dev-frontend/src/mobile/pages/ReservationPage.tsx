@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import styled from 'styled-components';
 import { mobileFetch, getMobileToken, setMobileToken } from '../utils/mobileApi';
 import { useCustomer } from '../../contexts/CustomerContext';
+import { getDateStringInTimezone, wallTimeInTimezone } from '../../utils/timezone';
 import DateField from '../../components/Common/DateField';
 import MobileLayout from '../components/common/MobileLayout';
 import PhoneInput from '../components/common/PhoneInput';
@@ -12,7 +13,18 @@ interface Restaurant {
   name: string;
   slug: string;
   country?: string;
+  timeZone: string;
 }
+
+// 기본 날짜·시간: 지금 + 2시간(min_advance_hours=1 + 1h buffer)을 30분 단위로 올림 — 매장 시계 기준.
+const defaultDateTime = (timeZone: string) => {
+  const half = 30 * 60 * 1000;
+  const at = new Date((Math.floor((Date.now() + 2 * 60 * 60 * 1000) / half) + 1) * half);
+  return {
+    date: getDateStringInTimezone(at, timeZone),
+    time: at.toLocaleTimeString('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+  };
+};
 
 export default function ReservationPage() {
   const navigate = useNavigate();
@@ -21,20 +33,9 @@ export default function ReservationPage() {
 
   const [restaurant, setRestaurant] = useState<Restaurant | null>(null);
 
-  // 기본 date/time: 현재시각 + 2시간 (min_advance_hours=1 + 1h buffer), 30분 단위 올림.
-  // 무조건 백엔드 advance-policy 통과하도록.
-  const defaultDateTime = (() => {
-    const t = new Date(Date.now() + 2 * 60 * 60 * 1000);
-    t.setMinutes(t.getMinutes() < 30 ? 30 : 60, 0, 0);
-    const date = t.toISOString().slice(0, 10);
-    const hh = String(t.getHours()).padStart(2, '0');
-    const mm = String(t.getMinutes()).padStart(2, '0');
-    return { date, time: `${hh}:${mm}` };
-  })();
-
-  // Reservation details
-  const [date, setDate] = useState(defaultDateTime.date);
-  const [time, setTime] = useState(defaultDateTime.time);
+  // Reservation details — 날짜·시간은 매장 시계 기준. 기본값은 매장을 읽은 뒤 채운다(그 전엔 폼이 안 보임).
+  const [date, setDate] = useState('');
+  const [time, setTime] = useState('');
   const [partySize, setPartySize] = useState<number>(2);
 
   // Customer 식별 — PaymentPage 와 동일한 Guest/Member 패턴
@@ -66,11 +67,16 @@ export default function ReservationPage() {
       const res = await mobileFetch(`/api/mobile/store/${slug}`, { skipAuth: true });
       const json = await res.json();
       if (json?.success && json.data) {
+        const timeZone = json.data.timeZone || 'Asia/Kuala_Lumpur';
+        const first = defaultDateTime(timeZone);
+        setDate(first.date);
+        setTime(first.time);
         setRestaurant({
           id: Number(json.data.id),
           name: json.data.name,
           slug: json.data.slug,
-          country: json.data.country
+          country: json.data.country,
+          timeZone
         });
       }
     })().catch(() => {});
@@ -126,7 +132,7 @@ export default function ReservationPage() {
         navigate(`/mobile/${slug}/login?next=reservation`);
         return;
       }
-      const reserved_at = new Date(`${date}T${time}:00`).toISOString();
+      const reserved_at = wallTimeInTimezone(date, time, restaurant.timeZone).toISOString();
       const res = await mobileFetch('/api/reservations', {
         method: 'POST',
         body: JSON.stringify({

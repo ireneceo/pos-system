@@ -6,7 +6,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useStore } from '../../contexts/StoreContext';
 import { getAuthToken } from '../../utils/auth';
 import PageHeader from '../../components/Common/PageHeader';
-import { formatDateTime } from '../../utils/timezone';
+import { formatDateTime, wallTimeInTimezone } from '../../utils/timezone';
 import DateField from '../../components/Common/DateField';
 import {
   Modal, FormGroup, FormLabel, FormInput, FormSelect, FormTextArea, FormRow, ModalButton
@@ -309,7 +309,7 @@ export default function ReservationsTimelinePage() {
               const next = ALLOWED[r.status] || [];
               return (
                 <DataTableRow key={r.id}>
-                  <DataTableCell>{formatDateTime(r.reserved_at, tz)}</DataTableCell>
+                  <DataTableCell>{formatDateTime(r.reserved_at, { timeZone: tz })}</DataTableCell>
                   <DataTableCell>
                     <strong>{r.guest_name}</strong>
                     <Hint>{r.guest_phone}</Hint>
@@ -377,6 +377,7 @@ export default function ReservationsTimelinePage() {
         <CreateModal
           restaurantId={restaurantId}
           defaultDate={date}
+          timeZone={tz}
           tables={tables}
           onClose={() => setShowCreate(false)}
           onCreated={() => { setShowCreate(false); reload(); }}
@@ -406,9 +407,10 @@ export default function ReservationsTimelinePage() {
 // ────────────────────────────────────────────────────────────────────────────
 // Create modal — staff direct create
 // ────────────────────────────────────────────────────────────────────────────
-function CreateModal({ restaurantId, defaultDate, tables, onClose, onCreated }: {
+function CreateModal({ restaurantId, defaultDate, timeZone, tables, onClose, onCreated }: {
   restaurantId: number;
   defaultDate: string;
+  timeZone: string;
   tables: FloorTable[];
   onClose: () => void;
   onCreated: () => void;
@@ -430,7 +432,7 @@ function CreateModal({ restaurantId, defaultDate, tables, onClose, onCreated }: 
   const submit = async () => {
     if (!form.guest_name || !form.guest_phone) { setError('Name and phone required'); return; }
     setBusy(true); setError(null);
-    const reserved_at = new Date(`${form.reserved_date}T${form.reserved_time}:00`).toISOString();
+    const reserved_at = wallTimeInTimezone(form.reserved_date, form.reserved_time, timeZone).toISOString();
     const selectedTable = form.floor_plan_table_id ? tables.find(t => t.id === form.floor_plan_table_id) : null;
     try {
       const token = getAuthToken();
