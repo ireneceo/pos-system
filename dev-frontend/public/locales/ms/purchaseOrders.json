@@ -794,7 +794,9 @@
     "qtyIncrease": "Tambah kuantiti",
     "qtyLabel": "Kuantiti",
     "qtyUpdateFailed": "Tidak dapat menukar kuantiti.",
-    "alreadyPaid": "Sudah dibayar",
+    "submitOnePaid": "Hantar Pesanan + Sudah Dibayar",
+    "markSentPaid": "Tanda Telah Dihantar + Sudah Dibayar",
+    "submitForApprovalPaid": "Hantar untuk kelulusan + Sudah Dibayar",
     "prepaid": {
       "done": "Dihantar dan direkod sebagai bayaran pendahuluan.",
       "nowSend": "Hantar pesanan kepada pembekal dari Sejarah pesanan.",

@@ -794,7 +794,9 @@
     "qtyIncrease": "增加数量",
     "qtyLabel": "数量",
     "qtyUpdateFailed": "无法更改数量。",
-    "alreadyPaid": "已付款",
+    "submitOnePaid": "提交采购单 + 已付款",
+    "markSentPaid": "标记为已发送 + 已付款",
+    "submitForApprovalPaid": "提交审批 + 已付款",
     "prepaid": {
       "done": "已发送并记录为预付款。",
       "nowSend": "请在订单记录中把订单发给供应商。",

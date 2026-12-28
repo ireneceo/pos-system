@@ -2,7 +2,9 @@
 
 > **옛 완료 기록(2026-10-31 이전):** [docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md](docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md) — 정리 점검 amxwo1g419f-15 (2026-12-21) 로 옮김. 새 기록은 이 파일에 계속 쓴다.
 
-> **최종 업데이트:** 2026-12-28 — [Claude Code] /개발완료(작업방 d5deea42): 통계·대시보드 화면 숫자가 새로고침 없이 바뀜 — 전 역할 (개발서버만)
+> **최종 업데이트:** 2026-12-28 — [Claude Code] /개발완료(작업방 5773ee41): 발주 대기 «Already paid» → 보내기 단추와 한 쌍 이름(«Mark as Sent + Paid» 등)·녹색 (개발서버만 · `docs/PURCHASE_ORDER_SYSTEM.md` §H-1-b)
+>
+> **이전:** 2026-12-28 — [Claude Code] /개발완료(작업방 d5deea42): 통계·대시보드 화면 숫자가 새로고침 없이 바뀜 — 전 역할 (개발서버만)
 >
 > **이전:** 2026-12-28 — [Claude Code] /개발완료(작업방 10558f65): 안 찍은 출퇴근 — 태블릿 «Forgot to clock?» 직원 요청 · 관리자 출근만 추가 (개발서버만 · `docs/STAFF_ATTENDANCE_DESIGN.md` §21)
 >

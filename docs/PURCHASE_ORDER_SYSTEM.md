@@ -1155,7 +1155,7 @@ draft ──submit──▶ (오너승인 ON & 오너연결) pending_approval �
 - 카트 페이지 상단에 **"Pending POs (N) →"** 링크(staging 바로가기, draft 수 표시).
 
 ### H-1-b. «이미 결제함» — 물건도 받았음 / 아직 안 받음(선금) (2026-12-26 · D64)
-Irene «직원이 이미 결제를 하고 진행하는 경우도 있어. 선금.» 발주 대기 카드의 옛 «받고 결제»(Receive + pay) 단추 → **«이미 결제함»(Already paid)** 하나. 창(`ReceivePayModal` `direct_purchase`)에서 고른다.
+Irene «직원이 이미 결제를 하고 진행하는 경우도 있어. 선금.» 발주 대기 카드의 옛 «받고 결제»(Receive + pay) 단추 → **«이미 결제함»(Already paid)** 하나. 창(`ReceivePayModal` `direct_purchase`)에서 고른다. **2026-12-28 단추 이름·색**(Irene «Mark as Sent 랑 같은 기능 … 이름이 안헷갈리게»): 보내기 단추와 한 쌍 — «Mark as Sent» / «Mark as Sent + Paid» · «Submit» / «Submit + Paid» · 승인 필요 «Submit for approval» / «Submit for approval + Paid»(가입 업체도 같음). 결제 쪽은 녹색.
 - **물건도 받았음(직접 사 옴)** = 예전 그대로 `/direct-purchase`(보냄+받음+결제 · 승인 매장이면 받음 신고).
 - **아직 안 받음(선금)** = 평소 보내기 주소(`/submit` · 외부 업체 `/mark-sent-external`)에 `payment:{method, paid_at?, reason?}` 를 얹는다 → 한 트랜잭션에서 `submitted` + `paid`, 재고는 받을 때. 공용 손 `services/poPrepaid.js`(돈 규칙은 `recordPayment` 그대로). `payment` 가 없으면 예전과 같다.
 - **승인 매장**: 돈을 적지 않고 선금 신고(`direct_claim_*` + `direct_claim_kind='prepaid'`)로 승인 대기 → 오너가 승인하면 결제만 기록(낸 사람=직원 · 낸 날=고른 날)되고 발주가 공급업체로 나간다. 그때 신고 칸은 비운다(남으면 결제를 되돌린 뒤 다시 승인할 때 또 결제가 적힌다). 반려도 5칸을 비운다. `kind` NULL = 받음 신고(예전 뜻).

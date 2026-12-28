@@ -828,6 +828,13 @@ const PurchaseOrderStagingPage: React.FC = () => {
   //   (예전엔 «오너 있음 ∧ 설정 ON» 을 화면이 추측해 전부 잠갔다 — 승인 예외 규칙이 생기면 틀린다 · §G-7-4 ④)
   const renderPO = (po: POStaging, isExternal: boolean) => {
     const needsOwnerApproval = !!po.approval_preview?.required;
+    // 보내기 단추 두 개는 같은 동작이고 뒤의 것만 «결제했음» 을 얹는다 — 이름도 한 쌍으로 둔다 (2026-12-28 Irene «이름이 안헷갈리게»)
+    const sendLabel = needsOwnerApproval
+      ? t('staging.submitForApproval', 'Submit for approval')
+      : isExternal ? t('staging.markSent', 'Mark as Sent') : t('staging.submitOne', 'Submit');
+    const sendPaidLabel = needsOwnerApproval
+      ? t('staging.submitForApprovalPaid', 'Submit for approval + Paid')
+      : isExternal ? t('staging.markSentPaid', 'Mark as Sent + Paid') : t('staging.submitOnePaid', 'Submit + Paid');
     return (
     <POCard key={po.id} $external={isExternal}>
       <POHead>
@@ -963,13 +970,11 @@ const PurchaseOrderStagingPage: React.FC = () => {
             <Button variant="primary" size="small" onClick={() => submitOne(po)} disabled={submittingId === po.id}>
               {submittingId === po.id
                 ? t('staging.submitting', 'Submitting…')
-                : needsOwnerApproval
-                  ? t('staging.submitForApproval', 'Submit for approval')
-                  : t('staging.markSent', 'Mark as Sent')}
+                : sendLabel}
             </Button>
-            {/* 이미 결제함 — 창에서 «물건도 받았음(직접 사 옴)» / «아직 안 받음(선금)» 을 고른다 (2026-12-26 Irene). 오너는 선금만(받음은 매장 몫) */}
-            <Button variant="secondary" size="small" onClick={() => setPayModal({ po, mode: 'direct_purchase' })}>
-              {t('staging.alreadyPaid', 'Already paid')}
+            {/* 보내기 + 결제함 — 창에서 «물건도 받았음(직접 사 옴)» / «아직 안 받음(선금)» 을 고른다 (2026-12-26 Irene). 오너는 선금만(받음은 매장 몫) */}
+            <Button variant="success" size="small" onClick={() => setPayModal({ po, mode: 'direct_purchase' })}>
+              {sendPaidLabel}
             </Button>
             {po.seller_type === 'supplier' && (
               <ThemedButton variant="outline" size="small" onClick={() => setRepeatPoId(po.id)}>
@@ -994,11 +999,11 @@ const PurchaseOrderStagingPage: React.FC = () => {
             <Button variant="primary" size="small" onClick={() => submitOne(po)} disabled={submittingId === po.id}>
               {submittingId === po.id
                 ? t('staging.submitting', 'Submitting…')
-                : t('staging.submitOne', 'Submit')}
+                : sendLabel}
             </Button>
-            {/* 이미 결제함 — 창에서 «물건도 받았음(직접 사 옴)» / «아직 안 받음(선금)» 을 고른다 (2026-12-26 Irene). 오너는 선금만(받음은 매장 몫) */}
-            <Button variant="secondary" size="small" onClick={() => setPayModal({ po, mode: 'direct_purchase' })}>
-              {t('staging.alreadyPaid', 'Already paid')}
+            {/* 보내기 + 결제함 — 창에서 «물건도 받았음(직접 사 옴)» / «아직 안 받음(선금)» 을 고른다 (2026-12-26 Irene). 오너는 선금만(받음은 매장 몫) */}
+            <Button variant="success" size="small" onClick={() => setPayModal({ po, mode: 'direct_purchase' })}>
+              {sendPaidLabel}
             </Button>
             {po.seller_type === 'supplier' && (
               <ThemedButton variant="outline" size="small" onClick={() => setRepeatPoId(po.id)}>

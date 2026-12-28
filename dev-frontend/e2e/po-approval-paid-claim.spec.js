@@ -2,7 +2,7 @@
 /**
  * 2026-11-30 Irene «주문을 넣는 사람이 결제를 했다고 표시해서 넣으면 승인할 때 알아야 해. 정보 나오게 할 수 없어?»
  * Fable 설계 .claude/fable-design-20261130-po-approval-paid-flag.md §5-3
- *   직원(데모 매장 2 · 오너 승인 켜짐): 발주 대기 «Receive + pay» → 결제 창 → «Owner approval needed» 확인 → 승인 요청
+ *   직원(데모 매장 2 · 오너 승인 켜짐): 발주 대기 «Submit for approval + Paid» → 결제 창 → «Owner approval needed» 확인 → 승인 요청
  *   오너: PO Approvals 합계 칸 아래 «Already paid · Cash» + 이름 · 승인 확인 창 문구(입고·결제 기록, 공급업체엔 안 나감)
  * 남기는 것: 데모 매장 2 의 승인 대기 발주 1건(notes «Check: already-paid claim») — 오너 화면 «확인할 곳» 이 보여 준다.
  *   (돈·재고 기록은 승인 때라 남겨도 장부 변화 0. 승인·반려 자체는 health-check C4·C5·C7 이 증명.)
@@ -66,12 +66,12 @@ const login = async (page, userId, role) => {
   return errors;
 };
 
-test('직원: Receive + pay → «Owner approval needed» → 승인 요청 → 승인 대기 + 신고 칸', async ({ page }) => {
+test('직원: Submit for approval + Paid → «Owner approval needed» → 승인 요청 → 승인 대기 + 신고 칸', async ({ page }) => {
   test.skip(!staff || !owner || !poId, '데모 매장 2 준비물 없음(직원·오너·공급업체 매핑·빈 공급업체)');
   const errors = await login(page, staff.id, 'Restaurant Admin');
   await page.goto('/pos/purchase-orders/staging', { waitUntil: 'domcontentloaded' });
-  const card = page.locator('div', { hasText: poNumber }).filter({ has: page.getByRole('button', { name: 'Receive + pay' }) }).last();
-  await card.getByRole('button', { name: 'Receive + pay' }).click({ timeout: 30000 });
+  const card = page.locator('div', { hasText: poNumber }).filter({ has: page.getByRole('button', { name: 'Submit for approval + Paid' }) }).last();
+  await card.getByRole('button', { name: 'Submit for approval + Paid' }).click({ timeout: 30000 });
   await page.getByRole('button', { name: 'Confirm' }).click();
   await expect(page.getByText('Owner approval needed')).toBeVisible();
   await expect(page.getByText(/marked as already paid \(Cash\)/)).toBeVisible();

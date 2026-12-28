@@ -794,7 +794,9 @@
     "qtyIncrease": "Increase quantity",
     "qtyLabel": "Quantity",
     "qtyUpdateFailed": "Could not change the quantity.",
-    "alreadyPaid": "Already paid",
+    "submitOnePaid": "Submit + Paid",
+    "markSentPaid": "Mark as Sent + Paid",
+    "submitForApprovalPaid": "Submit for approval + Paid",
     "prepaid": {
       "done": "Sent and recorded as paid in advance.",
       "nowSend": "Send the order to the supplier from Order history.",
