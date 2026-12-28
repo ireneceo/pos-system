@@ -2,7 +2,9 @@
 
 > **옛 완료 기록(2026-10-31 이전):** [docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md](docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md) — 정리 점검 amxwo1g419f-15 (2026-12-21) 로 옮김. 새 기록은 이 파일에 계속 쓴다.
 
-> **최종 업데이트:** 2026-12-27 — [Claude Code] /개발완료(작업방 f1d99592): GHL 카드단말기 안내·신청 화면 `/card-terminal` + 매장 설정 안 신청 창 (Fable 통과 · 개발서버만 · `docs/CARD_TERMINAL_ECR_DESIGN.md` §4-5)
+> **최종 업데이트:** 2026-12-28 — [Claude Code] /개발완료(작업방 53ae26a0): 폰·태블릿 발주 화면에서 «No printer» 안내를 장바구니 줄·«Create POs» 위로 · 모바일·직원 예약 시간을 기기 시간대가 아닌 매장 시계로 저장 (개발서버만)
+>
+> **이전:** 2026-12-27 — [Claude Code] /개발완료(작업방 f1d99592): GHL 카드단말기 안내·신청 화면 `/card-terminal` + 매장 설정 안 신청 창 (Fable 통과 · 개발서버만 · `docs/CARD_TERMINAL_ECR_DESIGN.md` §4-5)
 >
 > **이전:** 2026-12-27 — [Claude Code] /개발완료(작업방 f31c0ca1): «No printer» 안내가 열린 창의 단추를 가리던 것 — 안내를 모든 창·서랍 뒤로 (개발서버만)
 >

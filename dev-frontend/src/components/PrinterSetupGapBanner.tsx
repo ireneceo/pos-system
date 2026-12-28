@@ -51,6 +51,18 @@ const contentLeft = (): number => {
     return Math.round(right) + 16;
   } catch { return 16; }
 };
+// 2026-12-28 (Irene «고쳐 줘»): 화면 맨 아래에 붙은 단추 줄(`data-bottom-bar` 표시)을 덮지 않게 그 위로 올린다 — 휴대폰 발주
+// 화면에서 장바구니 줄과 «Create POs» 를 덮었다. 표시된 줄이 바닥에 안 닿아 있으면(접힘·안 보임) 원래 자리(16).
+const BOTTOM = 16;
+const contentBottom = (): number => {
+  const vh = window.innerHeight;
+  let bottom = BOTTOM;
+  for (const el of Array.from(document.querySelectorAll('[data-bottom-bar]'))) {
+    const r = el.getBoundingClientRect();
+    if (r.height > 0 && r.top > vh * 0.4 && r.bottom > vh - BOTTOM) bottom = Math.max(bottom, Math.round(vh - r.top) + 8);
+  }
+  return bottom;
+};
 // 2026-12-27 (Irene «고쳐 줘»): 창·서랍(1000~ · POS 업무 서랍 901)보다 아래, 화면 내용보다 위 — 예전 100010 은 열린 창의 «Cancel» 을 덮었다.
 // 앱 설치·새 버전 안내(PwaInstallBanner·NativeAppUpdateBanner)와 같은 층. 창이 닫히면 그대로 다시 보인다.
 const Z_NOTICE = 900;
@@ -71,6 +83,7 @@ const PrinterSetupGapBanner: React.FC = () => {
   const [dismissed, setDismissed] = useState(readDismissed);
   const [now, setNow] = useState(() => Date.now());
   const [left, setLeft] = useState(16);
+  const [bottom, setBottom] = useState(BOTTOM);
   const [vw, setVw] = useState(() => (typeof window !== 'undefined' ? window.innerWidth : 1440));
   const [open, setOpen] = useState(false);
   const boxRef = useRef<HTMLDivElement | null>(null);
@@ -84,9 +97,14 @@ const PrinterSetupGapBanner: React.FC = () => {
     const first = window.setTimeout(() => setLeft(contentLeft()), 300);
     // 하위 메뉴 창은 누르거나 마우스를 올리는 순간 열리므로 왼쪽 기준을 자주(0.4초) 다시 잰다 — 메뉴 칸 몇 개만 읽어 가볍다
     const fast = window.setInterval(() => setLeft((prev) => { const v = contentLeft(); return v === prev ? prev : v; }), 400);
-    return () => { window.clearInterval(id); window.clearInterval(fast); window.clearTimeout(first); window.removeEventListener('storage', tick); window.removeEventListener('resize', onResize); };
+    // 아래 단추 줄은 누르는 순간 열리고 닫힌다 — 누른 직후 한 번 더 재서 새 단추를 덮는 틈을 없앤다(같은 값이면 다시 그리지 않음)
+    const measureBottom = () => setBottom(contentBottom());
+    const afterClick = () => window.requestAnimationFrame(measureBottom);
+    const fastBottom = window.setInterval(measureBottom, 400);
+    document.addEventListener('click', afterClick);
+    return () => { window.clearInterval(id); window.clearInterval(fast); window.clearInterval(fastBottom); document.removeEventListener('click', afterClick); window.clearTimeout(first); window.removeEventListener('storage', tick); window.removeEventListener('resize', onResize); };
   }, []);
-  useEffect(() => { setGaps(readGaps(activeRef.current)); setOpen(false); setLeft(contentLeft()); }, [pathname]);
+  useEffect(() => { setGaps(readGaps(activeRef.current)); setOpen(false); setLeft(contentLeft()); setBottom(contentBottom()); }, [pathname]);
   const ridForStations = user?.restaurantId || (user as any)?.restaurant_id;
   // 켜진 주방 목록 — 매장이 바뀔 때 + 5분마다(주방은 드물게 바뀜). 읽기만.
   useEffect(() => {
@@ -140,7 +158,7 @@ const PrinterSetupGapBanner: React.FC = () => {
 
   const compact = vw <= COMPACT_MAX && !open;
   // 폰 POS 화면(≤768)은 맨 아래가 결제 단추 줄 — 그 위로 올려 단추를 덮지 않게(2026-12-11)
-  const bottomPx = vw <= 768 && /\/pos-terminal/.test(pathname) ? 100 : 16;
+  const bottomPx = vw <= 768 && /\/pos-terminal/.test(pathname) ? 100 : (vw <= COMPACT_MAX ? bottom : BOTTOM);
   const leftPx = Math.min(left, Math.max(16, vw - 276));
 
   if (compact) {

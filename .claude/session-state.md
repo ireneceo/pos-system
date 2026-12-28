@@ -1,5 +1,12 @@
 ## 현재 작업 상태
 
+### ✅ 완료(개발서버): 폰·태블릿 발주 화면에서 «No printer» 알림이 단추를 덮던 것 (작업방 53ae26a0 · 2026-12-28) [Claude Code]
+- `PrinterSetupGapBanner` 가 `data-bottom-bar` 표시가 붙은 바닥 단추 줄을 재서 그 위 8px 로 올라감(폭 1024 이하만). 발주 화면의 장바구니 줄·«Create POs» 칸에 표시. 층 900·폰 POS 100px·문구·뜨는 조건 그대로 · 인쇄 보호파일 무접촉
+- 확인(크롬 · 휴대폰은 흉내): e2e `notice-above-bottom-bar` 390·360·768·1024 × 접힘·펼침 4/4, 표시를 떼면 실패함 · `po-qty-box` 390px 3/3 · verify-all --full 25/26(남은 «배포 준비» 는 배포 단계 몫)
+- 같은 문제인 다른 화면(안 고침 — 보고만): 발주 대기 `/pos/purchase-orders/staging`(합계 글자를 덮음) · 하루 일정표 고치기 `/restaurant/38/todos?tab=today&view=schedule`(«Cancel» 왼쪽 끝) · 재고 목록에서 고른 뒤 나오는 줄(코드로만 봄). 그 줄에 `data-bottom-bar` 만 붙이면 됨
+- `NewPurchaseOrderPage` 는 이 방 두 줄만 커밋 — 다른 방 미커밋은 그대로
+- Fable 안 씀 — 표시 위치, 기계로 갈림. 운영 반영: 다음 배포 때
+
 ### ✅ 완료(개발서버): 예약에서 고른 시간이 기기 시간대로 저장되던 것 (작업방 53ae26a0 · 2026-12-28) [Claude Code]
 - 원인: 손님 예약·직원 예약 만들기 둘 다 `new Date(날짜T시간)` = 브라우저 시간대로 읽음. 고침: `utils/timezone.ts` `wallTimeInTimezone(날짜, 시간, 매장 시간대)` 한 곳(하루 경계 함수와 같은 계산). 손님 예약의 기본 날짜·시간도 매장 시계(새벽에 날짜가 어제이던 것 포함) · 직원 예약 목록의 시간 표시도 매장 시간대로(전에는 늘 말레이시아)
 - 확인(크롬 · 휴대폰은 흉내): 한국 시간대로 20:00 → 매장 20:00 저장·확인 화면 08:00 PM(시험 예약은 지움) · e2e `reservation-store-time` 4/4(말레이시아·한국·뉴욕 + 직원) · 단위 시험 5/5 · verify-all --full 25/26(남은 «배포 준비» 는 배포 단계 몫)

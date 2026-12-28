@@ -3018,6 +3018,7 @@ const NewPurchaseOrderPage: React.FC = () => {
           <CartSheetBar
             type="button"
             data-testid="po-cart-bar"
+            data-bottom-bar
             onClick={() => setCartSheetOpen(v => !v)}
             aria-expanded={cartSheetOpen}
           >
@@ -3244,7 +3245,7 @@ const NewPurchaseOrderPage: React.FC = () => {
               ))
             )}
           </CartScroll>
-          <CartFooter>
+          <CartFooter data-bottom-bar>
             {error && <ErrorBox>{error}</ErrorBox>}
             {cart.length > 0 && (
               <>
