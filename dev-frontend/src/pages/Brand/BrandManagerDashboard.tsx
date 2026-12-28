@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { getAuthToken } from '../../utils/auth';
 import { getTodayInTimezone } from '../../utils/timezone';
 import { localDateKey, restaurantTimeZone } from '../../utils/orderLocalTime';
+import { isSalesOrder, orderRevenueAmount } from '../../utils/orderRevenue';
 import { useLiveStats, useFullReloadDue } from '../../hooks/useLiveStats';
 import { fetchFor, fetchRecentOrders, LIVE_DASHBOARD_MS, replaceRecentOrders } from '../../utils/liveStats';
 // ============================================================================
@@ -420,14 +421,14 @@ const BrandManagerDashboard: React.FC = () => {
             localDateKey(o.order_date, tz) === todayKey
           );
           const todayRevenue = todayOrders.reduce((sum: number, o: any) =>
-            sum + parseFloat(o.total_amount || 0), 0
+            sum + (isSalesOrder(o) ? orderRevenueAmount(o) : 0), 0 // 매출 = 완료/서빙 주문 · 스탭밀 몫 뺌 (utils/orderRevenue)
           );
           const monthlyOrders = restaurantOrders.filter((o: any) => {
             const k = localDateKey(o.order_date, tz);
             return !!k && k >= monthKey && k <= todayKey;
           });
           const monthlyRevenue = monthlyOrders.reduce((sum: number, o: any) =>
-            sum + parseFloat(o.total_amount || 0), 0
+            sum + (isSalesOrder(o) ? orderRevenueAmount(o) : 0), 0 // 매출 = 완료/서빙 주문 · 스탭밀 몫 뺌 (utils/orderRevenue)
           );
 
           return {
