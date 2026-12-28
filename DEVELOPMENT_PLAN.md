@@ -5230,3 +5230,7 @@ const token = localStorage.getItem('auth_token'); // 'token' → 'auth_token'
 - ✅ 언어별 검색어·연결 방법 `docs/GROWTH_KEYWORDS.md`
 - 설계 `.claude/fable-design-20261228-growth-analytics.md` · 구조 `docs/MARKETING_TRACKING.md` §12
 - 다음: 2단계 글(e-Invoice 기준 금액 고치기 → 푸드코트·가격·QR 글 묶음) · 언어별 주소는 숫자 4~6주 본 뒤 다시 판단
+
+## ✅ 완료(개발서버): 신규고객 유입 글 정비 — 2단계 (2026-12-28) [Claude Code] 작업방 349d1385
+- ✅ e-Invoice 글 6편 사실 고침(HASiL 원문 대조) — 마이그 `migrate-einvoice-blog-fix-20261228.js`(배포 때 1회, 멱등) · 운영 반영: 다음 배포 때
+- ✅ 새 글 3묶음(푸드코트·POS 가격·QR 주문) × 영·말·중 9편 발행(개발 #281~289, Irene 승인) · 운영 반영: 다음 배포 때, 그 뒤 sitemap·llms·rss 다시 만들기

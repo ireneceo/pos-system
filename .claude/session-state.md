@@ -1,5 +1,13 @@
 ## 현재 작업 상태
 
+### ✅ 완료(개발서버): 신규고객 유입 글 정비 2단계 (작업방 349d1385 · 2026-12-28) [Claude Code]
+- **새 글 9편 발행(개발):** 푸드코트 관리 · POS 가격/무료 · QR 주문 × 영·말·중 (#281~289). Irene 답(12-28) «권고대로 9편 모두 개발서버에 발행. 운영은 다음 배포 때.» 배포 때 `sync-contents-to-prod.js --since=90d` 가 올림(미리보기에 9편 다 있음)
+- **e-Invoice 글 6편 고침:** 마이그 `migrate-einvoice-blog-fix-20261228.js` — 배포 로그에서 «바꿈 6» 확인할 것(덮지 않음·글 없음은 종료 코드 0). 운영 옛 글 사본 `backups/data-migrations/einvoice-blog-20261228-*`
+- Fable 검증(마이그·6편) PASS-with-changes · 지적 2건 반영 · 통과 마커 없음(작업 폴더의 다른 방 변경은 범위 밖)
+- 검사: health-check 680/680 · 실브라우저 15편×2폭 30/30(발행 상태) · 마이그 등록·SEO·인쇄 보호 통과
+- **배포 뒤 할 일:** `generate-sitemap.js`·`generate-llms-txt.js`·`generate-rss.js`(운영 공개 글을 읽으므로 배포 뒤에) · 운영 글 15편 열어 보기
+- **발견(안 고침):** 브랜드·푸드코트 «구독 플랜» 의 매출 비율 요금 — ① «고정+%»·«둘 중 큰 값» 은 %가 0 으로 저장됨(routes/foodcourts-plans.js:220 · brands-plans.js 같은 줄) ② «고정+%» 는 고정 금액을 안 읽음(services/invoiceScheduler.js:570) ③ «전달 매출» 이 청구 14일 전에 그 달 매출을 세어 뒷부분이 빠짐(getRevenuePeriod). 운영에 % 플랜 1개, 쓰는 매장 0. 고치면 돈 계산이라 Fable calc/gate 대상
+
 ### ✅ 완료(개발서버): 폰·태블릿 발주 화면에서 «No printer» 알림이 단추를 덮던 것 (작업방 53ae26a0 · 2026-12-28) [Claude Code]
 - `PrinterSetupGapBanner` 가 `data-bottom-bar` 표시가 붙은 바닥 단추 줄을 재서 그 위 8px 로 올라감(폭 1024 이하만). 발주 화면의 장바구니 줄·«Create POs» 칸에 표시. 층 900·폰 POS 100px·문구·뜨는 조건 그대로 · 인쇄 보호파일 무접촉
 - 확인(크롬 · 휴대폰은 흉내): e2e `notice-above-bottom-bar` 390·360·768·1024 × 접힘·펼침 4/4, 표시를 떼면 실패함 · `po-qty-box` 390px 3/3 · verify-all --full 25/26(남은 «배포 준비» 는 배포 단계 몫)

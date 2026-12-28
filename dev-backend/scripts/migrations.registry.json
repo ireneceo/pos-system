@@ -140,6 +140,7 @@
     "migrate-create-terminal-transactions.js",
     "migrate-soa-child-status-sync.js",
     "migrate-faq-refresh-20261011.js",
+    "migrate-einvoice-blog-fix-20261228.js",
     "migrate-create-staff-attendance.js",
     "migrate-attendance-roster.js",
     "migrate-attendance-support.js",

@@ -41,7 +41,7 @@
 ### 영어
 | 검색어 | 근거 | 데려갈 곳 |
 |---|---|---|
-| food court management system / software · pos system for food court | 자동완성 | 푸드코트 전용 글(입점 매장 매출·수수료 정산). 말레이시아 수수료 정산을 분명히 내세운 제품은 검색에서 못 찾음 |
+| food court management system / software · pos system for food court | 자동완성 | 푸드코트 전용 글(임대 계약·월 임대료 청구·매장별 매출). «수수료 자동 정산» 이라고 쓰지 않는다 — 계약의 임대료 청구는 고정 임대료+관리비만 자동이고 매출 비율은 직접 계산한다(2026-12-28 코드 확인) |
 | pos system malaysia price · pos system malaysia f&b · best free pos system malaysia | 자동완성 | 가격 글. HashMicro·Eats365·StoreHub 가 이미 두꺼워 오래 걸린다 |
 | qr ordering system malaysia | 자동완성 | QR 주문 글 → 체험 화면 |
 | feedme pos price · storehub alternative | 자동완성 | StoreHub 는 비교 글 있음. FeedMe 비교 글은 없음(사실 확인 뒤) |
@@ -49,10 +49,8 @@
 | e invoice for restaurant malaysia · pos system malaysia e invoice | 자동완성 | 기존 e-Invoice 글(먼저 고쳐야 함 — §4-1) |
 
 ## 4. 할 일 순서 (우리 쪽)
-1. **e-Invoice 글 3편 고치기 (영 135 · 말 136 · 중 137)** — 영어 글이 블로그 조회 1위(56)인데 내용이 옛 기준이다. 의무 기준은 2026-09-01 부터 연 매출 RM3M 이다(HASiL 2026-08-30 발표). 영어 글은 «MyInvois 와 연결된 POS» 를 권하며 문의 단추로 끝나 우리가 해 주는 것처럼 읽히는데, 제품에서 그런 기능을 찾지 못했다. 말·중 글도 같은지, RM10,000 글 3편(115·116·117)이 현행 지침과 맞는지 고칠 때 대조한다. 주소는 바꾸지 않는다.
-2. **푸드코트 글 한 묶음(영·말·중)** — 우리만의 강점이고 경쟁이 얇다.
-3. **POS 가격·무료 글 한 묶음(말·중 먼저)** — 실제 요금표 숫자로.
-4. **QR 주문 글 한 묶음** — 체험 화면으로 연결.
+1. ✅ **e-Invoice 글 6편 고침 (2026-12-28 · 다음 배포 때 운영 반영)** — 135·136·137 은 RM3M 기준으로, 115·116·117 은 «완화 기간에도 RM10,000 규칙 적용» 이라는 반대 내용을 바로잡음. «PurpleHere 는 MyInvois 에 제출하지 않는다» 를 분명히 씀. 근거·본문 `dev-backend/scripts/data/einvoice-blog-fix-20261228.js`. 주소는 그대로.
+2~4. ✅ **푸드코트 · POS 가격/무료 · QR 주문 글 (영·말·중 9편) 개발 발행 (2026-12-28 Irene 승인 · 다음 배포 때 운영)** — 본문 `dev-backend/scripts/data/blog-drafts-20261228.js`.
 5. **식당 창업 준비 글(말레이어)** — 비용·허가는 공식 자료로 확인해서.
 6. **재고표 엑셀 내려받기(영·중)**.
 - 글은 `/글쓰기` 절차(발행 전 Irene 승인). 발행 뒤 sitemap·llms·rss 를 다시 만든다.
