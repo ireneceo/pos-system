@@ -22,6 +22,8 @@ import {
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   Legend
 } from 'recharts';
+import { useLiveStats, useLatestRun, useFullReloadDue } from '../../hooks/useLiveStats';
+import { fetchFor, fetchRecentOrders, replaceRecentOrders } from '../../utils/liveStats';
 
 // Styled Components
 // 2026-11-10 반응형 점검: 원그래프 바깥 이름표가 폰(«…d 100%»)과 1366 노트북(사이드바 2단)에서 잘렸다 — 1400px 미만이면 이름표 대신 아래 범례
@@ -428,80 +430,101 @@ const FoodcourtReportsPage: React.FC = () => {
   }, [user, initialRestaurantId, initialRestaurantName]);
 
   // Fetch orders data
-  useEffect(() => {
-    const fetchData = async () => {
-      // Wait for restaurants to be loaded first
-      if (restaurants.length === 0) {
-        setLoading(false);
-        return;
+  const beginOrders = useLatestRun();
+  const { markFull, fullDue } = useFullReloadDue();
+
+  // 자동 갱신(quiet)은 «Loading» 을 띄우지 않고, 실패하면 화면의 숫자를 그대로 둔다 — hooks/useLiveStats
+  const fetchData = async (quiet = false) => {
+    const isLatest = beginOrders();
+    // Wait for restaurants to be loaded first
+    if (restaurants.length === 0) {
+      setLoading(false);
+      return;
+    }
+
+    if (!quiet) setLoading(true);
+    try {
+      const token = getAuthToken();
+
+      // Get restaurant IDs that this user has access to
+      const allowedRestaurantIds = restaurants.map(r => r.id);
+
+      // Build query params based on filters
+      let ordersUrl = '/api/orders?limit=5000';
+      if (selectedRestaurant !== 'all') {
+        ordersUrl += `&restaurant_id=${selectedRestaurant}`;
       }
 
-      setLoading(true);
-      try {
-        const token = getAuthToken();
+      const ordersResponse = await fetchFor(quiet)(ordersUrl, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
 
-        // Get restaurant IDs that this user has access to
-        const allowedRestaurantIds = restaurants.map(r => r.id);
+      if (ordersResponse.ok) {
+        const ordersData = await ordersResponse.json();
+        if (!isLatest()) return;
+        let allOrders = (Array.isArray(ordersData?.data) ? ordersData.data : Array.isArray(ordersData) ? ordersData : []);
 
-        // Build query params based on filters
-        let ordersUrl = '/api/orders?limit=5000';
-        if (selectedRestaurant !== 'all') {
-          ordersUrl += `&restaurant_id=${selectedRestaurant}`;
-        }
+        // Filter orders to only include those from allowed restaurants
+        allOrders = allOrders.filter((order: any) =>
+          allowedRestaurantIds.includes(order.restaurant_id?.toString())
+        );
 
-        const ordersResponse = await fetch(ordersUrl, {
-          headers: { 'Authorization': `Bearer ${token}` }
-        });
+        setOrders(allOrders);
+        markFull();
+      }
+      if (quiet) return; // 메뉴·분류는 자동 갱신 때 다시 받지 않는다
 
-        if (ordersResponse.ok) {
-          const ordersData = await ordersResponse.json();
-          let allOrders = (Array.isArray(ordersData?.data) ? ordersData.data : Array.isArray(ordersData) ? ordersData : []);
-
-          // Filter orders to only include those from allowed restaurants
-          allOrders = allOrders.filter((order: any) =>
-            allowedRestaurantIds.includes(order.restaurant_id?.toString())
-          );
-
-          setOrders(allOrders);
-        }
-
-        // Fetch menu items for category mapping. /api/menu requires a
-        // restaurantId; aggregate over all allowed restaurants (or the single
-        // selected one) since Foodcourt-scope users have no own restaurant_id.
-        const targetRestaurantIds = selectedRestaurant !== 'all'
-          ? [selectedRestaurant]
-          : allowedRestaurantIds;
-        const aggregatedItems: any[] = [];
-        const aggregatedCats: any[] = [];
-        const seenCatIds = new Set<string>();
-        for (const rid of targetRestaurantIds) {
-          try {
-            const menuResponse = await fetch(`/api/menu?restaurantId=${rid}&excludeImage=true`, {
-              headers: { 'Authorization': `Bearer ${token}` }
-            });
-            if (!menuResponse.ok) continue;
-            const menuData = await menuResponse.json();
-            if (menuData.data?.items) aggregatedItems.push(...menuData.data.items);
-            if (menuData.data?.categories) {
-              for (const c of menuData.data.categories) {
-                const key = String(c.id);
-                if (!seenCatIds.has(key)) { seenCatIds.add(key); aggregatedCats.push(c); }
-              }
+      // Fetch menu items for category mapping. /api/menu requires a
+      // restaurantId; aggregate over all allowed restaurants (or the single
+      // selected one) since Foodcourt-scope users have no own restaurant_id.
+      const targetRestaurantIds = selectedRestaurant !== 'all'
+        ? [selectedRestaurant]
+        : allowedRestaurantIds;
+      const aggregatedItems: any[] = [];
+      const aggregatedCats: any[] = [];
+      const seenCatIds = new Set<string>();
+      for (const rid of targetRestaurantIds) {
+        try {
+          const menuResponse = await fetch(`/api/menu?restaurantId=${rid}&excludeImage=true`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+          });
+          if (!menuResponse.ok) continue;
+          const menuData = await menuResponse.json();
+          if (menuData.data?.items) aggregatedItems.push(...menuData.data.items);
+          if (menuData.data?.categories) {
+            for (const c of menuData.data.categories) {
+              const key = String(c.id);
+              if (!seenCatIds.has(key)) { seenCatIds.add(key); aggregatedCats.push(c); }
             }
-          } catch { /* skip a failing restaurant, keep others */ }
-        }
-        setMenuItems(aggregatedItems);
-        setCategories(aggregatedCats);
-
-      } catch (error) {
-        console.error('Error fetching data:', error);
-      } finally {
-        setLoading(false);
+          }
+        } catch { /* skip a failing restaurant, keep others */ }
       }
-    };
+      if (!isLatest()) return;
+      setMenuItems(aggregatedItems);
+      setCategories(aggregatedCats);
 
+    } catch (error) {
+      console.error('Error fetching data:', error);
+    } finally {
+      if (isLatest()) setLoading(false);
+    }
+  };
+
+  useEffect(() => {
     fetchData();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedRestaurant, restaurants]);
+
+  // 숫자가 저절로 바뀌게 — 평소엔 최근 주문만, 10분에 한 번 전체를 다시 받는다
+  useLiveStats(async () => {
+    if (restaurants.length === 0) return;
+    if (fullDue()) { await fetchData(true); return; }
+    const isLatest = beginOrders();
+    const recent = await fetchRecentOrders(getAuthToken(), selectedRestaurant !== 'all' ? selectedRestaurant : undefined);
+    if (!isLatest()) return;
+    const mine = new Set(restaurants.map(r => String(r.id)));
+    setOrders(prev => replaceRecentOrders(prev, recent.orders.filter(o => mine.has(String(o.restaurant_id))), recent.from));
+  }, { busy: loading, period: { active: activePeriod, custom: isCustomDateRange, range: dateRange, setRange: setDateRange } });
 
   // Restaurant search handler
   const handleRestaurantSearch = (query: string) => {
@@ -913,6 +936,8 @@ const FoodcourtReportsPage: React.FC = () => {
   };
 
   // Auto-expand drilldown based on date range
+  // 달 목록이 바뀔 때만 자동으로 펼친다 — 자동 갱신이 사용자가 접어 둔 줄을 다시 펼치지 않게
+  const drilldownMonths = Object.keys(drilldownData).map(y => Object.keys(drilldownData[y].months).join()).join();
   useEffect(() => {
     const days = getDateRangeDays();
     if (days <= 31) {
@@ -933,7 +958,7 @@ const FoodcourtReportsPage: React.FC = () => {
       setExpandedMonths(new Set());
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dateRange.start, dateRange.end, drilldownData]);
+  }, [dateRange.start, dateRange.end, drilldownMonths]);
 
   // Toggle functions
   const toggleYear = (year: string) => {

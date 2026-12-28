@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import { Header, Title } from '../../components/UI/PageComponents';
@@ -18,6 +18,8 @@ import { Walkthrough, TourTrigger, type TourStep } from '../../components/Walkth
 import { useSetupStatus } from '../../hooks/useSetupStatus';
 
 import { getAuthToken } from '../../utils/auth';
+import { useLiveStats, useLatestRun } from '../../hooks/useLiveStats';
+import { fetchFor, LIVE_DASHBOARD_MS } from '../../utils/liveStats';
 interface CurrencyRevenue {
   [currency: string]: number;
 }
@@ -577,8 +579,15 @@ const AdminDashboard: React.FC = () => {
     totalTransactions: 0
   });
 
+  const beginLoad = useLatestRun();
+  const refreshRef = useRef<() => Promise<void>>(async () => {});
+  // 숫자가 저절로 바뀌게 — 실패하면 화면의 숫자를 그대로 둔다
+  useLiveStats(() => refreshRef.current(), { intervalMs: LIVE_DASHBOARD_MS });
+
   useEffect(() => {
-    const fetchData = async () => {
+    const fetchData = async (quiet = false) => {
+      const isLatest = beginLoad();
+      const fetch = fetchFor(quiet);
       try {
 
         const token = getAuthToken();
@@ -663,13 +672,14 @@ const AdminDashboard: React.FC = () => {
 
         if (invoicesResponse.ok) {
           const invoices = await invoicesResponse.json();
+          if (!isLatest()) return;
           currentInvoicesData = invoices.data || invoices;
           setInvoicesData(currentInvoicesData);
 
           // Set default currency to highest-revenue if not yet set
           if (!selectedCurrency) {
             const bestCur = getMostUsedCurrency(currentInvoicesData, supportedCurs);
-            setSelectedCurrency(bestCur);
+            setSelectedCurrency(cur => cur || bestCur); // 자동 갱신이 고른 통화를 되돌리지 않게
           }
 
           // Calculate total revenue from completed invoices only, grouped by currency
@@ -790,6 +800,7 @@ const AdminDashboard: React.FC = () => {
           supportTicketsCount = 0;
         }
 
+        if (!isLatest()) return;
         setRevenueData(revenueDataArray);
 
         // Transform data
@@ -939,6 +950,7 @@ const AdminDashboard: React.FC = () => {
       }
     };
 
+    refreshRef.current = () => fetchData(true);
     fetchData();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timePeriod, siteTimezone]);

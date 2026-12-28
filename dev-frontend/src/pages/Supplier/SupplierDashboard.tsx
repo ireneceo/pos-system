@@ -15,6 +15,8 @@ import { getAuthToken } from '../../utils/auth';
 import { usePlayApp } from '../../utils/playApp';
 import { statusLabel } from '../../utils/statusLabel';
 import { Walkthrough, TourTrigger, type TourStep } from '../../components/Walkthrough';
+import { useLiveStats } from '../../hooks/useLiveStats';
+import { fetchFor } from '../../utils/liveStats';
 
 interface SubscriptionInfo {
   plan_name: string | null;
@@ -294,22 +296,24 @@ const SupplierDashboard: React.FC = () => {
 
   useEffect(() => { fetchDashboard(); }, []);
 
-  const fetchDashboard = async () => {
+  // 자동 갱신(quiet)은 «Loading» 을 띄우지 않고, 실패하면 화면의 숫자를 그대로 둔다 — hooks/useLiveStats
+  const fetchDashboard = async (quiet = false) => {
     try {
-      setLoading(true);
-      setError(null);
+      if (!quiet) { setLoading(true); setError(null); }
       const token = getAuthToken();
-      const res = await fetch('/api/supplier/dashboard', { headers: { Authorization: `Bearer ${token}` } });
+      const res = await fetchFor(quiet)('/api/supplier/dashboard', { headers: { Authorization: `Bearer ${token}` } });
       const json = await res.json();
       if (!res.ok || !json.success) throw new Error(json.message || 'Failed to load dashboard');
       setData(json.data);
+      setError(null);
     } catch (e: any) {
       console.error('[SupplierDashboard] fetch error:', e);
-      setError(e.message || 'Failed to load dashboard');
+      if (!quiet) setError(e.message || 'Failed to load dashboard');
     } finally {
       setLoading(false);
     }
   };
+  useLiveStats(() => fetchDashboard(true), { busy: loading });
 
   const subscriptionVariant = (): 'trial' | 'active' | 'expiring' | 'expired' | 'neutral' => {
     if (!data?.subscription) return 'neutral';

@@ -15,6 +15,8 @@ import {
 } from '../../components/UI/DataTable';
 import { getAuthToken } from '../../utils/auth';
 import { formatCurrency } from '../../utils/currency';
+import { useLiveStats, useLatestRun } from '../../hooks/useLiveStats';
+import { fetchFor } from '../../utils/liveStats';
 
 interface CostItem {
   map_id: number | null;
@@ -128,9 +130,12 @@ const PurchaseCostTab: React.FC<Props> = ({ currency = 'MYR', startDate, endDate
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const beginLoad = useLatestRun();
+  // 자동 갱신(quiet)은 «Loading» 을 띄우지 않고, 실패하면 화면의 숫자를 그대로 둔다 — hooks/useLiveStats
+  const load = useCallback(async (quiet = false) => {
+    const fetch = fetchFor(quiet);
+    const isLatest = beginLoad();
+    if (!quiet) { setLoading(true); setError(null); }
     try {
       const qs = startDate && endDate ? `?start=${startDate}&end=${endDate}` : '';
       const res = await fetch(`/api/purchase-cost-report${qs}`, {
@@ -138,18 +143,21 @@ const PurchaseCostTab: React.FC<Props> = ({ currency = 'MYR', startDate, endDate
       });
       const body = await res.json();
       if (!res.ok || !body.success) throw new Error(body.message || 'failed');
+      if (!isLatest()) return;
       setItems(body.data.items || []);
+      setError(null);
       setTrend(body.data.trend || []);
       setTotals(body.data.totals || { spend: 0, items: 0, lines: 0 });
       setByPurpose(body.data.by_purpose || null);
     } catch (e: any) {
-      setError(e?.message || 'failed');
+      if (isLatest() && !quiet) setError(e?.message || 'failed');
     } finally {
-      setLoading(false);
+      if (isLatest()) setLoading(false);
     }
-  }, [startDate, endDate]);
+  }, [startDate, endDate, beginLoad]);
 
   useEffect(() => { load(); }, [load]);
+  useLiveStats(() => load(true), { busy: loading, until: endDate });
 
   const maxSpend = useMemo(() => trend.reduce((m, p) => Math.max(m, p.spend), 0), [trend]);
 

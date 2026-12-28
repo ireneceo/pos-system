@@ -8,6 +8,8 @@ import DatePeriodFilter, { PeriodType, calculatePeriodDateRange } from '../../co
 import { useTranslation } from 'react-i18next';
 import { getRestaurantDisplayName } from '../../utils/restaurantDisplay';
 import { getAuthHeaders } from '../../utils/auth';
+import { useLiveStats } from '../../hooks/useLiveStats';
+import { fetchFor } from '../../utils/liveStats';
 // Chart libraries temporarily removed - will be added when needed
 
 interface RestaurantSales {
@@ -313,38 +315,38 @@ const ManagerSalesPage: React.FC = () => {
     setDateRangeValues({ start, end });
   };
 
-  useEffect(() => {
-    const fetchSalesData = async () => {
-      try {
-        // Real per-restaurant sales aggregation (timezone-correct, revenue = completed+served).
-        const response = await fetch('/api/manager/sales-summary', { headers: getAuthHeaders() });
-        if (!response.ok) {
-          console.error('Failed to fetch sales summary');
-          return;
-        }
-        const json = await response.json();
-        const rows = json.data || [];
-        const salesData: RestaurantSales[] = rows.map((r: any) => ({
-          id: String(r.id),
-          name: r.name,
-          location: r.location || 'Unknown',
-          todaySales: r.todaySales || 0,
-          yesterdaySales: r.yesterdaySales || 0,
-          weekSales: r.weekSales || 0,
-          monthSales: r.monthSales || 0,
-          todayOrders: r.todayOrders || 0,
-          averageOrderValue: r.averageOrderValue || 0,
-          topItems: r.topItems || [],
-          hourlyData: r.hourlyData || new Array(12).fill(0)
-        }));
-        setRestaurantSales(salesData);
-      } catch (error) {
-        console.error('Error fetching sales data:', error);
+  // 자동 갱신(quiet)은 «Loading» 을 띄우지 않고, 실패하면 화면의 숫자를 그대로 둔다 — hooks/useLiveStats
+  const fetchSalesData = async (quiet = false) => {
+    try {
+      // Real per-restaurant sales aggregation (timezone-correct, revenue = completed+served).
+      const response = await fetchFor(quiet)('/api/manager/sales-summary', { headers: getAuthHeaders() });
+      if (!response.ok) {
+        console.error('Failed to fetch sales summary');
+        return;
       }
-    };
+      const json = await response.json();
+      const rows = json.data || [];
+      const salesData: RestaurantSales[] = rows.map((r: any) => ({
+        id: String(r.id),
+        name: r.name,
+        location: r.location || 'Unknown',
+        todaySales: r.todaySales || 0,
+        yesterdaySales: r.yesterdaySales || 0,
+        weekSales: r.weekSales || 0,
+        monthSales: r.monthSales || 0,
+        todayOrders: r.todayOrders || 0,
+        averageOrderValue: r.averageOrderValue || 0,
+        topItems: r.topItems || [],
+        hourlyData: r.hourlyData || new Array(12).fill(0)
+      }));
+      setRestaurantSales(salesData);
+    } catch (error) {
+      console.error('Error fetching sales data:', error);
+    }
+  };
 
-    fetchSalesData();
-  }, []);
+  useEffect(() => { fetchSalesData(); }, []);
+  useLiveStats(() => fetchSalesData(true));
 
   // Calculate totals
   const totals = restaurantSales.reduce((acc, restaurant) => ({

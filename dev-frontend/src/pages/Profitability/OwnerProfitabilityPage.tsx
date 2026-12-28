@@ -2,13 +2,14 @@
  * 오너 «Store Comparison» — /pos/owner/profitability (설계 §6-3)
  * 소유 매장(restaurant_managers ownership) × 같은 요약. 행을 누르면 그 매장 화면(메뉴·주문 구성·시뮬레이터·설정).
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Container, Header, Title, Content } from '../../components/UI/PageComponents';
 import DateRangeField from '../../components/Common/DateRangeField';
 import { scopeApi, periodQuery, StoreRow } from './profitabilityApi';
 import { ErrorBox, Muted, Row } from './profitabilityUi';
 import StoreComparison from './StoreComparison';
+import { useLiveStats } from '../../hooks/useLiveStats';
 
 const OwnerProfitabilityPage: React.FC = () => {
   const { t } = useTranslation('profitability');
@@ -27,6 +28,15 @@ const OwnerProfitabilityPage: React.FC = () => {
     });
     return () => { live = false; };
   }, [start, end, t]);
+
+  // 숫자가 저절로 바뀌게 — 실패하거나 그 사이 기간이 바뀌었으면 그대로 둔다
+  const asked = `${start}|${end}`;
+  const askedRef = useRef(asked);
+  askedRef.current = asked;
+  useLiveStats(async () => {
+    const r = await scopeApi<{ stores: StoreRow[] }>(`/owner/stores${periodQuery(start, end)}`);
+    if (r.ok && askedRef.current === asked) { setError(''); setRows(r.data.stores); }
+  }, { busy: !rows && !error, until: end });
 
   return (
     <Container>

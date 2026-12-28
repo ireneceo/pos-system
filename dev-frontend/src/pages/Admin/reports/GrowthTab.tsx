@@ -13,6 +13,8 @@ import { StatsGrid, StatCard, StatValue, StatLabel, StatDescription } from '../.
 import { DataTableContainer, DataTableScroll, DataTable, DataTableHead, DataTableRow, DataTableCell, DataTableHeaderCell, DataTableEmpty } from '../../../components/UI/DataTable';
 import { StandardSelect } from '../../../components/UI/SelectComponents';
 import { Button } from '../../../components/UI/Button';
+import { useLiveStats, useLatestRun } from '../../../hooks/useLiveStats';
+import { fetchFor } from '../../../utils/liveStats';
 
 interface Step { key: string; count: number; rate?: number | null }
 interface ChannelRow { channel: string; group: string; visitors: number; entries: number; signups: number; leads: number; signup_rate: number | null }
@@ -141,23 +143,27 @@ const GrowthTab: React.FC<Props> = ({ period, custom, range }) => {
   // 직접 고른 날짜가 아니면 «오늘» 을 사이트 시간대로 다시 잡는다
   const { start, end } = custom ? range : calculatePeriodDateRange(period, siteTimezone);
 
+  const beginLoad = useLatestRun();
+  // 자동 갱신(quiet)은 «Loading» 을 띄우지 않고, 실패하면 화면의 숫자를 그대로 둔다 — hooks/useLiveStats
+  const load = async (quiet = false) => {
+    const isLatest = beginLoad();
+    if (!quiet) setFailed(false);
+    try {
+      const token = getAuthToken();
+      const res = await fetchFor(quiet)(`/api/landing-visits/admin/summary?from=${start}&to=${end}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      const body = await res.json();
+      if (!body.success) throw new Error(body.message);
+      if (isLatest()) { setData(body.data); setFailed(false); }
+    } catch (e) {
+      console.error('Growth stats failed:', e);
+      if (isLatest() && !quiet) { setData(null); setFailed(true); }
+    }
+  };
   useEffect(() => {
-    let stale = false;
-    setFailed(false);
-    (async () => {
-      try {
-        const token = getAuthToken();
-        const res = await fetch(`/api/landing-visits/admin/summary?from=${start}&to=${end}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
-        const body = await res.json();
-        if (!body.success) throw new Error(body.message);
-        if (!stale) setData(body.data);
-      } catch (e) {
-        console.error('Growth stats failed:', e);
-        if (!stale) { setData(null); setFailed(true); }
-      }
-    })();
-    return () => { stale = true; };
+    load();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [start, end]);
+  useLiveStats(() => load(true), { until: end });
 
   if (failed) return <DataTableEmpty>{t('admin:reportsPage.growth.loadFailed')}</DataTableEmpty>;
   if (!data) return <DataTableEmpty>{t('admin:reportsPage.growth.loading')}</DataTableEmpty>;

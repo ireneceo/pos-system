@@ -3,7 +3,7 @@
  * 결론(분면별 행동) → 그래프(산점도: 판매량 × 1개당 공헌이익, 크기 = 매출) → 표.
  * 원가는 «현재 레시피 기준» 하나(판매 당시 원가는 2단계). 원가 모르는 메뉴는 분면 밖 묶음으로 — 지우지 않는다.
  */
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState, useRef } from 'react';
 import styled from 'styled-components';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -12,6 +12,7 @@ import { DataTableContainer, DataTable, DataTableHead, DataTableHeaderCell, Data
 import { Button } from '../../../components/UI/Button';
 import { storeApi, periodQuery, MenusData, MenuRow, Quadrant } from '../profitabilityApi';
 import { Card, CardTitle, Muted, Row, ErrorBox, Dot, EstimateTag, COLORS, money, pctText, Tone } from '../profitabilityUi';
+import { useLiveStats } from '../../../hooks/useLiveStats';
 
 interface Props { restaurantId: string; start: string; end: string; currency: string; canLinkRecipes: boolean }
 
@@ -80,6 +81,14 @@ const MenusTab: React.FC<Props> = ({ restaurantId, start, end, currency, canLink
     });
     return () => { live = false; };
   }, [restaurantId, start, end, t]);
+
+  const asked = `${restaurantId}|${start}|${end}`;
+  const askedRef = useRef(asked);
+  askedRef.current = asked;
+  useLiveStats(async () => {
+    const r = await storeApi<MenusData>(restaurantId, `/menus${periodQuery(start, end)}`);
+    if (r.ok && askedRef.current === asked) { setError(''); setData(r.data); }
+  }, { busy: !data, until: end });
 
   const qLabel = (q: Quadrant) => t(`quadrant.${q}.name`, { star: 'Stars', plowhorse: 'Plowhorses', puzzle: 'Puzzles', dog: 'Dogs', unknown: 'No cost yet' }[q]);
   const qHint = (q: Quadrant) => t(`quadrant.${q}.hint`, {

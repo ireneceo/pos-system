@@ -14,6 +14,8 @@ import {
 import { StatsGridComponent } from '../../components/UI/StatCard';
 import { getAuthToken } from '../../utils/auth';
 import { formatCurrency } from '../../utils/currency';
+import { useLiveStats, useLatestRun } from '../../hooks/useLiveStats';
+import { fetchFor } from '../../utils/liveStats';
 
 interface Totals {
   opening_value: number; purchase_value: number; closing_value: number;
@@ -62,10 +64,13 @@ const FoodCostTab: React.FC<Props> = ({ restaurantId, currency = 'MYR', startDat
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
+  const beginLoad = useLatestRun();
+  // 자동 갱신(quiet)은 «Loading» 을 띄우지 않고, 실패하면 화면의 숫자를 그대로 둔다 — hooks/useLiveStats
+  const load = useCallback(async (quiet = false) => {
+    const fetch = fetchFor(quiet);
     if (!restaurantId || !startDate || !endDate) return;
-    setLoading(true);
-    setError(null);
+    const isLatest = beginLoad();
+    if (!quiet) { setLoading(true); setError(null); }
     try {
       const headers = { Authorization: `Bearer ${getAuthToken()}` };
       const qs = `?start=${startDate}&end=${endDate}`;
@@ -76,16 +81,19 @@ const FoodCostTab: React.FC<Props> = ({ restaurantId, currency = 'MYR', startDat
       const ja = await a.json();
       const jb = await b.json();
       if (!a.ok || !ja.success) throw new Error(a.status === 403 ? 'forbidden' : (ja.message || 'failed'));
+      if (!isLatest()) return;
       setData(ja.data);
+      setError(null);
       setWaste(jb.success ? jb.data : null);
     } catch (e: any) {
-      setError(e?.message || 'failed');
+      if (isLatest() && !quiet) setError(e?.message || 'failed');
     } finally {
-      setLoading(false);
+      if (isLatest()) setLoading(false);
     }
-  }, [restaurantId, startDate, endDate]);
+  }, [restaurantId, startDate, endDate, beginLoad]);
 
   useEffect(() => { load(); }, [load]);
+  useLiveStats(() => load(true), { busy: loading, until: endDate });
 
   if (loading) return <DataTable><DataTableEmpty>{t('common:loading', 'Loading…')}</DataTableEmpty></DataTable>;
   if (error || !data) {

@@ -25,6 +25,8 @@ import { useBrandCurrency } from '../../hooks/useBrandCurrency';
 import { formatCurrency as formatCurrencyUtil } from '../../utils/currency';
 import { getAuthToken } from '../../utils/auth';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import { useLiveStats, useLatestRun } from '../../hooks/useLiveStats';
+import { fetchFor } from '../../utils/liveStats';
 
 // ── 청구서 원장 (기존) ───────────────────────────────────────────────
 interface Bucket { invoiced: number; paid: number; outstanding: number; discounted: number; count: number; }
@@ -104,38 +106,41 @@ const BrandRevenueReportPage: React.FC = () => {
   }, [options, excluded]);
   const noBrandSelected = options.brands.length > 0 && selectedBrandIds.length === 0;
 
-  useEffect(() => {
-    let cancelled = false;
-    const load = async () => {
-      setLoading(true);
-      setLoadError('');
-      if (noBrandSelected) { setSales(null); setRevenue(null); setLoading(false); return; }
-      try {
-        const base = `start=${dateRange.start}&end=${dateRange.end}${scopeQuery ? `&${scopeQuery}` : ''}`;
-        const tz = storeTimeZone ? `&tz=${encodeURIComponent(storeTimeZone)}` : '';
-        const headers = { Authorization: `Bearer ${getAuthToken()}` };
-        const [sRes, rRes] = await Promise.all([
-          fetch(`/api/brand/sales-report?${base}${tz}`, { headers }),
-          fetch(`/api/brand/revenue-report?${base}`, { headers })
-        ]);
-        const [sJson, rJson] = await Promise.all([sRes.json(), rRes.json()]);
-        if (cancelled) return;
-        if (!sRes.ok || !sJson?.success || !rRes.ok || !rJson?.success) {
-          setLoadError(t('brand:brandRevenue.loadFailed', 'Could not load the revenue report.'));
-          setSales(null); setRevenue(null);
-        } else {
-          setSales(sJson.data); setRevenue(rJson.data);
-          setOptions(sJson.data.options);
-        }
-      } catch {
-        if (!cancelled) { setLoadError(t('brand:brandRevenue.loadFailed', 'Could not load the revenue report.')); setSales(null); setRevenue(null); }
-      } finally {
-        if (!cancelled) setLoading(false);
+  const beginLoad = useLatestRun();
+  // 자동 갱신(quiet)은 «Loading» 을 띄우지 않고, 실패하면 화면의 숫자를 그대로 둔다 — hooks/useLiveStats
+  const load = async (quiet = false) => {
+    const isLatest = beginLoad();
+    if (!quiet) { setLoading(true); setLoadError(''); }
+    if (noBrandSelected) { setSales(null); setRevenue(null); setLoading(false); return; }
+    try {
+      const base = `start=${dateRange.start}&end=${dateRange.end}${scopeQuery ? `&${scopeQuery}` : ''}`;
+      const tz = storeTimeZone ? `&tz=${encodeURIComponent(storeTimeZone)}` : '';
+      const headers = { Authorization: `Bearer ${getAuthToken()}` };
+      const [sRes, rRes] = await Promise.all([
+        fetchFor(quiet)(`/api/brand/sales-report?${base}${tz}`, { headers }),
+        fetchFor(quiet)(`/api/brand/revenue-report?${base}`, { headers })
+      ]);
+      const [sJson, rJson] = await Promise.all([sRes.json(), rRes.json()]);
+      if (!isLatest()) return;
+      if (!sRes.ok || !sJson?.success || !rRes.ok || !rJson?.success) {
+        if (quiet) return;
+        setLoadError(t('brand:brandRevenue.loadFailed', 'Could not load the revenue report.'));
+        setSales(null); setRevenue(null);
+      } else {
+        setSales(sJson.data); setRevenue(rJson.data); setLoadError('');
+        setOptions(sJson.data.options);
       }
-    };
+    } catch {
+      if (isLatest() && !quiet) { setLoadError(t('brand:brandRevenue.loadFailed', 'Could not load the revenue report.')); setSales(null); setRevenue(null); }
+    } finally {
+      if (isLatest()) setLoading(false);
+    }
+  };
+  useEffect(() => {
     load();
-    return () => { cancelled = true; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dateRange.start, dateRange.end, scopeQuery, noBrandSelected, storeTimeZone, t]);
+  useLiveStats(() => load(true), { busy: loading, period: { active: activePeriod, custom: isCustomDateRange, range: dateRange, setRange: setDateRange, timeZone: storeTimeZone } });
 
   const toggle = (kind: 'brands' | 'stores', id: number) => {
     const list = excluded[kind];

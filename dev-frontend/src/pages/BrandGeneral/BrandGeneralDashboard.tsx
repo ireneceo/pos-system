@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useContextSwitchQuickAction } from '../../components/ContextSwitchQuickAction';
 import styled from 'styled-components';
@@ -20,6 +20,8 @@ import { getAuthToken } from '../../utils/auth';
 import { statusLabel } from '../../utils/statusLabel';
 import { usePlayApp } from '../../utils/playApp';
 import { getTodayInTimezone } from '../../utils/timezone';
+import { useLiveStats, useLatestRun } from '../../hooks/useLiveStats';
+import { fetchFor, LIVE_DASHBOARD_MS } from '../../utils/liveStats';
 // ============================================================================
 // Styled Components — RestaurantDashboard 기준 통일
 // ============================================================================
@@ -525,7 +527,8 @@ const BrandGeneralDashboard: React.FC = () => {
   const [subscriptions, setSubscriptions] = useState<any[]>([]);
   const [franchiseOps, setFranchiseOps] = useState<any | null>(null);
   const [alerts, setAlerts] = useState<Array<{ type: 'warning' | 'info' | 'success'; title: string; message: string; link?: string }>>([]);
-  const [badgeCounts, setBadgeCounts] = useState({ systemInquiry: 0, operationInquiry: 0, notices: 0, invoices: 0 });
+  // 알림 줄에만 쓴다 — 대시보드가 이 값을 기다렸다가 알림을 만든다(예전엔 늦게 와서 처음 열 때 공지·문의 알림이 빠졌다)
+  const badgeRef = useRef({ systemInquiry: 0, operationInquiry: 0, notices: 0, invoices: 0 });
   const [activeContracts, setActiveContracts] = useState<any[]>([]);
 
   useEffect(() => {
@@ -534,7 +537,6 @@ const BrandGeneralDashboard: React.FC = () => {
 
   useEffect(() => {
     fetchDashboardData();
-    fetchBadgeCounts();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -545,7 +547,7 @@ const BrandGeneralDashboard: React.FC = () => {
       const res = await fetch('/api/badge-counts', { headers: { 'Authorization': `Bearer ${token}` } });
       if (res.ok) {
         const data = await res.json();
-        if (data.success) setBadgeCounts(data.data);
+        if (data.success) badgeRef.current = data.data;
       }
     } catch { /* silent */ }
   };
@@ -555,16 +557,22 @@ const BrandGeneralDashboard: React.FC = () => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chartPeriod, brandId]);
 
+  // 숫자가 저절로 바뀌게
+  useLiveStats(async () => { await fetchDashboardData(true); }, { busy: loading, intervalMs: LIVE_DASHBOARD_MS });
+
   const getHeaders = () => ({
     'Authorization': `Bearer ${getAuthToken()}`,
     'Content-Type': 'application/json'
   });
 
-  const fetchDashboardData = async () => {
+  // 자동 갱신(quiet)은 «Loading» 을 띄우지 않고, 실패하면 화면의 숫자를 그대로 둔다 — hooks/useLiveStats
+  const fetchDashboardData = async (quiet = false) => {
+    const fetch = fetchFor(quiet);
+    const badges = fetchBadgeCounts();
     try {
       const token = getAuthToken();
       if (!token) return;
-      setLoading(true);
+      if (!quiet) setLoading(true);
       const headers = getHeaders();
 
       const brandsRes = await fetch('/api/brands', { headers });
@@ -662,6 +670,8 @@ const BrandGeneralDashboard: React.FC = () => {
       if (noOrderRestaurants.length > 0) {
         alertList.push({ type: 'info', title: t('brand:ui.brandDashboard.noOrders'), message: t('brand:ui.brandDashboard.noOrdersMsg', { count: noOrderRestaurants.length }), link: '/pos/brand/general/management' });
       }
+      await badges;
+      const badgeCounts = badgeRef.current;
       if (badgeCounts.notices > 0) {
         alertList.push({ type: 'info', title: t('brand:ui.brandDashboard.unreadNotices'), message: t('brand:ui.brandDashboard.unreadNoticesMsg', { count: badgeCounts.notices }), link: '/pos/brand/notices' });
       }
@@ -676,7 +686,7 @@ const BrandGeneralDashboard: React.FC = () => {
       }
       setAlerts(alertList);
 
-      fetchTrendData(brand.id);
+      fetchTrendData(brand.id, quiet);
       fetchFranchiseOps(brand.id);
     } catch (error) {
       console.error('Error fetching dashboard data:', error);
@@ -697,14 +707,17 @@ const BrandGeneralDashboard: React.FC = () => {
     } catch (e) { /* silent */ }
   };
 
-  const fetchTrendData = async (bId: number) => {
+  const beginTrend = useLatestRun();
+  const fetchTrendData = async (bId: number, quiet = false) => {
+    const isLatest = beginTrend();
+    const fetch = fetchFor(quiet);
     try {
       const token = getAuthToken();
       if (!token) return;
       const headers = getHeaders();
       const res = await fetch(`/api/brands/${bId}/sales-trend?period=${chartPeriod}`, { headers });
       const data = await res.json();
-      setTrendData(data.data || []);
+      if (isLatest()) setTrendData(data.data || []);
     } catch (error) {
       console.error('Error fetching trend data:', error);
     }

@@ -12,6 +12,8 @@ import { getAuthHeaders } from '../../utils/auth';
 import { getRestaurantDisplayName } from '../../utils/restaurantDisplay';
 import DatePeriodFilter, { PeriodType, calculatePeriodDateRange } from '../../components/Common/DatePeriodFilter';
 import { useTranslation } from 'react-i18next';
+import { useLiveStats, useLatestRun } from '../../hooks/useLiveStats';
+import { fetchFor } from '../../utils/liveStats';
 
 interface Restaurant {
   id: string;
@@ -159,40 +161,43 @@ const ManagerReportsPage: React.FC = () => {
 
   // Real aggregation from the manager's restaurants (revenue = completed + served),
   // filtered by the selected restaurant + date range. No mock/random data.
-  useEffect(() => {
-    let cancelled = false;
-    const load = async () => {
-      setLoading(true);
-      try {
-        const qs = new URLSearchParams({
-          restaurantId: selectedRestaurant,
-          start: dateRange.start,
-          end: dateRange.end
-        });
-        const res = await fetch(`/api/manager/reports-summary?${qs.toString()}`, { headers: getAuthHeaders() });
-        const json = await res.json();
-        if (cancelled) return;
-        const d = (json && json.data) || {};
-        if (Array.isArray(d.restaurants)) setRestaurants(d.restaurants);
-        setReportData({
-          totalRevenue: d.totalRevenue || 0,
-          totalOrders: d.totalOrders || 0,
-          averageOrderValue: d.averageOrderValue || 0,
-          topItems: Array.isArray(d.topItems) ? d.topItems : [],
-          hourlyData: Array.isArray(d.hourlyData) ? d.hourlyData : []
-        });
-      } catch (e) {
-        if (!cancelled) {
-          console.error('Error loading manager reports:', e);
-          setReportData({ totalRevenue: 0, totalOrders: 0, averageOrderValue: 0, topItems: [], hourlyData: [] });
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
+  const beginLoad = useLatestRun();
+  // 자동 갱신(quiet)은 «Loading» 을 띄우지 않고, 실패하면 화면의 숫자를 그대로 둔다 — hooks/useLiveStats
+  const load = async (quiet = false) => {
+    const isLatest = beginLoad();
+    if (!quiet) setLoading(true);
+    try {
+      const qs = new URLSearchParams({
+        restaurantId: selectedRestaurant,
+        start: dateRange.start,
+        end: dateRange.end
+      });
+      const res = await fetchFor(quiet)(`/api/manager/reports-summary?${qs.toString()}`, { headers: getAuthHeaders() });
+      const json = await res.json();
+      if (!isLatest() || (quiet && !res.ok)) return;
+      const d = (json && json.data) || {};
+      if (Array.isArray(d.restaurants)) setRestaurants(d.restaurants);
+      setReportData({
+        totalRevenue: d.totalRevenue || 0,
+        totalOrders: d.totalOrders || 0,
+        averageOrderValue: d.averageOrderValue || 0,
+        topItems: Array.isArray(d.topItems) ? d.topItems : [],
+        hourlyData: Array.isArray(d.hourlyData) ? d.hourlyData : []
+      });
+    } catch (e) {
+      if (isLatest() && !quiet) {
+        console.error('Error loading manager reports:', e);
+        setReportData({ totalRevenue: 0, totalOrders: 0, averageOrderValue: 0, topItems: [], hourlyData: [] });
       }
-    };
+    } finally {
+      if (isLatest()) setLoading(false);
+    }
+  };
+  useEffect(() => {
     load();
-    return () => { cancelled = true; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedRestaurant, dateRange.start, dateRange.end]);
+  useLiveStats(() => load(true), { busy: loading, period: { active: activePeriod, custom: isCustomDateRange, range: dateRange, setRange: setDateRange } });
 
 
   return (
@@ -268,14 +273,14 @@ const ManagerReportsPage: React.FC = () => {
                 </tr>
               </DataTableHead>
               <tbody>
-                {reportData.topItems.length === 0 && (
+                {(reportData.topItems || []).length === 0 && (
                   <DataTableRow>
                     <DataTableCell colSpan={5} style={{ textAlign: 'center', color: '#6B7280' }}>
                       {loading ? t('admin:managerReportsPage.loading', 'Loading…') : t('admin:managerReportsPage.noData', 'No sales in this period')}
                     </DataTableCell>
                   </DataTableRow>
                 )}
-                {reportData.topItems.map((item, index) => {
+                {(reportData.topItems || []).map((item, index) => {
                   const maxQuantity = reportData.topItems[0]?.quantity || 1;
                   return (
                     <DataTableRow key={index}>
@@ -315,7 +320,7 @@ const ManagerReportsPage: React.FC = () => {
                 </tr>
               </DataTableHead>
               <tbody>
-                {reportData.hourlyData.length > 0 ? reportData.hourlyData.map((hourData, index) => (
+                {(reportData.hourlyData || []).length > 0 ? (reportData.hourlyData || []).map((hourData, index) => (
                   <DataTableRow key={index}>
                     <DataTableCell data-label={t('admin:managerReportsPage.timeSlot')} style={{ fontWeight: '600' }}>{hourData.hour}</DataTableCell>
                     <DataTableCell data-label={t('admin:managerReportsPage.orders')}>{hourData.orders}</DataTableCell>

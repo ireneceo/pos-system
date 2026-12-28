@@ -4,7 +4,7 @@
  * 탭 이름 = 질문: 어느 메뉴가 돈이 되나 / 손님은 어떻게 시키나 / 매출이 바뀌면 어떻게 되나 · 설정은 톱니 버튼.
  * 1단계: 인건비·임대가 들어간 «이번 달 얼마 남았나»(손익)와 «재료 차이»는 2·3단계.
  */
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState, useRef } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Container, Header, Title, Content } from '../../components/UI/PageComponents';
@@ -18,6 +18,7 @@ import MenusTab from './tabs/MenusTab';
 import MixTab from './tabs/MixTab';
 import SimulatorTab from './tabs/SimulatorTab';
 import SettingsTab from './tabs/SettingsTab';
+import { useLiveStats } from '../../hooks/useLiveStats';
 
 const TABS = ['menus', 'mix', 'simulator', 'settings'] as const;
 type TabKey = typeof TABS[number];
@@ -54,6 +55,15 @@ const StoreProfitabilityPage: React.FC = () => {
     if (!end) setEnd(r.data.period.end);
   }, [restaurantId, start, end, t]);
   useEffect(() => { load(); }, [load, reload]);
+
+  // 숫자가 저절로 바뀌게 — 실패하거나 그 사이 조건이 바뀌었으면 그대로 둔다
+  const askedKey = `${restaurantId}|${start}|${end}`;
+  const askedRef = useRef(askedKey);
+  askedRef.current = askedKey;
+  useLiveStats(async () => {
+    const r = await storeApi<Summary>(restaurantId, `/summary${periodQuery(start, end)}`);
+    if (r.ok && askedRef.current === askedKey) setSummary(r.data);
+  }, { busy: !summary, until: end });
 
   const go = (k: TabKey) => {
     const next = new URLSearchParams(params);

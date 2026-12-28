@@ -3,7 +3,7 @@
  * 브랜드(소유 ∪ 배정) 고르기 → 그 브랜드 매장 비교 + 브랜드 평균. Brand Manager 는 금액 칸이 빠진 채 같은 화면·매장 화면을 본다(설계 §2).
  * «표준 원가 대비»(메뉴 × 매장) 탭은 3단계 · 브랜드 자체 판매 마진은 기존 화면으로 가는 링크만.
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Container, Header, Title, Content } from '../../components/UI/PageComponents';
@@ -13,6 +13,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { scopeApi, periodQuery, StoreRow } from './profitabilityApi';
 import { ErrorBox, Muted, Row, COLORS } from './profitabilityUi';
 import StoreComparison from './StoreComparison';
+import { useLiveStats } from '../../hooks/useLiveStats';
 
 const BrandProfitabilityPage: React.FC = () => {
   const { t } = useTranslation('profitability');
@@ -45,6 +46,15 @@ const BrandProfitabilityPage: React.FC = () => {
     });
     return () => { live = false; };
   }, [brandId, start, end, t]);
+
+  // 숫자가 저절로 바뀌게 — 실패하거나 그 사이 조건이 바뀌었으면 그대로 둔다
+  const asked = `${brandId}|${start}|${end}`;
+  const askedRef = useRef(asked);
+  askedRef.current = asked;
+  useLiveStats(async () => {
+    const r = await scopeApi<{ stores: StoreRow[] }>(`/brands/${brandId}/stores${periodQuery(start, end)}`);
+    if (r.ok && askedRef.current === asked) { setError(''); setRows(r.data.stores); }
+  }, { busy: !brandId || (!rows && !error), until: end });
 
   return (
     <Container>

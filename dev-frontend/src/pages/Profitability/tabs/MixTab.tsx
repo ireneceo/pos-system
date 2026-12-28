@@ -4,12 +4,13 @@
  * 동반 주문률은 모든 카테고리에 대해 낸다 — 어느 카테고리가 «사이드» 인지 매장이 고를 필요 없다(입력 0).
  * 시간대 인건비율은 2단계(인건비가 들어온 뒤).
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import styled from 'styled-components';
 import { useTranslation } from 'react-i18next';
 import { DataTableContainer, DataTable, DataTableHead, DataTableHeaderCell, DataTableRow, DataTableCell, DataTableEmpty } from '../../../components/UI/DataTable';
 import { storeApi, periodQuery, OrderMix } from '../profitabilityApi';
 import { Card, CardTitle, Muted, Grid, KpiCard, ErrorBox, COLORS, money, pctText } from '../profitabilityUi';
+import { useLiveStats } from '../../../hooks/useLiveStats';
 
 interface Props { restaurantId: string; start: string; end: string; currency: string }
 
@@ -55,6 +56,14 @@ const MixTab: React.FC<Props> = ({ restaurantId, start, end, currency }) => {
     });
     return () => { live = false; };
   }, [restaurantId, start, end, t]);
+
+  const asked = `${restaurantId}|${start}|${end}`;
+  const askedRef = useRef(asked);
+  askedRef.current = asked;
+  useLiveStats(async () => {
+    const r = await storeApi<OrderMix>(restaurantId, `/order-mix${periodQuery(start, end)}`);
+    if (r.ok && askedRef.current === asked) { setError(''); setData(r.data); }
+  }, { busy: !data, until: end });
 
   if (error) return <ErrorBox>{error}</ErrorBox>;
   if (!data) return <Muted>{t('common.loading', 'Loading…')}</Muted>;

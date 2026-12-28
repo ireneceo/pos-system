@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useContextSwitchQuickAction } from '../../components/ContextSwitchQuickAction';
 import { openSecondaryPage } from '../../utils/appShell';
@@ -23,6 +23,8 @@ import { useRoleDisplayName } from '../../utils/roleDisplay';
 
 import { getAuthToken } from '../../utils/auth';
 import { getRestaurantDisplayName } from '../../utils/restaurantDisplay';
+import { useLiveStats } from '../../hooks/useLiveStats';
+import { strictFetch } from '../../utils/liveStats';
 interface DashboardData {
   restaurant: {
     id: string | number;
@@ -615,6 +617,28 @@ const RestaurantDashboard: React.FC = () => {
       fetchSalesChart();
     }
   }, [user, timePeriod]);
+
+  // 숫자가 저절로 바뀌게 — «Loading» 없이, 실패하면 그대로 둔다
+  const timePeriodRef = useRef(timePeriod);
+  timePeriodRef.current = timePeriod;
+  useLiveStats(async () => {
+    const token = getAuthToken();
+    const rid = user?.restaurantId;
+    if (!token || !rid) return;
+    const read = async (url: string) => {
+      const res = await strictFetch(url, { headers: { 'Authorization': `Bearer ${token}` } });
+      return res.ok ? res.json() : null;
+    };
+    const asked = timePeriod;
+    const [stats, chart, badges] = await Promise.all([
+      read(`/api/dashboard/restaurant/${rid}/stats`),
+      read(`/api/dashboard/restaurant/${rid}/sales-chart?period=${asked}`),
+      read('/api/badge-counts')
+    ]);
+    if (stats) setDashboardData(stats.data || stats);
+    if (chart && timePeriodRef.current === asked) setSalesChartData(chart.data || []);
+    if (badges?.success) setBadgeCounts(badges.data);
+  }, { busy: loading });
 
   if (loading) {
     return (

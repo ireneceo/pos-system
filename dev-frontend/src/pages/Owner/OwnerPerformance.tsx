@@ -21,6 +21,8 @@ import { statusLabel } from '../../utils/statusLabel';
 
 
 import { getAuthToken } from '../../utils/auth';
+import { useLiveStats, useLatestRun, useFullReloadDue } from '../../hooks/useLiveStats';
+import { fetchFor, fetchRecentOrders, replaceRecentOrders } from '../../utils/liveStats';
 const SortRow = styled.div`
   display: flex;
   gap: 8px;
@@ -295,9 +297,15 @@ const OwnerPerformance: React.FC = () => {
     }
   };
 
-  const fetchOrdersData = async () => {
+  const beginOrders = useLatestRun();
+  const { markFull, fullDue } = useFullReloadDue();
+
+  // 자동 갱신(quiet)은 «Loading» 을 띄우지 않고, 실패하면 화면의 숫자를 그대로 둔다 — hooks/useLiveStats
+  const fetchOrdersData = async (quiet = false) => {
+    const isLatest = beginOrders();
+    let complete = true;
     try {
-      setLoading(true);
+      if (!quiet) setLoading(true);
       const token = getAuthToken();
 
       if (restaurants.length === 0) {
@@ -309,7 +317,7 @@ const OwnerPerformance: React.FC = () => {
       // Fetch orders for all restaurants in the date range
       const ordersPromises = restaurants.map(async (restaurant) => {
         try {
-          const response = await fetch(
+          const response = await fetchFor(quiet)(
             `/api/orders?restaurant_id=${restaurant.id}&start_date=${dateRange.start}&end_date=${dateRange.end}`,
             {
               headers: { 'Authorization': `Bearer ${token}` }
@@ -327,8 +335,11 @@ const OwnerPerformance: React.FC = () => {
             }
             return ordersArray;
           }
+          complete = false;
           return [];
         } catch (err) {
+          if (quiet) throw err;
+          complete = false;
           console.error(`Error fetching orders for restaurant ${restaurant.id}:`, err);
           return [];
         }
@@ -336,13 +347,26 @@ const OwnerPerformance: React.FC = () => {
 
       const allOrdersArrays = await Promise.all(ordersPromises);
       const allOrders = allOrdersArrays.flat();
+      if (!isLatest() || (quiet && !complete)) return;
       setOrders(allOrders);
+      if (complete) markFull();
     } catch (error) {
       console.error('Error fetching orders:', error);
     } finally {
-      setLoading(false);
+      if (isLatest()) setLoading(false);
     }
   };
+
+  // 숫자가 저절로 바뀌게 — 평소엔 최근 주문만, 10분에 한 번 전체를 다시 받는다
+  useLiveStats(async () => {
+    if (restaurants.length === 0) return;
+    if (fullDue()) { await fetchOrdersData(true); return; }
+    const isLatest = beginOrders();
+    const recent = await fetchRecentOrders(getAuthToken());
+    if (!isLatest()) return;
+    const mine = new Set(restaurants.map(r => Number(r.id)));
+    setOrders(prev => replaceRecentOrders(prev, recent.orders.filter(o => mine.has(Number(o.restaurant_id))), recent.from));
+  }, { busy: loading, period: { active: activePeriod, custom: isCustomDateRange, range: dateRange, setRange: setDateRange } });
 
   // Handle period change
   const handlePeriodChange = (period: PeriodType) => {

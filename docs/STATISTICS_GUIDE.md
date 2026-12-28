@@ -396,6 +396,16 @@ SQL 칸 `rev_sales`·`rev_count`·`rev_max` 가 `utils/staffMealAllowance.js` �
 
 ---
 
+## 8-2. 자동 갱신 — 숫자는 새로고침 없이 바뀐다 (2026-12-28)
+
+- 한 곳: `hooks/useLiveStats.ts`(언제 다시 읽나) · `utils/liveStats.ts`(무엇을 합치나). 통계 30초 · 여러 가지를 한꺼번에 읽는 대시보드 60초 · 다른 탭에서 돌아오면 바로. 화면마다 타이머를 새로 만들지 않는다.
+- 자동 갱신(quiet)의 약속: «Loading» 을 띄우지 않는다 · 실패하면 숫자를 그대로 둔다(0 으로 덮지 않음 — `fetchFor(quiet)`) · 그 사이 기간·매장을 바꿨으면 늦게 온 답을 버린다(`useLatestRun`).
+- 안 보이는 화면과 이미 끝난 기간은 읽지 않는다. 한 번 읽는 데 오래 걸리면 저절로 뜸해진다.
+- 주문 목록으로 계산하는 화면은 최근 주문만 갈아 끼우고(`replaceRecentOrders`) 10분에 한 번 전체를 읽는다 — 며칠 지난 주문의 정정은 최대 10분 늦다.
+- 시험: `e2e/live-stats.spec.js`(화면을 더하면 `PAGES` 표에 한 줄).
+
+---
+
 ## 9. 체크리스트
 
 새로운 통계 기능 개발 시 확인:
@@ -406,6 +416,7 @@ SQL 칸 `rev_sales`·`rev_count`·`rev_max` 가 `utils/staffMealAllowance.js` �
 - [ ] 주문 상태 필터가 용도에 맞는가? (Reports: completed / Live: 취소제외)
 - [ ] 금액 필드 우선순위를 따르는가?
 - [ ] 라벨이 기간을 명확히 표시하는가?
+- [ ] `useLiveStats` 로 저절로 갱신되는가? (§8-2)
 
 ---
 

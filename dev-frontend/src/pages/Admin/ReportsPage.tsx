@@ -16,6 +16,7 @@ import { useTranslation } from 'react-i18next';
 
 import { getAuthToken } from '../../utils/auth';
 import GrowthTab from './reports/GrowthTab';
+import { useLiveStats, useLatestRun } from '../../hooks/useLiveStats';
 // Styled Components (AnalyticsPage 패턴)
 const ReportsContainer = styled.div`
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -310,8 +311,11 @@ const ReportsPage: React.FC = () => {
   }, [currency]);
 
   // Fetch revenue data
-  const fetchRevenue = useCallback(async () => {
-    setLoading(true);
+  const beginLoad = useLatestRun();
+  // 자동 갱신(quiet)은 «Loading» 을 띄우지 않고, 실패하면 화면의 숫자를 그대로 둔다 — hooks/useLiveStats
+  const fetchRevenue = useCallback(async (quiet = false) => {
+    const isLatest = beginLoad();
+    if (!quiet) setLoading(true);
     try {
       const dateParams = getDateParams();
       const [summary, trend, byCategory] = await Promise.all([
@@ -319,67 +323,78 @@ const ReportsPage: React.FC = () => {
         fetchApi('revenue-trend'),
         fetchApi('revenue-by-category', dateParams)
       ]);
+      if (!isLatest()) return;
       setRevenueSummary(summary);
       setRevenueTrend(trend);
       setRevenueByCategory(byCategory);
     } catch (error) {
       console.error('Error fetching revenue data:', error);
     }
-    setLoading(false);
-  }, [fetchApi, getDateParams]);
+    if (isLatest()) setLoading(false);
+  }, [fetchApi, getDateParams, beginLoad]);
 
   // Fetch payment data
-  const fetchPayment = useCallback(async () => {
-    setLoading(true);
+  const fetchPayment = useCallback(async (quiet = false) => {
+    const isLatest = beginLoad();
+    if (!quiet) setLoading(true);
     try {
       const dateParams = getDateParams();
       const [analysis, overdue] = await Promise.all([
         fetchApi('payment-analysis', dateParams),
         fetchApi('overdue-invoices')
       ]);
+      if (!isLatest()) return;
       setPaymentAnalysis(analysis);
       setOverdueInvoices(overdue);
     } catch (error) {
       console.error('Error fetching payment data:', error);
     }
-    setLoading(false);
-  }, [fetchApi, getDateParams]);
+    if (isLatest()) setLoading(false);
+  }, [fetchApi, getDateParams, beginLoad]);
 
   // Fetch customer data
-  const fetchCustomer = useCallback(async () => {
-    setLoading(true);
+  const fetchCustomer = useCallback(async (quiet = false) => {
+    const isLatest = beginLoad();
+    if (!quiet) setLoading(true);
     try {
       const dateParams = getDateParams();
       const data = await fetchApi('customer-analysis', dateParams);
+      if (!isLatest()) return;
       setCustomerData(data);
     } catch (error) {
       console.error('Error fetching customer data:', error);
     }
-    setLoading(false);
-  }, [fetchApi, getDateParams]);
+    if (isLatest()) setLoading(false);
+  }, [fetchApi, getDateParams, beginLoad]);
 
   // Fetch subscription data
-  const fetchSubscription = useCallback(async () => {
-    setLoading(true);
+  const fetchSubscription = useCallback(async (quiet = false) => {
+    const isLatest = beginLoad();
+    if (!quiet) setLoading(true);
     try {
       const data = await fetchApi('subscription-stats');
+      if (!isLatest()) return;
       setSubscriptionData(data);
     } catch (error) {
       console.error('Error fetching subscription data:', error);
     }
-    setLoading(false);
-  }, [fetchApi]);
+    if (isLatest()) setLoading(false);
+  }, [fetchApi, beginLoad]);
 
-  useEffect(() => {
+  const loadTab = (quiet = false): Promise<void> | void => {
     if (!currencyLoaded || !currency) return;
     switch (activeTab) {
-      case 'revenue': fetchRevenue(); break;
-      case 'payment': fetchPayment(); break;
-      case 'customer': fetchCustomer(); break;
-      case 'subscription': fetchSubscription(); break;
+      case 'revenue': return fetchRevenue(quiet);
+      case 'payment': return fetchPayment(quiet);
+      case 'customer': return fetchCustomer(quiet);
+      case 'subscription': return fetchSubscription(quiet);
     }
+  };
+  useEffect(() => {
+    loadTab();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab, activePeriod, currency, dateRange, currencyLoaded]);
+  useLiveStats(() => loadTab(true), { busy: loading, period: { active: activePeriod, custom: isCustomDateRange, range: dateRange, setRange: setDateRange } });
 
   // CSV Export
   const handleExport = () => {

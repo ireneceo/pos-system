@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import { Header, Title } from '../../components/UI/PageComponents';
@@ -12,6 +12,8 @@ import { useTranslation } from 'react-i18next';
 import { getAuthToken } from '../../utils/auth';
 import { getTodayInTimezone } from '../../utils/timezone';
 import { localDateKey, restaurantTimeZone } from '../../utils/orderLocalTime';
+import { useLiveStats, useFullReloadDue } from '../../hooks/useLiveStats';
+import { fetchFor, fetchRecentOrders, LIVE_DASHBOARD_MS, replaceRecentOrders } from '../../utils/liveStats';
 // ============================================================================
 // Styled Components — RestaurantDashboard 기준 통일
 // ============================================================================
@@ -307,119 +309,144 @@ const FoodcourtManagerDashboard: React.FC = () => {
     if (defaultCurrency) setSelectedCurrency(defaultCurrency);
   }, [defaultCurrency]);
 
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const token = getAuthToken();
-        const headers = { 'Authorization': `Bearer ${token}` };
+  // 이달 주문 — 자동 갱신 때는 최근 것만 갈아 끼우고, 10분에 한 번 전체를 다시 받는다
+  const monthOrders = useRef<any[]>([]);
+  const { markFull, fullDue } = useFullReloadDue();
+  const loadMonthOrders = async (quiet: boolean, url: string): Promise<any[]> => {
+    const token = getAuthToken();
+    if (quiet && !fullDue()) {
+      const recent = await fetchRecentOrders(token);
+      monthOrders.current = replaceRecentOrders(monthOrders.current, recent.orders, recent.from);
+    } else {
+      const res = await fetchFor(quiet)(url, { headers: { 'Authorization': `Bearer ${token}` } });
+      const json = res.ok ? await res.json() : [];
+      monthOrders.current = Array.isArray(json?.data) ? json.data : Array.isArray(json) ? json : [];
+      if (res.ok) markFull();
+    }
+    return monthOrders.current;
+  };
 
-        // Fetch foodcourt info
-        const fcRes = await fetch('/api/foodcourts', { headers });
-        if (fcRes.ok) {
-          const foodcourts = await fcRes.json();
-          const fcData = Array.isArray(foodcourts) ? foodcourts : (foodcourts.data || []);
-          if (fcData.length > 0) {
-            setFoodcourtName(fcData[0].name || '');
-          }
+  // 자동 갱신(quiet)은 «Loading» 을 띄우지 않고, 실패하면 화면의 숫자를 그대로 둔다 — hooks/useLiveStats
+  const fetchData = async (quiet = false) => {
+    const fetch = fetchFor(quiet);
+    try {
+      const token = getAuthToken();
+      const headers = { 'Authorization': `Bearer ${token}` };
+
+      // Fetch foodcourt info
+      const fcRes = await fetch('/api/foodcourts', { headers });
+      if (fcRes.ok) {
+        const foodcourts = await fcRes.json();
+        const fcData = Array.isArray(foodcourts) ? foodcourts : (foodcourts.data || []);
+        if (fcData.length > 0) {
+          setFoodcourtName(fcData[0].name || '');
         }
-
-        // Fetch restaurants (API filters by user role automatically)
-        const restRes = await fetch('/api/restaurants', { headers });
-        if (restRes.ok) {
-          const restData = await restRes.json();
-
-          // Fetch orders for today's stats
-          const [ordersRes, invoicesRes, badgeRes] = await Promise.all([
-            fetch('/api/orders', { headers }),
-            fetch('/api/invoices', { headers }),
-            fetch('/api/badge-counts', { headers }),
-          ]);
-          const ordersData = ordersRes.ok ? await ordersRes.json() : [];
-          const orders = (Array.isArray(ordersData?.data) ? ordersData.data : Array.isArray(ordersData) ? ordersData : []);
-
-          const invoicesData = invoicesRes.ok ? await invoicesRes.json() : { data: [] };
-          const invoices = (Array.isArray(invoicesData?.data) ? invoicesData.data : Array.isArray(invoicesData) ? invoicesData : []);
-          const overdueInvoices = invoices.filter((inv: any) => inv.status === 'overdue').length;
-          const pendingInvoices = invoices.filter((inv: any) => inv.status === 'pending_payment' || inv.status === 'sent').length;
-
-          let fetchedBadges = { systemInquiry: 0, operationInquiry: 0, notices: 0, invoices: 0 };
-          if (badgeRes.ok) {
-            const badgeData = await badgeRes.json();
-            if (badgeData.success) fetchedBadges = badgeData.data;
-          }
-
-          const transformed: TenantSummary[] = restData.map((r: any) => {
-            const restaurantOrders = orders.filter((o: any) =>
-              o.restaurant_id?.toString() === r.id?.toString()
-            );
-            // «오늘»·«이달» = 매장 시간대 날짜(UTC 날짜로 잡으면 매장 자정 뒤 몇 시간 동안 전날이 보임 · 2026-12-13)
-            const tz = restaurantTimeZone(r);
-            const todayKey = getTodayInTimezone(tz);
-            const monthKey = `${todayKey.slice(0, 8)}01`;
-            const todayOrders = restaurantOrders.filter((o: any) =>
-              localDateKey(o.order_date, tz) === todayKey
-            );
-            const todayRevenue = todayOrders.reduce((sum: number, o: any) =>
-              sum + parseFloat(o.total_amount || 0), 0
-            );
-            const monthlyOrders = restaurantOrders.filter((o: any) => {
-              const k = localDateKey(o.order_date, tz);
-              return !!k && k >= monthKey && k <= todayKey;
-            });
-            const monthlyRevenue = monthlyOrders.reduce((sum: number, o: any) =>
-              sum + parseFloat(o.total_amount || 0), 0
-            );
-
-            return {
-              id: r.id,
-              name: r.name,
-              branch_name: r.branch_name || null,
-              status: r.status || 'active',
-              address: r.address || 'No address',
-              cuisine: r.cuisine || 'Various',
-              planType: r.plan_type || r.planType || 'Basic Plan',
-              adminName: r.admin_name || r.managerName || '-',
-              todayOrders: todayOrders.length,
-              todayRevenue,
-              monthlyRevenue
-            };
-          });
-
-          setTenants(transformed);
-
-          // Build alerts
-          const alertList: Array<{ type: 'warning' | 'error' | 'info' | 'success'; title: string; message: string; link?: string }> = [];
-          if (overdueInvoices > 0) {
-            alertList.push({ type: 'warning', title: 'Overdue Invoices', message: `${overdueInvoices} invoice(s) need attention`, link: '/pos/foodcourt/invoices' });
-          }
-          if (pendingInvoices > 0) {
-            alertList.push({ type: 'info', title: 'Pending Invoices', message: `${pendingInvoices} invoice(s) pending payment`, link: '/pos/foodcourt/invoices' });
-          }
-          const noOrderTenants = transformed.filter((t) => t.todayOrders === 0);
-          if (noOrderTenants.length > 0) {
-            alertList.push({ type: 'info', title: 'No Orders Today', message: `${noOrderTenants.length} tenant(s) with no orders today`, link: '/pos/manager/restaurants' });
-          }
-          if (fetchedBadges.notices > 0) {
-            alertList.push({ type: 'info', title: 'Unread Notices', message: `${fetchedBadges.notices} unread notice(s)`, link: '/pos/foodcourt/notices' });
-          }
-          if (fetchedBadges.systemInquiry > 0) {
-            alertList.push({ type: 'info', title: 'System Inquiry', message: `${fetchedBadges.systemInquiry} inquiry(s) with new replies`, link: '/pos/foodcourt/system-inquiry' });
-          }
-          if (alertList.length === 0) {
-            alertList.push({ type: 'success', title: 'All Clear', message: 'All systems running smoothly. No issues detected.' });
-          }
-          setAlerts(alertList);
-        }
-      } catch (error) {
-        console.error('Error fetching foodcourt manager data:', error);
-      } finally {
-        setLoading(false);
       }
-    };
 
+      // Fetch restaurants (API filters by user role automatically)
+      const restRes = await fetch('/api/restaurants', { headers });
+      if (restRes.ok) {
+        const restData = await restRes.json();
+
+        // Fetch orders for today's stats
+        // 이달 주문 전부(limit=0) — 기본 50건만 받으면 «이달 매출» 이 최근 50건 합이 된다(2026-12-15).
+        //   시작은 지난달 말일(UTC) — 매장 시간대가 UTC 보다 앞서도 이달 1일 자정 주문이 빠지지 않게.
+        const nowUtc = new Date();
+        const qStart = new Date(Date.UTC(nowUtc.getUTCFullYear(), nowUtc.getUTCMonth(), 0)).toISOString().slice(0, 10);
+        const qEnd = new Date(nowUtc.getTime() + 86400000).toISOString().slice(0, 10);
+        const [orders, invoicesRes, badgeRes] = await Promise.all([
+          loadMonthOrders(quiet, `/api/orders?start_date=${qStart}&end_date=${qEnd}&limit=0`),
+          fetch('/api/invoices', { headers }),
+          fetch('/api/badge-counts', { headers }),
+        ]);
+
+        const invoicesData = invoicesRes.ok ? await invoicesRes.json() : { data: [] };
+        const invoices = (Array.isArray(invoicesData?.data) ? invoicesData.data : Array.isArray(invoicesData) ? invoicesData : []);
+        const overdueInvoices = invoices.filter((inv: any) => inv.status === 'overdue').length;
+        const pendingInvoices = invoices.filter((inv: any) => inv.status === 'pending_payment' || inv.status === 'sent').length;
+
+        let fetchedBadges = { systemInquiry: 0, operationInquiry: 0, notices: 0, invoices: 0 };
+        if (badgeRes.ok) {
+          const badgeData = await badgeRes.json();
+          if (badgeData.success) fetchedBadges = badgeData.data;
+        }
+
+        const transformed: TenantSummary[] = restData.map((r: any) => {
+          const restaurantOrders = orders.filter((o: any) =>
+            o.restaurant_id?.toString() === r.id?.toString()
+          );
+          // «오늘»·«이달» = 매장 시간대 날짜(UTC 날짜로 잡으면 매장 자정 뒤 몇 시간 동안 전날이 보임 · 2026-12-13)
+          const tz = restaurantTimeZone(r);
+          const todayKey = getTodayInTimezone(tz);
+          const monthKey = `${todayKey.slice(0, 8)}01`;
+          const todayOrders = restaurantOrders.filter((o: any) =>
+            localDateKey(o.order_date, tz) === todayKey
+          );
+          const todayRevenue = todayOrders.reduce((sum: number, o: any) =>
+            sum + parseFloat(o.total_amount || 0), 0
+          );
+          const monthlyOrders = restaurantOrders.filter((o: any) => {
+            const k = localDateKey(o.order_date, tz);
+            return !!k && k >= monthKey && k <= todayKey;
+          });
+          const monthlyRevenue = monthlyOrders.reduce((sum: number, o: any) =>
+            sum + parseFloat(o.total_amount || 0), 0
+          );
+
+          return {
+            id: r.id,
+            name: r.name,
+            branch_name: r.branch_name || null,
+            status: r.status || 'active',
+            address: r.address || 'No address',
+            cuisine: r.cuisine || 'Various',
+            planType: r.plan_type || r.planType || 'Basic Plan',
+            adminName: r.admin_name || r.managerName || '-',
+            todayOrders: todayOrders.length,
+            todayRevenue,
+            monthlyRevenue
+          };
+        });
+
+        setTenants(transformed);
+
+        // Build alerts
+        const alertList: Array<{ type: 'warning' | 'error' | 'info' | 'success'; title: string; message: string; link?: string }> = [];
+        if (overdueInvoices > 0) {
+          alertList.push({ type: 'warning', title: 'Overdue Invoices', message: `${overdueInvoices} invoice(s) need attention`, link: '/pos/foodcourt/invoices' });
+        }
+        if (pendingInvoices > 0) {
+          alertList.push({ type: 'info', title: 'Pending Invoices', message: `${pendingInvoices} invoice(s) pending payment`, link: '/pos/foodcourt/invoices' });
+        }
+        const noOrderTenants = transformed.filter((t) => t.todayOrders === 0);
+        if (noOrderTenants.length > 0) {
+          alertList.push({ type: 'info', title: 'No Orders Today', message: `${noOrderTenants.length} tenant(s) with no orders today`, link: '/pos/manager/restaurants' });
+        }
+        if (fetchedBadges.notices > 0) {
+          alertList.push({ type: 'info', title: 'Unread Notices', message: `${fetchedBadges.notices} unread notice(s)`, link: '/pos/foodcourt/notices' });
+        }
+        if (fetchedBadges.systemInquiry > 0) {
+          alertList.push({ type: 'info', title: 'System Inquiry', message: `${fetchedBadges.systemInquiry} inquiry(s) with new replies`, link: '/pos/foodcourt/system-inquiry' });
+        }
+        if (alertList.length === 0) {
+          alertList.push({ type: 'success', title: 'All Clear', message: 'All systems running smoothly. No issues detected.' });
+        }
+        setAlerts(alertList);
+      }
+    } catch (error) {
+      console.error('Error fetching foodcourt manager data:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
     if (user) fetchData();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
+
+  // 숫자가 저절로 바뀌게
+  useLiveStats(async () => { if (user) await fetchData(true); }, { busy: loading, intervalMs: LIVE_DASHBOARD_MS });
 
   const totalTenants = tenants.length;
   const activeTenants = tenants.filter(r => r.status === 'active').length;

@@ -2,11 +2,13 @@
 
 > **옛 완료 기록(2026-10-31 이전):** [docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md](docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md) — 정리 점검 amxwo1g419f-15 (2026-12-21) 로 옮김. 새 기록은 이 파일에 계속 쓴다.
 
-> **최종 업데이트:** 2026-12-28 — [Claude Code] /개발완료(작업방 10558f65): 안 찍은 출퇴근 — 태블릿 «Forgot to clock?» 직원 요청 · 관리자 출근만 추가 (개발서버만 · `docs/STAFF_ATTENDANCE_DESIGN.md` §21)
+> **최종 업데이트:** 2026-12-28 — [Claude Code] /개발완료(작업방 d5deea42): 통계·대시보드 화면 숫자가 새로고침 없이 바뀜 — 전 역할 (개발서버만)
 >
-> **이전:** 2026-12-28 — [Claude Code] (작업방 d2d19e36): 한국 카드 결제 — 토스페이먼츠 POS 리더기 조사 + 결제 단말 공통 구조 설계(`docs/KOREA_POS_VAN_DESIGN.md` §10·§11 · Fable 설계 · 코드 변경 0 · Irene 답 기다림)
+> **이전:** 2026-12-28 — [Claude Code] /개발완료(작업방 10558f65): 안 찍은 출퇴근 — 태블릿 «Forgot to clock?» 직원 요청 · 관리자 출근만 추가 (개발서버만 · `docs/STAFF_ATTENDANCE_DESIGN.md` §21)
 >
-> **이전:** 2026-12-28 — [Claude Code] (작업방 1da67673): 한국 포스 출시 요건 조사 + VAN 연동 설계 문서 `docs/KOREA_POS_VAN_DESIGN.md` (Fable 설계 · 코드 변경 0 · Irene 답 기다림)
+> **이전:** 2026-12-28 — [Claude Code] (작업방 d2d19e36): 한국 카드 결제 — 토스페이먼츠 POS 리더기 조사 + 결제 단말 공통 구조 설계(`docs/KOREA_POS_VAN_DESIGN.md` §10·§11 · Fable 설계 · 코드 변경 0 · 보류 — Irene 이 더 파악한 뒤 요청)
+>
+> **이전:** 2026-12-28 — [Claude Code] (작업방 1da67673): 한국 포스 출시 요건 조사 + VAN 연동 설계 문서 `docs/KOREA_POS_VAN_DESIGN.md` (Fable 설계 · 코드 변경 0 · Irene 이 더 파악한 뒤 개발요청 예정)
 >
 > **이전:** 2026-12-28 — [Claude Code] /개발완료(작업방 53ae26a0): 폰·태블릿 발주 화면에서 «No printer» 안내를 장바구니 줄·«Create POs» 위로 · 모바일·직원 예약 시간을 기기 시간대가 아닌 매장 시계로 저장 (개발서버만)
 >
@@ -3255,14 +3257,15 @@ Irene «모바일에서 배송관리가 너무 어려워 … 재고관리, 상�
 
 ---
 
-## ✅ 완료: 보안 점검 amxwpssvd69-4 (2026-12-21) [Claude Code]
+## ⏸ 안 고침(열려 있음): 보안 점검 amxwpssvd69-4 (2026-12-21 · 12-28 되돌림) [Claude Code]
 
 | 작업 | 설명 | 상태 |
 |------|------|:----:|
 | 인쇄 프로그램 서명 고침 | `routes/qz-tray.js` · 커밋 909399e7c · dc581f76b(Irene «권고대로» — 빠른 로그인 카드 계정 제외·계정별 기록) · 🔒 인쇄 보호 파일 무접촉 | ✅ 완료 |
 | 안전망 | health-check security 1건 추가 · 고장주입 3번 실패 확인 · Fable gate 3차 PASS | ✅ 완료 |
 | 되살림 | 2026-12-22 되돌렸던 것을 2026-12-27 개발서버에 되살림(Irene «권고대로 해») · 2026-12-28 Irene 결정으로 데모 계정에도 서명을 줌(작업방 e55b7a08 · Fable 5차) | ✅ 개발서버 |
-| 남은 것 | 실프린터 종이 1회(데모·데모 아닌 계정 둘 다 묻는 창 없이) · 작업방 e55b7a08 — 그 전까지 커밋 안 함(배포에 안 섞임) | ⏳ |
+| 되돌림 | 2026-12-28 종이 확인을 할 수 없어 개발서버에서도 뺌(Irene 답 · Fable 6차 · 작업방 e55b7a08). 위 행들은 지난 기록 — 지금 코드에는 없음 | ✅ |
+| 남은 것 | 프린터 앞에서 종이 확인을 할 수 있는 날 `.claude/qz-sign-login-20261228.patch` 로 다시 | 때 기다림 |
 
 ---
 

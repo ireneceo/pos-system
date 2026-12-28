@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useContextSwitchQuickAction } from '../../components/ContextSwitchQuickAction';
 import styled from 'styled-components';
@@ -20,6 +20,8 @@ import { statusLabel } from '../../utils/statusLabel';
 import { usePlayApp } from '../../utils/playApp';
 import { getTodayInTimezone } from '../../utils/timezone';
 import { restaurantTimeZone } from '../../utils/orderLocalTime';
+import { useLiveStats, useLatestRun } from '../../hooks/useLiveStats';
+import { fetchFor, LIVE_DASHBOARD_MS } from '../../utils/liveStats';
 // ============================================================================
 // Styled Components — RestaurantDashboard 기준 통일
 // ============================================================================
@@ -634,7 +636,8 @@ const FoodcourtGeneralDashboard: React.FC = () => {
   const [subscriptions, setSubscriptions] = useState<any[]>([]);
   const [alerts, setAlerts] = useState<Array<{ type: 'warning' | 'info' | 'success'; title: string; message: string; link?: string }>>([]);
   const [subscriptionInfo, setSubscriptionInfo] = useState<{ planType?: string; status?: string; daysLeft?: number }>({});
-  const [badgeCounts, setBadgeCounts] = useState({ systemInquiry: 0, operationInquiry: 0, notices: 0, invoices: 0 });
+  // 알림 줄에만 쓴다 — 대시보드가 이 값을 기다렸다가 알림을 만든다(예전엔 늦게 와서 처음 열 때 공지·문의 알림이 빠졌다)
+  const badgeRef = useRef({ systemInquiry: 0, operationInquiry: 0, notices: 0, invoices: 0 });
   const [tenancyOps, setTenancyOps] = useState<any | null>(null);
 
   useEffect(() => {
@@ -643,7 +646,6 @@ const FoodcourtGeneralDashboard: React.FC = () => {
 
   useEffect(() => {
     fetchDashboardData();
-    fetchBadgeCounts();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -654,7 +656,7 @@ const FoodcourtGeneralDashboard: React.FC = () => {
       const res = await fetch('/api/badge-counts', { headers: { 'Authorization': `Bearer ${token}` } });
       if (res.ok) {
         const data = await res.json();
-        if (data.success) setBadgeCounts(data.data);
+        if (data.success) badgeRef.current = data.data;
       }
     } catch { /* silent */ }
   };
@@ -664,16 +666,22 @@ const FoodcourtGeneralDashboard: React.FC = () => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chartPeriod, foodcourtId]);
 
+  // 숫자가 저절로 바뀌게
+  useLiveStats(async () => { await fetchDashboardData(true); }, { busy: loading, intervalMs: LIVE_DASHBOARD_MS });
+
   const getHeaders = () => ({
     'Authorization': `Bearer ${getAuthToken()}`,
     'Content-Type': 'application/json'
   });
 
-  const fetchDashboardData = async () => {
+  // 자동 갱신(quiet)은 «Loading» 을 띄우지 않고, 실패하면 화면의 숫자를 그대로 둔다 — hooks/useLiveStats
+  const fetchDashboardData = async (quiet = false) => {
+    const fetch = fetchFor(quiet);
+    const badges = fetchBadgeCounts();
     try {
       const token = getAuthToken();
       if (!token) return;
-      setLoading(true);
+      if (!quiet) setLoading(true);
       const headers = getHeaders();
 
       const foodcourtsRes = await fetch('/api/foodcourts', { headers });
@@ -741,6 +749,8 @@ const FoodcourtGeneralDashboard: React.FC = () => {
       if (noOrderTenants.length > 0) {
         alertList.push({ type: 'info', title: t('foodcourt:ui.fcDashboard.noOrders'), message: t('foodcourt:ui.fcDashboard.noOrdersMsg', { count: noOrderTenants.length }), link: '/pos/foodcourt/tenancy' });
       }
+      await badges;
+      const badgeCounts = badgeRef.current;
       if (badgeCounts.notices > 0) {
         alertList.push({ type: 'info', title: t('foodcourt:ui.fcDashboard.unreadNotices'), message: t('foodcourt:ui.fcDashboard.unreadNoticesMsg', { count: badgeCounts.notices }), link: '/pos/foodcourt/notices' });
       }
@@ -770,7 +780,7 @@ const FoodcourtGeneralDashboard: React.FC = () => {
         });
       } catch (e) { /* silent */ }
 
-      fetchTrendData(foodcourt.id);
+      fetchTrendData(foodcourt.id, quiet);
       fetchTenancyOps(foodcourt.id);
     } catch (error) {
       console.error('Error fetching dashboard data:', error);
@@ -791,14 +801,17 @@ const FoodcourtGeneralDashboard: React.FC = () => {
     } catch (e) { /* silent */ }
   };
 
-  const fetchTrendData = async (fcId: number) => {
+  const beginTrend = useLatestRun();
+  const fetchTrendData = async (fcId: number, quiet = false) => {
+    const isLatest = beginTrend();
+    const fetch = fetchFor(quiet);
     try {
       const token = getAuthToken();
       if (!token) return;
       const headers = getHeaders();
       const res = await fetch(`/api/foodcourts/${fcId}/sales-trend?period=${chartPeriod}`, { headers });
       const data = await res.json();
-      setTrendData(data.data || []);
+      if (isLatest()) setTrendData(data.data || []);
     } catch (error) {
       console.error('Error fetching trend data:', error);
     }

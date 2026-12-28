@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import { Header, Title } from '../../components/UI/PageComponents';
@@ -12,6 +12,8 @@ import { useTranslation } from 'react-i18next';
 import { getAuthToken } from '../../utils/auth';
 import { getTodayInTimezone } from '../../utils/timezone';
 import { localDateKey, restaurantTimeZone } from '../../utils/orderLocalTime';
+import { useLiveStats, useFullReloadDue } from '../../hooks/useLiveStats';
+import { fetchFor, fetchRecentOrders, LIVE_DASHBOARD_MS, replaceRecentOrders } from '../../utils/liveStats';
 // ============================================================================
 // Styled Components — RestaurantDashboard 기준 통일
 // ============================================================================
@@ -352,89 +354,115 @@ const BrandManagerDashboard: React.FC = () => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [badgeCounts, invoiceCounts, noOrdersTodayCount, loading]);
 
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const token = getAuthToken();
-        const headers = { 'Authorization': `Bearer ${token}` };
+  // 이달 주문 — 자동 갱신 때는 최근 것만 갈아 끼우고, 10분에 한 번 전체를 다시 받는다
+  const monthOrders = useRef<any[]>([]);
+  const { markFull, fullDue } = useFullReloadDue();
+  const loadMonthOrders = async (quiet: boolean, url: string): Promise<any[]> => {
+    const token = getAuthToken();
+    if (quiet && !fullDue()) {
+      const recent = await fetchRecentOrders(token);
+      monthOrders.current = replaceRecentOrders(monthOrders.current, recent.orders, recent.from);
+    } else {
+      const res = await fetchFor(quiet)(url, { headers: { 'Authorization': `Bearer ${token}` } });
+      const json = res.ok ? await res.json() : [];
+      monthOrders.current = Array.isArray(json?.data) ? json.data : Array.isArray(json) ? json : [];
+      if (res.ok) markFull();
+    }
+    return monthOrders.current;
+  };
 
-        const brandRes = await fetch('/api/brands', { headers });
-        if (brandRes.ok) {
-          const brands = await brandRes.json();
-          if (brands.length > 0) {
-            setBrandName(brands[0].name || '');
-          }
+  // 자동 갱신(quiet)은 «Loading» 을 띄우지 않고, 실패하면 화면의 숫자를 그대로 둔다 — hooks/useLiveStats
+  const fetchData = async (quiet = false) => {
+    const fetch = fetchFor(quiet);
+    try {
+      const token = getAuthToken();
+      const headers = { 'Authorization': `Bearer ${token}` };
+
+      const brandRes = await fetch('/api/brands', { headers });
+      if (brandRes.ok) {
+        const brands = await brandRes.json();
+        if (brands.length > 0) {
+          setBrandName(brands[0].name || '');
         }
-
-        const [restRes, invoicesRes] = await Promise.all([
-          fetch('/api/restaurants', { headers }),
-          fetch('/api/invoices', { headers }),
-        ]);
-
-        const invoicesData = invoicesRes.ok ? await invoicesRes.json() : { data: [] };
-        const invoices = (Array.isArray(invoicesData?.data) ? invoicesData.data : Array.isArray(invoicesData) ? invoicesData : []);
-        const overdueInvoices = invoices.filter((inv: any) => inv.status === 'overdue').length;
-        const pendingInvoices = invoices.filter((inv: any) =>
-          inv.status === 'pending_payment' || inv.status === 'payment_submitted'
-        ).length;
-
-        if (restRes.ok) {
-          const restData = await restRes.json();
-
-          const ordersRes = await fetch('/api/orders', { headers });
-          const ordersData = ordersRes.ok ? await ordersRes.json() : [];
-          const orders = (Array.isArray(ordersData?.data) ? ordersData.data : Array.isArray(ordersData) ? ordersData : []);
-
-          const transformed: RestaurantSummary[] = restData.map((r: any) => {
-            const restaurantOrders = orders.filter((o: any) =>
-              o.restaurant_id?.toString() === r.id?.toString()
-            );
-            // «오늘»·«이달» = 매장 시간대 날짜(UTC 날짜로 잡으면 매장 자정 뒤 몇 시간 동안 전날이 보임 · 2026-12-13)
-            const tz = restaurantTimeZone(r);
-            const todayKey = getTodayInTimezone(tz);
-            const monthKey = `${todayKey.slice(0, 8)}01`;
-            const todayOrders = restaurantOrders.filter((o: any) =>
-              localDateKey(o.order_date, tz) === todayKey
-            );
-            const todayRevenue = todayOrders.reduce((sum: number, o: any) =>
-              sum + parseFloat(o.total_amount || 0), 0
-            );
-            const monthlyOrders = restaurantOrders.filter((o: any) => {
-              const k = localDateKey(o.order_date, tz);
-              return !!k && k >= monthKey && k <= todayKey;
-            });
-            const monthlyRevenue = monthlyOrders.reduce((sum: number, o: any) =>
-              sum + parseFloat(o.total_amount || 0), 0
-            );
-
-            return {
-              id: r.id,
-              name: r.name,
-              branch_name: r.branch_name || null,
-              status: r.status || 'active',
-              address: r.address || 'No address',
-              cuisine: r.cuisine || 'Various',
-              planType: r.plan_type || r.planType || 'Basic Plan',
-              adminName: r.admin_name || r.managerName || '-',
-              todayOrders: todayOrders.length,
-              todayRevenue,
-              monthlyRevenue
-            };
-          });
-
-          setRestaurants(transformed);
-          setInvoiceCounts({ overdue: overdueInvoices, pending: pendingInvoices });
-          setNoOrdersTodayCount(transformed.filter(r => r.todayOrders === 0).length);
-        }
-      } catch (error) {
-        console.error('Error fetching brand manager data:', error);
-      } finally {
-        setLoading(false);
       }
-    };
 
+      const [restRes, invoicesRes] = await Promise.all([
+        fetch('/api/restaurants', { headers }),
+        fetch('/api/invoices', { headers }),
+      ]);
+
+      const invoicesData = invoicesRes.ok ? await invoicesRes.json() : { data: [] };
+      const invoices = (Array.isArray(invoicesData?.data) ? invoicesData.data : Array.isArray(invoicesData) ? invoicesData : []);
+      const overdueInvoices = invoices.filter((inv: any) => inv.status === 'overdue').length;
+      const pendingInvoices = invoices.filter((inv: any) =>
+        inv.status === 'pending_payment' || inv.status === 'payment_submitted'
+      ).length;
+
+      if (restRes.ok) {
+        const restData = await restRes.json();
+
+        // 이달 주문 전부(limit=0) — 기본 50건만 받으면 «이달 매출» 이 최근 50건 합이 된다(2026-12-15).
+        //   시작은 지난달 말일(UTC) — 매장 시간대가 UTC 보다 앞서도 이달 1일 자정 주문이 빠지지 않게.
+        const nowUtc = new Date();
+        const qStart = new Date(Date.UTC(nowUtc.getUTCFullYear(), nowUtc.getUTCMonth(), 0)).toISOString().slice(0, 10);
+        const qEnd = new Date(nowUtc.getTime() + 86400000).toISOString().slice(0, 10);
+        const orders = await loadMonthOrders(quiet, `/api/orders?start_date=${qStart}&end_date=${qEnd}&limit=0`);
+
+        const transformed: RestaurantSummary[] = restData.map((r: any) => {
+          const restaurantOrders = orders.filter((o: any) =>
+            o.restaurant_id?.toString() === r.id?.toString()
+          );
+          // «오늘»·«이달» = 매장 시간대 날짜(UTC 날짜로 잡으면 매장 자정 뒤 몇 시간 동안 전날이 보임 · 2026-12-13)
+          const tz = restaurantTimeZone(r);
+          const todayKey = getTodayInTimezone(tz);
+          const monthKey = `${todayKey.slice(0, 8)}01`;
+          const todayOrders = restaurantOrders.filter((o: any) =>
+            localDateKey(o.order_date, tz) === todayKey
+          );
+          const todayRevenue = todayOrders.reduce((sum: number, o: any) =>
+            sum + parseFloat(o.total_amount || 0), 0
+          );
+          const monthlyOrders = restaurantOrders.filter((o: any) => {
+            const k = localDateKey(o.order_date, tz);
+            return !!k && k >= monthKey && k <= todayKey;
+          });
+          const monthlyRevenue = monthlyOrders.reduce((sum: number, o: any) =>
+            sum + parseFloat(o.total_amount || 0), 0
+          );
+
+          return {
+            id: r.id,
+            name: r.name,
+            branch_name: r.branch_name || null,
+            status: r.status || 'active',
+            address: r.address || 'No address',
+            cuisine: r.cuisine || 'Various',
+            planType: r.plan_type || r.planType || 'Basic Plan',
+            adminName: r.admin_name || r.managerName || '-',
+            todayOrders: todayOrders.length,
+            todayRevenue,
+            monthlyRevenue
+          };
+        });
+
+        setRestaurants(transformed);
+        setInvoiceCounts({ overdue: overdueInvoices, pending: pendingInvoices });
+        setNoOrdersTodayCount(transformed.filter(r => r.todayOrders === 0).length);
+      }
+    } catch (error) {
+      console.error('Error fetching brand manager data:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
     if (user) fetchData();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
+
+  // 숫자가 저절로 바뀌게
+  useLiveStats(async () => { if (user) await Promise.all([fetchData(true), fetchBadgeCounts()]); }, { busy: loading, intervalMs: LIVE_DASHBOARD_MS });
 
   const totalRestaurants = restaurants.length;
   const activeRestaurants = restaurants.filter(r => r.status === 'active').length;

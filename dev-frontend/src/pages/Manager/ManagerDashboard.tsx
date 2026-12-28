@@ -10,6 +10,8 @@ import { formatCurrency } from '../../utils/currency';
 import { getAuthHeaders } from '../../utils/auth';
 import { usePlayApp } from '../../utils/playApp';
 import { useTranslation } from 'react-i18next';
+import { useLiveStats } from '../../hooks/useLiveStats';
+import { fetchFor } from '../../utils/liveStats';
 
 // API base URL - replaced at build time
 const API_BASE = process.env.REACT_APP_API_URL || '';
@@ -226,40 +228,40 @@ const ManagerDashboard: React.FC = () => {
     }
   }, [defaultCurrency]);
 
-  useEffect(() => {
-    const fetchRestaurantsData = async () => {
-      try {
-        // Real per-restaurant data, scoped to the logged-in manager by the server
-        // (same source as the Manager Sales page). Sales/orders = completed+served
-        // in each restaurant's own timezone; staff = Restaurant Admin + Staff.
-        const response = await fetch(`${API_BASE}/api/manager/sales-summary`, { headers: getAuthHeaders() });
-        if (!response.ok) {
-          throw new Error('Failed to fetch sales summary');
-        }
-        const json = await response.json();
-        const rows = json.data || [];
-
-        const restaurantsData: Restaurant[] = rows.map((r: any) => ({
-          id: String(r.id),
-          name: r.name,
-          branchName: r.branchName || '',
-          location: r.location || 'No address',
-          status: r.status === 'active' ? 'active' :
-                  r.status === 'suspended' ? 'maintenance' : 'inactive',
-          todaySales: r.todaySales || 0,
-          todayOrders: r.todayOrders || 0,
-          staffCount: r.staffCount || 0
-        }));
-
-        setRestaurants(restaurantsData);
-      } catch (error) {
-        console.error('ManagerDashboard: Error fetching restaurants:', error);
-        setRestaurants([]);
+  // 자동 갱신(quiet)은 «Loading» 을 띄우지 않고, 실패하면 화면의 숫자를 그대로 둔다 — hooks/useLiveStats
+  const fetchRestaurantsData = async (quiet = false) => {
+    try {
+      // Real per-restaurant data, scoped to the logged-in manager by the server
+      // (same source as the Manager Sales page). Sales/orders = completed+served
+      // in each restaurant's own timezone; staff = Restaurant Admin + Staff.
+      const response = await fetchFor(quiet)(`${API_BASE}/api/manager/sales-summary`, { headers: getAuthHeaders() });
+      if (!response.ok) {
+        throw new Error('Failed to fetch sales summary');
       }
-    };
+      const json = await response.json();
+      const rows = json.data || [];
 
-    fetchRestaurantsData();
-  }, []);
+      const restaurantsData: Restaurant[] = rows.map((r: any) => ({
+        id: String(r.id),
+        name: r.name,
+        branchName: r.branchName || '',
+        location: r.location || 'No address',
+        status: r.status === 'active' ? 'active' :
+                r.status === 'suspended' ? 'maintenance' : 'inactive',
+        todaySales: r.todaySales || 0,
+        todayOrders: r.todayOrders || 0,
+        staffCount: r.staffCount || 0
+      }));
+
+      setRestaurants(restaurantsData);
+    } catch (error) {
+      console.error('ManagerDashboard: Error fetching restaurants:', error);
+      if (!quiet) setRestaurants([]);
+    }
+  };
+
+  useEffect(() => { fetchRestaurantsData(); }, []);
+  useLiveStats(() => fetchRestaurantsData(true));
 
   const activeRestaurants = restaurants.filter(r => r.status === 'active').length;
   const totalSales = restaurants.reduce((sum, r) => sum + r.todaySales, 0);

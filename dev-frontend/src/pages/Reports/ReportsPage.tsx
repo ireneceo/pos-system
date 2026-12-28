@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import styled from 'styled-components';
 import { StatsGrid, StatCard, StatValue, StatLabel, StatDescription } from '../../components/UI';
 import { DataTable, DataTableHead, DataTableHeaderCell, DataTableRow, DataTableCell, DataTableEmpty } from '../../components/UI/DataTable';
@@ -24,6 +24,8 @@ import { useTranslation } from 'react-i18next';
 
 import { getAuthToken } from '../../utils/auth';
 import { monthLabelFromYM } from '../../components/Common/CalendarPicker';
+import { useLiveStats, useLatestRun, useFullReloadDue } from '../../hooks/useLiveStats';
+import { fetchFor } from '../../utils/liveStats';
 // 스타일 컴포넌트
 // 2026-11-10 반응형 점검: 원그래프 바깥 이름표가 폰(«…d 100%»)과 1366 노트북(사이드바 2단)에서 잘렸다 — 1400px 미만이면 이름표 대신 아래 범례
 const PIE_NARROW = () => typeof window !== 'undefined' && window.innerWidth < 1400;
@@ -441,7 +443,9 @@ const ReportsPage: React.FC = () => {
   }, [reportsSummary]);
 
   // Fetch static data (stats, customers, menu) - only once on mount
-  const fetchStaticData = useCallback(async () => {
+  const { markFull, fullDue } = useFullReloadDue();
+  const fetchStaticData = useCallback(async (quiet = false) => {
+    const fetch = fetchFor(quiet);
     if (!user?.restaurantId) {
       console.log('❌ No restaurant ID found');
       setLoading(false);
@@ -456,6 +460,7 @@ const ReportsPage: React.FC = () => {
         return;
       }
 
+      markFull();
       // Fetch stats, customers, menu in parallel
       const [statsResponse, customersResponse, menuResponse] = await Promise.all([
         fetch(`/api/dashboard/restaurant/${user.restaurantId}/stats`, {
@@ -497,18 +502,21 @@ const ReportsPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [user?.restaurantId]);
+  }, [user?.restaurantId, markFull]);
 
   // What and Why: 서버 집계 API 사용 - 10000개 주문 전송 대신 집계된 요약만 전송하여 성능 최적화
   // 기존: 클라이언트에서 10000개 주문 데이터 처리 → 느린 로딩, 많은 메모리 사용
   // 개선: 서버에서 집계 후 요약 데이터만 전송 → 빠른 로딩, 적은 데이터 전송
-  const fetchReportsSummary = useCallback(async () => {
+  // 자동 갱신(quiet)은 «Loading» 을 띄우지 않고, 실패하면 화면의 숫자를 그대로 둔다 — hooks/useLiveStats
+  const beginSummary = useLatestRun();
+  const fetchReportsSummary = useCallback(async (quiet = false) => {
     if (!user?.restaurantId) return;
 
     const token = getAuthToken();
     if (!token) return;
 
-    setOrdersLoading(true);
+    const isLatest = beginSummary();
+    if (!quiet) setOrdersLoading(true);
 
     try {
       const params = new URLSearchParams({
@@ -528,7 +536,7 @@ const ReportsPage: React.FC = () => {
 
       if (response.ok) {
         const data = await response.json();
-        if (data.success) {
+        if (data.success && isLatest()) {
           setReportsSummary(data.data);
           // orders는 이제 빈 배열 유지 (기존 호환성을 위해 최소 데이터만 설정)
           // drilldown과 customer 탭은 별도 처리 필요
@@ -538,9 +546,9 @@ const ReportsPage: React.FC = () => {
     } catch (error) {
       console.error('❌ Error fetching reports summary:', error);
     } finally {
-      setOrdersLoading(false);
+      if (isLatest()) setOrdersLoading(false);
     }
-  }, [user?.restaurantId, dateRange.start, dateRange.end]);
+  }, [user?.restaurantId, dateRange.start, dateRange.end, beginSummary]);
 
   // Fetch static data on mount (stats, customers, menu)
   useEffect(() => {
@@ -553,11 +561,15 @@ const ReportsPage: React.FC = () => {
   }, [fetchReportsSummary]);
 
   // 삭제/취소 감사 로그 — 탭 활성 + Owner/Admin 일 때만 조회 (기간/필터 변경 시 재조회).
+  const [voidLogTick, setVoidLogTick] = useState(0);
+  const voidLogSeen = useRef(0);
   useEffect(() => {
     if (activeTab !== 'void-log' || !user?.restaurantId || !canViewVoidLog) return;
+    const quiet = voidLogSeen.current !== voidLogTick; // 자동 갱신으로 다시 읽는 것
+    voidLogSeen.current = voidLogTick;
     const ctrl = new AbortController();
     (async () => {
-      setVoidLogLoading(true);
+      if (!quiet) setVoidLogLoading(true);
       try {
         const params = new URLSearchParams();
         if (dateRange.start) params.set('start', dateRange.start);
@@ -574,7 +586,19 @@ const ReportsPage: React.FC = () => {
       finally { setVoidLogLoading(false); }
     })();
     return () => ctrl.abort();
-  }, [activeTab, user?.restaurantId, canViewVoidLog, dateRange.start, dateRange.end, voidStaffFilter, voidPaymentFilter, voidActionFilter]);
+  }, [activeTab, user?.restaurantId, canViewVoidLog, dateRange.start, dateRange.end, voidStaffFilter, voidPaymentFilter, voidActionFilter, voidLogTick]);
+
+  // 숫자가 저절로 바뀌게 — 고객 목록은 그 탭을 볼 때만 자주, 나머지(메뉴 등)는 10분에 한 번
+  useLiveStats(async () => {
+    if (activeTab === 'void-log') setVoidLogTick(n => n + 1);
+    await Promise.all([
+      fetchReportsSummary(true),
+      activeTab === 'customers' || fullDue() ? fetchStaticData(true) : undefined
+    ]);
+  }, {
+    busy: loading || ordersLoading || voidLogLoading,
+    period: { active: activePeriod, custom: isCustomDateRange, range: dateRange, setRange: setDateRange, timeZone: operationSettings.timeZone }
+  });
 
   // What and Why: 서버 집계 데이터에서 피크 타임 직접 계산
   const peakTimesData = useMemo(() => {
@@ -714,6 +738,8 @@ const ReportsPage: React.FC = () => {
   const displayLevel = getDisplayLevel();
 
   // Auto-expand logic based on display level
+  // 달 목록이 바뀔 때만 자동으로 펼친다 — 자동 갱신이 사용자가 접어 둔 줄을 다시 펼치지 않게
+  const drilldownMonths = Object.keys(drilldownData).map(y => Object.keys(drilldownData[y].months).join()).join();
   React.useEffect(() => {
     const days = getDateRangeDays();
 
@@ -739,7 +765,7 @@ const ReportsPage: React.FC = () => {
       setExpandedMonths(new Set());
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dateRange.start, dateRange.end, totalOrders]);
+  }, [dateRange.start, dateRange.end, drilldownMonths]);
 
   // Toggle functions for drilldown
   const toggleYear = (year: string) => {
