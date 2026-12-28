@@ -22,6 +22,7 @@ const SupportTicket = require('../models/SupportTicket');
 const User = require('../models/User');
 const Restaurant = require('../models/Restaurant');
 const { sendNotificationBatch, getSystemAdminIds } = require('../utils/notificationService');
+const { createQzSignWatch, signMode, QZ_SIGN_SHAPE } = require('../utils/qzSignWatch');
 
 const router = express.Router();
 
@@ -85,9 +86,51 @@ router.get('/certificate/download', (req, res) => {
  * Response: base64 signature, text/plain. QZ Tray verifies this against the
  *           public cert it has on disk.
  */
-router.post('/sign', express.text({ type: '*/*', limit: '256kb' }), (req, res) => {
+//
+// 모드 (2026-12-28 Irene · 설계 .claude/fable-design-20261228-qz-sign-watch.md) — .env QZ_SIGN_MODE 한 줄
+//   watch(기본 · 'block' 이 아닌 모든 값) = 아래 첫 처리부. 예전부터의 동작 그대로 전부 서명하고, 답이 나간 뒤에 기록만 한다.
+//     ⛔ 이 처리부는 고치지 않는다 — 매장 인쇄가 이 답 한 글자까지 그대로라는 것이 종이 확인 없이 내보낸 근거다.
+//   block = 둘째 처리부. 로그인한 직원 · QZ 가 보내는 모양(SHA-256 16진 64자)만 서명한다(점검 amxwpssvd69-4).
+const qzSignWatch = createQzSignWatch();
+console.log(`[QZ Tray] sign mode = ${signMode()}`);
+const blockModeElsewhere = (req, res, next) => (signMode() === 'block' ? next('route') : next());
+router.post('/sign', qzSignWatch.middleware, blockModeElsewhere, express.text({ type: '*/*', limit: '256kb' }), (req, res) => {
   try {
     const toSign = req.body || '';
+    // QZ Tray 데스크톱 버전별 서명 알고리즘. 2.2.x+ = SHA512(기본, POS1 무변경). Windows 7 의
+    // QZ 2.1.x 는 SHA512 검증을 못 맞춰 "Validity: Invalid / anonymous" → Allow 팝업 무한.
+    // 프론트가 connectQZTray 에서 버전 감지해 ?algorithm=SHA1 을 붙여 보낸다(2.1.x 만).
+    const algo = String(req.query.algorithm || 'SHA512').toUpperCase() === 'SHA1' ? 'SHA1' : 'SHA512';
+    const signer = crypto.createSign('RSA-' + algo);
+    signer.update(toSign);
+    const signature = signer.sign(loadPrivateKey(), 'base64');
+    res.type('text/plain').send(signature);
+  } catch (err) {
+    console.error('[QZ Tray] Sign failed:', err.message);
+    res.status(500).type('text/plain').send('');
+  }
+});
+
+// 막기 모드 — 화면은 공용 fetch 가로채기(utils/httpClient.ts)가 이 주소에도 로그인 토큰을 붙인다(billPrint.js 무접촉).
+//   데모·빠른 로그인 계정도 똑같이 서명한다(2026-12-28 Irene). 서명 받은 계정은 계정마다 10분에 한 줄.
+const QZ_SIGN_LOG_GAP_MS = 10 * 60 * 1000;
+const qzSignLastLog = new Map();
+function noteQzSign(req) {
+  const uid = req.user && req.user.id;
+  const now = Date.now();
+  const last = qzSignLastLog.get(uid) || 0;
+  if (now - last < QZ_SIGN_LOG_GAP_MS) return;
+  qzSignLastLog.set(uid, now);
+  if (qzSignLastLog.size > 5000) qzSignLastLog.clear();
+  console.log(`[QZ Tray] sign user=${uid} role=${req.user && req.user.role} restaurant=${req.user && req.user.restaurant_id}`);
+}
+router.post('/sign', authenticateToken, express.text({ type: '*/*', limit: '1kb' }), (req, res) => {
+  try {
+    const toSign = typeof req.body === 'string' ? req.body.trim() : '';
+    if (!QZ_SIGN_SHAPE.test(toSign)) {
+      return res.status(400).type('text/plain').send('');
+    }
+    noteQzSign(req);
     // QZ Tray 데스크톱 버전별 서명 알고리즘. 2.2.x+ = SHA512(기본, POS1 무변경). Windows 7 의
     // QZ 2.1.x 는 SHA512 검증을 못 맞춰 "Validity: Invalid / anonymous" → Allow 팝업 무한.
     // 프론트가 connectQZTray 에서 버전 감지해 ?algorithm=SHA1 을 붙여 보낸다(2.1.x 만).

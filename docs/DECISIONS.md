@@ -31,6 +31,7 @@
 | D14 | 2026-06-25 | Irene | 인쇄 변경은 관련 수정을 묶어 매장 실프린터 시험을 1회로 끝낸다 | «한 번에 하나» 를 빌미로 매장 왕복 반복 | 규칙 | 살아 있음 | CLAUDE.md 같은 절 5 |
 | D15 | 2026-05-29 | Irene | `printer-availability` 게이트(qzHasPrinter) 재도입 금지 | 수동 인쇄까지 막은 사고 | `billPrint.js`(보호파일) | 살아 있음 | CLAUDE.md 인쇄 절대규칙 5 |
 | D16 | 2026-06-24 | Irene(재확인) | KDS All 탭 Ready = 주문 전체 완료분만 · 주방 탭 Ready = 그 주방 몫 — 정상 설계 · 이 범위 요청은 실측·설명·Irene 재확인 뒤에만 고친다 | «All Ready 비었다» 를 바로 고쳤으면 정상 동작을 망칠 뻔 | `KitchenDisplayPage.tsx`(보호파일 지문) · docs/KITCHEN_DISPLAY_RULES.md | 살아 있음 | CLAUDE.md «🔒🔒 KDS 단계» · 메모리 feedback_kds_stage_logic_caution |
+| D72 | 2026-12-28 | Irene | 인쇄 서명 주소(`/api/qz-tray/sign`)는 «지켜보기»(전부 서명 + 기록만)로 먼저 내보내고, 운영 기록 3~5일이 깨끗하면 Irene 승인 뒤 «막기» 를 켠다 — 종이 확인 없이. 막기에서도 데모·빠른 로그인 계정은 서명을 받는다 | Irene 2개월 한국 체류로 매장 종이 시험 불가 · 지금은 로그인 없이 아무 글이나 서명 | `.env QZ_SIGN_MODE`(글자 그대로 `block` 만 막기) · health-check «인쇄 프로그램 서명» · `scripts/qz-sign-watch-report.js` | 살아 있음 | `.claude/fable-design-20261228-qz-sign-watch.md` |
 
 ## 디자인 · 화면
 

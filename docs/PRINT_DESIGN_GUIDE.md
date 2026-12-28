@@ -97,6 +97,7 @@ requests to QZ Tray. The signing flow:
 
 - Generate the key pair: `node dev-backend/scripts/generate-qz-cert.js`
 - Backend serves: `GET /api/qz-tray/certificate(/download)` + `POST /api/qz-tray/sign`
+- Sign modes (`QZ_SIGN_MODE` in `.env`): default = watch — signs everything exactly as before and only records requests the stricter rule would refuse (`node scripts/qz-sign-watch-report.js`). `block` = logged-in accounts only (demo included) and only a SHA-256 hex digest; any non-2xx makes the QZ library drop the print request. · 2026-12-28
 - Frontend: `setupQZSecurity()` in `billPrint.js` calls those endpoints
 - Merchant installs the downloaded `override.crt` in QZ Tray's data folder
   once → prompts disappear forever.

@@ -856,6 +856,71 @@ function defineContextRequestTests({ adminToken }) {
 // 카테고리 2: 보안 가드 (회귀 방지)
 // ============================================
 function defineSecurityTests({ customerToken, member, restId, adminToken }) {
+  test('security', '인쇄 프로그램 서명 — 지켜보기: 전부 서명+기록 / 막기: 로그인 직원·정해진 모양만 (점검 amxwpssvd69-4)', async () => {
+    const { sequelize } = require('../config/database');
+    // 서명만 받는다(쓰기 없음) — 데모 아닌 활성 매장 직원 계정 하나
+    const [[ra]] = await sequelize.query("SELECT id FROM users WHERE role IN ('Restaurant Admin','Staff') AND is_active = 1 AND (is_demo = 0 OR is_demo IS NULL) ORDER BY id LIMIT 1");
+    if (!ra) { console.log(c.gray('      (데모 아닌 매장 직원 계정이 없어 확인 못 함)')); return false; }
+    const jwt = require('jsonwebtoken');
+    const fail = (m) => { console.log(c.gray(`      (${m})`)); return false; };
+    const hex = require('crypto').createHash('sha256').update('hc-qz-' + Date.now()).digest('hex');
+    const post = (body, tok) => fetch(`${BASE}/qz-tray/sign?algorithm=SHA512`, { method: 'POST',
+      headers: { 'Content-Type': 'text/plain', ...(tok ? { Authorization: `Bearer ${tok}` } : {}) }, body });
+    try {
+      if (process.env.QZ_SIGN_MODE !== 'block') {
+        // 지켜보기(기본) — 예전처럼 전부 서명하고, 로그인 없는 요청은 기록에 남는다 (.claude/fable-design-20261228-qz-sign-watch.md)
+        const store = 900000000 + (Date.now() % 90000000);   // 없는 매장 번호 = 이 검사 줄만 가르는 열쇠
+        const cert = await (await fetch(`${BASE}/qz-tray/certificate`)).text();
+        const ok = async (r, body) => r.status === 200 && require('crypto').createVerify('RSA-SHA512').update(body).verify(cert, await r.text(), 'base64');
+        const anonPost = (body, st) => fetch(`${BASE}/qz-tray/sign?algorithm=SHA512`, { method: 'POST', body,
+          headers: { 'Content-Type': 'text/plain', Referer: `http://localhost/restaurant/${st}/health-check` } });
+        if (!await ok(await post(hex, jwt.sign({ userId: ra.id }, process.env.JWT_SECRET, { expiresIn: '5m' })), hex)) return fail('지켜보기: 직원 서명이 공개 인증서로 확인 안 됨');
+        try {
+          const anon = await anonPost(hex, store);
+          if (!await ok(anon, hex)) return fail(`지켜보기: 로그인 없는 서명 ${anon.status} (200 + 맞는 서명이어야)`);
+          if (!await ok(await anonPost('print anything', store + 1), 'print anything')) return fail('지켜보기: 모양 아닌 글도 예전처럼 서명돼야');
+          for (let i = 0; i < 20; i++) {
+            const [rows] = await sequelize.query("SELECT level FROM system_logs WHERE service = 'qz-sign-watch' AND JSON_EXTRACT(details, '$.store') IN (?, ?) AND JSON_UNQUOTE(JSON_EXTRACT(details, '$.reason')) = 'no_token'", { replacements: [store, store + 1] });
+            if (rows.length >= 2) return rows.length === 2 && rows.every((x) => x.level === 'warning');
+            await new Promise((r) => setTimeout(r, 150));
+          }
+          return fail('지켜보기: 로그인 없는 요청이 기록에 안 남음');
+        } finally {
+          await sequelize.query("DELETE FROM system_logs WHERE service = 'qz-sign-watch' AND JSON_EXTRACT(details, '$.store') IN (?, ?)", { replacements: [store, store + 1] });
+        }
+      }
+      // 막기(QZ_SIGN_MODE=block)
+      const a = await post(hex, null);
+      if (a.status !== 401) return fail(`로그인 없이 서명 ${a.status} (401 이어야)`);
+      const cust = jwt.sign({ type: 'customer', customerId: 1 }, process.env.JWT_SECRET, { expiresIn: '5m' });
+      const b = await post(hex, cust);
+      if (b.status !== 401) return fail(`손님 토큰으로 서명 ${b.status} (401 이어야)`);
+      const staff = jwt.sign({ userId: ra.id }, process.env.JWT_SECRET, { expiresIn: '5m' });
+      const d = await post('print anything', staff);
+      if (d.status !== 400) return fail(`정해진 모양 아닌 글 서명 ${d.status} (400 이어야)`);
+      const e = await post(hex, staff);
+      if (e.status !== 200) return fail(`직원 + 정상 모양 ${e.status} (200 이어야)`);
+      const sig = await e.text();
+      const cert = await (await fetch(`${BASE}/qz-tray/certificate`)).text();
+      const signedOk = (s) => !!s && require('crypto').createVerify('RSA-SHA512').update(hex).verify(cert, s, 'base64');
+      if (!signedOk(sig)) return fail('돌려준 서명이 공개 인증서로 확인 안 됨');
+      // 데모·빠른 로그인 카드도 직원과 같은 진짜 서명(2026-12-28 Irene — 빈 서명이면 QZ «허용?» 창이 인쇄마다 뜸)
+      const { DEMO_KEY_TO_EMAIL } = require('../services/authService');
+      let cards = 0;
+      for (const key of Object.keys(DEMO_KEY_TO_EMAIL)) {
+        const lg = await request('POST', '/auth/demo-login', { key });
+        const t = lg.body && ((lg.body.data && lg.body.data.token) || lg.body.token);
+        if (lg.status !== 200 || !t) continue;
+        cards++;
+        const g = await post(hex, t);
+        const gs = await g.text();
+        if (g.status !== 200 || !signedOk(gs)) return fail(`빠른 로그인 카드 ${key} 응답 ${g.status}·${gs.length}자 (200·맞는 서명이어야)`);
+      }
+      if (cards === 0) return fail('로그인 되는 빠른 로그인 카드 0개 — 데모 갈래를 못 봄');
+      return true;
+    } catch (e) { return fail(`예외: ${e.message}`); }
+  });
+
   // 익명 차단
   test('security', '익명 customers/:rid → 401', async () => (await request('GET', '/customers/1')).status === 401);
   // 2026-09-24 ⑥ 브랜드 공급업체 «매장에 공유» = 복사본 · 상속 종료 (utils/supplierShare.js).
