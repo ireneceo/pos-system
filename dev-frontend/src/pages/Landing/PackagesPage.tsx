@@ -6,6 +6,7 @@ import SEOHead, { generatePackagesSchema } from '../../components/Common/SEOHead
 import PhoneInput from '../../components/Common/PhoneInput';
 import { useTranslation } from 'react-i18next';
 import { track } from '../../utils/tracking';
+import { touchPayload } from '../../utils/firstTouch';
 
 // ─── Types ───────────────────────────────────────────────────────────
 
@@ -1316,7 +1317,7 @@ const PackagesPage: React.FC = () => {
       const response = await fetch('/api/public/hardware-quotes', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
+        body: JSON.stringify({ ...body, src: touchPayload() }),
       });
 
       if (response.ok) {

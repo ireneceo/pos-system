@@ -452,6 +452,8 @@
   "privacyPolicyPage.helpUsUnderstandHowUsersInteractWithOurS": "사용자가 당사 서비스를 어떻게 이용하는지 이해하는 데 도움",
   "privacyPolicyPage.marketingCookies": "마케팅 쿠키 (Meta Pixel):",
   "privacyPolicyPage.marketingCookiesDesc": "광고 효과를 측정합니다. 쿠키 배너에서 \"모두 수락\"을 눌렀을 때만 설정됩니다. 위 분석 쿠키는 Google Analytics 입니다. 선택을 바꾸려면 브라우저에서 이 사이트의 쿠키와 사이트 데이터를 지우세요 — 배너가 다시 나타납니다.",
+  "privacyPolicyPage.visitCounts": "방문 집계(쿠키 없음):",
+  "privacyPolicyPage.visitCountsDesc": "공개 페이지의 방문을 페이지·유입 사이트·언어·기기 종류·나라로 셉니다. IP 주소는 나라와 매일 바뀌는 되돌릴 수 없는 코드를 만드는 데만 쓰고 저장하지 않습니다. 처음 들어온 경로는 브라우저에 최대 30일 기억되며, 가입하거나 문의할 때에만 함께 전송됩니다.",
   "privacyPolicyPage.preferenceCookies": "환경설정 쿠키:",
   "privacyPolicyPage.rememberYourSettingsAndPreferences": "귀하의 설정과 환경설정을 기억",
   "privacyPolicyPage.continuedUseOfOurServicesAfterAnyChanges": "변경 후에도 당사 서비스를 계속 이용하는 경우, 변경된 방침에 동의한 것으로 간주됩니다.",

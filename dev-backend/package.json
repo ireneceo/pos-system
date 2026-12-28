@@ -17,6 +17,7 @@
     "test:watch": "jest --watch"
   },
   "dependencies": {
+    "@ip-location-db/dbip-country-mmdb": "^2.3.2026060120",
     "@paypal/checkout-server-sdk": "^1.0.3",
     "@sentry/node": "^10.48.0",
     "@socket.io/redis-adapter": "^8.3.0",
@@ -32,6 +33,7 @@
     "helmet": "^8.1.0",
     "i18n-iso-countries": "^7.14.0",
     "jsonwebtoken": "^9.0.2",
+    "maxmind": "^5.1.1",
     "multer": "^2.0.2",
     "mysql2": "^3.14.1",
     "node-cron": "^4.2.1",

@@ -130,6 +130,8 @@ async function runDailyAggregation() {
         results: { restaurants: restaurants.length, total_orders, sample: results.slice(0, 3) }
       });
     }
+    // 400일 지난 방문 집계 정리 — 실패해도 통계 결과는 그대로 성공
+    try { await require('../routes/landing-visits').pruneLandingVisits(); } catch (e) { logger.warn('Landing visit prune failed:', e.message); }
   } catch (err) {
     logger.error('Daily stats aggregation failed:', err.message);
     if (run) {

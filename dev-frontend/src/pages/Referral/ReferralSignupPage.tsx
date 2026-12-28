@@ -5,6 +5,7 @@ import styled from 'styled-components';
 import { useTranslation } from 'react-i18next';
 import ReferralAuthLayout from '../../components/Referral/ReferralAuthLayout';
 import { track } from '../../utils/tracking';
+import { touchPayload } from '../../utils/firstTouch';
 
 // ─── Required indicator ───────────────────────────────────────
 const Req = styled.span`
@@ -452,7 +453,8 @@ const ReferralSignupPage: React.FC = () => {
           email: email.trim(),
           username: username.trim(),
           password,
-          referral_code: referralCode.trim() || null
+          referral_code: referralCode.trim() || null,
+          src: touchPayload()
         })
       });
       const body = await res.json().catch(() => ({}));

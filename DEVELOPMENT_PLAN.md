@@ -5222,3 +5222,9 @@ const token = localStorage.getItem('auth_token'); // 'token' → 'auth_token'
 - ✅ 급여 «확인할 것» 대기 요청(빨강)·긴 기록(노랑) · Records «Needs attention»
 - ✅ How 배지: Tablet PIN 파랑 · 검사 꺼진 매장 «No check» 숨김
 - 설계/검증: `.claude/fable-design-20261214-attendance-correction-request.md`
+
+## ✅ 완료(개발서버): 신규고객 방문·가입 통계 — 1단계 (2026-12-28) [Claude Code] 작업방 ebff43c6
+- ✅ 방문 집계(쿠키 없음) · 가입·문의·견적 출처 · 리포트 «방문·가입» 탭(4언어) · 개인정보처리방침 문단
+- ✅ 언어별 검색어·연결 방법 `docs/GROWTH_KEYWORDS.md`
+- 설계 `.claude/fable-design-20261228-growth-analytics.md` · 구조 `docs/MARKETING_TRACKING.md` §12
+- 다음: 2단계 글(e-Invoice 기준 금액 고치기 → 푸드코트·가격·QR 글 묶음) · 언어별 주소는 숫자 4~6주 본 뒤 다시 판단

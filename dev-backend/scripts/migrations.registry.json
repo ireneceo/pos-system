@@ -146,6 +146,7 @@
     "migrate-attendance-correction-requests.js",
     "migrate-attendance-weekly-place.js",
     "migrate-create-payroll.js",
+    "migrate-landing-visits-20261228.js",
     "migrate-create-profitability.js",
     "migrate-po-schedules-20261022.js",
     "migrate-po-payment-mirror-backfill.js",

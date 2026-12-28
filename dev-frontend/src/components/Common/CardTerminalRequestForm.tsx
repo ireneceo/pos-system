@@ -10,6 +10,7 @@ import { Button } from '../UI/Button';
 import PhoneInput from './PhoneInput';
 import { getAuthToken } from '../../utils/auth';
 import { track } from '../../utils/tracking';
+import { touchPayload } from '../../utils/firstTouch';
 
 export interface CardTerminalRequest { id: number; status: string; open: boolean; createdAt: string; email: string }
 
@@ -71,7 +72,7 @@ const CardTerminalRequestForm: React.FC<Props> = ({ mode, restaurantId, initial,
       const r = await fetch(isPublic ? '/api/public/card-terminal-request' : `/api/restaurants/${restaurantId}/card-terminal-request`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(isPublic ? {} : { Authorization: `Bearer ${getAuthToken()}` }) },
-        body: JSON.stringify(isPublic ? { ...rest, outlet_name, city, uses_purplehere, website, lang } : { ...rest, lang }),
+        body: JSON.stringify(isPublic ? { ...rest, outlet_name, city, uses_purplehere, website, lang, src: touchPayload() } : { ...rest, lang }),
       });
       const j = await r.json().catch(() => null);
       if (r.ok || (r.status === 409 && j?.data)) {

@@ -13,6 +13,15 @@ const { sendPlatformEmail } = require('../utils/emailService');
 const { sendNotificationBatch, getSystemAdminIds } = require('../utils/notificationService');
 const { emailLayout, getLogoAttachment } = require('../utils/emailTemplates');
 
+// 어디서 온 문의인지 한 줄 — 실패해도 문의는 성공이다(설계 fable-design-20261228 §5)
+async function recordLeadSource(subjectType, id, req) {
+  try {
+    await require('../services/acquisition').record(subjectType, id, { src: req.body.src, req });
+  } catch (e) {
+    console.warn('[lead-source]', e.message);
+  }
+}
+
 // ==============================================
 // Public Contact Form API (인증 불필요)
 // ==============================================
@@ -60,6 +69,7 @@ router.post('/contact', async (req, res) => {
       message,
       status: 'new'
     });
+    await recordLeadSource('contact_inquiry', inquiry.id, req);
 
     console.log(`📬 New contact inquiry received: ${name} (${email}) - Type: ${inquiry_type || 'other'}`);
 
@@ -578,6 +588,7 @@ router.post('/hardware-quotes', async (req, res) => {
       total_amount: total_amount || null,
       status: 'new'
     });
+    await recordLeadSource('hardware_quote', quote.id, req);
 
     // Send confirmation email to customer
     try {

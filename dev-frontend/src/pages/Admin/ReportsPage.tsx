@@ -15,6 +15,7 @@ import DatePeriodFilter, { PeriodType, calculatePeriodDateRange } from '../../co
 import { useTranslation } from 'react-i18next';
 
 import { getAuthToken } from '../../utils/auth';
+import GrowthTab from './reports/GrowthTab';
 // Styled Components (AnalyticsPage 패턴)
 const ReportsContainer = styled.div`
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -170,7 +171,7 @@ const STATUS_LABELS: Record<string, string> = {
   cancelled: 'Cancelled'
 };
 
-type TabType = 'revenue' | 'payment' | 'customer' | 'subscription';
+type TabType = 'revenue' | 'payment' | 'customer' | 'subscription' | 'growth';
 // PeriodType imported from DatePeriodFilter
 
 interface RevenueSummary {
@@ -821,7 +822,7 @@ const ReportsPage: React.FC = () => {
         <Header>
           <HeaderTitle>{t('admin:reportsPage.reports')}</HeaderTitle>
           <HeaderActions>
-            <ExportButton onClick={handleExport}>{t('admin:reportsPage.exportCsv')}</ExportButton>
+            {activeTab !== 'growth' && <ExportButton onClick={handleExport}>{t('admin:reportsPage.exportCsv')}</ExportButton>}
           </HeaderActions>
         </Header>
 
@@ -831,6 +832,7 @@ const ReportsPage: React.FC = () => {
             <Tab active={activeTab === 'payment'} onClick={() => handleTabChange('payment')}>{t('admin:reportsPage.payment')}</Tab>
             <Tab active={activeTab === 'customer'} onClick={() => handleTabChange('customer')}>{t('admin:reportsPage.customer')}</Tab>
             <Tab active={activeTab === 'subscription'} onClick={() => handleTabChange('subscription')}>{t('admin:reportsPage.subscription')}</Tab>
+            <Tab active={activeTab === 'growth'} onClick={() => handleTabChange('growth')}>{t('admin:reportsPage.growth')}</Tab>
           </Tabs>
 
           <DatePeriodFilter
@@ -840,17 +842,20 @@ const ReportsPage: React.FC = () => {
             onPeriodChange={handlePeriodChange}
             onCalendarRangeSelect={handleCalendarRangeSelect}
           >
-            <CurrencySelect value={currency} onChange={e => setCurrency(e.target.value)}>
-              {supportedCurrencies.map(cur => (
-                <option key={cur} value={cur}>{cur}</option>
-              ))}
-            </CurrencySelect>
+            {activeTab !== 'growth' && (
+              <CurrencySelect value={currency} onChange={e => setCurrency(e.target.value)}>
+                {supportedCurrencies.map(cur => (
+                  <option key={cur} value={cur}>{cur}</option>
+                ))}
+              </CurrencySelect>
+            )}
           </DatePeriodFilter>
 
           {activeTab === 'revenue' && renderRevenue()}
           {activeTab === 'payment' && renderPayment()}
           {activeTab === 'customer' && renderCustomer()}
           {activeTab === 'subscription' && renderSubscription()}
+          {activeTab === 'growth' && <GrowthTab period={activePeriod} custom={isCustomDateRange} range={dateRange} />}
         </Content>
       </ReportsContainer>
     </>

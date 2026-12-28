@@ -37,7 +37,13 @@ const publicRouter = express.Router();
 publicRouter.post('/', limiter, handle(async (req, res) => {
   // 사람 눈에 안 보이는 칸이 채워져 오면 자동 프로그램 — 저장하지 않고 받은 척한다
   if (req.body && req.body.website) return res.status(201).json({ success: true, data: null });
-  res.status(201).json({ success: true, data: await service.createPublic(req.body) });
+  const data = await service.createPublic(req.body);
+  try {
+    await require('../services/acquisition').record('contact_inquiry', data?.id, { src: req.body.src, req });
+  } catch (e) {
+    console.warn('[lead-source]', e.message); // 출처를 못 써도 신청은 성공
+  }
+  res.status(201).json({ success: true, data });
 }));
 
 const storeRouter = express.Router();

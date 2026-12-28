@@ -7,6 +7,14 @@
 - GHL 인증 시험 통과 뒤 한 묶음: 화면에 «확인 문장» 넣기 · DuitNow 글자 7곳 대조 · 수수료 FAQ 보강 / 따로: `routes/public.js` 문의 폼의 잘못된 종류 500·메일 escape
 - 운영 반영: 다음 배포 때(마이그 1) · 그 뒤 Irene 할 일 카드 «가입·보안·카드단말기 화면 검색용 설정»
 
+### ✅ 완료(개발서버): 신규고객 방문·가입 통계 1단계 (작업방 ebff43c6 · 2026-12-28) [Claude Code]
+- 방문 집계(쿠키 없음) · 가입·문의·견적 출처 · 리포트 «방문·가입» 탭 `/pos/admin/report?tab=growth`(4언어) · 언어별 검색어·연결 방법 `docs/GROWTH_KEYWORDS.md` · 구조 `docs/MARKETING_TRACKING.md` §12 · 결정: 운영 접속 기록·운영 버전 읽기는 건너뜀(Irene «권고대로»)
+- **Fable 조건부 통과** → 화면 조건 고치고 다시 검증: `.claude/fable-verdict-20261228-growth-analytics.md`. verify-all --full 24/26 + 타입 검사 단독 통과 · 남은 «배포 준비»(배포 기록·화면 버전 올림)는 배포 단계 몫 · 통계 검사 23/23 · 브라우저 6/6
+- 다른 방에 알림: `utils/managerRouteMap.js`(미커밋 새 파일 — 브랜드 매니저 권한 작업)에 `/api/landing-visits` 한 칸을 넣어 둠. 그 파일을 커밋할 때 빼지 말 것(빠지면 쓰기 경로 검사 실패)
+- 개발 DB 의 방문 294·가입 8 은 예시(`node scripts/seed-dev-growth-sample.js --clear` 로 지움)
+- 운영 반영: 다음 배포 때(마이그 1 · 새 패키지 2). 다음 할 일 = 2단계 글(대기열): e-Invoice 글 135·136·137 기준 RM1M→RM3M, 115~117 대조 → 푸드코트·가격·QR 글 · 언어별 주소는 숫자 4~6주 본 뒤
+- 알아 둘 것: 실고객 표시(`is_real_customer`)가 없는 스스로 가입한 계정은 배포 때 시험 계정으로 바뀜 — «최근 가입» 표에서 보임
+
 ### ✅ 완료(개발서버): «No printer» 안내가 열린 창의 단추를 가리던 것 (작업방 f31c0ca1 · 2026-12-27) [Claude Code]
 - `PrinterSetupGapBanner` 층 100010 → 900(앱 설치 안내와 같은 층 · 창·서랍보다 아래). 위치·왼쪽 기준·폰 POS 결제 단추 위는 그대로. 인쇄 동작·보호파일 무접촉(8/8)
 - 필요 없어진 비키기 코드 제거: `TaskModal`(72px · 자리 재기) · `StoreTaskDrawer`(폰 88px). 새 창에 다시 넣지 않는다(`docs/STORE_TASKS_DESIGN.md`)

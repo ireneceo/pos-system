@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { getDashboardPath } from '../../utils/dashboardPath';
 import { useAuth } from '../../contexts/AuthContext';
 import { roleKey, track } from '../../utils/tracking';
+import { touchPayload, clearTouch } from '../../utils/firstTouch';
 
 // ─── Types ───────────────────────────────────────────────────────
 interface Plan {
@@ -727,7 +728,8 @@ const SignupPage: React.FC = () => {
           billing_cycle: form.billing_cycle,
           currency: selectedCurrency,
           invitation_token: invitationToken || undefined,
-          referral_code: form.referral_code?.trim() || undefined
+          referral_code: form.referral_code?.trim() || undefined,
+          src: touchPayload()
         })
       });
 
@@ -750,6 +752,7 @@ const SignupPage: React.FC = () => {
       }
 
       clearDraft();
+      clearTouch();
       track('sign_up', {
         method: 'email',
         account_type: roleKey(form.role),

@@ -985,4 +985,4 @@ async function loginAsTestAccount(email, label) {
   };
 }
 
-module.exports = { login, loginAsDemo, loginAsTestAccount, register, signup, signupReferralPartner, sendVerificationEmail, DEMO_KEY_TO_EMAIL, countPendingInvitations };
+module.exports = { login, loginAsDemo, loginAsTestAccount, register, signup, signupReferralPartner, sendVerificationEmail, DEMO_KEY_TO_EMAIL, countPendingInvitations, isAutomatedTestSignup };

@@ -45,6 +45,9 @@ const RestaurantDailyStats = require('./RestaurantDailyStats');
 const PlanTemplate = require('./PlanTemplate');
 const OperationTicket = require('./OperationTicket');
 const SupportTicket = require('./SupportTicket');
+const LandingVisit = require('./LandingVisit');
+const LandingVisitor = require('./LandingVisitor');
+const AcquisitionSource = require('./AcquisitionSource');
 const RestaurantManager = require('./RestaurantManager');
 const Customer = require('./Customer');
 const RestaurantCustomer = require('./RestaurantCustomer');
@@ -1275,5 +1278,9 @@ module.exports = {
   PrintDeviceStatus,
   PrintWatchFinding,
   PrintHourlyCount,
-  StockLedgerBatchItem
+  StockLedgerBatchItem,
+  // 방문·가입 출처 (2026-12-28)
+  LandingVisit,
+  LandingVisitor,
+  AcquisitionSource
 };

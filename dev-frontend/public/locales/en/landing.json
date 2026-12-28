@@ -452,6 +452,8 @@
   "privacyPolicyPage.helpUsUnderstandHowUsersInteractWithOurS": "Help us understand how users interact with our services",
   "privacyPolicyPage.marketingCookies": "Marketing Cookies (Meta Pixel):",
   "privacyPolicyPage.marketingCookiesDesc": "Measure the results of our advertising. Set only after you click \"Accept All\" on the cookie banner. Google Analytics is the analytics cookie above. To change your choice, clear this site's cookies and site data in your browser — the banner will appear again.",
+  "privacyPolicyPage.visitCounts": "Visit Counts (no cookies):",
+  "privacyPolicyPage.visitCountsDesc": "We count visits to our public pages with the page, source site, language, device type and country. Your IP address is used only to work out the country and a one-way code that changes every day, and is not stored. Your browser remembers for up to 30 days how you first reached us, and this is sent only if you sign up or contact us.",
   "privacyPolicyPage.preferenceCookies": "Preference Cookies:",
   "privacyPolicyPage.rememberYourSettingsAndPreferences": "Remember your settings and preferences",
   "privacyPolicyPage.continuedUseOfOurServicesAfterAnyChanges": "Continued use of our services after any changes constitutes acceptance of the updated policy.",

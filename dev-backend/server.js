@@ -458,6 +458,8 @@ app.use('/api/public/card-terminal-request', require('./routes/card-terminal-req
 app.use('/api/restaurants', require('./routes/card-terminal-requests').storeRouter);
 app.use('/api/public', publicRouter);
 app.use('/api/contents', contentsRouter);
+// 방문 집계 — 공개 POST + System Admin 요약(가드는 라우트마다). 로그인 가드가 걸린 '/api' 묶음보다 앞에 둔다
+app.use('/api/landing-visits', require('./routes/landing-visits'));
 app.use('/api/auth', authRouter);
 // QZ Tray request signing — public (no auth) so it works from any merchant POS device.
 // The endpoints only return a generic certificate + sign arbitrary text; they expose

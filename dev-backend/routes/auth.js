@@ -147,6 +147,17 @@ router.post('/register', (req, res) => {
   res.status(410).json({ success: false, message: 'This endpoint has been removed. Use /api/auth/signup.' });
 });
 
+// 어디서 온 가입인지 한 줄 — 가입이 끝난 뒤에만 부르고, 실패해도 가입은 성공이다(설계 fable-design-20261228 §5)
+async function recordSignupSource(subjectType, email, req) {
+  try {
+    const User = require('../models/User');
+    const user = await User.findOne({ where: { email }, attributes: ['id', 'role'] });
+    if (user) await require('../services/acquisition').record(subjectType, user.id, { src: req.body.src, req, role: user.role });
+  } catch (e) {
+    console.warn('[signup-source]', e.message);
+  }
+}
+
 // Self-signup (public endpoint)
 router.post('/signup', signupLimiter, async (req, res, next) => {
   try {
@@ -207,6 +218,7 @@ router.post('/signup', signupLimiter, async (req, res, next) => {
       referral_code
     });
 
+    await recordSignupSource('user', email, req);
     successResponse(res, result, 'Account created successfully', 201);
   } catch (error) {
     if (error.message.includes('already registered') || error.message.includes('already taken')) {
@@ -245,6 +257,7 @@ router.post('/referral-signup', signupLimiter, async (req, res, next) => {
       full_name, email, username, password, phone, referral_code
     });
 
+    await recordSignupSource('referral_partner', email, req);
     successResponse(res, result, 'Referral Partner account created successfully', 201);
   } catch (error) {
     if (error.message.includes('already registered') || error.message.includes('already taken')) {

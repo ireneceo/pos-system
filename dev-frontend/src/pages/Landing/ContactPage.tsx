@@ -7,6 +7,7 @@ import PhoneInput from '../../components/Common/PhoneInput';
 import { useTranslation } from 'react-i18next';
 import { getErrorMessage } from '../../utils/apiError';
 import { track } from '../../utils/tracking';
+import { touchPayload } from '../../utils/firstTouch';
 
 const PageContainer = styled.div`
   background: #F9FAFB;
@@ -365,7 +366,7 @@ const ContactPage: React.FC = () => {
       const response = await fetch('/api/public/contact', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData)
+        body: JSON.stringify({ ...formData, src: touchPayload() })
       });
 
       if (response.ok) {

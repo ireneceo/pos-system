@@ -449,6 +449,12 @@ function defineAuthTests({ adminToken, customerToken, member, restId }) {
   });
 
   // 같은 날 «비밀번호 리셋에서 비번 설정이 안 됨» — 운영 .env 에 FRONTEND_URL 이 없어 리셋 메일 링크가 개발서버로 갔다.
+  test('security', '방문·가입 통계 — 공개 방문 저장·가입 출처·유료 정의·요약 권한 (scripts/check-growth-stats.js)', async () => {
+    const r = require('child_process').spawnSync(process.execPath, [require('path').join(__dirname, 'check-growth-stats.js'), `--host=${opts.host}`], { encoding: 'utf8', timeout: 90000 });
+    if (r.status !== 0) console.error(String(r.stdout || '').split('\n').filter((l) => l.startsWith('✗')).join('\n') || r.stderr);
+    return r.status === 0;
+  });
+
   test('auth', '메일 링크 주소 — FRONTEND_URL 없을 때 운영은 운영 주소 (개발 주소로 떨어지지 않음)', async () => {
     const fs = require('fs');
     const path = require('path');
