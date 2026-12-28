@@ -3,8 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '../../../components/UI/Button';
 import { formatTime, formatDateTime } from '../../../utils/dateFormat';
 import { attendanceApi, AttendanceRecord, formatMinutes, formatSegments, Segment, StoreRef, SupportLiveRow } from '../attendanceApi';
-import { LateBadge } from '../LateReasonPicker';
-import { Card, CardTitle, Muted, PersonGrid, PersonCard, PersonName, Row, Spacer, Badge, Dot, ErrorBox } from '../attendanceStyles';
+import { DiffBadge, LateBadge, LateDecisionButton } from '../LateReasonPicker';
+import { Card, CardTitle, Muted, PersonGrid, PersonCard, PersonName, Row, Spacer, Badge, Dot, ErrorBox, InfoBox } from '../attendanceStyles';
 import CorrectRecordModal from '../CorrectRecordModal';
 import HowBadges from '../HowBadges';
 
@@ -20,6 +20,9 @@ interface Expected {
   notice: { expected_at: string | null; reason_code: string | null; reason_text: string | null } | null;
   /** 오늘 다른 매장에서 일함(근무지원) */
   place?: StoreRef | null;
+  /** 유연 근무 · 오늘 근무표와 다른 매장에서 찍음(2026-12-26) */
+  flex?: boolean;
+  has_place_diff?: boolean;
 }
 
 interface LiveData {
@@ -27,7 +30,7 @@ interface LiveData {
   working: AttendanceRecord[];
   overdue: AttendanceRecord[];
   /** 오늘 이미 퇴근한 사람(한 사람 한 줄) · left_early_minutes = 예정보다 일찍 나간 분 */
-  finished?: (AttendanceRecord & { left_early_minutes: number | null })[];
+  finished?: AttendanceRecord[];
   on_leave: { id: number; user_id: number; user_name: string; type: string; color: string | null; half_day: string | null }[];
   pending_leave: number;
   pending_corrections?: number;
@@ -42,6 +45,8 @@ const TodayTab: React.FC<Props> = ({ restaurantId, timeZone, onOpenLeave, onOpen
   const [data, setData] = useState<LiveData | null>(null);
   const [error, setError] = useState('');
   const [closing, setClosing] = useState<AttendanceRecord | null>(null);
+  const [finalizedNote, setFinalizedNote] = useState(false);
+  const [actionError, setActionError] = useState('');
 
   const load = useCallback(async () => {
     const r = await attendanceApi<LiveData>(restaurantId, '/live');
@@ -56,6 +61,12 @@ const TodayTab: React.FC<Props> = ({ restaurantId, timeZone, onOpenLeave, onOpen
 
   if (error) return <ErrorBox>{error}</ErrorBox>;
   if (!data) return <Muted>{t('common.loading', 'Loading…')}</Muted>;
+
+  // 배지 줄 끝 «Not late» — 다른 판정·되돌리기는 Records 에서(2026-12-26)
+  const notLate = (r: AttendanceRecord) => (
+    <LateDecisionButton restaurantId={restaurantId} r={r} only="not_late" onError={setActionError}
+      onDone={(fin) => { setActionError(''); setFinalizedNote(fin); load(); }} />
+  );
 
   const person = (r: AttendanceRecord, warn = false) => (
     <PersonCard key={r.id} warn={warn}>
@@ -72,8 +83,10 @@ const TodayTab: React.FC<Props> = ({ restaurantId, timeZone, onOpenLeave, onOpen
       )}
       <Row gap={6} style={{ marginTop: 8 }}>
         <LateBadge r={r} />
+        <DiffBadge r={r} timeZone={timeZone} />
         {r.needs_clock_out && <Badge tone="red">{t('records.noClockOut', 'No clock-out')}</Badge>}
         <HowBadges r={r} />
+        {!warn && notLate(r)}
         {warn && <Spacer />}
         {warn && <Button size="small" variant="secondary" onClick={() => setClosing(r)}>{t('today.closeRecord', 'Close')}</Button>}
       </Row>
@@ -82,7 +95,10 @@ const TodayTab: React.FC<Props> = ({ restaurantId, timeZone, onOpenLeave, onOpen
 
   const finished = data.finished || [];
   const expected = data.expected || [];
-  const lateList = expected.filter(e => e.state === 'not_in' || e.state === 'missed');
+  const notIn = expected.filter(e => e.state === 'not_in' || e.state === 'missed');
+  // 다른 매장 근무로 잡힌 사람·유연 근무자·이미 다른 매장에서 찍은 사람은 «늦음» 이 아니다(2026-12-26)
+  const lateList = notIn.filter(e => !e.place && !e.flex && !e.has_place_diff);
+  const notCounted = notIn.filter(e => (e.place || e.flex) && !e.has_place_diff);
   const later = expected.filter(e => e.state === 'upcoming' || e.state === 'due');
   const placeLine = (e: Expected) => e.place && (
     <Muted style={{ color: '#635BFF', fontWeight: 600 }}>{t('support.atStore', 'At {{name}}', { name: e.place.name || `#${e.place.id}` })}</Muted>
@@ -108,6 +124,8 @@ const TodayTab: React.FC<Props> = ({ restaurantId, timeZone, onOpenLeave, onOpen
 
   return (
     <>
+      {actionError && <ErrorBox>{actionError}</ErrorBox>}
+      {finalizedNote && <InfoBox>{t('correct.payrollFinalized', 'Saved. Payroll for this month is already finalized, so pay did not change. To change pay, reopen the month in Payroll.')}</InfoBox>}
       {(data.pending_corrections || 0) > 0 && (
         <Card style={{ background: '#F5F3FF', borderColor: '#DDD6FE' }} data-testid="today-pending-fixes">
           <Row>
@@ -155,6 +173,24 @@ const TodayTab: React.FC<Props> = ({ restaurantId, timeZone, onOpenLeave, onOpen
         </Card>
       )}
 
+      {notCounted.length > 0 && (
+        <Card data-testid="today-not-counted">
+          <CardTitle>{t('today.notCountedTitle', 'Not counted as late')} ({notCounted.length})</CardTitle>
+          <PersonGrid>
+            {notCounted.map(e => (
+              <PersonCard key={e.user_id} data-testid={`today-not-counted-${e.user_id}`}>
+                <PersonName>{e.name}</PersonName>
+                <Muted>
+                  {e.place ? t('support.atStore', 'At {{name}}', { name: e.place.name || `#${e.place.id}` }) : t('today.flexible', 'Flexible hours')}
+                  {' · '}{t('today.shiftLine', 'Shift {{hours}}', { hours: formatSegments(e.segments) })}
+                </Muted>
+                {noticeLine(e)}
+              </PersonCard>
+            ))}
+          </PersonGrid>
+        </Card>
+      )}
+
       {data.overdue.length > 0 && (
         <Card>
           <CardTitle>{t('today.overdueTitle', 'Not clocked out')}</CardTitle>
@@ -186,8 +222,11 @@ const TodayTab: React.FC<Props> = ({ restaurantId, timeZone, onOpenLeave, onOpen
                 )}
                 <Row gap={6} style={{ marginTop: 8 }}>
                   {(r.left_early_minutes || 0) > 0 && <Badge tone="amber">{t('today.leftEarly', 'Left {{time}} early', { time: formatMinutes(r.left_early_minutes || 0) })}</Badge>}
+                  {(r.stayed_late_minutes || 0) > 0 && <Badge>{t('today.stayedLate', 'Stayed {{time}} past roster end', { time: formatMinutes(r.stayed_late_minutes || 0) })}</Badge>}
                   <LateBadge r={r} />
+                  <DiffBadge r={r} timeZone={timeZone} />
                   <HowBadges r={r} />
+                  {notLate(r)}
                 </Row>
               </PersonCard>
             ))}

@@ -10,7 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { Modal } from '../../components/UI/Modal';
 import { Button } from '../../components/UI/Button';
 import { attendanceApi, ScheduleStaff, Segment, ShiftPreset, StoreRef, WEEKDAY_KEYS } from './attendanceApi';
-import { ErrorBox, Muted, Row, Select, TextInput } from './attendanceStyles';
+import { ErrorBox, Muted, Row, Select, TextInput, Toggle } from './attendanceStyles';
 
 /**
  * 시간 구간 1–2개 입력 줄 — 주간 창·«이 날만» 창 공용.
@@ -90,6 +90,7 @@ const WeeklyHoursModal: React.FC<Props> = ({ restaurantId, staff, onClose, onSav
   const savedPlaces = Object.values(staff.shift_places || {}).map(Number).filter((id, i, a) => a.indexOf(id) === i && !supportStores.some(s => s.id === id));
   const placeName = (id: number) => staff.days.find(x => x.place?.id === id)?.place?.name || `#${id}`;
   const canPlace = supportStores.length > 0 || savedPlaces.length > 0;
+  const [flex, setFlex] = useState(!!staff.flex_hours); // 유연 근무(2026-12-26) — 지각 판정만 끔
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -111,7 +112,7 @@ const WeeklyHoursModal: React.FC<Props> = ({ restaurantId, staff, onClose, onSav
       body[String(d)] = days[d].rest ? { off: true } : f.length ? { segments: f, ...place } : days[d].place ? place : null;
     }
     setBusy(true);
-    const r = await attendanceApi(restaurantId, `/schedule/weekly/${staff.user_id}`, { method: 'PUT', body: { days: body } });
+    const r = await attendanceApi(restaurantId, `/schedule/weekly/${staff.user_id}`, { method: 'PUT', body: { days: body, flex_hours: flex } });
     setBusy(false);
     if (!r.ok) {
       setError(r.code === 'NOT_SUPPORT_STORE' ? t('support.errNotLinked', 'That store is not linked to this store (same brand or same owner).') : (r.message || t('errors.save', 'Could not save')));
@@ -164,6 +165,13 @@ const WeeklyHoursModal: React.FC<Props> = ({ restaurantId, staff, onClose, onSav
         ))}
       </div>
       <Muted style={{ marginTop: 12 }}>{t('schedule.weeklyHelp', 'Rest days are not counted as leave. Leave the times empty if the hours are not fixed — lateness is then not tracked that day.')}</Muted>
+      <Toggle style={{ marginTop: 12 }}>
+        <input type="checkbox" checked={flex} onChange={e => setFlex(e.target.checked)} data-testid="weekly-flex" />
+        <span>
+          {t('schedule.flex', "Flexible hours — don't mark this person late")}
+          <Muted as="span" style={{ display: 'block', fontWeight: 400 }}>{t('schedule.flexHelp', 'Clock-in times are still recorded. Pay is unchanged.')}</Muted>
+        </span>
+      </Toggle>
     </Modal>
   );
 };

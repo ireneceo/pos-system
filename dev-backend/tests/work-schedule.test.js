@@ -233,3 +233,55 @@ describe('주간 근무지 shift_places (2026-12-19 · fable-design-20261219-ioi
     expect(W.cleanShiftPlaces([3], { 2: 10, 3: 10, 4: 'x' })).toEqual({ 2: 10 });
   });
 });
+
+// ── 근무표와 다름 (2026-12-26 · .claude/fable-design-20261226-attendance-mismatch.md §8-1 검산표) ──
+describe('clockVerdict — 검산표 (grace 5 · diffMin 120 · 10:00–18:00 집 매장)', () => {
+  const D = '2027-01-05';
+  const B = 10;
+  const t = (hhmm) => new Date(`${D}T${hhmm}:00+08:00`);
+  const seg = (start, end, place = null) => ({ ...W.segmentInstants(D, { start, end }, TZ), date: D, place_id: place });
+  const base = { instants: [seg('10:00', '18:00')], matchedStarts: new Set(), graceMin: 5, diffMin: 120, flex: false, today: D, dayKind: 'work', halfLeave: false, dayPlace: null, actualPlace: null };
+  const run = (hhmm, over = {}) => {
+    const v = W.clockVerdict({ ...base, ...over, at: t(hhmm) });
+    return [v.late_minutes, v.plan_diff, v.scheduled_start_at ? new Date(v.scheduled_start_at).getTime() : null, v.planned_place];
+  };
+  const S10 = t('10:00').getTime();
+  const cafe = { instants: [seg('11:00', '21:30', B)], dayPlace: B };
+  const split = { instants: [seg('10:00', '14:00'), seg('17:00', '21:00')] };
+  const none = [null, null, null, null];
+  test.each([
+    ['1 집 10:04', '10:04', {}, [0, null, S10, null]],
+    ['2 10:18', '10:18', {}, [18, null, S10, null]],
+    ['3 11:59', '11:59', {}, [119, null, S10, null]],
+    ['4 12:00', '12:00', {}, [null, 'time', S10, null]],
+    ['5 07:00', '07:00', {}, [0, null, S10, null]],
+    ['6 06:59', '06:59', {}, [null, 'time', S10, null]],
+    ['7 18:00', '18:00', {}, [null, 'time', S10, null]],
+    ['8 B 태블릿 10:02', '10:02', { actualPlace: B }, [null, 'place', null, null]],
+    ['9 근무표 B · 집 태블릿', '15:00', cafe, [null, 'place', null, B]],
+    ['10 9번을 자기 폰', '15:00', { ...cafe, actualPlace: undefined }, [null, 'time', t('11:00').getTime(), null]],
+    ['11 쉬는 날', '10:00', { instants: [], dayKind: 'rest' }, [null, 'rest', null, null]],
+    ['11 휴일', '10:00', { instants: [], dayKind: 'holiday' }, [null, 'holiday', null, null]],
+    ['11 휴가', '10:00', { instants: [], dayKind: 'leave' }, [null, 'leave', null, null]],
+    ['12 반차', '10:00', { instants: [], dayKind: 'leave', halfLeave: true }, none],
+    ['13 유연', '10:40', { flex: true }, [null, 'flex', S10, null]],
+    ['14 유연 · B', '10:40', { flex: true, actualPlace: B }, [null, 'place', null, null]],
+    ['15 두 구간 · 첫째 붙음', '14:30', { ...split, matchedStarts: new Set([S10]) }, [0, null, t('17:00').getTime(), null]],
+    ['16 전부 붙음', '14:30', { matchedStarts: new Set([S10]) }, none],
+    ['17 시간 미정 · 집', '10:00', { instants: [] }, none],
+    ['17 시간 미정 · B', '10:00', { instants: [], actualPlace: B }, [null, 'place', null, null]],
+    ['18 근무표 없음', '10:00', { instants: [], actualPlace: undefined }, none],
+  ])('%s', (_n, hhmm, over, want) => { expect(run(hhmm, over)).toEqual(want); });
+
+  const rec = (over) => ({ scheduled_start_at: t('10:00'), scheduled_end_at: t('18:00'), late_minutes: null, plan_diff: null, late_decided: null, ...over });
+  const re = (r, hhmm) => { const v = W.reverdict({ rec: r, inAt: t(hhmm), graceMin: 5, diffMin: 120 }); return [v.late_minutes, v.plan_diff]; };
+  test('reverdict', () => {
+    expect(re(rec({ plan_diff: 'time' }), '10:10')).toEqual([10, null]);
+    expect(re(rec({ late_minutes: 18 }), '13:00')).toEqual([null, 'time']);
+    expect(re(rec({ late_decided: 'not_late' }), '10:30')).toEqual([null, null]);
+    expect(re(rec({ plan_diff: 'time', late_decided: 'late' }), '12:10')).toEqual([130, 'time']);
+    expect(re(rec({ plan_diff: 'flex' }), '10:40')).toEqual([null, 'flex']);
+    expect(re({ scheduled_start_at: null, late_minutes: null, plan_diff: 'place' }, '10:40')).toEqual([null, 'place']);
+    expect(re(rec({}), '10:20')).toEqual([20, null]);
+  });
+});

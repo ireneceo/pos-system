@@ -11,7 +11,6 @@ const express = require('express');
 const router = express.Router({ mergeParams: true });
 const path = require('path');
 const fs = require('fs');
-const rateLimit = require('express-rate-limit');
 const { Op } = require('sequelize');
 
 const { sequelize } = require('../config/database');
@@ -27,7 +26,7 @@ const W = require('../utils/workSchedule');
 const {
   STAFF_ROLES, common, admin, rid, fail, isAdmin, belongs, isClockSession, isActiveUser, serverError,
   loadStore, localDate, findStoreStaff, requireOwnStaff, graceOf, loadDayContext, loadTodayShifts, attachLateNotices, saveWeekly, shiftFor, noticeView, dateRange,
-  resolvePlace, placeNames, findClockTarget, weeklyGuests,
+  resolvePlace, placeNames, weeklyGuests, pinLimiter, pickPinTarget,
 } = require('./attendance-shared');
 const { isSupportStore } = require('../utils/supportStores');
 const RR = require('../utils/rosterRules');
@@ -48,20 +47,14 @@ async function payrollFinalizedFor(restaurantId, workDate) {
   catch (e) { console.error('[attendance] payroll finalized check:', e.message); return false; }
 }
 
-// PIN 은 4자리 — 대입 공격을 세션 사용자·매장 단위로 막는다(태블릿 하나에서 1분 20회)
-const pinLimiter = rateLimit({
-  windowMs: 60 * 1000, max: 20,
-  keyGenerator: (req) => `att-pin:u${req.user?.id || 0}:${req.params.restaurantId}`,
-  skip: (req) => !(req.body && (req.body.pin_code || req.body.admin_pin)),
-  message: { success: false, code: 'TOO_MANY_PIN_ATTEMPTS', message: 'Too many PIN attempts, wait a minute' },
-});
-
 // ───────────────────────── 헬퍼 ─────────────────────────
 
 const minutesBetween = (a, b) => Math.max(0, Math.round((new Date(b) - new Date(a)) / 60000));
 
-function recordView(r, tz, names, flagH = 16) {
+function recordView(r, tz, names, flagH = 16, graceMin = 5) {
   const j = r.toJSON ? r.toJSON() : r;
+  // 예정 끝과의 차이 — 저장하지 않고 여기서만 셈(2026-12-26): 일찍 나감(여유 분 안이면 0) · 늦게까지 있음(30분 미만이면 0) · 예정 없음 = null
+  const early = j.clock_out_at && j.scheduled_end_at ? Math.floor((new Date(j.scheduled_end_at) - new Date(j.clock_out_at)) / 60000) : null;
   const end = j.clock_out_at || new Date();
   const minutes = minutesBetween(j.clock_in_at, end);
   return {
@@ -86,14 +79,22 @@ function recordView(r, tz, names, flagH = 16) {
     needs_clock_out: !!j.left_open_at && !j.clock_out_at,
     stale: !j.clock_out_at && minutes > flagH * 60,
     long: !!j.clock_out_at && j.status !== 'corrected' && minutes > flagH * 60,
+    // 근무표와 다름 · 관리자 지각 판정(2026-12-26 · .claude/fable-design-20261226-attendance-mismatch.md §3-4)
+    plan_diff: j.plan_diff || null,
+    planned_restaurant_id: j.planned_restaurant_id || null,
+    planned_restaurant_name: j.planned_restaurant_id ? (names?.get(Number(j.planned_restaurant_id))?.name || null) : null,
+    late_decided: j.late_decided || null, late_decided_at: j.late_decided_at || null,
+    left_early_minutes: early == null ? null : (early > graceMin ? early : 0),
+    stayed_late_minutes: early == null ? null : (-early >= 30 ? -early : 0),
   };
 }
 
 /** 기록 여러 줄 → 근무지 이름까지 붙인 화면 모양 */
-async function recordViews(rows, tz, flagH = 16) {
-  const names = await placeNames(rows.map(r => r.work_restaurant_id));
-  return rows.map(r => recordView(r, tz, names, flagH));
+async function recordViews(rows, tz, flagH = 16, graceMin = 5) {
+  const names = await placeNames(rows.flatMap(r => [r.work_restaurant_id, r.planned_restaurant_id]));
+  return rows.map(r => recordView(r, tz, names, flagH, graceMin));
 }
+const isPlanDiff = (k) => W.PLAN_DIFFS.includes(k);
 
 // ───────────────────────── 근무표 연동 (2026-11-28 · .claude/fable-design-20261128-attendance-roster.md) ─────────────────────────
 
@@ -150,27 +151,22 @@ async function checkNetwork(req, store, restaurantId, adminPin, transaction) {
   return { error: [409, 'NETWORK_MISMATCH', 'Not connected to the store network. Ask a manager to confirm with their PIN.'] };
 }
 
-/**
- * ⚠ 틀린 PIN·관리자 PIN 은 400 — 401 을 주면 화면 공용 통신(utils/httpClient)이 «로그인 끊김» 으로 보고 태블릿을 로그아웃시킨다(2026-12-06).
- * 태블릿 PIN → 직원 1명(근무지원 §3-4). 0명 = 400 INVALID_PIN · 2명 이상이고 user_id 없음 = 409 PIN_AMBIGUOUS(후보 목록).
- * user_id 가 오면 후보 안에서만(후보 밖이면 400). 응답을 보냈으면 null.
- */
-async function pickPinTarget(res, restaurantId, store, pin, userId) {
-  const today = localDate(new Date(), store.tz);
-  const list = await findClockTarget(restaurantId, pin, today, W.addDays(today, -1));
-  if (userId != null && userId !== '') {
-    const t = list.find(u => u.id === Number(userId));
-    if (!t) { fail(res, 400, 'INVALID_PIN', 'Invalid PIN'); return null; }
-    return t;
+/** /clock 의 claim { at, reason_code } 검사 → { at, code }. 틀리면 AC.err 를 던진다 */
+async function checkClaim(claim, { method, action, target, homeStore, now }) {
+  if (method !== 'pos_pin') throw AC.err(400, 'VALIDATION_ERROR', 'claim is only for the store Time Clock');
+  if (!AC.isFixReason(claim?.reason_code)) throw AC.err(400, 'CLAIM_INVALID', 'Choose a reason');
+  const at = parseInstant(claim.at);
+  if (!at || at >= now) throw AC.err(400, 'CLAIM_INVALID', 'That time must be earlier than now');
+  if (action === 'in') {
+    if (now - at > AC.flagHoursOf(homeStore) * AC.HOUR_MS) throw AC.err(400, 'CLAIM_TOO_OLD', 'Too long ago — use «I missed a whole shift» or talk to your manager');
+    const hit = await AC.findOverlap(target.id, at, now);
+    // 지금 열린 기록이면 아래 «이미 출근»·«두 번 누름» 답이 맞다
+    if (hit && !hit.open_user_id) throw AC.err(400, 'OVERLAP', 'You already have a record at that time');
+  } else {
+    const open = await AttendanceRecord.findOne({ where: { open_user_id: target.id }, attributes: ['id', 'clock_in_at'] });
+    if (open && at <= new Date(open.clock_in_at)) throw AC.err(400, 'CLAIM_INVALID', 'That time must be after your clock-in');
   }
-  if (!list.length) { fail(res, 400, 'INVALID_PIN', 'Invalid PIN'); return null; }
-  if (list.length > 1) {
-    const names = await placeNames(list.map(u => u.restaurant_id));
-    res.status(409).json({ success: false, code: 'PIN_AMBIGUOUS', message: 'More than one person uses this PIN here — pick your name',
-      data: { candidates: list.map(u => ({ user_id: u.id, name: u.full_name || u.username, home_store: names.get(Number(u.restaurant_id)) || null })) } });
-    return null;
-  }
-  return list[0];
+  return { at, code: claim.reason_code };
 }
 
 router.post('/clock', ...common, pinLimiter, async (req, res) => {
@@ -204,6 +200,9 @@ router.post('/clock', ...common, pinLimiter, async (req, res) => {
     const homeId = Number(target.restaurant_id);
     const homeStore = homeId === restaurantId ? store : await loadStore(homeId);
     const now = new Date();
+    // Time Clock «Forgot to clock?»(2026-12-28 · .claude/fable-design-20261228-clock-missed.md §2-3b) — 지금 찍으면서 «실제는 이 시각» 요청을 같이 보냄.
+    // 쓰기 전에 검사한다 — 틀리면 아무것도 안 찍는다. 말한 시각은 관리자가 승인해야 기록이 된다.
+    const claimed = req.body?.claim != null ? await checkClaim(req.body.claim, { method, action, target, homeStore, now }) : null;
     let placeId = null;
     let openRec = null;
     if (method === 'pos_pin') {
@@ -237,6 +236,16 @@ router.post('/clock', ...common, pinLimiter, async (req, res) => {
     const ip = clientIp(req);
     const names = await placeNames([placeId, homeId]);
     const who = { id: target.id, name: target.full_name || target.username, home_store: names.get(homeId) || null };
+    // 찍는 트랜잭션 안에서 부른다 — 찍기와 요청은 둘 다 되거나 둘 다 안 된다
+    const requestClaim = (transaction, rec, inAt, outAt) => AC.createRequestTx(transaction, {
+      homeId, user: target, store: homeStore, recordId: rec.id, inAt, outAt,
+      reason: AC.FIX_REASONS[claimed.code], reasonCode: claimed.code, source: 'tablet', workPlaceId: placeId,
+    });
+    const claimView = (q) => {
+      if (!q) return null;
+      require('./attendance-corrections').notifyRequested(homeId, q, who.name, homeStore);
+      return { request_id: q.id, requested_at: claimed.at };
+    };
 
     if (action === 'in') {
       const open = await AttendanceRecord.findOne({ where: { open_user_id: target.id } });
@@ -249,9 +258,11 @@ router.post('/clock', ...common, pinLimiter, async (req, res) => {
         if (!AC.isStaleOpen(open, homeStore, now)) return fail(res, 409, 'ALREADY_CLOCKED_IN', 'Already clocked in');
       }
       // 근무표 판정 — 오류가 나도 출근은 막지 않는다(§1-2 ⑤)
-      let judged = { scheduled_start_at: null, scheduled_end_at: null, late_minutes: null, segment: null };
-      try { judged = await judgeClockIn(homeId, target.id, homeStore, now); } catch (e) { console.error('[attendance] judge clock-in:', e.message); }
+      // 태블릿 = 실제 근무지를 안다 → 근무표의 근무지와 견줌 · 자기 폰 = 근무지가 근무표를 따라가므로 안 견줌(2026-12-26)
+      let judged = { scheduled_start_at: null, scheduled_end_at: null, late_minutes: null, segment: null, plan_diff: null, planned_restaurant_id: null };
+      try { judged = await judgeClockIn(homeId, target.id, homeStore, now, null, { actualPlace: method === 'pos_pin' ? placeId : undefined }); } catch (e) { console.error('[attendance] judge clock-in:', e.message); }
       let leftOpen = null;
+      let claimReq = null;
       try {
         const rec = await sequelize.transaction(async (transaction) => {
           if (open) {
@@ -261,20 +272,27 @@ router.post('/clock', ...common, pinLimiter, async (req, res) => {
               leftOpen = { record_id: cur.id, work_date: cur.work_date, clock_in_at: cur.clock_in_at };
             }
           }
-          return AttendanceRecord.create({
+          const made = await AttendanceRecord.create({
             restaurant_id: homeId, user_id: target.id, open_user_id: target.id, work_restaurant_id: placeId,
             work_date: localDate(now, homeStore.tz), clock_in_at: now,
             clock_in_method: method, clock_in_ip: ip, clock_in_network: net.network,
             override_by: net.overrideBy || null, status: 'open',
             note: note ? String(note).slice(0, 255) : null,
             scheduled_start_at: judged.scheduled_start_at, scheduled_end_at: judged.scheduled_end_at, late_minutes: judged.late_minutes,
+            plan_diff: judged.plan_diff, planned_restaurant_id: judged.planned_restaurant_id,
           }, { transaction });
+          if (claimed) claimReq = await requestClaim(transaction, made, claimed.at, null);
+          return made;
         });
         let reason = null;
         try { const n = await linkLateNotice(homeId, target.id, rec, judged, req.body || {}, req.user.id); reason = n?.reason_code || null; }
         catch (e) { console.error('[attendance] late notice on clock-in:', e.message); }
         const late = judged.late_minutes > 0 ? { minutes: judged.late_minutes, scheduled_start_at: judged.scheduled_start_at, reason_code: reason } : null;
-        return res.status(201).json({ success: true, data: { record: recordView(rec, homeStore.tz, names, flagH), user: who, late, left_open: leftOpen, hours: await payrollHints(homeId, target.id, homeStore) } });
+        let plannedPlace = null;
+        try { if (judged.planned_restaurant_id) plannedPlace = (await placeNames([judged.planned_restaurant_id])).get(Number(judged.planned_restaurant_id)) || null; }
+        catch (e) { console.error('[attendance] planned place name:', e.message); }
+        const diff = isPlanDiff(judged.plan_diff) ? { kind: judged.plan_diff, planned_place: plannedPlace } : null;
+        return res.status(201).json({ success: true, data: { record: recordView(rec, homeStore.tz, names, flagH), user: who, late, diff, left_open: leftOpen, claim: claimView(claimReq), hours: await payrollHints(homeId, target.id, homeStore) } });
       } catch (e) {
         // 동시에 두 번 눌러 UNIQUE(open_user_id) 에 걸림 = 이미 출근
         if (e.name === 'SequelizeUniqueConstraintError') return fail(res, 409, 'ALREADY_CLOCKED_IN', 'Already clocked in');
@@ -300,17 +318,43 @@ router.post('/clock', ...common, pinLimiter, async (req, res) => {
         override_by: open.override_by || net.overrideBy || null,
         status: open.status === 'corrected' ? 'corrected' : 'closed',
       }, { transaction });
-      return { record: open };
+      const request = claimed ? await requestClaim(transaction, open, new Date(open.clock_in_at), claimed.at) : null;
+      return { record: open, request };
     });
     if (!result) return fail(res, 404, 'NO_OPEN_SESSION', 'Not clocked in');
     if (result.stale) {
       return res.status(409).json({ success: false, code: 'STALE_OPEN', message: 'This shift was never clocked out', data: { record_id: result.stale.id, work_date: result.stale.work_date, clock_in_at: result.stale.clock_in_at } });
     }
-    return res.json({ success: true, data: { record: (await recordViews([result.record], homeStore.tz, AC.flagHoursOf(homeStore)))[0], user: who, repeated: !!result.repeated, hours: await payrollHints(homeId, target.id, homeStore) } });
+    return res.json({ success: true, data: { record: (await recordViews([result.record], homeStore.tz, AC.flagHoursOf(homeStore), graceOf(homeStore.settings)))[0], user: who, repeated: !!result.repeated, claim: claimView(result.request), hours: await payrollHints(homeId, target.id, homeStore) } });
   } catch (e) {
+    if (e.status && e.code) return fail(res, e.status, e.code, e.message);
     return serverError(res, e, 'clock');
   }
 });
+
+/**
+ * Time Clock 에서 직원이 볼 «고칠 것» — 퇴근 안 찍은 기록(대기 요청 없는 것 · 최신 3) · 대기 수 · 최근 3일 반려 1개.
+ * openView 에 pending_request 도 붙인다. 실패해도 PIN 확인은 그대로 나간다.
+ */
+async function fixSummary(userId, store, open, openView) {
+  const out = { unclosed: [], pending: 0, rejected: null };
+  try {
+    if (openView) openView.pending_request = (await AC.attachPendingRequests([openView]))[0].pending_request;
+    const since = new Date(Date.now() - 3 * 24 * AC.HOUR_MS);
+    const [rows, waiting, rej] = await Promise.all([
+      AttendanceRecord.findAll({ where: { user_id: userId, clock_out_at: null }, order: [['clock_in_at', 'DESC']], limit: 20 }),
+      AttendanceCorrectionRequest.findAll({ where: { user_id: userId, status: 'pending' }, attributes: ['record_id'] }),
+      AttendanceCorrectionRequest.findOne({ where: { user_id: userId, status: 'rejected', decided_at: { [Op.gte]: since } }, order: [['decided_at', 'DESC'], ['id', 'DESC']] }),
+    ]);
+    const asked = new Set(waiting.map(q => Number(q.record_id)));
+    const workingId = open && !AC.isStaleOpen(open, store) ? open.id : null;
+    out.unclosed = rows.filter(r => r.id !== workingId && !asked.has(Number(r.id))).slice(0, 3)
+      .map(r => ({ id: r.id, work_date: r.work_date, clock_in_at: r.clock_in_at, scheduled_end_at: r.scheduled_end_at || null }));
+    out.pending = waiting.length;
+    if (rej) out.rejected = { work_date: rej.work_date, note: rej.decision_note };
+  } catch (e) { console.error('[attendance] pin-lookup fix:', e.message); }
+  return out;
+}
 
 /** 공용 태블릿: PIN 으로 직원 이름·지금 상태만 확인(찍지 않음) */
 router.post('/pin-lookup', ...common, pinLimiter, async (req, res) => {
@@ -326,14 +370,16 @@ router.post('/pin-lookup', ...common, pinLimiter, async (req, res) => {
     const homeStore = homeId === restaurantId ? store : await loadStore(homeId);
     const open = await AttendanceRecord.findOne({ where: { open_user_id: target.id } });
     let sf = { shift: null, late_notice: null };
-    try { sf = await shiftFor(homeId, target.id, homeStore); } catch (e) { console.error('[attendance] pin-lookup shift:', e.message); }
+    try { sf = await shiftFor(homeId, target.id, homeStore, { actualPlace: homeId === restaurantId ? null : restaurantId }); } catch (e) { console.error('[attendance] pin-lookup shift:', e.message); }
     const names = await placeNames([homeId, restaurantId]);
+    const openView = open ? (await recordViews([open], homeStore.tz, AC.flagHoursOf(homeStore), graceOf(homeStore.settings)))[0] : null;
+    const fix = await fixSummary(target.id, homeStore, open, openView);
     return res.json({ success: true, data: {
       user: { id: target.id, name: target.full_name || target.username, home_store: names.get(homeId) || null },
       // 이 태블릿에서 찍으면 기록되는 근무지(집 매장 태블릿 = null)
       work_place: homeId === restaurantId ? null : (names.get(restaurantId) || null),
-      open: open ? (await recordViews([open], homeStore.tz, AC.flagHoursOf(homeStore)))[0] : null,
-      shift: sf.shift, late_notice: sf.late_notice,
+      open: openView,
+      shift: sf.shift, late_notice: sf.late_notice, fix,
     } });
   } catch (e) {
     return serverError(res, e, 'pin-lookup');
@@ -382,7 +428,7 @@ router.get(['/me', '/me/today'], ...common, requireOwnStaff, async (req, res) =>
       where: { restaurant_id: rid(req), user_id: req.user.id, work_date: { [Op.between]: [from, to] } },
       order: [['clock_in_at', 'DESC']],
     });
-    const list = await AC.attachPendingRequests(await attachLateNotices(await recordViews(rows, store.tz, AC.flagHoursOf(store))));
+    const list = await AC.attachPendingRequests(await attachLateNotices(await recordViews(rows, store.tz, AC.flagHoursOf(store), graceOf(store.settings))));
     return res.json({ success: true, data: { from, to, records: list, total_minutes: list.reduce((s, r) => s + (r.is_open ? 0 : r.minutes), 0) } });
   } catch (e) { return serverError(res, e, 'me'); }
 });
@@ -462,10 +508,8 @@ router.get('/live', ...admin, async (req, res) => {
       });
       const seen = new Set(list.filter(r => !r.overdue).map(r => r.user_id));
       const last = closed.filter(r => !seen.has(r.user_id) && seen.add(r.user_id));
-      finished = (await attachLateNotices(await recordViews(last, store.tz, AC.flagHoursOf(store)))).map(r => {
-        const early = r.scheduled_end_at ? Math.floor((new Date(r.scheduled_end_at) - new Date(r.clock_out_at)) / 60000) : null;
-        return { ...r, left_early_minutes: early == null ? null : (early > graceOf(store.settings) ? early : 0) };
-      });
+      // left_early_minutes 는 recordView 한 곳이 센다(2026-12-26 — 식을 거기로 옮김)
+      finished = await attachLateNotices(await recordViews(last, store.tz, AC.flagHoursOf(store), graceOf(store.settings)));
     } catch (e) { console.error('[attendance] live finished:', e.message); }
     // 근무표 기준 오늘 나올 사람(§3-3 /live.expected) — 근무 구간이 있는 직원만
     let expected = []; let scheduleInUse = false;
@@ -476,6 +520,8 @@ router.get('/live', ...admin, async (req, res) => {
       scheduleInUse = profiles.some(p => Object.keys(p.shift_times || {}).length) || [...map.values()].some(u => u.instants.length);
       const notices = await AttendanceLateNotice.findAll({ where: { restaurant_id: rid(req), work_date: [today, W.addDays(today, -1)], record_id: null } });
       const grace = graceOf(store.settings);
+      // 오늘 근무표와 다른 매장에서 찍은 사람(2026-12-26) — «안 왔음» 으로 보이지 않게 화면이 뺀다
+      const moved = new Set((await AttendanceRecord.findAll({ where: { restaurant_id: rid(req), work_date: today, plan_diff: 'place' }, attributes: ['user_id'] })).map(r => Number(r.user_id)));
       for (const u of staff) {
         const x = map.get(u.id);
         if (!x || !x.instants.length) continue;
@@ -487,6 +533,7 @@ router.get('/live', ...admin, async (req, res) => {
           state: st.state, late_by: st.late_by,
           segment: st.segment ? { start: st.segment.start, end: st.segment.end, start_at: st.segment.start_at } : null,
           place_id: (st.segment && st.segment.place_id) || x.place_id || null,
+          flex: !!x.flex, has_place_diff: moved.has(Number(u.id)),
           notice: n ? { expected_at: n.expected_at, reason_code: n.reason_code, reason_text: n.reason_text } : null,
         });
       }
@@ -521,11 +568,12 @@ router.get('/records', ...admin, async (req, res) => {
     if (req.query.status === 'open') where.clock_out_at = null;
     else if (['closed', 'corrected'].includes(req.query.status)) where.status = req.query.status;
     if (req.query.late === '1') where.late_minutes = { [Op.gt]: 0 };
+    if (req.query.diff === '1') where.plan_diff = W.PLAN_DIFFS;
     const rows = await AttendanceRecord.findAll({
       where, include: [{ model: User, as: 'user', attributes: ['id', 'full_name', 'username'] }],
       order: [['clock_in_at', 'DESC']], limit: 2000,
     });
-    let views = await recordViews(rows, store.tz, AC.flagHoursOf(store));
+    let views = await recordViews(rows, store.tz, AC.flagHoursOf(store), graceOf(store.settings));
     if (supportIn) {
       const homes = await placeNames(rows.map(r => r.restaurant_id));
       views = views.map((v, i) => ({ ...v, foreign: true, home_store: homes.get(Number(rows[i].restaurant_id)) || null }));
@@ -550,10 +598,11 @@ router.get('/summary', ...admin, async (req, res) => {
     const by = new Map();
     for (const r of rows) {
       const k = r.user_id;
-      if (!by.has(k)) by.set(k, { user_id: k, user_name: r.user?.full_name || r.user?.username, minutes: 0, support_minutes: 0, days: new Set(), records: 0, open: 0, overdue: 0, late_count: 0, late_minutes: 0 });
+      if (!by.has(k)) by.set(k, { user_id: k, user_name: r.user?.full_name || r.user?.username, minutes: 0, support_minutes: 0, days: new Set(), records: 0, open: 0, overdue: 0, late_count: 0, late_minutes: 0, diff_count: 0 });
       const s = by.get(k);
       s.records++; s.days.add(r.work_date);
       if (r.late_minutes > 0) { s.late_count++; s.late_minutes += Number(r.late_minutes); }
+      if (isPlanDiff(r.plan_diff)) s.diff_count++;
       if (r.clock_out_at) {
         const mins = minutesBetween(r.clock_in_at, r.clock_out_at);
         s.minutes += mins;
@@ -590,11 +639,11 @@ router.patch('/records/:id', ...admin, async (req, res) => {
     const outAt = 'clock_out_at' in (req.body || {}) ? parseInstant(req.body.clock_out_at) : rec.clock_out_at;
     try { await AC.applyCorrection(rec, { inAt, outAt, reason, byUserId: req.user.id, store }); }
     catch (e) { return failFrom(res, e); }
-    return res.json({ success: true, data: { ...(await recordViews([rec], store.tz, AC.flagHoursOf(store)))[0], payroll_finalized: await payrollFinalizedFor(rid(req), rec.work_date) } });
+    return res.json({ success: true, data: { ...(await recordViews([rec], store.tz, AC.flagHoursOf(store), graceOf(store.settings)))[0], payroll_finalized: await payrollFinalizedFor(rid(req), rec.work_date) } });
   } catch (e) { return serverError(res, e, 'records patch'); }
 });
 
-/** 수동 추가(찍는 걸 잊은 날) — 만드는 길은 AC.createManualRecord 하나 */
+/** 수동 추가(찍는 걸 잊은 날) — 만드는 길은 AC.createManualRecord 하나 · 퇴근을 비우면 «지금 일하는 중»(2026-12-28) */
 router.post('/records', ...admin, async (req, res) => {
   try {
     const restaurantId = rid(req);
@@ -613,15 +662,15 @@ router.post('/records', ...admin, async (req, res) => {
     }
     const store = await loadStore(restaurantId);
     let rec;
-    try { rec = await AC.createManualRecord({ restaurantId, target, inAt, outAt, placeId, reason, byUserId: req.user.id, store, ip: clientIp(req) }); }
+    try { rec = await AC.createManualRecord({ restaurantId, target, inAt, outAt, placeId, reason, byUserId: req.user.id, store, ip: clientIp(req), allowOpen: true }); }
     catch (e) { return failFrom(res, e); }
-    return res.status(201).json({ success: true, data: { ...(await recordViews([rec], store.tz, AC.flagHoursOf(store)))[0], payroll_finalized: await payrollFinalizedFor(restaurantId, rec.work_date) } });
+    return res.status(201).json({ success: true, data: { ...(await recordViews([rec], store.tz, AC.flagHoursOf(store), graceOf(store.settings)))[0], payroll_finalized: await payrollFinalizedFor(restaurantId, rec.work_date) } });
   } catch (e) { return serverError(res, e, 'records post'); }
 });
 
 // ───────────────────────── 관리: 설정·네트워크 ─────────────────────────
 
-const SETTING_BOOLS = ['network_restriction', 'allow_self_clock', 'allow_pos_pin_clock', 'pin_override_registers_network'];
+const SETTING_BOOLS = ['network_restriction', 'allow_self_clock', 'allow_pos_pin_clock', 'pin_override_registers_network', 'allow_linked_store_clock'];
 
 router.get('/settings', ...admin, async (req, res) => {
   try {
@@ -652,6 +701,11 @@ router.put('/settings', ...admin, async (req, res) => {
       const g = Number(body.late_grace_minutes);
       if (!Number.isInteger(g) || g < 0 || g > 60) return fail(res, 400, 'VALIDATION_ERROR', 'late_grace_minutes must be 0–60');
       next.late_grace_minutes = g;
+    }
+    if ('roster_diff_minutes' in body) {
+      const n = Number(body.roster_diff_minutes);
+      if (!Number.isInteger(n) || n < 30 || n > 600) return fail(res, 400, 'VALIDATION_ERROR', 'roster_diff_minutes must be 30–600');
+      next.roster_diff_minutes = n;
     }
     // 근무표 보드 «Shift rules» 세 키(fable-design-20261129-roster-board §2-1) — 검사는 utils/rosterRules 한 곳
     {

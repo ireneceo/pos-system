@@ -42,9 +42,10 @@
     "monthHours": "bulan ini {{hours}}",
     "openIssue": "tiada punch keluar pada {{date}} — beritahu pengurus",
     "staleLine": "Tiada daftar keluar pada {{date}} (masuk {{time}})",
-    "staleHelp": "Pengurus akan tetapkan masa keluar itu. Anda boleh daftar masuk untuk hari ini sekarang.",
+    "staleHelp": "Tekan “Terlupa rekod masa?” untuk hantar masa keluar anda, atau daftar masuk untuk hari ini sekarang.",
     "clockInToday": "Daftar masuk hari ini",
-    "stillOn": "Masih dalam syif itu — daftar keluar sekarang"
+    "stillOn": "Masih dalam syif itu — daftar keluar sekarang",
+    "openIssueTap": "tiada daftar keluar pada {{date}} — lain kali tekan “Terlupa rekod masa?” untuk hantar masanya"
   },
   "common": {
     "loading": "Memuatkan…"
@@ -53,14 +54,17 @@
     "addTitle": "Tambah rekod",
     "invalidTime": "Sila masukkan masa yang sah.",
     "original": "Asal: {{in}} – {{out}}",
-    "outRequired": "Masa keluar diperlukan untuk rekod manual.",
     "reasonPlaceholder": "cth. terlupa keluar",
     "reasonRequired": "Sila tulis sebab.",
     "staffRequired": "Pilih pekerja.",
     "timeZoneNote": "Masa mengikut zon waktu kedai ({{tz}}).",
     "title": "Betulkan rekod",
     "payrollFinalized": "Disimpan. Gaji bulan ini sudah dimuktamadkan, jadi gaji tidak berubah. Untuk ubah gaji, buka semula bulan itu di Gaji.",
-    "prefilledEnd": "Diisi dengan masa tamat jadual — ubah jika mereka keluar pada masa lain."
+    "prefilledEnd": "Diisi dengan masa tamat jadual — ubah jika mereka keluar pada masa lain.",
+    "outOptionalHint": "Masih bekerja? Biarkan masa keluar kosong — staf daftar keluar di Jam Kehadiran seperti biasa.",
+    "openTooOld": "Masa masuk itu terlalu lama untuk dibiarkan terbuka. Masukkan masa keluar juga.",
+    "alreadyIn": "{{name}} sudah daftar masuk.",
+    "overlap": "Sudah ada rekod pada masa itu. Betulkan rekod tersebut."
   },
   "errors": {
     "load": "Tidak dapat dimuatkan",
@@ -186,7 +190,10 @@
     "noClockOut": "Tiada daftar keluar",
     "checkHours": "Semak jam",
     "checkHoursTip": "Luar biasa panjang — semak masa keluar",
-    "needsAttention": "Perlu perhatian"
+    "needsAttention": "Perlu perhatian",
+    "diffSummary": "Berbeza {{count}}×",
+    "leftEarly": "Keluar awal",
+    "stayedLate": "Kekal lewat"
   },
   "settings": {
     "addType": "Tambah jenis",
@@ -246,7 +253,13 @@
     "graceLabel": "Minit dibenarkan",
     "graceUnit": "minit",
     "latenessTitle": "Lewat",
-    "noRestDays": "Tiada"
+    "noRestDays": "Tiada",
+    "allowLinked": "Staf dari kedai berkaitan boleh rekod masa di tablet ini",
+    "allowLinkedHelp": "Jenama atau pemilik yang sama. Waktu kerja kekal di kedai asal mereka.",
+    "diffLead": "Bukan lewat, cuma berbeza daripada jadual: daftar masuk",
+    "diffLabel": "Minit yang dikira berbeza",
+    "diffUnit": "minit atau lebih selepas syif bermula",
+    "diffHelp": "Biasanya pertukaran syif atau perubahan rancangan. Rekod menunjukkan «Berbeza daripada jadual» dan anda masih boleh mengiranya sebagai lewat dalam Rekod. 30 hingga 600 minit."
   },
   "status": {
     "approved": "Diluluskan",
@@ -285,7 +298,10 @@
     "setSchedule": "Tetapkan jadual kerja",
     "shiftLine": "Syif {{hours}}",
     "toldLate": "Memaklumkan akan lewat",
-    "pendingFixes": "{{count}} permintaan pembetulan rekod menunggu"
+    "pendingFixes": "{{count}} permintaan pembetulan rekod menunggu",
+    "notCountedTitle": "Tidak dikira lewat",
+    "flexible": "Waktu fleksibel",
+    "stayedLate": "Kekal {{time}} selepas syif tamat"
   },
   "weekday": {
     "fri": "Jum",
@@ -340,7 +356,10 @@
     "wifiCopy": "Salin mesej untuk staf",
     "wifiCopied": "Disalin — tampal dalam kumpulan sembang staf",
     "wifiMsg": "[Cara daftar masuk]\n1) Bila sampai, sambungkan telefon ke Wi-Fi kedai.\n2) Buka pautan di bawah, log masuk dengan akaun sendiri dan tekan «Masuk». Bila balik, tekan «Keluar» pada Wi-Fi kedai juga.\n{{link}}\n3) Jika VPN atau «Private Relay» iPhone hidup, matikan dahulu.\n4) Jika nampak «Bukan Wi-Fi kedai», semak sambungan Wi-Fi sekali lagi. Jika masih gagal, minta pengurus sahkan dengan PIN.",
-    "step4Fix": "Staf boleh minta pembetulan rekod dari Kehadiran Saya — anda luluskan dalam Rekod."
+    "step4Fix": "Staf boleh minta pembetulan rekod dari Kehadiran Saya — anda luluskan dalam Rekod.",
+    "stepScheduleDiff": "Rancangan boleh berubah: jika seseorang bekerja di kedai lain, pada hari rehat, atau jauh daripada waktu jadual, rekod menunjukkan «Berbeza daripada jadual» dan bukan lewat. Bagi staf tanpa waktu tetap, tandakan «Waktu fleksibel» dalam waktu mingguan mereka.",
+    "step4Clock": "Terlupa rekod masa? Di tablet kedai, staf taip PIN, tekan «Terlupa rekod masa?», pilih masa dan sebab — ia menunggu kelulusan anda dalam Rekod.",
+    "step4AddOpen": "Anda juga boleh tambah sendiri: Rekod › Tambah rekod. Biarkan masa keluar kosong jika mereka masih bekerja."
   },
   "late": {
     "badgeShort": "Lewat {{min}}m",
@@ -363,6 +382,7 @@
       "transport": "Pengangkutan awam",
       "health": "Kesihatan",
       "family": "Keluarga",
+      "schedule_change": "Syif saya berubah",
       "other": "Lain-lain"
     }
   },
@@ -402,7 +422,9 @@
     "weeklyHours": "Waktu mingguan",
     "weeklyTitle": "{{name}} · Waktu mingguan",
     "work": "Kerja",
-    "working": "Bekerja"
+    "working": "Bekerja",
+    "flex": "Waktu fleksibel — jangan tanda orang ini lewat",
+    "flexHelp": "Masa daftar masuk tetap direkod. Gaji tidak berubah."
   },
   "weekdayLong": {
     "sun": "Ahad",
@@ -543,6 +565,65 @@
       "approved": "Diluluskan",
       "rejected": "Tidak diluluskan",
       "cancelled": "Ditarik balik"
-    }
+    },
+    "fromClock": "Dihantar dari Jam Kehadiran",
+    "workedAt": "Bekerja di {{name}}"
+  },
+  "diff": {
+    "badge": "Berbeza daripada jadual",
+    "homeStore": "kedai asal",
+    "tipPlace": "Jadual: {{planned}} · bekerja di {{actual}}",
+    "tipTime": "Jadual {{start}}–{{end}} · daftar masuk {{time}}",
+    "tipRest": "Bekerja pada hari rehat",
+    "tipHoliday": "Bekerja pada hari cuti kedai",
+    "tipLeave": "Bekerja pada hari cuti yang diluluskan",
+    "markedNotLate": "Ditanda tidak lewat",
+    "nowNote": "Berbeza daripada jadual hari ini — pengurus anda akan melihatnya.",
+    "notLate": "Bukan lewat",
+    "countLate": "Kira sebagai lewat",
+    "undo": "Buat asal",
+    "errOnTime": "Daftar masuk ini tidak selepas syif bermula."
+  },
+  "clockFix": {
+    "open": "Terlupa rekod masa?",
+    "title": "Apa yang berlaku?",
+    "optIn": "Saya mula lebih awal hari ini",
+    "optOut": "Saya sudah balik awal tadi dan terlupa daftar keluar",
+    "optInTime": "Masa masuk saya salah",
+    "optPrevOut": "Tiada daftar keluar pada {{date}} — saya keluar pada…",
+    "optMissed": "Saya terlepas rekod satu syif",
+    "askStart": "Pukul berapa anda mula?",
+    "askEnd": "Pukul berapa anda keluar?",
+    "whichDay": "Hari mana?",
+    "start": "Mula",
+    "end": "Tamat",
+    "hour": "Jam",
+    "minute": "Min",
+    "today": "Hari ini",
+    "yesterday": "Semalam",
+    "future": "Masa itu belum tiba.",
+    "why": "Kenapa?",
+    "reasons": {
+      "forgot": "Terlupa rekod masa",
+      "device": "Masalah tablet atau rangkaian",
+      "away": "Bekerja jauh dari tablet",
+      "other": "Lain-lain"
+    },
+    "reviewNote": "Rekod berubah hanya selepas pengurus meluluskan.",
+    "sendIn": "Daftar masuk & hantar",
+    "sendOut": "Daftar keluar & hantar",
+    "send": "Hantar kepada pengurus",
+    "back": "Kembali",
+    "doneIn": "{{name}} masuk pada {{now}}. Pengurus diminta menukar masa mula kepada {{time}}.",
+    "doneOut": "{{name}} keluar pada {{now}}. Pengurus diminta menukarnya kepada {{time}}.",
+    "pinAgain": "Masukkan PIN sekali lagi untuk daftar masuk hari ini.",
+    "sent": "Dihantar kepada pengurus.",
+    "sentDone": "Dihantar kepada pengurus. Rekod berubah selepas diluluskan.",
+    "pendingLine": "Permintaan menunggu pengurus: {{n}}",
+    "rejectedLine": "Pembetulan anda untuk {{date}} tidak diluluskan: {{note}}",
+    "errTime": "Semak masa dan cuba lagi.",
+    "errOld": "Terlalu lama — beritahu pengurus anda.",
+    "errOverlap": "Anda sudah ada rekod pada masa itu.",
+    "errAsked": "Anda sudah hantar permintaan ini — pengurus akan menyemak."
   }
 }

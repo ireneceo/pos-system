@@ -4,15 +4,15 @@ import { DataTableContainer, DataTable, DataTableHead, DataTableHeaderCell, Data
 import { Button } from '../../../components/UI/Button';
 import DateRangeField from '../../../components/Common/DateRangeField';
 import { formatTime } from '../../../utils/dateFormat';
-import { attendanceApi, AttendanceRecord, CorrectionRequestRow, StaffProfile, StoreRef, formatMinutes, todayIn } from '../attendanceApi';
-import { Card, CardTitle, Muted, Row, Spacer, Badge, ErrorBox, Select, Field, Toggle } from '../attendanceStyles';
+import { attendanceApi, AttendanceRecord, CorrectionRequestRow, StaffProfile, StoreRef, formatMinutes, todayIn, fixReasonText } from '../attendanceApi';
+import { Card, CardTitle, Muted, Row, Spacer, Badge, ErrorBox, InfoBox, Select, Field, Toggle } from '../attendanceStyles';
 import CorrectRecordModal from '../CorrectRecordModal';
-import { LateBadge } from '../LateReasonPicker';
+import { DiffBadge, LateBadge, LateDecisionButton } from '../LateReasonPicker';
 import HowBadges from '../HowBadges';
 
 interface Props { restaurantId: string; timeZone: string; onChanged?: () => void; }
 
-interface SummaryRow { user_id: number; user_name: string; minutes: number; days: number; records: number; open: number; overdue: number; late_count?: number; late_minutes?: number; support_minutes?: number; }
+interface SummaryRow { user_id: number; user_name: string; minutes: number; days: number; records: number; open: number; overdue: number; late_count?: number; late_minutes?: number; diff_count?: number; support_minutes?: number; }
 
 
 
@@ -27,6 +27,8 @@ const RecordsTab: React.FC<Props> = ({ restaurantId, timeZone, onChanged }) => {
   const [to, setTo] = useState(today);
   const [userId, setUserId] = useState('');
   const [lateOnly, setLateOnly] = useState(false);
+  const [diffOnly, setDiffOnly] = useState(false); // «근무표와 다름» 만(2026-12-26)
+  const [finalizedNote, setFinalizedNote] = useState(false);
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
   const [staff, setStaff] = useState<StaffProfile[]>([]);
   const [summary, setSummary] = useState<SummaryRow[]>([]);
@@ -48,6 +50,7 @@ const RecordsTab: React.FC<Props> = ({ restaurantId, timeZone, onChanged }) => {
     if (foreign) q.set('scope', 'support_in');
     else if (userId) q.set('user_id', userId);
     if (lateOnly) q.set('late', '1');
+    if (diffOnly) q.set('diff', '1');
     const [r, s, p] = await Promise.all([
       attendanceApi<{ records: AttendanceRecord[] }>(restaurantId, `/records?${q}`),
       attendanceApi<{ staff: SummaryRow[] }>(restaurantId, `/summary?month=${month}`),
@@ -58,7 +61,7 @@ const RecordsTab: React.FC<Props> = ({ restaurantId, timeZone, onChanged }) => {
     setPending(p.ok ? (p.data || []) : []);
     setRecords(r.data.records || []);
     setSummary(s.ok ? (s.data.staff || []) : []);
-  }, [restaurantId, from, to, userId, lateOnly, month, foreign, t]);
+  }, [restaurantId, from, to, userId, lateOnly, diffOnly, month, foreign, t]);
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
@@ -74,13 +77,14 @@ const RecordsTab: React.FC<Props> = ({ restaurantId, timeZone, onChanged }) => {
   const openReview = (id: number) => { const q = pending.find(x => x.id === id); if (q) setReviewing(q); };
 
   const exportCsv = () => {
-    const head = ['Date', 'Staff', 'Clock in', 'Clock out', 'Minutes', 'Method', 'Network', 'Corrected', 'Reason', 'Scheduled start', 'Late minutes', 'Late reason', 'Work location', 'Home store'];
+    const head = ['Date', 'Staff', 'Clock in', 'Clock out', 'Minutes', 'Method', 'Network', 'Corrected', 'Reason', 'Scheduled start', 'Late minutes', 'Late reason', 'Work location', 'Home store', 'Roster difference', 'Late decision'];
     const lines = records.map(r => [
       r.work_date, r.user_name || '', formatTime(r.clock_in_at, timeZone), r.clock_out_at ? formatTime(r.clock_out_at, timeZone) : '',
       r.is_open ? '' : String(r.minutes), r.clock_in_method, r.clock_in_network || '', r.corrected ? 'yes' : '', r.correction_reason || '',
       r.scheduled_start_at ? formatTime(r.scheduled_start_at, timeZone) : '', r.late_minutes == null ? '' : String(r.late_minutes),
       [r.late_reason_code || '', r.late_reason_text || ''].filter(Boolean).join(' — '),
       r.work_restaurant_name || '', r.home_store?.name || '',
+      r.plan_diff && r.plan_diff !== 'flex' ? r.plan_diff : '', r.late_decided || '',
     ]);
     const csv = [head, ...lines].map(l => l.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
     const url = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
@@ -104,7 +108,7 @@ const RecordsTab: React.FC<Props> = ({ restaurantId, timeZone, onChanged }) => {
                       ? `${q.current_clock_in_at !== undefined ? span(q.current_clock_in_at ?? null, q.current_clock_out_at ?? null) : span(q.record_clock_in_at, q.record_clock_out_at)} → ${span(q.requested_clock_in_at, q.requested_clock_out_at)}`
                       : t('fix.newRecordLine', 'New record: {{in}} – {{out}}', { in: formatTime(q.requested_clock_in_at, timeZone), out: q.requested_clock_out_at ? formatTime(q.requested_clock_out_at, timeZone) : '—' })}
                   </Muted>
-                  <Muted>“{q.reason}”</Muted>
+                  <Muted>“{fixReasonText(t, q)}”{q.source === 'tablet' ? ` · ${t('fix.fromClock', 'Sent from the Time Clock')}` : ''}{q.work_restaurant_name ? ` · ${t('fix.workedAt', 'Worked at {{name}}', { name: q.work_restaurant_name })}` : ''}</Muted>
                 </div>
                 <Button size="small" variant="primary" onClick={() => setReviewing(q)} data-testid="fix-review">{t('fix.review', 'Review')}</Button>
               </Row>
@@ -142,7 +146,7 @@ const RecordsTab: React.FC<Props> = ({ restaurantId, timeZone, onChanged }) => {
                       <DataTableCell align="right">{s.days}</DataTableCell>
                       <DataTableCell align="right">{formatMinutes(s.minutes)}</DataTableCell>
                       {anySupport && <DataTableCell align="right">{s.support_minutes ? formatMinutes(s.support_minutes) : '—'}</DataTableCell>}
-                      <DataTableCell align="right">{s.late_count ? t('records.lateSummary', '{{count}}× · {{minutes}}', { count: s.late_count, minutes: formatMinutes(s.late_minutes || 0) }) : '—'}</DataTableCell>
+                      <DataTableCell align="right">{s.late_count ? t('records.lateSummary', '{{count}}× · {{minutes}}', { count: s.late_count, minutes: formatMinutes(s.late_minutes || 0) }) : '—'}{s.diff_count ? <Muted>{t('records.diffSummary', 'Differs {{count}}×', { count: s.diff_count })}</Muted> : null}</DataTableCell>
                       <DataTableCell align="right">{s.overdue ? <Badge tone="amber">{s.overdue}</Badge> : (s.open || '—')}</DataTableCell>
                     </DataTableRow>
                   ))}
@@ -182,12 +186,16 @@ const RecordsTab: React.FC<Props> = ({ restaurantId, timeZone, onChanged }) => {
             {t('records.lateOnly', 'Late only')}
           </Toggle>
           <Toggle style={{ alignSelf: 'flex-end' }}>
+            <input type="checkbox" checked={diffOnly} onChange={e => setDiffOnly(e.target.checked)} data-testid="records-diff-only" />
+            {t('diff.badge', 'Differs from roster')}
+          </Toggle>
+          <Toggle style={{ alignSelf: 'flex-end' }}>
             <input type="checkbox" checked={attentionOnly} onChange={e => setAttentionOnly(e.target.checked)} data-testid="records-attention" />
             {t('records.needsAttention', 'Needs attention')}
           </Toggle>
           <Spacer />
           <Button variant="secondary" onClick={exportCsv} disabled={!records.length}>{t('records.exportCsv', 'Export CSV')}</Button>
-          {!foreign && <Button variant="primary" onClick={() => setAdding(true)}>{t('records.add', 'Add record')}</Button>}
+          {!foreign && <Button variant="primary" onClick={() => setAdding(true)} data-testid="records-add">{t('records.add', 'Add record')}</Button>}
         </Row>
         {foreign && <Muted style={{ marginTop: 10 }}>{t('support.receivedHelp', 'Staff from linked stores who worked here. Only their home store can correct these records.')}</Muted>}
         <Muted style={{ marginTop: 10 }}>
@@ -196,6 +204,7 @@ const RecordsTab: React.FC<Props> = ({ restaurantId, timeZone, onChanged }) => {
       </Card>
 
       {error && <ErrorBox>{error}</ErrorBox>}
+      {finalizedNote && <InfoBox>{t('correct.payrollFinalized', 'Saved. Payroll for this month is already finalized, so pay did not change. To change pay, reopen the month in Payroll.')}</InfoBox>}
 
       <DataTableContainer>
         {shown.length === 0 ? (
@@ -217,7 +226,7 @@ const RecordsTab: React.FC<Props> = ({ restaurantId, timeZone, onChanged }) => {
             <tbody>
               {shown.map(r => (
                 <DataTableRow key={r.id}>
-                  <DataTableCell>{r.work_date} <LateBadge r={r} /></DataTableCell>
+                  <DataTableCell>{r.work_date} <LateBadge r={r} /> <DiffBadge r={r} timeZone={timeZone} /></DataTableCell>
                   <DataTableCell>
                     {r.user_name}
                     {!foreign && r.work_restaurant_id && <div style={{ fontSize: 12, color: '#635BFF', fontWeight: 600 }}>@ {r.work_restaurant_name || `#${r.work_restaurant_id}`}</div>}
@@ -232,6 +241,8 @@ const RecordsTab: React.FC<Props> = ({ restaurantId, timeZone, onChanged }) => {
                   <DataTableCell align="right">
                     {r.is_open ? '—' : formatMinutes(r.minutes)}
                     {r.long && <> <Badge tone="amber" title={t('records.checkHoursTip', 'Unusually long — check the clock-out time')}>{t('records.checkHours', 'Check hours')}</Badge></>}
+                    {(r.left_early_minutes || 0) > 0 && <> <Badge title={t('today.leftEarly', 'Left {{time}} early', { time: formatMinutes(r.left_early_minutes || 0) })}>{t('records.leftEarly', 'Left early')}</Badge></>}
+                    {(r.stayed_late_minutes || 0) > 0 && <> <Badge title={t('today.stayedLate', 'Stayed {{time}} past roster end', { time: formatMinutes(r.stayed_late_minutes || 0) })}>{t('records.stayedLate', 'Stayed late')}</Badge></>}
                   </DataTableCell>
                   <DataTableCell align="center">
                     <Row gap={4} style={{ justifyContent: 'center' }}>
@@ -242,9 +253,12 @@ const RecordsTab: React.FC<Props> = ({ restaurantId, timeZone, onChanged }) => {
                   </DataTableCell>
                   {!foreign && (
                     <DataTableCell align="right">
+                      <Row gap={6} style={{ justifyContent: 'flex-end' }}>
+                      <LateDecisionButton restaurantId={restaurantId} r={r} onError={setError} onDone={(fin) => { setFinalizedNote(fin); load(); }} />
                       {r.pending_request
                         ? <Button size="small" variant="primary" onClick={() => openReview(r.pending_request!.id)}>{t('fix.review', 'Review')}</Button>
                         : <Button size="small" variant="secondary" onClick={() => setEditing(r)}>{t('records.correct', 'Correct')}</Button>}
+                      </Row>
                     </DataTableCell>
                   )}
                 </DataTableRow>

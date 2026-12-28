@@ -146,6 +146,8 @@
     "migrate-attendance-support.js",
     "migrate-attendance-correction-requests.js",
     "migrate-attendance-weekly-place.js",
+    "migrate-attendance-plan-diff.js",
+    "migrate-attendance-correction-source.js",
     "migrate-create-payroll.js",
     "migrate-landing-visits-20261228.js",
     "migrate-create-profitability.js",

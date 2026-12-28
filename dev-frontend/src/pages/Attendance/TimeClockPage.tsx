@@ -5,6 +5,7 @@
  * 설계 .claude/fable-design-20261016-staff-attendance.md §4-3 (Q1=A).
  * 근무표 연동(2026-11-28 · fable-design-20261128-attendance-roster §4-3): 오늘 근무 시간 · 늦었으면 큰 터치 버튼으로 사유(글 입력 없음).
  * 오늘 할 일(2026-12-23 · docs/STORE_TASKS_DESIGN.md §6-5): 찍기가 끝난 뒤 따로 읽는다 — 출근이면 그 근무의 일정·업무(볼 것이 있으면 «OK»), 퇴근이면 안 끝난 확인 수.
+ * 안 찍은 출퇴근(2026-12-28 · fable-design-20261228-clock-missed §3-2): «Forgot to clock?» → ClockFixPanel(시각 + 사유 → 관리자 승인 요청).
  * 근무지원(2026-11-29 · fable-design-20261129-attendance-support §4): 같은 PIN 이 둘이면 이름 단추로 고름(키보드 없음) · «Support from 매장».
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -13,8 +14,9 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/UI/Button';
 import { formatTime } from '../../utils/dateFormat';
-import { attendanceApi, AttendanceRecord, formatMinutes, ShiftInfo, LateNotice, StoreRef, formatSegments, dayText, lateNowMinutes, clockInBlockedByReason } from './attendanceApi';
-import LateReasonPicker from './LateReasonPicker';
+import { attendanceApi, AttendanceRecord, formatMinutes, ShiftInfo, LateNotice, StoreRef, formatSegments, dayText, lateNowMinutes, clockInBlockedByReason, ClockClaim, PinFix, dayLabel, todayIn } from './attendanceApi';
+import ClockFixPanel, { FixRequestBody } from './ClockFixPanel';
+import LateReasonPicker, { DiffNowNote } from './LateReasonPicker';
 import NetworkStatus from './NetworkStatus';
 import ClockTasks, { hasClockTasks } from './ClockTasks';
 import { ClockView, tasksApi } from '../Todos/storeTasksApi';
@@ -114,7 +116,9 @@ const Help = styled.div`
   margin: -2px 0 6px;
 `;
 
-type Step = 'pin' | 'pick' | 'confirm' | 'admin' | 'done';
+type Step = 'pin' | 'pick' | 'confirm' | 'fix' | 'admin' | 'done';
+
+const NO_FIX: PinFix = { unclosed: [], pending: 0, rejected: null };
 
 interface Candidate { user_id: number; name: string; home_store: StoreRef | null; }
 
@@ -127,7 +131,9 @@ const TimeClockPage: React.FC = () => {
   const [step, setStep] = useState<Step>('pin');
   const [pin, setPin] = useState('');
   const [adminPin, setAdminPin] = useState('');
-  const [person, setPerson] = useState<{ id: number; name: string; open: AttendanceRecord | null; shift: ShiftInfo | null; notice: LateNotice | null; support: StoreRef | null } | null>(null);
+  const [person, setPerson] = useState<{ id: number; name: string; open: AttendanceRecord | null; shift: ShiftInfo | null; notice: LateNotice | null; support: StoreRef | null; fix: PinFix } | null>(null);
+  const [fixTick, setFixTick] = useState(0);   // «Forgot to clock?» 에서 누른 횟수 — 처음으로 시계를 다시 센다
+  const [claimDone, setClaimDone] = useState(false);   // 찍기 + 요청이 끝난 글은 길어서 조금 더 보여 준다
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [lateReason, setLateReason] = useState<string | null>(null);
   const [message, setMessage] = useState<{ tone?: 'ok' | 'err'; text: string } | null>(null);
@@ -137,6 +143,8 @@ const TimeClockPage: React.FC = () => {
   const [reading, setReading] = useState<ClockView['missions'][number] | null>(null);   // 읽는 중인 미션
   const visit = useRef(0);   // 처음으로 돌아간 뒤 늦게 온 앞 사람의 답은 버린다
   const resetTimer = useRef<number | null>(null);
+  const forceRef = useRef<'in' | 'long' | undefined>(undefined);
+  const claimRef = useRef<ClockClaim | undefined>(undefined);
 
   useEffect(() => {
     attendanceApi(restaurantId, '/me/status').then(r => {
@@ -149,7 +157,7 @@ const TimeClockPage: React.FC = () => {
   const reset = useCallback(() => {
     if (resetTimer.current) window.clearTimeout(resetTimer.current);
     visit.current += 1; setTasks(null); setReading(null);
-    setStep('pin'); setPin(''); setAdminPin(''); setPerson(null); setMessage(null); setLateReason(null); setCandidates([]);
+    setStep('pin'); setPin(''); setAdminPin(''); setPerson(null); setMessage(null); setLateReason(null); setCandidates([]); setClaimDone(false); claimRef.current = undefined;
   }, []);
 
   const readTasks = tasks?.action === 'in' && hasClockTasks(tasks.view);
@@ -157,12 +165,12 @@ const TimeClockPage: React.FC = () => {
   useEffect(() => {
     if (step === 'pin' && !pin) return;
     if (resetTimer.current) window.clearTimeout(resetTimer.current);
-    resetTimer.current = window.setTimeout(reset, step === 'done' ? (reading ? 300000 : readTasks ? 60000 : tasks?.view.checks_open ? 6000 : 3000) : 20000);
+    resetTimer.current = window.setTimeout(reset, step === 'done' ? (reading ? 300000 : readTasks ? 60000 : tasks?.view.checks_open || claimDone ? 6000 : 3000) : step === 'fix' ? 60000 : 20000);
     return () => { if (resetTimer.current) window.clearTimeout(resetTimer.current); };
-  }, [step, pin, adminPin, lateReason, tasks, readTasks, reading, reset]);
+  }, [step, pin, adminPin, lateReason, tasks, readTasks, reading, fixTick, claimDone, reset]);
 
   const lookup = async (code: string, userId?: number) => {
-    const r = await attendanceApi<{ user: { id: number; name: string; home_store?: StoreRef | null }; work_place?: StoreRef | null; open: AttendanceRecord | null; shift?: ShiftInfo | null; late_notice?: LateNotice | null; candidates?: Candidate[] }>(restaurantId, '/pin-lookup', { method: 'POST', body: { pin_code: code, ...(userId ? { user_id: userId } : {}) } });
+    const r = await attendanceApi<{ user: { id: number; name: string; home_store?: StoreRef | null }; work_place?: StoreRef | null; open: AttendanceRecord | null; shift?: ShiftInfo | null; late_notice?: LateNotice | null; fix?: PinFix; candidates?: Candidate[] }>(restaurantId, '/pin-lookup', { method: 'POST', body: { pin_code: code, ...(userId ? { user_id: userId } : {}) } });
     if (r.code === 'PIN_AMBIGUOUS' && r.data?.candidates?.length) {
       // 이 매장 직원과 지원 온 직원이 같은 PIN — 이름을 골라 다시
       setCandidates(r.data.candidates); setMessage(null); setStep('pick');
@@ -173,7 +181,7 @@ const TimeClockPage: React.FC = () => {
       setMessage({ tone: 'err', text: r.code === 'TOO_MANY_PIN_ATTEMPTS' ? t('clock.tooMany', 'Too many tries. Wait a minute.') : `${t('clock.wrongPin', 'PIN not recognised. Try again.')} ${t('clock.wrongPinHint', 'New staff? Ask a manager to add you in Staff with a 4-digit PIN.')}` });
       return;
     }
-    setPerson({ id: r.data.user.id, name: r.data.user.name, open: r.data.open, shift: r.data.shift || null, notice: r.data.late_notice || null, support: r.data.work_place ? (r.data.user.home_store || null) : null });
+    setPerson({ id: r.data.user.id, name: r.data.user.name, open: r.data.open, shift: r.data.shift || null, notice: r.data.late_notice || null, support: r.data.work_place ? (r.data.user.home_store || null) : null, fix: r.data.fix || NO_FIX });
     setLateReason(r.data.late_notice?.reason_code || null);
     setMessage(null);
     setStep('confirm');
@@ -197,22 +205,33 @@ const TimeClockPage: React.FC = () => {
 
   // 퇴근 안 찍은 기록(2026-12-14 · fable-design-20261214-attendance-correction-request §3-2):
   // 'in' = 오늘 출근(옛 기록은 관리자가 닫음) · 'long' = 정말 그 근무 중 → 지금 퇴근. 관리자 PIN 단계로 가도 같은 선택을 이어 쓴다.
-  const forceRef = useRef<'in' | 'long' | undefined>(undefined);
-  const doClock = async (withAdmin?: string, force?: 'in' | 'long') => {
+  // claim = «실제는 이 시각» 요청(찍기와 한 번에). 관리자 PIN 단계로 가도 이어서 보낸다.
+  const fixErrorText = (code?: string, fallback?: string) => {
+    if (code === 'CLAIM_INVALID' || code === 'VALIDATION_ERROR') return t('clockFix.errTime', 'Check the time and try again.');
+    if (code === 'CLAIM_TOO_OLD' || code === 'TOO_OLD') return t('clockFix.errOld', 'Too long ago — talk to your manager.');
+    if (code === 'OVERLAP') return t('clockFix.errOverlap', 'You already have a record at that time.');
+    if (code === 'ALREADY_REQUESTED') return t('clockFix.errAsked', 'You already sent a request for this — your manager will review it.');
+    if (code === 'TOO_MANY_PIN_ATTEMPTS') return t('clock.tooMany', 'Too many tries. Wait a minute.');
+    return fallback || t('errors.save', 'Could not save');
+  };
+  const doClock = async (withAdmin?: string, force?: 'in' | 'long', claimNow?: ClockClaim) => {
     if (!person) return;
-    if (!withAdmin) forceRef.current = force;
+    if (!withAdmin) { forceRef.current = force; claimRef.current = claimNow; }
+    const claim = withAdmin ? claimRef.current : claimNow;
     const f = withAdmin ? forceRef.current : force;
     const action = f === 'in' ? 'in' : f === 'long' ? 'out' : (person.open ? 'out' : 'in');
     const body: Record<string, unknown> = { action, method: 'pos_pin', pin_code: pin, user_id: person.id };
     if (f === 'long') body.confirm_long = true;
     if (withAdmin) body.admin_pin = withAdmin;
-    if (action === 'in' && lateReason) body.late_reason_code = lateReason;
+    if (claim) body.claim = claim;
+    // 실제 시작 시각을 같이 보내면 지각 사유는 안 보낸다 — 승인될 때 그 시각으로 다시 판정된다
+    else if (action === 'in' && lateReason) body.late_reason_code = lateReason;
     const r = await attendanceApi<{ record: AttendanceRecord }>(restaurantId, '/clock', { method: 'POST', body });
     if (!r.ok) {
       if (r.code === 'NETWORK_MISMATCH') { setStep('admin'); setAdminPin(''); setMessage({ tone: 'err', text: t('clock.networkMismatch', 'This tablet is not on the store network. A manager can confirm with their PIN.') }); return; }
       if (r.code === 'INVALID_ADMIN_PIN') { setAdminPin(''); setMessage({ tone: 'err', text: t('my.invalidAdminPin', 'Manager PIN is not correct.') }); return; }
       if (r.code === 'STALE_OPEN' && person.open) { setPerson({ ...person, open: { ...person.open, stale: true } }); setStep('confirm'); setMessage(null); return; }
-      setMessage({ tone: 'err', text: r.message || t('errors.save', 'Could not save') });
+      setMessage({ tone: 'err', text: claim ? fixErrorText(r.code, r.message) : (r.message || t('errors.save', 'Could not save')) });
       return;
     }
     const rec = r.data.record;
@@ -223,8 +242,16 @@ const TimeClockPage: React.FC = () => {
     const monthLine = hrs ? ` · ${t('clock.monthHours', 'this month {{hours}}', { hours: formatMinutes(hrs.month_minutes) })}` : '';
     const left = (r.data as { left_open?: { work_date: string } | null }).left_open;
     const openDate = left?.work_date || hrs?.open_issue_date;
-    const openLine = openDate ? ` · ${t('clock.openIssue', 'no clock-out on {{date}} — tell your manager', { date: openDate })}` : '';
-    setMessage({
+    const openLine = openDate ? ` · ${t('clock.openIssueTap', 'no clock-out on {{date}} — tap “Forgot to clock?” next time to send the time', { date: openDate })}` : '';
+    const claimed = claim && (r.data as { claim?: { requested_at: string } | null }).claim;
+    if (claimed) {
+      const p = { name: person.name, now: formatTime(action === 'in' ? rec.clock_in_at : rec.clock_out_at, tz), time: formatTime(claimed.requested_at, tz) };
+      const again = action === 'out' && rec.work_date < todayIn(tz) ? ` ${t('clockFix.pinAgain', 'Enter your PIN again to clock in for today.')}` : '';
+      setClaimDone(true);
+      setMessage({ tone: 'ok', text: action === 'in'
+        ? t('clockFix.doneIn', '{{name}} clocked in at {{now}}. Asked your manager to change the start to {{time}}.', p) + openLine
+        : t('clockFix.doneOut', '{{name}} clocked out at {{now}}. Asked your manager to change it to {{time}}.', p) + again });
+    } else setMessage({
       tone: 'ok',
       text: (action === 'in'
         ? t('clock.inDone', '{{name}} clocked in at {{time}}', { name: person.name, time: formatTime(rec.clock_in_at, tz) })
@@ -236,6 +263,25 @@ const TimeClockPage: React.FC = () => {
       .then(v => { if (v.ok && v.data && mine === visit.current) setTasks({ action, view: v.data }); });
   };
 
+  // 찍지 않고 요청만 — 지난 퇴근을 보낸 뒤엔 확인 화면으로 돌아가 오늘 출근을 이어서 찍는다
+  const sendFix = async (body: FixRequestBody, returnToClock: boolean) => {
+    if (!person) return;
+    const mine = visit.current;
+    const r = await attendanceApi(restaurantId, '/correction-requests/pin', { method: 'POST', body: { ...body, pin_code: pin, user_id: person.id } });
+    if (mine !== visit.current) return;
+    if (!r.ok) { setMessage({ tone: 'err', text: fixErrorText(r.code, r.message) }); return; }
+    if (returnToClock) {
+      setPerson({ ...person, fix: { ...person.fix, pending: person.fix.pending + 1, unclosed: person.fix.unclosed.filter(x => x.id !== body.record_id) } });
+      setMessage({ tone: 'ok', text: t('clockFix.sent', 'Sent to your manager.') });
+      setStep('confirm');
+      return;
+    }
+    setClaimDone(true);
+    setMessage({ tone: 'ok', text: t('clockFix.sentDone', 'Sent to your manager. Your record changes after they approve.') });
+    setStep('done');
+  };
+  const openFix = () => { setMessage(null); setStep('fix'); };
+
   const showPad = step === 'pin' || step === 'admin';
   const shift = person?.shift || null;
   const staleOpen = !!person?.open?.stale;
@@ -246,7 +292,7 @@ const TimeClockPage: React.FC = () => {
   const value = step === 'admin' ? adminPin : pin;
 
   return (
-    <Screen $long={readTasks}>
+    <Screen $long={readTasks || step === 'fix'}>
       <TopBar>
         <span>{t('clock.title', 'Time Clock')}</span>
         <Button size="small" variant="secondary" onClick={() => navigate(-1)}>{t('actions.close', 'Close')}</Button>
@@ -264,7 +310,7 @@ const TimeClockPage: React.FC = () => {
             {step === 'pin' && !pin && !message && <Help>{t('clock.howTo', 'Staff: type your own PIN, then tap Clock in or Clock out. No login needed on this screen.')}</Help>}
             {step === 'admin' && <Sub style={{ marginBottom: 8 }}>{t('clock.enterAdminPin', 'Manager PIN')}</Sub>}
             {step === 'admin' && <Help>{t('clock.adminHow', 'A manager types their own 4-digit PIN and taps Confirm to allow this clock-in/out.')}</Help>}
-            {(step === 'confirm' || step === 'done') && person && (
+            {(step === 'confirm' || step === 'fix' || step === 'done') && person && (
               <>
                 <Name>{person.name}</Name>
                 {person.support && (
@@ -286,6 +332,15 @@ const TimeClockPage: React.FC = () => {
                     {shift.kind === 'work' ? t('clock.shift', 'Shift {{hours}}', { hours: formatSegments(shift.segments) }) : dayText(t, shift)}
                   </Sub>
                 )}
+                {step === 'confirm' && person.fix.pending > 0 && (
+                  <Sub style={{ marginBottom: 0, marginTop: 4, fontSize: 14 }} data-testid="clock-fix-pending">{t('clockFix.pendingLine', 'Fix requests waiting for your manager: {{n}}', { n: person.fix.pending })}</Sub>
+                )}
+                {step === 'confirm' && person.fix.rejected && (
+                  <Sub style={{ marginBottom: 0, marginTop: 4, fontSize: 14, color: '#B45309' }} data-testid="clock-fix-rejected">
+                    {t('clockFix.rejectedLine', 'Your fix for {{date}} was not approved: {{note}}', { date: dayLabel(t, person.fix.rejected.work_date), note: person.fix.rejected.note || '—' })}
+                  </Sub>
+                )}
+                {step === 'confirm' && !hasOpen && <DiffNowNote kind={shift?.diff_now} large />}
                 {step === 'confirm' && lateNow > 0 && (
                   <div style={{ marginTop: 14, textAlign: 'left' }} data-testid="clock-late">
                     <div style={{ fontWeight: 700, color: '#B45309', marginBottom: 8, textAlign: 'center', fontSize: 17 }}>
@@ -326,15 +381,26 @@ const TimeClockPage: React.FC = () => {
               </>
             )}
 
+            {step === 'fix' && person && (
+              <ClockFixPanel
+                timeZone={tz} now={now} shift={shift} working={hasOpen ? person.open : null} fix={person.fix}
+                onClock={(action, claim) => doClock(undefined, action === 'in' && staleOpen ? 'in' : undefined, claim)}
+                onRequest={sendFix}
+                onBack={() => { setMessage(null); setStep('confirm'); }}
+                onActivity={() => { setMessage(null); setFixTick(n => n + 1); }}
+              />
+            )}
+
             {step === 'confirm' && person && staleOpen && (
               <>
-                <Help style={{ marginTop: 12 }}>{t('clock.staleHelp', 'Your manager will set that clock-out time. You can clock in for today now.')}</Help>
+                <Help style={{ marginTop: 12 }}>{t('clock.staleHelp', 'Tap “Forgot to clock?” to send your leaving time, or clock in for today now.')}</Help>
                 <BigAction variant="primary" onClick={() => doClock(undefined, 'in')} disabled={clockInBlockedByReason(shift, false, lateReason)} data-testid="clock-in-today">
                   {t('clock.clockInToday', 'Clock in for today')}
                 </BigAction>
                 <Button variant="secondary" fullWidth style={{ marginTop: 10 }} onClick={() => doClock(undefined, 'long')} data-testid="clock-still-on">
                   {t('clock.stillOn', 'Still on that shift — clock out now')}
                 </Button>
+                <Button variant="secondary" fullWidth style={{ marginTop: 10, minHeight: 56 }} onClick={openFix} data-testid="clock-fix-open">{t('clockFix.open', 'Forgot to clock?')}</Button>
                 <Button variant="cancel" fullWidth style={{ marginTop: 10 }} onClick={reset}>{t('clock.notMe', 'Not me')}</Button>
               </>
             )}
@@ -343,6 +409,7 @@ const TimeClockPage: React.FC = () => {
                 <BigAction variant={person.open ? 'warning' : 'primary'} onClick={() => doClock()} disabled={!!person && clockInBlockedByReason(shift, !!person.open, lateReason)} data-testid="clock-action">
                   {person.open ? t('my.clockOut', 'Clock out') : t('my.clockIn', 'Clock in')}
                 </BigAction>
+                <Button variant="secondary" fullWidth style={{ marginTop: 10, minHeight: 56 }} onClick={openFix} data-testid="clock-fix-open">{t('clockFix.open', 'Forgot to clock?')}</Button>
                 <Button variant="cancel" fullWidth style={{ marginTop: 10 }} onClick={reset}>{t('clock.notMe', 'Not me')}</Button>
               </>
             )}

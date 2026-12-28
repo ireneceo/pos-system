@@ -71,7 +71,19 @@ export interface AttendanceRecord {
   stale?: boolean;
   long?: boolean;
   pending_request?: PendingFix | null;
+  // 근무표와 다름 · 관리자 지각 판정(2026-12-26 · .claude/fable-design-20261226-attendance-mismatch.md)
+  plan_diff?: PlanDiff | 'flex' | null;
+  planned_restaurant_id?: number | null;
+  planned_restaurant_name?: string | null;
+  late_decided?: 'not_late' | 'late' | null;
+  left_early_minutes?: number | null;
+  stayed_late_minutes?: number | null;
 }
+
+/** 화면에 «근무표와 다름» 으로 보이는 값(서버 utils/workSchedule PLAN_DIFFS · 'flex' 는 꼬리표 없음) */
+export const PLAN_DIFFS = ['place', 'time', 'rest', 'holiday', 'leave'] as const;
+export type PlanDiff = typeof PLAN_DIFFS[number];
+export const isPlanDiff = (k: string | null | undefined): k is PlanDiff => (PLAN_DIFFS as readonly string[]).includes(k || '');
 
 /** 기록 줄에 붙는 대기 중 고치기 요청 */
 export interface PendingFix { id: number; requested_clock_in_at: string; requested_clock_out_at: string | null; reason: string; created_at: string; }
@@ -94,9 +106,30 @@ export interface CorrectionRequestRow {
   applied_clock_in_at: string | null;
   applied_clock_out_at: string | null;
   created_at: string;
+  /** Time Clock 에서 보낸 요청(2026-12-28) — null = 본인 로그인으로 직접 쓴 글 */
+  reason_code?: string | null;
+  source?: 'tablet' | null;
+  work_restaurant_id?: number | null;
+  work_restaurant_name?: string | null;
   /** 대기 요청 — 그 기록의 지금 값(요청 뒤 퇴근했을 수 있음) */
   current_clock_in_at?: string | null;
   current_clock_out_at?: string | null;
+}
+
+/** Time Clock 사유 단추 — 서버 utils/attendanceCorrection FIX_REASONS 와 같은 코드 */
+export const FIX_REASONS = ['forgot', 'device', 'away', 'other'] as const;
+export type FixReason = typeof FIX_REASONS[number];
+/** /clock 에 같이 보내는 «실제는 이 시각» */
+export interface ClockClaim { at: string; reason_code: FixReason; }
+/** /pin-lookup 의 fix — 퇴근 안 찍은 기록 · 대기 수 · 최근 반려 */
+export interface PinFix {
+  unclosed: { id: number; work_date: string; clock_in_at: string; scheduled_end_at: string | null }[];
+  pending: number;
+  rejected: { work_date: string; note: string | null } | null;
+}
+/** 요청 사유 글 — 단추로 고른 것은 번역, 직접 쓴 것은 그대로 */
+export function fixReasonText(t: (k: string, d?: any) => string, q: { reason: string; reason_code?: string | null }): string {
+  return q.reason_code ? t(`clockFix.reasons.${q.reason_code}`, q.reason) : q.reason;
 }
 
 /** 매장 이름표 {id,name} */
@@ -266,6 +299,8 @@ export interface ScheduleStaff {
   shift_places?: Record<string, number>;
   days: ScheduleDay[];
   week?: WeekTotals;
+  /** 유연 근무 — 지각을 세지 않음(2026-12-26) */
+  flex_hours?: boolean;
 }
 
 /** 오늘 근무(me/status · pin-lookup 의 shift) */
@@ -276,6 +311,8 @@ export interface ShiftInfo {
   leave: ScheduleDay['leave'];
   next: Segment | null;
   late_now_minutes: number | null;
+  /** 지금 찍으면 «근무표와 다름» 인가(2026-12-26) */
+  diff_now?: PlanDiff | 'flex' | null;
   can_notify_late: boolean;
   grace: number;
   place_id?: number | null;
@@ -290,7 +327,7 @@ export interface LateNotice {
   reason_text: string | null;
 }
 
-export const LATE_REASONS = ['traffic', 'transport', 'health', 'family', 'other'] as const;
+export const LATE_REASONS = ['traffic', 'transport', 'health', 'family', 'schedule_change', 'other'] as const;
 export type LateReason = typeof LATE_REASONS[number];
 
 /** [{10:00,18:00},{…}] → «10:00–18:00 · 19:00–22:00» */
@@ -321,6 +358,32 @@ export function addMinutesHHMM(hhmm: string, min: number): string {
 export function hhmmIn(iso: string | null | undefined, timeZone?: string | null): string {
   if (!iso) return '';
   return new Intl.DateTimeFormat('en-GB', { timeZone: timeZone || 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
+}
+
+/** 'HH:MM' → «9:40 AM» */
+export function clock12(hhmm: string): string {
+  const [h, m] = hhmm.split(':').map(Number);
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+}
+
+/** 'HH:MM' 을 5분 단위로 내림 */
+export function floor5(hhmm: string): string {
+  return addMinutesHHMM(hhmm, -(Number(hhmm.slice(3, 5)) % 5));
+}
+
+/** 매장 시계의 그 시각 중 nowIso 보다 앞이면서 가장 가까운 것(오늘 그 시각이 아직이면 어제) → ISO */
+export function timeBefore(nowIso: string, hhmm: string, timeZone?: string | null): string | null {
+  const day = toLocalInput(nowIso, timeZone).slice(0, 10);
+  const at = fromLocalInput(`${day}T${hhmm}`, timeZone);
+  return at && at < nowIso ? at : fromLocalInput(`${addDays(day, -1)}T${hhmm}`, timeZone);
+}
+
+/** 매장 시계의 그 시각 중 baseIso 뒤로 처음 오는 것(자정 넘김) → ISO */
+export function timeAfter(baseIso: string, hhmm: string, timeZone?: string | null): string | null {
+  const base = new Date(baseIso).toISOString();
+  const day = toLocalInput(base, timeZone).slice(0, 10);
+  const at = fromLocalInput(`${day}T${hhmm}`, timeZone);
+  return at && at > base ? at : fromLocalInput(`${addDays(day, 1)}T${hhmm}`, timeZone);
 }
 
 /** 근무 하루 → 한 줄 글 (오늘 줄 · My schedule 공용) */

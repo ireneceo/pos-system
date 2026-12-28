@@ -42,9 +42,10 @@
     "monthHours": "本月 {{hours}}",
     "openIssue": "{{date}} 没有下班打卡 — 请告诉经理",
     "staleLine": "{{date}} 未打下班卡（{{time}} 上班）",
-    "staleHelp": "那天的下班时间由经理补填。您现在可以打今天的上班卡。",
+    "staleHelp": "点“忘记打卡？”发送那天的下班时间，或现在打今天的上班卡。",
     "clockInToday": "打今天的上班卡",
-    "stillOn": "仍在那个班次 — 现在下班"
+    "stillOn": "仍在那个班次 — 现在下班",
+    "openIssueTap": "{{date}} 没有下班打卡 — 下次请点“忘记打卡？”发送时间"
   },
   "common": {
     "loading": "加载中…"
@@ -53,14 +54,17 @@
     "addTitle": "添加记录",
     "invalidTime": "请输入有效时间。",
     "original": "原记录：{{in}} – {{out}}",
-    "outRequired": "手动记录需要下班时间。",
     "reasonPlaceholder": "例如：忘记下班打卡",
     "reasonRequired": "请填写原因。",
     "staffRequired": "请选择员工。",
     "timeZoneNote": "时间按门店时区（{{tz}}）。",
     "title": "更正记录",
     "payrollFinalized": "已保存。本月工资已结算，工资未改变。如需调整工资，请在「工资」中重新打开该月。",
-    "prefilledEnd": "已按排班结束时间填写 — 如实际离开时间不同请修改。"
+    "prefilledEnd": "已按排班结束时间填写 — 如实际离开时间不同请修改。",
+    "outOptionalHint": "还在上班？下班时间可留空 — 员工照常在打卡机上打下班卡。",
+    "openTooOld": "上班时间太久以前，不能留空下班。请同时填写下班时间。",
+    "alreadyIn": "{{name}} 已经打了上班卡。",
+    "overlap": "该时段已有记录，请直接修改那条记录。"
   },
   "errors": {
     "load": "无法加载",
@@ -186,7 +190,10 @@
     "noClockOut": "未打下班卡",
     "checkHours": "检查时长",
     "checkHoursTip": "时长异常 — 请检查下班时间",
-    "needsAttention": "需要处理"
+    "needsAttention": "需要处理",
+    "diffSummary": "不同 {{count}} 次",
+    "leftEarly": "提前下班",
+    "stayedLate": "延后下班"
   },
   "settings": {
     "addType": "添加类型",
@@ -246,7 +253,13 @@
     "graceLabel": "宽限分钟",
     "graceUnit": "分钟",
     "latenessTitle": "迟到",
-    "noRestDays": "无"
+    "noRestDays": "无",
+    "allowLinked": "关联门店的员工可在此平板打卡",
+    "allowLinkedHelp": "同一品牌或同一业主。工时仍记在其所属门店。",
+    "diffLead": "不算迟到、只算与排班不同：打卡时间在班次开始后",
+    "diffLabel": "视为与排班不同的分钟数",
+    "diffUnit": "分钟或更久",
+    "diffHelp": "通常是换班或计划有变。记录会显示「与排班不同」，您仍可在记录页将其计为迟到。30–600 分钟。"
   },
   "status": {
     "approved": "已批准",
@@ -285,7 +298,10 @@
     "setSchedule": "设置排班",
     "shiftLine": "班次 {{hours}}",
     "toldLate": "已告知会迟到",
-    "pendingFixes": "{{count}} 条打卡修改请求待处理"
+    "pendingFixes": "{{count}} 条打卡修改请求待处理",
+    "notCountedTitle": "不计为迟到",
+    "flexible": "弹性工时",
+    "stayedLate": "比排班多待 {{time}}"
   },
   "weekday": {
     "fri": "五",
@@ -340,7 +356,10 @@
     "wifiCopy": "复制发给员工的说明",
     "wifiCopied": "已复制 — 请粘贴到员工群",
     "wifiMsg": "[打卡方法]\n1) 到店后把手机连上门店 Wi-Fi。\n2) 打开下面的链接，用自己的账号登录后点«上班»。下班时也在门店 Wi-Fi 上点«下班»。\n{{link}}\n3) 如果开着 VPN 或 iPhone«专用代理»，请先关闭。\n4) 显示«未连接店内 Wi-Fi»时，请再检查 Wi-Fi 连接；仍不行请经理用 PIN 确认。",
-    "step4Fix": "员工可在“我的考勤”中请求修改记录 — 您在“记录”中批准。"
+    "step4Fix": "员工可在“我的考勤”中请求修改记录 — 您在“记录”中批准。",
+    "stepScheduleDiff": "计划会有变化：如果有人在其他门店、休息日上班，或时间与排班相差很大，记录会显示「与排班不同」而不是迟到。没有固定时间的员工，请在其每周工时中勾选「弹性工时」。",
+    "step4Clock": "忘记打卡？员工在门店平板输入 PIN，点“忘记打卡？”，选择时间和原因 — 请求会在“记录”中等您批准。",
+    "step4AddOpen": "您也可以自己添加：记录 › 添加记录。如果员工还在上班，下班时间留空即可。"
   },
   "late": {
     "badgeShort": "迟到 {{min}} 分",
@@ -363,6 +382,7 @@
       "transport": "公共交通",
       "health": "身体原因",
       "family": "家庭原因",
+      "schedule_change": "班次有变动",
       "other": "其他"
     }
   },
@@ -402,7 +422,9 @@
     "weeklyHours": "每周工作时间",
     "weeklyTitle": "{{name}} · 每周工作时间",
     "work": "上班",
-    "working": "上班"
+    "working": "上班",
+    "flex": "弹性工时 — 不标记此人迟到",
+    "flexHelp": "打卡时间照常记录，工资不变。"
   },
   "weekdayLong": {
     "sun": "周日",
@@ -543,6 +565,65 @@
       "approved": "已批准",
       "rejected": "未批准",
       "cancelled": "已撤回"
-    }
+    },
+    "fromClock": "来自打卡机",
+    "workedAt": "在 {{name}} 上班"
+  },
+  "diff": {
+    "badge": "与排班不同",
+    "homeStore": "所属门店",
+    "tipPlace": "排班：{{planned}} · 实际工作：{{actual}}",
+    "tipTime": "排班 {{start}}–{{end}} · 上班打卡 {{time}}",
+    "tipRest": "休息日上班",
+    "tipHoliday": "门店休业日上班",
+    "tipLeave": "已批准休假日上班",
+    "markedNotLate": "已标记为非迟到",
+    "nowNote": "与今天的排班不同 — 经理会看到。",
+    "notLate": "不算迟到",
+    "countLate": "计为迟到",
+    "undo": "撤销",
+    "errOnTime": "此打卡并未晚于班次开始时间。"
+  },
+  "clockFix": {
+    "open": "忘记打卡？",
+    "title": "发生了什么？",
+    "optIn": "我今天更早开始上班",
+    "optOut": "我早已离开，忘了打下班卡",
+    "optInTime": "我的上班时间不对",
+    "optPrevOut": "{{date}} 没有下班打卡 — 填写离开时间",
+    "optMissed": "整个班次都没打卡",
+    "askStart": "您几点开始上班？",
+    "askEnd": "您几点离开？",
+    "whichDay": "哪一天？",
+    "start": "开始",
+    "end": "结束",
+    "hour": "时",
+    "minute": "分",
+    "today": "今天",
+    "yesterday": "昨天",
+    "future": "这个时间还没到。",
+    "why": "原因？",
+    "reasons": {
+      "forgot": "忘记打卡",
+      "device": "平板或网络问题",
+      "away": "在离平板较远的地方工作",
+      "other": "其他"
+    },
+    "reviewNote": "经理批准后记录才会更改。",
+    "sendIn": "打上班卡并发给经理",
+    "sendOut": "打下班卡并发给经理",
+    "send": "发给经理",
+    "back": "返回",
+    "doneIn": "{{name}} 于 {{now}} 上班打卡。已请经理把开始时间改为 {{time}}。",
+    "doneOut": "{{name}} 于 {{now}} 下班打卡。已请经理把下班时间改为 {{time}}。",
+    "pinAgain": "请再次输入 PIN 打今天的上班卡。",
+    "sent": "已发给经理。",
+    "sentDone": "已发给经理。批准后记录才会更改。",
+    "pendingLine": "等待经理审核的请求：{{n}}",
+    "rejectedLine": "您对 {{date}} 的修改请求未获批准：{{note}}",
+    "errTime": "请检查时间后重试。",
+    "errOld": "时间太久 — 请联系经理。",
+    "errOverlap": "该时段您已有记录。",
+    "errAsked": "您已发送过请求 — 经理会审核。"
   }
 }

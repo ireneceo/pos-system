@@ -268,7 +268,7 @@ PIN 4자리 → 직원 이름·현재 상태 확인 → «출근»/«퇴근» �
 - **소속·주간 근무표·휴가·합계는 집 매장 한 곳.** 바뀌는 것은 그 «날» 의 근무지뿐 — `staff_shift_overrides.work_restaurant_id`(이 날만 바꾸기에 근무지 한 칸) · 기록 `attendance_records.work_restaurant_id`(출근 순간 박고 다시 계산 안 함). 두 표 모두 `restaurant_id` = 집 매장 그대로. 마이그 `migrate-attendance-support.js`(칸 2·인덱스 2 · 추가만).
 - 지원 갈 수 있는 매장 = `utils/supportStores.js` 한 곳: 같은 브랜드 OR 같은 오너(`restaurant_managers` ownership) AND 같은 시간대 · demo/test 표식 같음 · 상대 영업 상태(active·trial·overdue). **사람의 매장 접근 판정이 아님**(접근 판정 4곳 무접촉).
 - 배정 = 집 매장 관리자(근무표 «이 날만» 창의 Work location · Repeat until 최대 31일 · 쉬는 요일 건너뜀 · 지원 날은 시간 비워도 됨). B 매장 관리자는 읽기만(Today «Support staff today» · Schedule «Support from other stores» — 그 직원의 다른 날은 안 보임 · Records «Support received»). 고치기는 집 매장만(B 의 PATCH = 404).
-- 찍기: 자기 폰 = 집 매장 계정 그대로, 네트워크 검사는 근무지 매장 설정·주소(관리자 PIN 도 근무지 매장 관리자) · B 태블릿 = 그 날(어제·오늘) B 로 배정된 직원 PIN 도 통함, 같은 PIN 이면 409 `PIN_AMBIGUOUS` → 이름 고름 · 집 매장 태블릿 = 언제나(근무지 null). 지각은 집 매장 근무표·grace.
+- 찍기: 자기 폰 = 집 매장 계정 그대로, 네트워크 검사는 근무지 매장 설정·주소(관리자 PIN 도 근무지 매장 관리자) · B 태블릿 = 그 날(어제·오늘) B 로 배정된 직원 PIN 도 통함, 같은 PIN 이면 409 `PIN_AMBIGUOUS` → 이름 고름 · 집 매장 태블릿 = 언제나(근무지 null). 지각은 집 매장 근무표·grace. **(2026-12-26 §20 으로 바뀜 — 근무지가 근무표와 다르면 지각이 아니라 «근무표와 다름» · 배정 없는 연결 매장 직원 PIN 도 기본으로 통함)**
 - «늦어요» 알림 = 집 매장 관리자 ∪ 근무지 매장 관리자(사람마다 자기 매장 주소 · 메일에 «Work location» 줄).
 - 비범위(다음): 하루를 두 매장으로 쪼개기 · 두 매장 정식 소속 · B 가 지원 요청/승인 · 오너·브랜드 화면에서 여러 매장 근무표 · 매장 간 인건비 정산(지금은 `/summary.support_minutes` 숫자만).
 
@@ -335,4 +335,30 @@ PIN 4자리 → 직원 이름·현재 상태 확인 → «출근»/«퇴근» �
 ## 19. Today «오늘 퇴근한 사람» (2026-12-23 · [Claude Code] 작업방 ae734ebc)
 - Irene «오늘은 나얌이 출근일인데 스케줄하고 다르게 유키가 늦었다고 표시나와» — 나얌은 09:31 출근 → 10:10 퇴근을 찍었고, `/live.expected` 의 `done` 을 그리는 칸이 화면에 없어 사라져 보였다. 근무표와 Today 는 같은 하루의 답을 읽고 있었다(불일치 없음).
 - `/live.finished` = 오늘(work_date) 닫힌 기록, 한 사람 한 줄(마지막), 지금 일하는 사람 제외 · `left_early_minutes` = 구간 끝 − 퇴근(여유 분 이하면 0 · 근무표 없으면 null). 저장하지 않음. 화면 `TodayTab` 카드.
-- 고치지 않음: 지원 날(with MIN Cafe) 배정인 사람이 집 매장 태블릿에서 찍으면 그 배정 시간 기준으로 지각(§13 설계 그대로).
+- 고치지 않음: 지원 날(with MIN Cafe) 배정인 사람이 집 매장 태블릿에서 찍으면 그 배정 시간 기준으로 지각(§13 설계 그대로). **(2026-12-26 §20 으로 바뀜 — 지각이 아니라 «근무표와 다름»)**
+
+## 20. 근무표와 실제가 다를 때 — 기록에 꼬리표, 근무표는 안 고침 (2026-12-26 · [Claude Code] 작업방 3670d6ec · Fable 설계)
+> 원본 설계(판정 순서·검산표·만들지 않을 것) `.claude/fable-design-20261226-attendance-mismatch.md` · 사실 `.claude/fable-facts-20261226-attendance-mismatch.md` · 결정 D66.
+- 왜: IOI몰 유키가 근무표는 MIN Cafe 화~금인데 IOI 태블릿에서 찍어 238·282·343분 지각으로 떴다. Irene «완벽히 관리 안 되고 유연하게 움직이는 경우가 있다».
+- **근무표 = 계획 · 기록 = 실제.** 출근을 찍는 순간 `utils/workSchedule.clockVerdict` 한 곳이 정한다: 근무지 다름 `place`(예정 시각 안 박음) · 시작보다 `roster_diff_minutes`(기본 120) 이상 늦거나 구간 밖 `time` · 쉬는 날/휴일/휴가 `rest`·`holiday`·`leave` · 유연 근무 `flex` → 전부 `late_minutes` NULL. 승인 줄 없음. «지각인가» 의 답은 그대로 `late_minutes > 0` 하나.
+- 칸(추가만 · 마이그 `migrate-attendance-plan-diff.js` registry deploy · 옛 기록 백필 없음): `attendance_records` plan_diff·planned_restaurant_id·late_decided(_by·_at) · `staff_work_profiles.flex_hours`. 설정 `roster_diff_minutes`(30–600) · `allow_linked_store_clock`(기본 켬).
+- 관리자 한 번 누르기 `POST /records/:id/late-decision` {not_late|late|auto} — 집 매장만 · 되돌릴 수 있음(원래 분은 박아 둔 예정 시각에서 다시 셈).
+- 태블릿 PIN: 연결 매장(`utils/supportStores` — 같은 브랜드·오너) 직원은 배정 없이도 통함. 기록 주인은 집 매장. **매장 업무(store-tasks) 화면의 PIN 은 예전 범위 그대로**(`findClockTarget` 의 `linked` 는 출퇴근만 켠다).
+- 자기 폰은 근무지를 모르므로 근무지를 견주지 않는다(시간만).
+- 화면: Today «Not counted as late» · «Differs from roster» 배지 · Records 거르기·단추 · 주간 시간 창 «Flexible hours» · Settings 숫자·토글 · Time Clock/My Attendance 안내 한 줄.
+- 급여: 계산·지문 무변경 — 지각 횟수에서만 빠진다.
+- 검사: jest 검산표 22 · health-check 3건(데모 쌍 2↔3) · e2e `attendance-plan-diff.spec.js` · 확인용 `seed-attendance-plan-diff-demo.js`(매장 38 · Dana·Felix·Tara).
+
+## 21. 안 찍은 출퇴근 — 관리자 «출근만 추가» · Time Clock 에서 직원이 직접 요청 (2026-12-28 · [Claude Code] 작업방 10558f65 · Fable 설계)
+> 원본 설계 `.claude/fable-design-20261228-clock-missed.md` · 결정 D71.
+- 왜: 운영 매장 29 는 34건 전부 태블릿 PIN 인데 고치기 요청(§16)은 로그인한 본인 화면에만 있었다(운영 요청 0건). 관리자 추가는 퇴근이 필수라 «출근을 안 찍고 일하는 중» 을 넣을 수 없었다.
+- **관리자 추가**(`POST /records`): 퇴근을 비우면 열린 기록(`open_user_id` = 직원 · status corrected). 조건: 미래 금지 · 매장 «오래 열린 기록» 기준(16h) 안 `OPEN_TOO_OLD` · 이미 출근 409. **겹치는 기록은 400 `OVERLAP`**(새로 생긴 검사). 요청 승인 길은 퇴근 필수 그대로.
+- **Time Clock «Forgot to clock?»**(`ClockFixPanel` · `TouchTimePicker` — 키보드 없음):
+  - 출근 안 함 «I started earlier today» · 일하는 중 «I left earlier…» = 지금 찍기 + 시각 요청을 **한 트랜잭션**으로(`/clock` body `claim {at, reason_code}` · pos_pin 만).
+  - «My clock-in time is wrong» · «No clock-out on … — I left at…» · «I missed a whole shift»(최근 7일) = 요청만 `POST /correction-requests/pin`(태블릿 세션 + PIN + pinLimiter · 틀린 PIN 400).
+- 요청 규칙은 `attendanceCorrection.createRequestTx` 한 곳(본인 로그인·태블릿·claim). 요청 주인 = 집 매장, 태블릿 매장이 다르면 `work_restaurant_id` 에 남아 «빠진 근무» 승인 때 근무지가 된다.
+- `/pin-lookup` 에 `fix {unclosed, pending, rejected}` · `open.pending_request` — 이메일 없는 직원이 대기·반려를 태블릿에서 본다.
+- 칸(추가만 · 마이그 `migrate-attendance-correction-source.js` registry deploy): `attendance_correction_requests` reason_code·source·work_restaurant_id.
+- 설계와 다른 점 1: `clock.openIssue` 문구는 자기 폰 화면도 같이 써서 그대로 두고 태블릿용 `clock.openIssueTap` 을 따로 만들었다.
+- 급여: 계산 무변경 — 승인 전에는 누른 시각이 쓰이고, 대기 요청이 있는 달은 «확인할 것» 빨강(기존).
+- 검사: health-check «안 찍은 출퇴근» 5건 · jest `clockFixTimes` · e2e `attendance-forgot-clock.spec.js`.

@@ -23,6 +23,10 @@ const AttendanceCorrectionRequest = sequelize.define('AttendanceCorrectionReques
   applied_clock_in_at: { type: DataTypes.DATE, allowNull: true },
   applied_clock_out_at: { type: DataTypes.DATE, allowNull: true },
   cancelled_at: { type: DataTypes.DATE, allowNull: true },
+  // Time Clock(PIN)에서 보낸 요청(2026-12-28 · .claude/fable-design-20261228-clock-missed.md §1) — 셋 다 NULL = 본인 로그인으로 보냄
+  reason_code: { type: DataTypes.STRING(20), allowNull: true }, // utils/attendanceCorrection FIX_REASONS
+  source: { type: DataTypes.STRING(10), allowNull: true }, // 'tablet'
+  work_restaurant_id: { type: DataTypes.INTEGER, allowNull: true }, // 태블릿 매장이 집 매장과 다를 때 — «빠진 근무» 승인 때 근무지
 }, {
   tableName: 'attendance_correction_requests',
   timestamps: true,

@@ -134,6 +134,7 @@ const AttendanceGuide: React.FC<Props> = ({ restaurantId, onOpenTab }) => {
             <StepBody>
               <StepTitle>{t('guide.stepScheduleTitle', 'Set work hours (optional)')}</StepTitle>
               <Muted>{t('guide.stepScheduleHelp', "In the Schedule tab, set each person's usual hours. Then the app shows who is late or not in yet, staff see their own schedule, and they can tell you if they will be late.")}</Muted>
+              <Muted style={{ marginTop: 4 }}>{t('guide.stepScheduleDiff', 'Plans change: if someone works at another store, on a day off, or hours away from the roster, the record says «Differs from roster» instead of late. For people without fixed hours, tick «Flexible hours» in their weekly hours.')}</Muted>
             </StepBody>
             <StepActions>
               <Button size="small" variant="secondary" onClick={() => onOpenTab('schedule')}>{t('guide.openSchedule', 'Open Schedule')}</Button>
@@ -183,6 +184,8 @@ const AttendanceGuide: React.FC<Props> = ({ restaurantId, onOpenTab }) => {
               <StepTitle>{t('guide.step4Title', 'Check hours and approve leave')}</StepTitle>
               <Muted>{t('guide.step4Help', 'Today shows who is working now. Records has hours per day and month. Staff request leave in My Attendance and you approve it in the Leave tab.')}</Muted>
               <Muted style={{ marginTop: 4 }}>{t('guide.step4Fix', 'Staff can ask to fix a record from My Attendance — you approve it in Records.')}</Muted>
+              <Muted style={{ marginTop: 4 }}>{t('guide.step4Clock', 'Forgot to clock? On the store tablet staff type their PIN, tap «Forgot to clock?», pick the time and a reason — it waits in Records for your approval.')}</Muted>
+              <Muted style={{ marginTop: 4 }}>{t('guide.step4AddOpen', 'You can also add it yourself: Records › Add record. Leave clock-out empty if they are still working.')}</Muted>
             </StepBody>
             <StepActions>
               <Button size="small" variant="secondary" onClick={() => onOpenTab('leave')}>{t('guide.openLeave', 'Open Leave')}</Button>

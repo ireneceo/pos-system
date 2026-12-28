@@ -17,7 +17,7 @@ const MIN_SEGMENT_MIN = 30;
 const MAX_SEGMENT_MIN = 16 * 60;
 const MAX_DAY_MIN = 20 * 60;
 const MAX_SEGMENTS = 2;
-const LATE_REASONS = ['traffic', 'transport', 'health', 'family', 'other'];
+const LATE_REASONS = ['traffic', 'transport', 'health', 'family', 'schedule_change', 'other'];
 const SHIFT_ID_RE = /^[a-z0-9]{2,12}$/;
 
 const toMin = (hhmm) => { const m = TIME_RE.exec(hhmm); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
@@ -165,6 +165,63 @@ function lateFrom(at, startAt, graceMin) {
   return t <= start + Number(graceMin || 0) * 60000 ? 0 : Math.floor((t - start) / 60000);
 }
 
+// ───────── 근무표와 다름 (2026-12-26 · .claude/fable-design-20261226-attendance-mismatch.md §1) ─────────
+// 근무표 = 계획 · 기록 = 실제. 크게 다르면 «지각» 으로 세지 않고 기록에 plan_diff 꼬리표만 붙인다(근무표는 고쳐 쓰지 않음).
+
+/** 화면에서 «근무표와 다름» 으로 보이는 값 — 'flex'(유연 근무)는 지각 안 셈 표시일 뿐이라 빠진다 */
+const PLAN_DIFFS = ['place', 'time', 'rest', 'holiday', 'leave'];
+
+/**
+ * 출근을 찍는 순간의 판정 한 번(D45). actualPlace = 실제 찍은 근무지(집 매장 null) · undefined = 근무지가 근무표를 따라감(자기 폰).
+ * → { segment, scheduled_start_at, scheduled_end_at, late_minutes, plan_diff, planned_place }
+ */
+function clockVerdict({ at, instants = [], matchedStarts = new Set(), graceMin = 5, diffMin = 120, flex = false, today, dayKind, halfLeave = false, dayPlace = null, actualPlace }) {
+  const out = { segment: null, scheduled_start_at: null, scheduled_end_at: null, late_minutes: null, plan_diff: null, planned_place: null };
+  const differs = (planned) => actualPlace !== undefined && (actualPlace || null) !== (planned || null);
+  const t = new Date(at).getTime();
+  let m = matchSegment({ at, instants, matchedStarts, graceMin });
+  let forced = false;
+  if (!m) {
+    const left = instants.filter(i => i.date === today && !matchedStarts.has(new Date(i.start_at).getTime()));
+    if (left.length) {
+      const gap = (i) => Math.abs(t - new Date(i.start_at).getTime());
+      const near = left.reduce((a, b) => (gap(b) < gap(a) ? b : a));
+      m = { start_at: new Date(near.start_at), end_at: new Date(near.end_at), start: near.start, end: near.end, date: near.date, lateMinutes: null };
+      forced = true;
+    } else if (dayKind === 'rest' || dayKind === 'holiday' || (dayKind === 'leave' && !halfLeave)) {
+      return { ...out, plan_diff: dayKind };
+    } else if (dayKind === 'work' && !instants.some(i => i.date === today) && differs(dayPlace)) {
+      return { ...out, plan_diff: 'place', planned_place: dayPlace || null };
+    } else return out;
+  }
+  const seg = instants.find(i => new Date(i.start_at).getTime() === m.start_at.getTime());
+  const plannedPlace = (seg && seg.place_id) || null;
+  // 근무지가 다르면 예정 시각을 박지 않는다 — 박으면 원래 가기로 한 매장의 Today 가 «Done» 으로 본다
+  if (differs(plannedPlace)) return { ...out, segment: m, plan_diff: 'place', planned_place: plannedPlace };
+  const kept = { ...out, segment: m, scheduled_start_at: m.start_at, scheduled_end_at: m.end_at };
+  if (flex) return { ...kept, plan_diff: 'flex' };
+  if (forced || m.lateMinutes >= diffMin) return { ...kept, plan_diff: 'time' };
+  return { ...kept, late_minutes: m.lateMinutes };
+}
+
+/**
+ * 박아 둔 예정 시각으로 다시 판정(기록 고치기·«자동으로 되돌리기») — 근무표를 다시 읽지 않는다(D45).
+ * rec = { scheduled_start_at, scheduled_end_at, late_minutes, plan_diff, late_decided } → { late_minutes, plan_diff }
+ */
+function reverdict({ rec, inAt, graceMin = 5, diffMin = 120 }) {
+  const same = { late_minutes: rec.late_minutes == null ? null : Number(rec.late_minutes), plan_diff: rec.plan_diff || null };
+  if (!rec.scheduled_start_at) return same;
+  if (rec.late_decided === 'not_late') return { ...same, late_minutes: null };
+  const late = lateFrom(inAt, rec.scheduled_start_at, graceMin);
+  if (rec.late_decided === 'late') return { ...same, late_minutes: late };
+  if (same.plan_diff && same.plan_diff !== 'time') return { ...same, late_minutes: null };
+  const t = new Date(inAt).getTime();
+  const far = t < new Date(rec.scheduled_start_at).getTime() - EARLY_MATCH_MIN * 60000
+    || (rec.scheduled_end_at && t >= new Date(rec.scheduled_end_at).getTime())
+    || late >= diffMin;
+  return far ? { late_minutes: null, plan_diff: 'time' } : { late_minutes: late, plan_diff: null };
+}
+
 /** 그 주 월요일 */
 function weekStart(dateStr) {
   const wd = weekdayOf(dateStr);
@@ -257,7 +314,7 @@ function weekTotals(days, breaks) {
 }
 
 module.exports = {
-  plannedMinutes, weekTotals, SHIFT_ID_RE,
+  plannedMinutes, weekTotals, SHIFT_ID_RE, PLAN_DIFFS, clockVerdict, reverdict,
   normalizeSegments, buildWeekly, cleanShiftTimes, cleanShiftPlaces, baseDay, resolveDay, segmentInstants, matchSegment,
   weekStart, addDays, shiftView, liveState, lateFrom, isValidDate,
   EARLY_MATCH_MIN, LATE_REASONS, TIME_RE,

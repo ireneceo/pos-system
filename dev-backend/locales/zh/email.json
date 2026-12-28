@@ -334,6 +334,7 @@
         "transport": "公共交通",
         "health": "身体原因",
         "family": "家庭原因",
+        "schedule_change": "班次有变动",
         "other": "其他"
       }
     },

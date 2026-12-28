@@ -37,6 +37,13 @@ const AttendanceRecord = sequelize.define('AttendanceRecord', {
   // 퇴근 안 찍고 놓아 준 기록(2026-12-14 · .claude/fable-design-20261214-attendance-correction-request.md §1-2)
   // 값 = 오래 열린 채 다음 출근이 들어와 자리(open_user_id)를 비운 시각. clock_out_at 은 NULL 그대로 — 시각은 관리자만 넣는다.
   left_open_at: { type: DataTypes.DATE, allowNull: true },
+  // 근무표와 다름(2026-12-26 · .claude/fable-design-20261226-attendance-mismatch.md §2) — place·time·rest·holiday·leave·flex · NULL = 다름 없음
+  plan_diff: { type: DataTypes.STRING(20), allowNull: true },
+  planned_restaurant_id: { type: DataTypes.INTEGER, allowNull: true }, // plan_diff='place' 일 때 근무표의 근무지(NULL = 집 매장)
+  // 관리자 지각 판정 — not_late·late · NULL = 자동 판정 그대로. «지각인가» 의 답은 언제나 late_minutes > 0
+  late_decided: { type: DataTypes.STRING(10), allowNull: true },
+  late_decided_by: { type: DataTypes.INTEGER, allowNull: true },
+  late_decided_at: { type: DataTypes.DATE, allowNull: true },
 }, {
   tableName: 'attendance_records',
   timestamps: true,

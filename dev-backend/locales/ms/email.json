@@ -334,6 +334,7 @@
         "transport": "Pengangkutan awam",
         "health": "Kesihatan",
         "family": "Keluarga",
+        "schedule_change": "Syif saya berubah",
         "other": "Lain-lain"
       }
     },

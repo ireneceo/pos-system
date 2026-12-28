@@ -4,7 +4,7 @@ import { DataTableContainer, DataTable, DataTableHead, DataTableHeaderCell, Data
 import { Button } from '../../../components/UI/Button';
 import ConfirmModal from '../../../components/ConfirmModal';
 import { formatDateTime } from '../../../utils/dateFormat';
-import { attendanceApi } from '../attendanceApi';
+import { attendanceApi, StoreRef } from '../attendanceApi';
 import { Card, CardTitle, Muted, Row, Badge, ErrorBox, Toggle, Mono, TextInput, InfoBox, Steps, Step, Num, StepBody, StepTitle, StepActions } from '../attendanceStyles';
 import LeaveTypesSection from './LeaveTypesSection';
 import StaffWorkSection from './StaffWorkSection';
@@ -18,6 +18,8 @@ interface Settings {
   pin_override_registers_network: boolean;
   open_session_flag_hours: number;
   late_grace_minutes?: number;
+  roster_diff_minutes?: number;
+  allow_linked_store_clock?: boolean;
 }
 interface NetworkRow { id: number; label: string | null; ip: string; source: 'manual' | 'pin_override' | 'kiosk_auto'; is_active: boolean; last_matched_at: string | null; is_current: boolean; }
 
@@ -31,6 +33,8 @@ const SettingsTab: React.FC<Props> = ({ restaurantId, timeZone }) => {
   const [saved, setSaved] = useState('');
   const [removing, setRemoving] = useState<NetworkRow | null>(null);
   const [grace, setGrace] = useState('');
+  const [diffMin, setDiffMin] = useState('');
+  const [hasLinked, setHasLinked] = useState(false); // 연결 매장(같은 브랜드·오너)이 있을 때만 «연결 매장 직원» 칸을 보인다
 
   const load = useCallback(async () => {
     const [s, n] = await Promise.all([
@@ -40,9 +44,13 @@ const SettingsTab: React.FC<Props> = ({ restaurantId, timeZone }) => {
     if (!s.ok) { setError(s.message || t('errors.load', 'Could not load')); return; }
     setSettings(s.data);
     setGrace(String(s.data.late_grace_minutes ?? 5));
+    setDiffMin(String(s.data.roster_diff_minutes ?? 120));
     if (n.ok) { setNetworks(n.data.networks || []); setCurrent(n.data.current_ip); }
   }, [restaurantId, t]);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    attendanceApi<{ stores: StoreRef[] }>(restaurantId, '/support/stores').then(r => setHasLinked(!!(r.ok && r.data?.stores?.length)));
+  }, [restaurantId]);
 
   // 링크 끝 #store-network 이면 «매장 네트워크 확인» 칸으로 바로 내린다(안내·상황판 링크용) — 처음 한 번
   const networkRef = useRef<HTMLDivElement>(null);
@@ -223,6 +231,15 @@ const SettingsTab: React.FC<Props> = ({ restaurantId, timeZone }) => {
           <input type="checkbox" checked={settings.allow_pos_pin_clock} onChange={e => save({ allow_pos_pin_clock: e.target.checked })} />
           <span>{t('settings.allowPin', 'Staff can clock in on the store tablet with their 4-digit PIN (Time Clock)')}</span>
         </Toggle>
+        {hasLinked && (
+          <Toggle>
+            <input type="checkbox" checked={settings.allow_linked_store_clock !== false} onChange={e => save({ allow_linked_store_clock: e.target.checked })} data-testid="settings-linked-clock" />
+            <span>
+              {t('settings.allowLinked', 'Staff from linked stores can clock in on this tablet')}
+              <Muted as="span" style={{ display: 'block', fontWeight: 400 }}>{t('settings.allowLinkedHelp', 'Same brand or same owner. Their hours stay with their home store.')}</Muted>
+            </span>
+          </Toggle>
+        )}
       </Card>
 
       <Card>
@@ -241,6 +258,21 @@ const SettingsTab: React.FC<Props> = ({ restaurantId, timeZone }) => {
           >{t('actions.save', 'Save')}</Button>
         </Row>
         <Muted style={{ marginTop: 8 }}>{t('settings.graceHelp', 'Clocking in within this many minutes after the shift start counts as on time. After that, lateness is counted from the shift start. Set work hours in the Schedule tab.')}</Muted>
+        <Row style={{ marginTop: 16 }}>
+          <span>{t('settings.diffLead', 'Not late, just different from the roster: clocked in')}</span>
+          <TextInput
+            type="number" min={30} max={600} step={1} style={{ width: 90 }} value={diffMin}
+            onChange={e => setDiffMin(e.target.value)} aria-label={t('settings.diffLabel', 'Minutes that count as different')}
+            data-testid="settings-diff"
+          />
+          <span>{t('settings.diffUnit', 'minutes or more after the shift start')}</span>
+          <Button
+            size="small" variant="primary"
+            disabled={!/^\d+$/.test(diffMin) || Number(diffMin) < 30 || Number(diffMin) > 600 || Number(diffMin) === (settings.roster_diff_minutes ?? 120)}
+            onClick={() => save({ roster_diff_minutes: Number(diffMin) })}
+          >{t('actions.save', 'Save')}</Button>
+        </Row>
+        <Muted style={{ marginTop: 8 }}>{t('settings.diffHelp', 'Usually a swapped shift or a changed plan. The record shows «Differs from roster» and you can still count it as late in Records. 30 to 600 minutes.')}</Muted>
       </Card>
 
       <LeaveTypesSection restaurantId={restaurantId} />

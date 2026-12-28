@@ -42,9 +42,10 @@
     "monthHours": "이번 달 {{hours}}",
     "openIssue": "{{date}} 퇴근 기록 없음 — 관리자에게 알려 주세요",
     "staleLine": "{{date}} 퇴근 안 찍음 ({{time}} 출근)",
-    "staleHelp": "그날 퇴근 시각은 관리자가 넣습니다. 지금 오늘 출근을 찍을 수 있어요.",
+    "staleHelp": "«출퇴근을 안 찍었나요?» 를 눌러 그날 퇴근 시각을 보내거나, 지금 오늘 출근을 찍으세요.",
     "clockInToday": "오늘 출근",
-    "stillOn": "아직 그 근무 중 — 지금 퇴근"
+    "stillOn": "아직 그 근무 중 — 지금 퇴근",
+    "openIssueTap": "{{date}} 퇴근 기록 없음 — 다음에 «출퇴근을 안 찍었나요?» 를 눌러 시각을 보내세요"
   },
   "common": {
     "loading": "불러오는 중…"
@@ -53,14 +54,17 @@
     "addTitle": "기록 추가",
     "invalidTime": "시각을 바르게 넣어 주세요.",
     "original": "원래 기록: {{in}} – {{out}}",
-    "outRequired": "수동 기록은 퇴근 시각이 필요합니다.",
     "reasonPlaceholder": "예: 퇴근을 안 찍음",
     "reasonRequired": "사유를 적어 주세요.",
     "staffRequired": "직원을 고르세요.",
     "timeZoneNote": "시각은 매장 시간대({{tz}}) 기준입니다.",
     "title": "기록 고치기",
     "payrollFinalized": "저장했어요. 이 달 급여는 이미 마감돼서 급여는 바뀌지 않았어요. 급여에 반영하려면 «급여» 에서 그 달을 다시 여세요.",
-    "prefilledEnd": "근무표 끝 시각으로 채웠어요 — 다른 시각에 나갔으면 바꾸세요."
+    "prefilledEnd": "근무표 끝 시각으로 채웠어요 — 다른 시각에 나갔으면 바꾸세요.",
+    "outOptionalHint": "아직 일하는 중이면 퇴근을 비워 두세요 — 직원이 평소처럼 타임클락에서 퇴근을 찍습니다.",
+    "openTooOld": "출근이 너무 오래전이라 퇴근을 비워 둘 수 없어요. 퇴근 시각도 넣어 주세요.",
+    "alreadyIn": "{{name}} 님은 이미 출근한 상태입니다.",
+    "overlap": "그 시간에 이미 기록이 있어요. 그 기록을 고쳐 주세요."
   },
   "errors": {
     "load": "불러오지 못했습니다",
@@ -186,7 +190,10 @@
     "noClockOut": "퇴근 없음",
     "checkHours": "시간 확인",
     "checkHoursTip": "평소보다 김 — 퇴근 시각을 확인하세요",
-    "needsAttention": "확인 필요만"
+    "needsAttention": "확인 필요만",
+    "diffSummary": "다름 {{count}}회",
+    "leftEarly": "일찍 퇴근",
+    "stayedLate": "늦게까지 근무"
   },
   "settings": {
     "addType": "종류 추가",
@@ -246,7 +253,13 @@
     "graceLabel": "봐주는 시간(분)",
     "graceUnit": "분",
     "latenessTitle": "지각",
-    "noRestDays": "없음"
+    "noRestDays": "없음",
+    "allowLinked": "연결된 매장 직원도 이 태블릿에서 출퇴근할 수 있음",
+    "allowLinkedHelp": "같은 브랜드나 같은 오너의 매장입니다. 근무 시간은 소속 매장에 기록됩니다.",
+    "diffLead": "지각이 아니라 «근무표와 다름»으로 보는 기준: 근무 시작보다",
+    "diffLabel": "«근무표와 다름»으로 보는 분",
+    "diffUnit": "분 이상 늦게 출근",
+    "diffHelp": "대개 근무를 바꿨거나 계획이 달라진 경우입니다. 기록에 «근무표와 다름»으로 보이고, 기록 탭에서 지각으로 셀 수도 있습니다. 30–600분."
   },
   "status": {
     "approved": "승인",
@@ -285,7 +298,10 @@
     "setSchedule": "근무표 넣기",
     "shiftLine": "근무 {{hours}}",
     "toldLate": "늦는다고 알림",
-    "pendingFixes": "출퇴근 기록 수정 요청 {{count}}건 대기"
+    "pendingFixes": "출퇴근 기록 수정 요청 {{count}}건 대기",
+    "notCountedTitle": "지각으로 세지 않음",
+    "flexible": "유연 근무",
+    "stayedLate": "예정보다 {{time}} 더 근무"
   },
   "weekday": {
     "fri": "금",
@@ -340,7 +356,10 @@
     "wifiCopy": "직원에게 보낼 안내 복사",
     "wifiCopied": "복사했습니다 — 직원 단톡방에 붙여 넣으세요",
     "wifiMsg": "[출퇴근 찍는 법]\n1) 매장에 도착하면 폰을 매장 와이파이에 연결하세요.\n2) 아래 주소를 열고 본인 계정으로 로그인한 뒤 «출근» 을 누르세요. 퇴근할 때도 매장 와이파이에서 «퇴근» 을 누르세요.\n{{link}}\n3) VPN 이나 아이폰 «비공개 릴레이» 가 켜져 있으면 끄고 누르세요.\n4) «매장 와이파이가 아님» 이 뜨면 와이파이 연결을 다시 확인하고, 그래도 안 되면 관리자에게 PIN 확인을 받으세요.",
-    "step4Fix": "직원은 내 출퇴근에서 기록 수정을 요청할 수 있고, 기록 탭에서 승인합니다."
+    "step4Fix": "직원은 내 출퇴근에서 기록 수정을 요청할 수 있고, 기록 탭에서 승인합니다.",
+    "stepScheduleDiff": "계획은 바뀔 수 있습니다. 다른 매장이나 쉬는 날에 일했거나 근무표와 시간이 크게 다르면 지각이 아니라 «근무표와 다름»으로 표시합니다. 시간이 정해지지 않은 직원은 주간 근무 시간에서 «유연 근무»를 켜세요.",
+    "step4Clock": "출퇴근을 안 찍었을 때: 직원이 매장 태블릿에서 PIN 을 누르고 «출퇴근을 안 찍었나요?» 에서 시각과 이유를 고르면, 기록 탭에서 승인을 기다립니다.",
+    "step4AddOpen": "직접 넣을 수도 있어요: 기록 › 기록 추가. 아직 일하는 중이면 퇴근을 비워 두세요."
   },
   "late": {
     "badgeShort": "지각 {{min}}분",
@@ -363,6 +382,7 @@
       "transport": "대중교통",
       "health": "건강",
       "family": "가족 일",
+      "schedule_change": "근무가 바뀌었어요",
       "other": "기타"
     }
   },
@@ -402,7 +422,9 @@
     "weeklyHours": "주간 근무 시간",
     "weeklyTitle": "{{name}} · 주간 근무 시간",
     "work": "근무",
-    "working": "근무"
+    "working": "근무",
+    "flex": "유연 근무 — 이 직원은 지각으로 표시하지 않음",
+    "flexHelp": "출퇴근 시각은 그대로 기록되고 급여는 바뀌지 않습니다."
   },
   "weekdayLong": {
     "sun": "일요일",
@@ -543,6 +565,65 @@
       "approved": "승인",
       "rejected": "승인 안 됨",
       "cancelled": "철회"
-    }
+    },
+    "fromClock": "타임클락에서 보냄",
+    "workedAt": "{{name}} 에서 근무"
+  },
+  "diff": {
+    "badge": "근무표와 다름",
+    "homeStore": "소속 매장",
+    "tipPlace": "근무표: {{planned}} · 실제 근무: {{actual}}",
+    "tipTime": "근무표 {{start}}–{{end}} · 출근 {{time}}",
+    "tipRest": "쉬는 날에 근무함",
+    "tipHoliday": "매장 휴일에 근무함",
+    "tipLeave": "승인된 휴가 날에 근무함",
+    "markedNotLate": "지각 아님으로 표시함",
+    "nowNote": "오늘 근무표와 달라요 — 관리자가 볼 수 있어요.",
+    "notLate": "지각 아님",
+    "countLate": "지각으로 세기",
+    "undo": "되돌리기",
+    "errOnTime": "근무 시작보다 늦은 출근이 아닙니다."
+  },
+  "clockFix": {
+    "open": "출퇴근을 안 찍었나요?",
+    "title": "무슨 일인가요?",
+    "optIn": "오늘 더 일찍 시작했어요",
+    "optOut": "먼저 나갔는데 퇴근을 안 찍었어요",
+    "optInTime": "출근 시각이 틀려요",
+    "optPrevOut": "{{date}} 퇴근 없음 — 나간 시각 보내기",
+    "optMissed": "근무 하루가 통째로 빠졌어요",
+    "askStart": "몇 시에 시작했나요?",
+    "askEnd": "몇 시에 나갔나요?",
+    "whichDay": "어느 날인가요?",
+    "start": "시작",
+    "end": "끝",
+    "hour": "시",
+    "minute": "분",
+    "today": "오늘",
+    "yesterday": "어제",
+    "future": "아직 오지 않은 시각입니다.",
+    "why": "이유가 뭔가요?",
+    "reasons": {
+      "forgot": "찍는 걸 잊음",
+      "device": "태블릿·인터넷 문제",
+      "away": "태블릿과 떨어진 곳에서 일함",
+      "other": "기타"
+    },
+    "reviewNote": "관리자가 승인해야 기록이 바뀝니다.",
+    "sendIn": "출근하고 관리자에게 보내기",
+    "sendOut": "퇴근하고 관리자에게 보내기",
+    "send": "관리자에게 보내기",
+    "back": "뒤로",
+    "doneIn": "{{name}} 님 {{now}} 출근. 시작 시각을 {{time}} 로 바꿔 달라고 관리자에게 보냈습니다.",
+    "doneOut": "{{name}} 님 {{now}} 퇴근. 퇴근 시각을 {{time}} 로 바꿔 달라고 관리자에게 보냈습니다.",
+    "pinAgain": "오늘 출근은 PIN 을 다시 눌러 찍으세요.",
+    "sent": "관리자에게 보냈습니다.",
+    "sentDone": "관리자에게 보냈습니다. 승인하면 기록이 바뀝니다.",
+    "pendingLine": "관리자 승인을 기다리는 요청 {{n}}건",
+    "rejectedLine": "{{date}} 수정 요청이 승인되지 않았습니다: {{note}}",
+    "errTime": "시각을 확인하고 다시 해 주세요.",
+    "errOld": "너무 오래전입니다 — 관리자에게 말해 주세요.",
+    "errOverlap": "그 시간에 이미 기록이 있습니다.",
+    "errAsked": "이미 보낸 요청이 있습니다 — 관리자가 확인합니다."
   }
 }

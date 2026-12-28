@@ -41,6 +41,8 @@ const StaffWorkProfile = sequelize.define('StaffWorkProfile', {
     },
     set(v) { this.setDataValue('shift_places', v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length ? JSON.stringify(v) : null); },
   },
+  // 유연 근무(2026-12-26 · .claude/fable-design-20261226-attendance-mismatch.md §2) — 지각 판정만 끔(급여 계산 그대로)
+  flex_hours: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
   joined_at: { type: DataTypes.DATEONLY, allowNull: true, get() { const v = this.getDataValue('joined_at'); return v instanceof Date ? v.toISOString().slice(0, 10) : v; } },
 }, {
   tableName: 'staff_work_profiles',

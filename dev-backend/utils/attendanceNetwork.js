@@ -56,6 +56,9 @@ const DEFAULT_SETTINGS = Object.freeze({
   open_session_flag_hours: 16,
   pin_override_registers_network: true,
   late_grace_minutes: 5, // 근무표 연동(2026-11-28 · D1) — 시작+이 분 안이면 제시간
+  // 근무표와 다름(2026-12-26 · fable-design-20261226-attendance-mismatch §2)
+  roster_diff_minutes: 120, // 시작보다 이 분 이상 늦으면 지각이 아니라 «근무표와 다름»
+  allow_linked_store_clock: true, // 이 매장 태블릿이 연결 매장(같은 브랜드·오너) 직원 PIN 을 받는다
   // 근무표 보드(2026-11-29 · fable-design-20261129-roster-board §2-1) — 검사·정리는 utils/rosterRules
   shift_presets: [],
   meal_breaks: [],

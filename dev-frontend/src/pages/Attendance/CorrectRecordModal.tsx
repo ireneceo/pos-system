@@ -8,7 +8,7 @@ import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Modal } from '../../components/UI/Modal';
 import { Button } from '../../components/UI/Button';
-import { attendanceApi, AttendanceRecord, CorrectionRequestRow, StaffProfile, toLocalInput, fromLocalInput } from './attendanceApi';
+import { attendanceApi, AttendanceRecord, CorrectionRequestRow, StaffProfile, toLocalInput, fromLocalInput, fixReasonText } from './attendanceApi';
 import { Field, TextInput, TextArea, Select, ErrorBox, InfoBox, Muted } from './attendanceStyles';
 import { formatDateTime, formatTime } from '../../utils/dateFormat';
 
@@ -73,12 +73,20 @@ const CorrectRecordModal: React.FC<Props> = ({ restaurantId, timeZone, record, s
     const inIso = fromLocalInput(inAt, timeZone);
     const outIso = outAt ? fromLocalInput(outAt, timeZone) : null;
     if (!inIso || (outAt && !outIso)) { setError(t('correct.invalidTime', 'Please enter valid times.')); return; }
-    if (adding && !outIso) { setError(t('correct.outRequired', 'Clock-out time is required for a manual record.')); return; }
     if (adding && !userId) { setError(t('correct.staffRequired', 'Choose a staff member.')); return; }
+    setBusy(true);
     const r = adding
       ? await attendanceApi(restaurantId, '/records', { method: 'POST', body: { user_id: Number(userId), clock_in_at: inIso, clock_out_at: outIso, reason } })
       : await attendanceApi(restaurantId, `/records/${record!.id}`, { method: 'PATCH', body: { clock_in_at: inIso, clock_out_at: outIso, reason } });
-    if (!r.ok) { setError(r.message || t('errors.save', 'Could not save')); return; }
+    setBusy(false);
+    if (!r.ok) {
+      const who = staff.find(s => String(s.user_id) === userId)?.name || record?.user_name || '';
+      setError(r.code === 'OPEN_TOO_OLD' ? t('correct.openTooOld', 'That clock-in is too long ago to leave open. Enter the clock-out time too.')
+        : r.code === 'ALREADY_CLOCKED_IN' ? t('correct.alreadyIn', '{{name}} is already clocked in.', { name: who })
+          : r.code === 'OVERLAP' ? t('correct.overlap', 'There is already a record at that time. Correct that record instead.')
+            : (r.message || t('errors.save', 'Could not save')));
+      return;
+    }
     if ((r.data as { payroll_finalized?: boolean } | null)?.payroll_finalized) { setFinalizedNote(true); return; }
     onSaved();
   };
@@ -100,7 +108,7 @@ const CorrectRecordModal: React.FC<Props> = ({ restaurantId, timeZone, record, s
       ) : (
         <>
           <Button variant="cancel" onClick={onClose}>{t('actions.cancel', 'Cancel')}</Button>
-          <Button variant="primary" onClick={save}>{t('actions.save', 'Save')}</Button>
+          <Button variant="primary" onClick={save} disabled={busy} data-testid="record-save">{t('actions.save', 'Save')}</Button>
         </>
       )}
     >
@@ -118,7 +126,8 @@ const CorrectRecordModal: React.FC<Props> = ({ restaurantId, timeZone, record, s
               in: formatDateTime(request!.requested_clock_in_at, timeZone),
               out: request!.requested_clock_out_at ? formatTime(request!.requested_clock_out_at, timeZone) : '—',
             })}</strong></div>
-            <div>“{request!.reason}”</div>
+            <div>“{fixReasonText(t, request!)}”</div>
+            {request!.source === 'tablet' && <div>{t('fix.fromClock', 'Sent from the Time Clock')}{request!.work_restaurant_name ? ` · ${t('fix.workedAt', 'Worked at {{name}}', { name: request!.work_restaurant_name })}` : ''}</div>}
             <div>{request!.record_id
               ? (() => {
                 const curIn = request!.current_clock_in_at ?? request!.record_clock_in_at;
@@ -134,7 +143,7 @@ const CorrectRecordModal: React.FC<Props> = ({ restaurantId, timeZone, record, s
         {reviewing ? null : adding ? (
           <Field>
             {t('fields.staff', 'Staff')}
-            <Select value={userId} onChange={e => setUserId(e.target.value)}>
+            <Select value={userId} onChange={e => setUserId(e.target.value)} data-testid="record-staff">
               <option value="">{t('fields.choose', 'Choose…')}</option>
               {staff.map(s => <option key={s.user_id} value={s.user_id}>{s.name}</option>)}
             </Select>
@@ -144,12 +153,13 @@ const CorrectRecordModal: React.FC<Props> = ({ restaurantId, timeZone, record, s
         )}
         <Field>
           {t('fields.clockIn', 'Clock in')}
-          <TextInput type="datetime-local" value={inAt} onChange={e => setInAt(e.target.value)} />
+          <TextInput type="datetime-local" value={inAt} onChange={e => setInAt(e.target.value)} data-testid="record-in" />
         </Field>
         <Field>
           {t('fields.clockOut', 'Clock out')}
-          <TextInput type="datetime-local" value={outAt} onChange={e => setOutAt(e.target.value)} />
+          <TextInput type="datetime-local" value={outAt} onChange={e => setOutAt(e.target.value)} data-testid="record-out" />
         </Field>
+        {adding && <Muted>{t('correct.outOptionalHint', 'Still working? Leave clock-out empty — they clock out on the Time Clock as usual.')}</Muted>}
         {prefillEnd && <Muted>{t('correct.prefilledEnd', 'Filled with the scheduled end — change it if they left at a different time.')}</Muted>}
         {!adding && !reviewing && record!.original_clock_in_at && (
           <Muted>
@@ -161,7 +171,7 @@ const CorrectRecordModal: React.FC<Props> = ({ restaurantId, timeZone, record, s
         )}
         <Field>
           {reviewing ? t('fix.noteLabel', 'Note to staff (optional)') : t('fields.reason', 'Reason')}
-          <TextArea value={reason} onChange={e => setReason(e.target.value)} placeholder={reviewing ? '' : t('correct.reasonPlaceholder', 'e.g. forgot to clock out')} maxLength={500} />
+          <TextArea value={reason} onChange={e => setReason(e.target.value)} placeholder={reviewing ? '' : t('correct.reasonPlaceholder', 'e.g. forgot to clock out')} maxLength={500} data-testid="record-reason" />
         </Field>
         <Muted>{t('correct.timeZoneNote', 'Times are in the store time zone ({{tz}}).', { tz: timeZone })}</Muted>
       </div>

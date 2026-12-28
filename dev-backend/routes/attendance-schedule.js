@@ -103,7 +103,7 @@ router.get('/schedule', ...admin, async (req, res) => {
         const x = ctx.byUser.get(u.id);
         return {
           user_id: u.id, name: u.full_name || u.username, role: u.role,
-          rest_days: x.rest_days, shift_times: x.shift_times, shift_places: x.shift_places || {},
+          rest_days: x.rest_days, shift_times: x.shift_times, shift_places: x.shift_places || {}, flex_hours: !!x.flex,
           days: dates.map(d => dayView(d, x.days.get(d), names, presets)),
           week: W.weekTotals(dates.map(d => x.days.get(d)), breaks),
         };
@@ -117,6 +117,8 @@ router.put('/schedule/weekly/:userId', ...admin, async (req, res) => {
   try {
     const target = await findStoreStaff(rid(req), { id: Number(req.params.userId) || 0 });
     if (!target || !isActiveUser(target)) return fail(res, 404, 'NOT_FOUND', 'Staff not found in this store');
+    const flex = req.body?.flex_hours; // 유연 근무(2026-12-26) — 안 보내면 지금 값 그대로
+    if (flex !== undefined && typeof flex !== 'boolean') return fail(res, 400, 'VALIDATION_ERROR', 'flex_hours must be true/false');
     const w = W.buildWeekly(req.body?.days);
     if (w.error) return fail(res, 400, w.error, SEG_ERRORS[w.error] || w.error);
     // 그 매장 근무 이름에 없는 shift id 는 조용히 뗀다(보드 §2-2)
@@ -129,8 +131,8 @@ router.put('/schedule/weekly/:userId', ...admin, async (req, res) => {
       if (!(await isSupportStore(rid(req), pid))) return fail(res, 400, 'NOT_SUPPORT_STORE', 'That store is not linked to this store (same brand or owner)');
       places[k] = Number(pid);
     }
-    const data = await saveWeekly(rid(req), target.id, { rest_days: w.rest_days, shift_times: w.shift_times, shift_places: places });
-    return res.json({ success: true, data: { user_id: target.id, rest_days: data.rest_days, shift_times: data.shift_times, shift_places: data.shift_places } });
+    const data = await saveWeekly(rid(req), target.id, { rest_days: w.rest_days, shift_times: w.shift_times, shift_places: places, flex_hours: flex });
+    return res.json({ success: true, data: { user_id: target.id, rest_days: data.rest_days, shift_times: data.shift_times, shift_places: data.shift_places, flex_hours: data.flex_hours } });
   } catch (e) { return serverError(res, e, 'schedule weekly'); }
 });
 

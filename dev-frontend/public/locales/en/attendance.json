@@ -42,9 +42,10 @@
     "monthHours": "this month {{hours}}",
     "openIssue": "no clock-out on {{date}} — tell your manager",
     "staleLine": "No clock-out on {{date}} (in at {{time}})",
-    "staleHelp": "Your manager will set that clock-out time. You can clock in for today now.",
+    "staleHelp": "Tap “Forgot to clock?” to send your leaving time, or clock in for today now.",
     "clockInToday": "Clock in for today",
-    "stillOn": "Still on that shift — clock out now"
+    "stillOn": "Still on that shift — clock out now",
+    "openIssueTap": "no clock-out on {{date}} — tap “Forgot to clock?” next time to send the time"
   },
   "common": {
     "loading": "Loading…"
@@ -53,14 +54,17 @@
     "addTitle": "Add a record",
     "invalidTime": "Please enter valid times.",
     "original": "Originally: {{in}} – {{out}}",
-    "outRequired": "Clock-out time is required for a manual record.",
     "reasonPlaceholder": "e.g. forgot to clock out",
     "reasonRequired": "Please write a reason.",
     "staffRequired": "Choose a staff member.",
     "timeZoneNote": "Times are in the store time zone ({{tz}}).",
     "title": "Correct record",
     "payrollFinalized": "Saved. Payroll for this month is already finalized, so pay did not change. To change pay, reopen the month in Payroll.",
-    "prefilledEnd": "Filled with the scheduled end — change it if they left at a different time."
+    "prefilledEnd": "Filled with the scheduled end — change it if they left at a different time.",
+    "outOptionalHint": "Still working? Leave clock-out empty — they clock out on the Time Clock as usual.",
+    "openTooOld": "That clock-in is too long ago to leave open. Enter the clock-out time too.",
+    "alreadyIn": "{{name}} is already clocked in.",
+    "overlap": "There is already a record at that time. Correct that record instead."
   },
   "errors": {
     "load": "Could not load",
@@ -186,7 +190,10 @@
     "noClockOut": "No clock-out",
     "checkHours": "Check hours",
     "checkHoursTip": "Unusually long — check the clock-out time",
-    "needsAttention": "Needs attention"
+    "needsAttention": "Needs attention",
+    "diffSummary": "Differs {{count}}×",
+    "leftEarly": "Left early",
+    "stayedLate": "Stayed late"
   },
   "settings": {
     "addType": "Add type",
@@ -246,7 +253,13 @@
     "graceLabel": "Minutes allowed",
     "graceUnit": "minutes",
     "latenessTitle": "Lateness",
-    "noRestDays": "None"
+    "noRestDays": "None",
+    "allowLinked": "Staff from linked stores can clock in on this tablet",
+    "allowLinkedHelp": "Same brand or same owner. Their hours stay with their home store.",
+    "diffLead": "Not late, just different from the roster: clocked in",
+    "diffLabel": "Minutes that count as different",
+    "diffUnit": "minutes or more after the shift start",
+    "diffHelp": "Usually a swapped shift or a changed plan. The record shows «Differs from roster» and you can still count it as late in Records. 30 to 600 minutes."
   },
   "status": {
     "approved": "Approved",
@@ -285,7 +298,10 @@
     "setSchedule": "Set work schedule",
     "shiftLine": "Shift {{hours}}",
     "toldLate": "Said they will be late",
-    "pendingFixes": "{{count}} clock fix request(s) waiting"
+    "pendingFixes": "{{count}} clock fix request(s) waiting",
+    "notCountedTitle": "Not counted as late",
+    "flexible": "Flexible hours",
+    "stayedLate": "Stayed {{time}} past roster end"
   },
   "weekday": {
     "fri": "Fri",
@@ -340,7 +356,10 @@
     "wifiCopy": "Copy message for staff",
     "wifiCopied": "Copied — paste it into your staff group chat",
     "wifiMsg": "[How to clock in]\n1) When you arrive, connect your phone to the store Wi-Fi.\n2) Open the link below, log in with your own account and tap «Clock in». When you leave, tap «Clock out» on the store Wi-Fi too.\n{{link}}\n3) If a VPN or iPhone «Private Relay» is on, turn it off first.\n4) If you see «Not on the store Wi-Fi», check the Wi-Fi connection again. If it still fails, ask a manager to confirm with their PIN.",
-    "step4Fix": "Staff can ask to fix a record from My Attendance — you approve it in Records."
+    "step4Fix": "Staff can ask to fix a record from My Attendance — you approve it in Records.",
+    "stepScheduleDiff": "Plans change: if someone works at another store, on a day off, or hours away from the roster, the record says «Differs from roster» instead of late. For people without fixed hours, tick «Flexible hours» in their weekly hours.",
+    "step4Clock": "Forgot to clock? On the store tablet staff type their PIN, tap «Forgot to clock?», pick the time and a reason — it waits in Records for your approval.",
+    "step4AddOpen": "You can also add it yourself: Records › Add record. Leave clock-out empty if they are still working."
   },
   "late": {
     "badgeShort": "Late {{min}}m",
@@ -363,6 +382,7 @@
       "transport": "Public transport",
       "health": "Health",
       "family": "Family",
+      "schedule_change": "My shift changed",
       "other": "Other"
     }
   },
@@ -402,7 +422,9 @@
     "weeklyHours": "Weekly hours",
     "weeklyTitle": "{{name}} · Weekly hours",
     "work": "Work",
-    "working": "Working"
+    "working": "Working",
+    "flex": "Flexible hours — don't mark this person late",
+    "flexHelp": "Clock-in times are still recorded. Pay is unchanged."
   },
   "weekdayLong": {
     "sun": "Sunday",
@@ -543,6 +565,65 @@
       "approved": "Approved",
       "rejected": "Not approved",
       "cancelled": "Withdrawn"
-    }
+    },
+    "fromClock": "Sent from the Time Clock",
+    "workedAt": "Worked at {{name}}"
+  },
+  "diff": {
+    "badge": "Differs from roster",
+    "homeStore": "home store",
+    "tipPlace": "Roster: {{planned}} · worked at {{actual}}",
+    "tipTime": "Roster {{start}}–{{end}} · clocked in {{time}}",
+    "tipRest": "Worked on a day off",
+    "tipHoliday": "Worked on a store holiday",
+    "tipLeave": "Worked on an approved leave day",
+    "markedNotLate": "Marked not late",
+    "nowNote": "Different from today's roster — your manager will see this.",
+    "notLate": "Not late",
+    "countLate": "Count as late",
+    "undo": "Undo",
+    "errOnTime": "This clock-in is not after the roster start."
+  },
+  "clockFix": {
+    "open": "Forgot to clock?",
+    "title": "What happened?",
+    "optIn": "I started earlier today",
+    "optOut": "I left earlier and forgot to clock out",
+    "optInTime": "My clock-in time is wrong",
+    "optPrevOut": "No clock-out on {{date}} — I left at…",
+    "optMissed": "I missed a whole shift",
+    "askStart": "What time did you start?",
+    "askEnd": "What time did you leave?",
+    "whichDay": "Which day?",
+    "start": "Start",
+    "end": "End",
+    "hour": "Hour",
+    "minute": "Min",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "future": "That time has not come yet.",
+    "why": "Why?",
+    "reasons": {
+      "forgot": "Forgot to clock",
+      "device": "Tablet or network problem",
+      "away": "Was working away from the tablet",
+      "other": "Other"
+    },
+    "reviewNote": "Your manager approves it before the record changes.",
+    "sendIn": "Clock in & send to manager",
+    "sendOut": "Clock out & send to manager",
+    "send": "Send to manager",
+    "back": "Back",
+    "doneIn": "{{name}} clocked in at {{now}}. Asked your manager to change the start to {{time}}.",
+    "doneOut": "{{name}} clocked out at {{now}}. Asked your manager to change it to {{time}}.",
+    "pinAgain": "Enter your PIN again to clock in for today.",
+    "sent": "Sent to your manager.",
+    "sentDone": "Sent to your manager. Your record changes after they approve.",
+    "pendingLine": "Fix requests waiting for your manager: {{n}}",
+    "rejectedLine": "Your fix for {{date}} was not approved: {{note}}",
+    "errTime": "Check the time and try again.",
+    "errOld": "Too long ago — talk to your manager.",
+    "errOverlap": "You already have a record at that time.",
+    "errAsked": "You already sent a request for this — your manager will review it."
   }
 }

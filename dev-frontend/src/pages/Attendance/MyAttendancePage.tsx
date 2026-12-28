@@ -15,7 +15,7 @@ import { Button } from '../../components/UI/Button';
 import { formatTime, formatDateTime } from '../../utils/dateFormat';
 import { attendanceApi, AttendanceRecord, CorrectionRequestRow, LeaveBalance, LeaveRequestRow, formatMinutes, formatPeriod, todayIn, ShiftInfo, LateNotice, ScheduleDay, StoreRef, MealBreak, formatSegments, dayText, dayLabel, lateNowMinutes, clockInBlockedByReason } from './attendanceApi';
 import LateNoticeModal from './LateNoticeModal';
-import LateReasonPicker, { LateBadge } from './LateReasonPicker';
+import LateReasonPicker, { DiffBadge, DiffNowNote, LateBadge } from './LateReasonPicker';
 import { Card, CardTitle, Muted, Row, Spacer, Badge, Dot, ErrorBox, InfoBox, TextInput, PersonGrid, PersonCard, PersonName } from './attendanceStyles';
 import LeaveRequestModal from './LeaveRequestModal';
 import MyPaySection from './payroll/MyPaySection';
@@ -206,6 +206,7 @@ const MyAttendancePage: React.FC = () => {
                   />
                 </Row>
               )}
+              {(!open || staleOpen) && <DiffNowNote kind={shift?.diff_now} />}
               {lateNow > 0 && (
                 <div style={{ maxWidth: 560, margin: '16px auto 0', textAlign: 'left' }} data-testid="my-late-reason">
                   <div style={{ fontWeight: 600, color: '#B45309', marginBottom: 8 }}>
@@ -355,7 +356,7 @@ const MyAttendancePage: React.FC = () => {
                   {month.records.map(r => (
                     <DataTableRow key={r.id}>
                       <DataTableCell>
-                        {r.work_date} <LateBadge r={r} /> {r.corrected && <Badge tone="purple" title={r.correction_reason || ''}>{t('records.corrected', 'Corrected')}</Badge>}
+                        {r.work_date} <LateBadge r={r} /> <DiffBadge r={r} timeZone={tz} /> {r.corrected && <Badge tone="purple" title={r.correction_reason || ''}>{t('records.corrected', 'Corrected')}</Badge>}
                         {r.corrected && r.original_clock_in_at && (
                           <div style={{ fontSize: 12, color: '#6B7280', marginTop: 2 }}>
                             {t('fix.wasLine', 'Was {{in}} – {{out}}', { in: formatTime(r.original_clock_in_at, tz), out: r.original_clock_out_at ? formatTime(r.original_clock_out_at, tz) : '—' })}

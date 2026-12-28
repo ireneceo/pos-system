@@ -19244,6 +19244,7 @@ function defineAttendanceTests() {
   // ── 근무지원 (2026-11-29 · .claude/fable-design-20261129-attendance-support.md §6-13) ──
   //   같은 오너 데모 쌍 2↔3 · 연결 없는 38. 시험 계정은 [확인용] 대신 영어 이름(화면에 보임) · is_test · 관리자는 @example.com.
   //   이 시험이 만든 이 날만 바꾸기·기록만 지운다(남겨 둔 «Support demo» 줄은 손대지 않는다 — 날짜·note 로 가림).
+  const linkedClock = (m3, on) => request('PUT', '/restaurants/3/attendance/settings', { allow_linked_store_clock: on }, auth(m3));
   test('security', '근무지원 — 연결 없는 매장 배정 400 · 배정 없는 PIN 다른 매장 태블릿 400 · 지원 받은 매장 기록 고치기 404 · 연결 없는 매장 0줄', async () => {
     const { User } = require('../models');
     const { sequelize } = require('../config/database');
@@ -19268,7 +19269,9 @@ function defineAttendanceTests() {
     try {
       const bad = await request('PUT', `/restaurants/38/attendance/schedule/overrides`, { user_id: a38, date: D, segments: [{ start: '10:00', end: '18:00' }], work_restaurant_id: 39, note: 'hc-support' }, auth(m38));
       await request('PUT', `/restaurants/2/attendance/schedule/overrides`, { user_id: sc, date: D, segments: [{ start: '09:00', end: '17:00' }], note: 'hc-support' }, auth(m2));
+      await linkedClock(m3, false); // 2026-12-26 부터 연결 매장 PIN 은 기본으로 받음 — 끈 매장에서 «배정된 사람만» 을 본다
       const pin = await request('POST', `/restaurants/3/attendance/clock`, { action: 'in', method: 'pos_pin', pin_code: '7203' }, auth(m3));
+      await linkedClock(m3, true);
       // 지원 받은 기록 1줄(집 매장 2 · 근무지 3)을 직접 만들어 매장 3 이 고치지 못하는지
       const [ins] = await sequelize.query("INSERT INTO attendance_records (restaurant_id,user_id,work_date,clock_in_at,clock_out_at,clock_in_method,clock_out_method,status,work_restaurant_id,note,created_at,updated_at) VALUES (2,:u,:d,DATE_SUB(NOW(),INTERVAL 2 HOUR),DATE_SUB(NOW(),INTERVAL 1 HOUR),'admin','admin','closed',3,'hc-support',NOW(),NOW())", { replacements: { u: sa, d: D } });
       const recId = ins;
@@ -19309,7 +19312,9 @@ function defineAttendanceTests() {
       const day = (place) => ({ segments: [{ start: '08:00', end: '23:30' }], place });
       // ① 다른 요일에만 근무지 3 → 오늘 매장 3 태블릿 PIN 거부
       const w1 = await request('PUT', `/restaurants/2/attendance/schedule/weekly/${sc}`, { days: { [far]: day(3) } }, auth(m2));
+      await linkedClock(m3, false); // 2026-12-26 부터 연결 매장 PIN 은 기본으로 받음 — 끈 매장에서 «배정된 사람만» 을 본다
       const pinNo = await request('POST', `/restaurants/3/attendance/clock`, { action: 'in', method: 'pos_pin', pin_code: '7203' }, auth(m3));
+      await linkedClock(m3, true);
       // ② 연결 없는 매장(38)을 주간 근무지로 → 400
       const bad = await request('PUT', `/restaurants/2/attendance/schedule/weekly/${sc}`, { days: { [wd]: day(38) } }, auth(m2));
       // ③ 오늘 요일 근무지 3 → 매장 3 근무표·Today 에 보이고 PIN 통함
@@ -19330,6 +19335,134 @@ function defineAttendanceTests() {
         && pinYes.status >= 200 && pinYes.status < 300
         && Number(rec?.restaurant_id) === 2 && Number(rec?.work_restaurant_id) === 3;
     } finally { await restore(); }
+  });
+
+  // ── 근무표와 다름 (2026-12-26 · .claude/fable-design-20261226-attendance-mismatch.md §8-2) ──
+  //   연결 매장은 같은 오너 데모 쌍 2↔3(38·39 는 서로 연결 안 됨) · 연결 없는 38. 자기 시험 직원만 쓰고 끝에 기록·근무표를 지우고 매장 설정은 원본으로.
+  //   지각 분은 «어제» 날짜의 관리자 수동 기록으로 잰다 — 도는 시각에 상관없이 같은 답.
+  const diffStage = async () => {
+    const { User } = require('../models');
+    const { sequelize } = require('../config/database');
+    const mk = async (username, full_name, role, rid, pin) => (await User.findOrCreate({ where: { username }, defaults: {
+      username, full_name, role, restaurant_id: rid, pin_code: pin, permissions: role === 'Staff' ? ['access_pos'] : [], is_active: true, is_test: true,
+      email_verified: false, email: role === 'Restaurant Admin' ? `${username.replace(/[^a-z0-9]/gi, '-')}@example.com` : null,
+      password: 'Hc' + require('crypto').randomBytes(8).toString('hex') + '9A',
+    } }))[0].id;
+    const { m: m38 } = await ensure();
+    const p = await mk('r2:chk-diff-p', 'Roster Diff Test Priya', 'Staff', 2, '7381');
+    const q = await mk('r2:chk-diff-q', 'Roster Diff Test Qing', 'Staff', 2, '7382');
+    const x = await mk('r38:chk-diff-x', 'Roster Diff Test Xavier', 'Staff', 38, '7391');
+    const m2 = await mk('r2:chk-sup-m', 'Support Test Manager Two', 'Restaurant Admin', 2, '7200');
+    const m3 = await mk('r3:chk-sup-m', 'Support Test Manager Three', 'Restaurant Admin', 3, '7300');
+    const u = [p, q, x];
+    const [stores] = await sequelize.query('SELECT id, operation_settings FROM restaurants WHERE id IN (2, 3)');
+    const wipe = async () => {
+      await sequelize.query('DELETE FROM attendance_late_notices WHERE user_id IN (:u)', { replacements: { u } });
+      await sequelize.query('DELETE FROM attendance_records WHERE user_id IN (:u)', { replacements: { u } });
+      await sequelize.query('DELETE FROM staff_shift_overrides WHERE user_id IN (:u)', { replacements: { u } });
+      await sequelize.query('DELETE FROM staff_work_profiles WHERE user_id IN (:u)', { replacements: { u } });
+    };
+    await wipe();
+    const st = await request('GET', '/restaurants/2/attendance/settings', null, auth(m2));
+    const tz = st.body?.data?.time_zone || 'Asia/Kuala_Lumpur';
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: tz });
+    const [hol] = await sequelize.query('SELECT date FROM store_holidays WHERE restaurant_id = 2');
+    const off = new Set(hol.map(h => String(h.date).slice(0, 10)));
+    let yday = require('../utils/workSchedule').addDays(today, -1);
+    while (off.has(yday)) yday = require('../utils/workSchedule').addDays(yday, -1); // 매장 휴일이면 판정이 holiday 가 되므로 건너뜀
+    const iso = (hhmm) => require('../utils/workSchedule').segmentInstants(yday, { start: hhmm, end: '23:59' }, tz).start_at.toISOString();
+    const all = (seg) => Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map(i => [i, { segments: [seg] }]));
+    // 어제 10:00–18:00 근무에 관리자가 넣는 기록 → 응답 줄
+    const add = (user_id, inAt, outAt, extra = {}) => request('POST', '/restaurants/2/attendance/records', { user_id, clock_in_at: iso(inAt), clock_out_at: iso(outAt), reason: 'hc-diff', ...extra }, auth(m2));
+    const done = async () => {
+      await wipe();
+      for (const s of stores) await sequelize.query('UPDATE restaurants SET operation_settings = :v WHERE id = :r', { replacements: { v: s.operation_settings, r: s.id } });
+    };
+    return { sequelize, p, q, x, m2, m3, m38, today, yday, iso, all, add, done };
+  };
+
+  test('security', '근무표와 다름 — 연결 매장 직원은 배정 없이 태블릿 출근(기록은 집 매장·근무지·place·지각 null) · 매장이 끄면 400 · 연결 없는 매장 직원 400', async () => {
+    const s = await diffStage();
+    try {
+      await request('PUT', `/restaurants/2/attendance/schedule/weekly/${s.p}`, { days: s.all({ start: '08:00', end: '23:30' }) }, auth(s.m2));
+      const clock = (pin, action = 'in') => request('POST', '/restaurants/3/attendance/clock', { action, method: 'pos_pin', pin_code: pin }, auth(s.m3));
+      await request('PUT', '/restaurants/3/attendance/settings', { allow_linked_store_clock: false }, auth(s.m3));
+      const off = await clock('7381');
+      await request('PUT', '/restaurants/3/attendance/settings', { allow_linked_store_clock: true }, auth(s.m3));
+      const stranger = await clock('7391');
+      const look = await request('POST', '/restaurants/3/attendance/pin-lookup', { pin_code: '7381' }, auth(s.m3));
+      const inn = await clock('7381');
+      const [[rec]] = await s.sequelize.query('SELECT restaurant_id, work_restaurant_id, plan_diff, planned_restaurant_id, late_minutes, scheduled_start_at FROM attendance_records WHERE user_id = :u', { replacements: { u: s.p } });
+      const live3 = await request('GET', '/restaurants/3/attendance/live', null, auth(s.m3));
+      const live2 = await request('GET', '/restaurants/2/attendance/live', null, auth(s.m2));
+      const away = (live2.body?.data?.expected || []).find(e => e.user_id === s.p);
+      const out = await clock('7381', 'out');
+      return off.status === 400 && off.body?.code === 'INVALID_PIN'
+        && stranger.status === 400 && stranger.body?.code === 'INVALID_PIN'
+        && look.status === 200 && look.body?.data?.shift?.diff_now === 'place' && look.body.data.shift.late_now_minutes === null
+        && inn.status === 201 && inn.body?.data?.diff?.kind === 'place' && inn.body.data.late === null
+        && Number(rec?.restaurant_id) === 2 && Number(rec?.work_restaurant_id) === 3 && rec.plan_diff === 'place' && rec.planned_restaurant_id === null
+        && rec.late_minutes === null && rec.scheduled_start_at === null
+        && (live3.body?.data?.support_in || []).some(e => e.user_id === s.p) && away?.has_place_diff === true
+        && out.status === 200;
+    } finally { await s.done(); }
+  });
+
+  test('pos', '근무표와 다름 — +130분은 지각 아닌 time · 거르기·월 요약 횟수 · 지각 판정 not_late→auto→late · 고치면 다시 판정 · 유연 근무는 지각 null', async () => {
+    const s = await diffStage();
+    try {
+      const A2 = '/restaurants/2/attendance';
+      const wk = { days: s.all({ start: '10:00', end: '18:00' }) };
+      await request('PUT', `${A2}/schedule/weekly/${s.p}`, wk, auth(s.m2));
+      const fx = await request('PUT', `${A2}/schedule/weekly/${s.q}`, { ...wk, flex_hours: true }, auth(s.m2));
+      const keep = await request('PUT', `${A2}/schedule/weekly/${s.q}`, wk, auth(s.m2)); // 안 보내면 그대로
+      const badFlex = await request('PUT', `${A2}/schedule/weekly/${s.q}`, { ...wk, flex_hours: 'yes' }, auth(s.m2));
+      const big = (await s.add(s.p, '12:10', '18:40')).body?.data;
+      const list = (qs) => request('GET', `${A2}/records?user_id=${s.p}&from=${s.yday}&to=${s.yday}${qs}`, null, auth(s.m2)).then(r => (r.body?.data?.records || []).map(r2 => r2.id));
+      const bigOk = big?.plan_diff === 'time' && big.late_minutes === null && !!big.scheduled_start_at && big.stayed_late_minutes === 40 && big.left_early_minutes === 0;
+      const filterOk = !(await list('&late=1')).includes(big?.id) && (await list('&diff=1')).includes(big?.id);
+      const sum = (await request('GET', `${A2}/summary?month=${s.yday.slice(0, 7)}`, null, auth(s.m2))).body?.data?.staff?.find(e => e.user_id === s.p);
+      const decide = (id, decision) => request('POST', `${A2}/records/${id}/late-decision`, { decision }, auth(s.m2));
+      const late130 = await decide(big.id, 'late');
+      const undo130 = await decide(big.id, 'auto');
+      // 출근 시각을 10:10 으로 고치면 «다름» 이 사라지고 지각 10분
+      const fixed = (await request('PATCH', `${A2}/records/${big.id}`, { clock_in_at: s.iso('10:10'), clock_out_at: s.iso('17:00'), reason: 'hc-diff' }, auth(s.m2))).body?.data;
+      await s.sequelize.query('DELETE FROM attendance_records WHERE user_id = :u', { replacements: { u: s.p } });
+      const small = (await s.add(s.p, '10:20', '18:00')).body?.data;
+      const notLate = await decide(small.id, 'not_late');
+      const back = await decide(small.id, 'auto');
+      const flex = (await s.add(s.q, '10:40', '18:00')).body?.data;
+      const live = (await request('GET', `${A2}/live`, null, auth(s.m2))).body?.data?.expected?.find(e => e.user_id === s.q);
+      const badRange = await request('PUT', `${A2}/settings`, { roster_diff_minutes: 20 }, auth(s.m2));
+      return fx.body?.data?.flex_hours === true && keep.body?.data?.flex_hours === true && badFlex.status === 400
+        && bigOk && filterOk && sum?.diff_count === 1 && sum.late_count === 0
+        && late130.body?.data?.record?.late_minutes === 130 && undo130.body?.data?.record?.late_minutes === null && undo130.body.data.record.plan_diff === 'time'
+        && fixed?.late_minutes === 10 && fixed.plan_diff === null && fixed.left_early_minutes === 60
+        && small?.late_minutes === 20 && notLate.body?.data?.record?.late_minutes === null && back.body?.data?.record?.late_minutes === 20
+        && flex?.plan_diff === 'flex' && flex.late_minutes === null && live?.flex === true && badRange.status === 400;
+    } finally { await s.done(); }
+  });
+
+  test('security', '지각 판정 단추 — 익명 401 · 직원 403 · 다른 매장·지원 받은 매장 관리자 404 · 예정 시각 없음 409 · 잘못된 값 400', async () => {
+    const s = await diffStage();
+    try {
+      const A2 = '/restaurants/2/attendance';
+      await request('PUT', `${A2}/schedule/weekly/${s.p}`, { days: s.all({ start: '10:00', end: '18:00' }) }, auth(s.m2));
+      const late = (await s.add(s.p, '10:20', '12:00')).body?.data;
+      const away = (await s.add(s.p, '13:00', '18:00', { work_restaurant_id: 3 })).body?.data; // 매장 3 이 지원 받은 기록
+      const path = (rid, id) => `/restaurants/${rid}/attendance/records/${id}/late-decision`;
+      const body = { decision: 'not_late' };
+      const anon = await request('POST', path(2, late.id), body);
+      const staff = await request('POST', path(2, late.id), body, auth(s.p));
+      const other = await request('POST', path(38, late.id), body, auth(s.m38));
+      const guest = await request('POST', path(3, away.id), body, auth(s.m3));
+      const notJudged = await request('POST', path(2, away.id), body, auth(s.m2));
+      const bad = await request('POST', path(2, late.id), { decision: 'x' }, auth(s.m2));
+      const [[row]] = await s.sequelize.query('SELECT late_minutes, late_decided FROM attendance_records WHERE id = :i', { replacements: { i: late.id } });
+      return anon.status === 401 && staff.status === 403 && other.status === 404 && guest.status === 404
+        && notJudged.status === 409 && notJudged.body?.code === 'NOT_JUDGED' && bad.status === 400
+        && Number(row.late_minutes) === 20 && row.late_decided === null;
+    } finally { await s.done(); }
   });
 
   // ── 근무표 보드 «Shift rules» · 계획 시간 (2026-11-29 · .claude/fable-design-20261129-roster-board.md §6-2) ──
@@ -19543,6 +19676,203 @@ function defineAttendanceTests() {
       }
       return out.every(Boolean);
     } finally { await fixReset(); }
+  });
+
+  // ───── 안 찍은 출퇴근(2026-12-28 · .claude/fable-design-20261228-clock-missed.md §6) — 관리자 «출근만 추가» · Time Clock 에서 직접 요청 ─────
+  const missedKit = async () => {
+    const { sequelize } = require('../config/database');
+    const { AttendanceRecord, AttendanceCorrectionRequest } = require('../models');
+    const ids0 = await ensure();
+    await fixReset();
+    const left = async (u) => ({
+      recs: await AttendanceRecord.findAll({ where: { user_id: u }, order: [['id', 'ASC']] }),
+      reqs: await AttendanceCorrectionRequest.findAll({ where: { user_id: u }, order: [['id', 'ASC']] }),
+    });
+    const ago = (h) => Math.floor((Date.now() - h * 3600e3) / 1000) * 1000;
+    const same = (d, ms) => !!d && new Date(d).getTime() === ms;
+    const back = (h) => sequelize.query(`UPDATE attendance_records SET clock_in_at = DATE_SUB(UTC_TIMESTAMP(), INTERVAL ${Number(h)} HOUR) WHERE user_id = :u AND open_user_id IS NOT NULL`, { replacements: { u: ids0.a } });
+    const fail = (why) => { console.log(`      (${why})`); return false; };
+    return { ...ids0, AttendanceRecord, AttendanceCorrectionRequest, left, ago, same, back, fail };
+  };
+  const TAB = { method: 'pos_pin', pin_code: '7101' };
+
+  test('pos', '안 찍은 출퇴근 — 관리자가 퇴근 없이 출근만 추가 → 일하는 중 → 태블릿 퇴근 · 17시간 전/미래/겹침 400 · 이미 출근 409 · 승인 길은 퇴근 필수', async () => {
+    const k = await missedKit(); const { a, m, fail } = k;
+    try {
+      const add = (h, outH, extra = {}) => request('POST', `${P}/records`, { user_id: a, clock_in_at: iso(k.ago(h)), ...(outH == null ? {} : { clock_out_at: iso(k.ago(outH)) }), reason: 'miss', ...extra }, auth(m));
+      const old = await add(17);
+      const future = await add(-1);
+      const none = (await k.left(a)).recs.length === 0;
+      if (!(old.status === 400 && old.body?.code === 'OPEN_TOO_OLD' && future.status === 400 && none)) return fail(`거부 ${old.body?.code} ${future.status} none=${none}`);
+      const shut = await add(9, 8);
+      const overClosed = await add(8.5);          // 닫힌 기록과 겹침(출근만)
+      const overClosed2 = await add(8.7, 8.2);    // 닫힌 기록과 겹침(둘 다)
+      const inn = await add(6);
+      const id = inn.body?.data?.id;
+      const r1 = await k.AttendanceRecord.findByPk(id);
+      if (!(shut.status === 201 && overClosed.body?.code === 'OVERLAP' && overClosed2.body?.code === 'OVERLAP' && inn.status === 201 && inn.body.data.is_open === true
+        && r1.open_user_id === a && r1.clock_out_at === null && r1.clock_out_method === null && r1.status === 'corrected' && r1.corrected_by === m)) return fail(`출근만 ${shut.status} ${overClosed.body?.code} ${overClosed2.body?.code} ${inn.status} open=${r1?.open_user_id}`);
+      const twice = await add(3);
+      const overOpen = await add(7, 5);           // 열린 기록의 출근을 품는 구간
+      const out = await request('POST', `${P}/clock`, { action: 'out', ...TAB }, auth(a));
+      const r2 = await k.AttendanceRecord.findByPk(id);
+      if (!(twice.status === 409 && twice.body?.code === 'ALREADY_CLOCKED_IN' && overOpen.body?.code === 'OVERLAP' && out.status === 200
+        && r2.clock_out_at && r2.open_user_id === null && r2.status === 'corrected' && r2.clock_out_method === 'pos_pin')) return fail(`퇴근 ${twice.status} ${overOpen.body?.code} ${out.status} ${r2.status}/${r2.clock_out_method}`);
+      // 요청 승인 길: 퇴근 없는 «빠진 근무» 는 여전히 못 만든다
+      // (앞의 기록을 지워 겹침 400 이 대신 막아 주는 헛통과를 없앤다)
+      await k.AttendanceRecord.destroy({ where: { user_id: a } });
+      const q = await request('POST', `${P}/correction-requests`, { clock_in_at: iso(k.ago(15)), clock_out_at: iso(k.ago(12)), reason: 'm' }, auth(a));
+      const noOut = await request('POST', `${P}/correction-requests/${q.body?.data?.id}/approve`, { clock_out_at: null }, auth(m));
+      const still = (await k.left(a));
+      return q.status === 201 && noOut.status === 400 && noOut.body?.code === 'VALIDATION_ERROR' && still.recs.length === 0 && still.reqs[0].status === 'pending'
+        || fail(`승인 길 ${q.status} ${noOut.status} recs=${still.recs.length}`);
+    } finally { await fixReset(); }
+  });
+
+  test('pos', '안 찍은 출퇴근 — 태블릿 출근+요청: 기록은 지금·요청은 말한 시각 → 승인하면 바뀜 · 틀린 claim 은 기록 0·요청 0 · 퇴근+요청 · 대기 있으면 퇴근도 안 찍힘', async () => {
+    const k = await missedKit(); const { a, m, fail } = k;
+    try {
+      const clock = (action, claim, h = auth(a)) => request('POST', `${P}/clock`, { action, ...TAB, ...(claim ? { claim } : {}) }, h);
+      const bad = [];
+      bad.push((await clock('in', { at: iso(Date.now() + 3600e3), reason_code: 'forgot' })).body?.code);
+      bad.push((await clock('in', { at: iso(k.ago(17)), reason_code: 'forgot' })).body?.code);
+      bad.push((await clock('in', { at: iso(k.ago(3)), reason_code: 'nope' })).body?.code);
+      bad.push((await request('POST', `${P}/clock`, { action: 'in', claim: { at: iso(k.ago(3)), reason_code: 'forgot' } }, auth(a))).body?.code); // 자기 폰
+      const z = await k.left(a);
+      if (!(bad.join() === 'CLAIM_INVALID,CLAIM_TOO_OLD,CLAIM_INVALID,VALIDATION_ERROR' && !z.recs.length && !z.reqs.length)) return fail(`claim 거부 ${bad.join()} recs=${z.recs.length} reqs=${z.reqs.length}`);
+      const prev = await closedRec(a, 9, 2);
+      const over = await clock('in', { at: iso(k.ago(8)), reason_code: 'forgot' });
+      if (!(over.body?.code === 'OVERLAP' && (await k.left(a)).recs.length === 1)) return fail(`겹침 ${over.body?.code}`);
+      await prev.destroy();
+      // 출근 + 요청
+      const want = k.ago(6);
+      const t0 = Date.now();
+      const inn = await clock('in', { at: iso(want), reason_code: 'forgot' });
+      const s1 = await k.left(a);
+      const rec = s1.recs[0]; const q = s1.reqs[0];
+      if (!(inn.status === 201 && inn.body?.data?.claim?.request_id === q?.id && s1.recs.length === 1 && s1.reqs.length === 1
+        && Math.abs(rec.clock_in_at.getTime() - t0) < 60000 && q.record_id === rec.id && k.same(q.requested_clock_in_at, want) && q.requested_clock_out_at === null
+        && q.source === 'tablet' && q.reason_code === 'forgot' && q.status === 'pending')) return fail(`출근+요청 ${inn.status} ${inn.body?.message} recs=${s1.recs.length} reqs=${s1.reqs.length}`);
+      const look = await request('POST', `${P}/pin-lookup`, { pin_code: '7101' }, auth(a));
+      if (!(look.body?.data?.open?.pending_request?.id === q.id && look.body.data.fix?.pending === 1 && look.body.data.fix.unclosed.length === 0)) return fail(`lookup ${JSON.stringify(look.body?.data?.fix)}`);
+      // 그 기록에 대기 요청이 있으면 퇴근+요청은 409 이고 퇴근도 안 찍힌다(트랜잭션 하나)
+      await k.back(5);
+      const blocked = await clock('out', { at: iso(k.ago(1)), reason_code: 'away' });
+      const held = await k.AttendanceRecord.findByPk(rec.id);
+      if (!(blocked.status === 409 && blocked.body?.code === 'ALREADY_REQUESTED' && held.clock_out_at === null && held.open_user_id === a)) return fail(`대기 중 퇴근 ${blocked.status} ${blocked.body?.code} out=${held.clock_out_at}`);
+      const pressed = held.clock_in_at.getTime();
+      const ok = await request('POST', `${P}/correction-requests/${q.id}/approve`, {}, auth(m));
+      const r2 = await k.AttendanceRecord.findByPk(rec.id);
+      if (!(ok.status === 200 && k.same(r2.clock_in_at, want) && k.same(r2.original_clock_in_at, pressed) && r2.open_user_id === a && r2.clock_out_at === null)) return fail(`승인 ${ok.status} ${ok.body?.message}`);
+      // 퇴근 + 요청
+      const early = await clock('out', { at: iso(k.ago(7)), reason_code: 'forgot' });
+      const leave = k.ago(1);
+      const out = await clock('out', { at: iso(leave), reason_code: 'device' });
+      const r3 = await k.AttendanceRecord.findByPk(rec.id);
+      const q2 = (await k.left(a)).reqs[1];
+      if (!(early.body?.code === 'CLAIM_INVALID' && out.status === 200 && Math.abs(r3.clock_out_at.getTime() - Date.now()) < 60000 && k.same(q2.requested_clock_out_at, leave)
+        && k.same(q2.requested_clock_in_at, want) && k.same(q2.record_clock_out_at, r3.clock_out_at.getTime()))) return fail(`퇴근+요청 ${early.body?.code} ${out.status} ${out.body?.message}`);
+      const ok2 = await request('POST', `${P}/correction-requests/${q2.id}/approve`, {}, auth(m));
+      const r4 = await k.AttendanceRecord.findByPk(rec.id);
+      return ok2.status === 200 && k.same(r4.clock_out_at, leave) || fail(`퇴근 승인 ${ok2.status}`);
+    } finally { await fixReset(); }
+  });
+
+  test('security', '안 찍은 출퇴근 — 태블릿 요청만: 익명 401 · 주방 세션 403 · 다른 매장 403 · 틀린 PIN 400 · 남의 기록 404 · 태블릿 출퇴근 끈 매장 403', async () => {
+    const k = await missedKit(); const { a, b, m, fail } = k;
+    const U = `${P}/correction-requests/pin`;
+    try {
+      const others = await closedRec(b, 30, 8);
+      const body = { pin_code: '7101', record_id: others.id, clock_out_at: iso(k.ago(23)), reason_code: 'forgot' };
+      const miss = { pin_code: '7101', clock_in_at: iso(k.ago(30)), clock_out_at: iso(k.ago(22)), reason_code: 'forgot' };
+      const anon = await request('POST', U, miss);
+      const kitchen = await request('POST', U, miss, auth(b));
+      const cross = await request('POST', '/restaurants/1/attendance/correction-requests/pin', miss, auth(m));
+      const wrong = await request('POST', U, { ...miss, pin_code: '0001' }, auth(m));
+      const theirs = await request('POST', U, body, auth(m));
+      const theirsIn = await request('POST', U, { ...body, clock_in_at: iso(k.ago(31)) }, auth(m));
+      const noReason = await request('POST', U, { ...miss, reason_code: 'constructor' }, auth(m));
+      await request('PUT', `${P}/settings`, { allow_pos_pin_clock: false }, auth(m));
+      let off;
+      try { off = await request('POST', U, miss, auth(m)); } finally { await request('PUT', `${P}/settings`, { allow_pos_pin_clock: true }, auth(m)); }
+      const n = (await k.left(a)).reqs.length + (await k.left(b)).reqs.length;
+      return anon.status === 401 && kitchen.status === 403 && cross.status === 403 && wrong.status === 400 && wrong.body?.code === 'INVALID_PIN'
+        && theirs.status === 404 && theirsIn.status === 404 && noReason.status === 400 && off.status === 403 && off.body?.code === 'METHOD_DISABLED' && n === 0
+        || fail(`${anon.status}/${kitchen.status}/${cross.status}/${wrong.status}/${theirs.status}/${theirsIn.status}/${noReason.status}/${off.status} n=${n}`);
+    } finally { await fixReset(); }
+  });
+
+  test('pos', '안 찍은 출퇴근 — 태블릿 요청만: 놓아 준 기록 퇴근만 → 승인하면 닫힘 · 빠진 근무 → 새 기록 · PIN 확인의 unclosed/pending/rejected · 급여 확인할 것 빨강', async () => {
+    const k = await missedKit(); const { a, m, fail } = k;
+    const U = `${P}/correction-requests/pin`;
+    const { StaffPaySetting } = require('../models');
+    let pay = null;
+    try {
+      const lookup = async () => (await request('POST', `${P}/pin-lookup`, { pin_code: '7101' }, auth(m))).body?.data;
+      const r0 = await closedRec(a, 40, 8);
+      await r0.update({ clock_out_at: null, clock_out_method: null, status: 'open', left_open_at: new Date(k.ago(16)) });
+      const l0 = await lookup();
+      if (!(l0?.fix?.unclosed?.length === 1 && l0.fix.unclosed[0].id === r0.id && l0.fix.pending === 0 && l0.fix.rejected === null && l0.open === null)) return fail(`lookup0 ${JSON.stringify(l0?.fix)}`);
+      const onlyIn = await request('POST', U, { pin_code: '7101', record_id: r0.id, clock_in_at: iso(k.ago(41)), reason_code: 'forgot' }, auth(m));
+      const want = k.ago(31);
+      const s1 = await request('POST', U, { pin_code: '7101', record_id: r0.id, clock_out_at: iso(want), reason_code: 'forgot' }, auth(m));
+      const l1 = await lookup();
+      if (!(onlyIn.status === 400 && s1.status === 201 && s1.body?.data?.source === 'tablet' && l1.fix.unclosed.length === 0 && l1.fix.pending === 1)) return fail(`퇴근만 ${onlyIn.status} ${s1.status} ${s1.body?.message}`);
+      const [ps, made] = await StaffPaySetting.findOrCreate({ where: { user_id: a }, defaults: { user_id: a, restaurant_id: R, pay_type: 'hourly', hourly_rate: 10 } });
+      const was = { is_active: ps.is_active, restaurant_id: ps.restaurant_id };
+      pay = made ? () => ps.destroy() : () => ps.update(was);
+      if (!made) await ps.update({ is_active: true, restaurant_id: R });
+      const pm = await request('GET', `/restaurants/${R}/payroll/months/${r0.work_date.slice(0, 7)}`, null, auth(m));
+      const red = (pm.body?.data?.issues || []).some(i => i.code === 'PENDING_CORRECTIONS' && i.user_id === a);
+      const rej = await request('POST', `${P}/correction-requests/${s1.body.data.id}/reject`, { note: 'left at 10' }, auth(m));
+      const l2 = await lookup();
+      if (!(red && rej.status === 200 && l2.fix.rejected?.note === 'left at 10' && l2.fix.unclosed.length === 1 && l2.fix.pending === 0)) return fail(`반려 red=${red} ${JSON.stringify(l2?.fix)}`);
+      const s2 = await request('POST', U, { pin_code: '7101', record_id: r0.id, clock_out_at: iso(want), reason_code: 'device' }, auth(m));
+      const ok2 = await request('POST', `${P}/correction-requests/${s2.body?.data?.id}/approve`, {}, auth(m));
+      const r1 = await k.AttendanceRecord.findByPk(r0.id);
+      if (!(ok2.status === 200 && k.same(r1.clock_out_at, want) && k.same(r1.clock_in_at, r0.clock_in_at.getTime()))) return fail(`퇴근 승인 ${ok2.status}`);
+      const noOut = await request('POST', U, { pin_code: '7101', clock_in_at: iso(k.ago(80)), reason_code: 'other' }, auth(m));
+      const in3 = k.ago(80);
+      const s3 = await request('POST', U, { pin_code: '7101', clock_in_at: iso(in3), clock_out_at: iso(k.ago(72)), reason_code: 'other' }, auth(m));
+      const ok3 = await request('POST', `${P}/correction-requests/${s3.body?.data?.id}/approve`, {}, auth(m));
+      const n = await k.AttendanceRecord.findByPk(ok3.body?.data?.record_id || 0);
+      return noOut.status === 400 && s3.status === 201 && ok3.status === 200 && k.same(n?.clock_in_at, in3) && n.user_id === a && n.work_restaurant_id === null && n.clock_out_at !== null
+        || fail(`빠진 근무 ${noOut.status} ${s3.status} ${ok3.status}`);
+    } finally { if (pay) await pay(); await fixReset(); }
+  });
+
+  test('pos', '안 찍은 출퇴근 — 지원 매장 태블릿: 요청 주인은 집 매장·일한 매장 남음 → 집 매장이 승인하면 근무지로 · 태블릿 매장은 못 봄 404 · 출근+요청 승인하면 지각 다시 판정', async () => {
+    const s = await diffStage();
+    const fail = (why) => { console.log(`      (${why})`); return false; };
+    const wipeReq = () => s.sequelize.query('DELETE FROM attendance_correction_requests WHERE user_id = :u', { replacements: { u: s.p } });
+    const { AttendanceRecord } = require('../models');
+    await wipeReq();
+    try {
+      const at = (h) => iso(Math.floor((Date.now() - h * 3600e3) / 1000) * 1000);
+      const q = await request('POST', '/restaurants/3/attendance/correction-requests/pin', { pin_code: '7381', clock_in_at: at(60), clock_out_at: at(52), reason_code: 'forgot' }, auth(s.m3));
+      const id = q.body?.data?.id;
+      const seen3 = (await request('GET', '/restaurants/3/attendance/correction-requests?status=pending', null, auth(s.m3))).body?.data?.some(x => x.id === id);
+      const no3 = await request('POST', `/restaurants/3/attendance/correction-requests/${id}/approve`, {}, auth(s.m3));
+      const row2 = (await request('GET', '/restaurants/2/attendance/correction-requests?status=pending', null, auth(s.m2))).body?.data?.find(x => x.id === id);
+      const ok = await request('POST', `/restaurants/2/attendance/correction-requests/${id}/approve`, {}, auth(s.m2));
+      const rec = await AttendanceRecord.findByPk(ok.body?.data?.record_id || 0);
+      if (!(q.status === 201 && !seen3 && no3.status === 404 && row2?.work_restaurant_id === 3 && row2.work_restaurant_name && ok.status === 200
+        && rec?.restaurant_id === 2 && rec.work_restaurant_id === 3)) return fail(`지원 ${q.status} ${q.body?.message} seen3=${seen3} no3=${no3.status} ${row2?.work_restaurant_id} ${ok.status} ${rec?.work_restaurant_id}`);
+      // 지각 다시 판정 — 근무 시작 5시간 전(끝 4시간 뒤), 지금 찍음 = «근무표와 다름» → 시작 5분 전으로 승인 = 제시간. 오늘이 매장 휴일이면 판정이 달라 건너뜀
+      const [hol] = await s.sequelize.query('SELECT date FROM store_holidays WHERE restaurant_id = 2');
+      const W = require('../utils/workSchedule');
+      if (hol.some(h => [s.today, W.addDays(s.today, -1)].includes(h.date instanceof Date ? h.date.toISOString().slice(0, 10) : String(h.date).slice(0, 10)))) return true;
+      const tz = (await request('GET', '/restaurants/2/attendance/settings', null, auth(s.m2))).body?.data?.time_zone || 'Asia/Kuala_Lumpur';
+      const hm = (ms) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: tz });
+      const start = Math.floor((Date.now() - 5 * 3600e3) / 60000) * 60000;
+      const wk = await request('PUT', `/restaurants/2/attendance/schedule/weekly/${s.p}`, { days: s.all({ start: hm(start), end: hm(start + 9 * 3600e3) }) }, auth(s.m2));
+      const inn = await request('POST', '/restaurants/2/attendance/clock', { action: 'in', method: 'pos_pin', pin_code: '7381', claim: { at: iso(start - 300e3), reason_code: 'forgot' } }, auth(s.m2));
+      const r1 = await AttendanceRecord.findByPk(inn.body?.data?.record?.id || 0);
+      const ok2 = await request('POST', `/restaurants/2/attendance/correction-requests/${inn.body?.data?.claim?.request_id}/approve`, {}, auth(s.m2));
+      const r2 = await AttendanceRecord.findByPk(r1?.id || 0);
+      return wk.status === 200 && inn.status === 201 && r1.plan_diff === 'time' && ok2.status === 200 && r2.plan_diff === null && r2.late_minutes === 0
+        || fail(`판정 wk=${wk.status} ${wk.body?.message || ''} in=${inn.status} ${inn.body?.message || ''} ${r1?.plan_diff} → ${ok2.status} ${r2?.plan_diff}/${r2?.late_minutes}`);
+    } finally { await wipeReq(); await s.done(); }
   });
 
   test('pos', '출퇴근 — 퇴근 안 찍은 기록: 오래 열린 기록 퇴근 409 STALE_OPEN · 출근하면 놓아 주고 오늘 출근 · 관리자가 퇴근 넣어도 오늘 기록 그대로 · 정말 긴 근무는 확인 뒤 닫힘(long) · 15시간은 그대로 닫힘', async () => {

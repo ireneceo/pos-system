@@ -58,13 +58,22 @@ test('근무표 보드 — 칩·주간 시간 · Timeline 막대·식사·누르
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' });
   const SARA = seedSara();
   const before = sql(`SELECT * FROM staff_shift_overrides WHERE user_id = ${SARA} AND date = '${today}'`);
+  const pauseOthers = (on) => sql(`UPDATE users SET is_active = ${on ? 0 : 1} WHERE restaurant_id = 38 AND is_test = 1 AND username LIKE 'r38:chk-diff-%'`); // 인쇄 1쪽은 인원이 늘면 규칙이 밀림 → 도는 동안만 뺌
   const restore = () => {
     sql(`DELETE FROM staff_shift_overrides WHERE user_id = ${SARA} AND date = '${today}'`);
     for (const r of before) sql(`INSERT INTO staff_shift_overrides (restaurant_id,user_id,date,is_off,segments,note,created_by,work_restaurant_id,created_at,updated_at) VALUES (${r.restaurant_id},${r.user_id},'${today}',${r.is_off ? 1 : 0},${r.segments ? `'${r.segments}'` : 'NULL'},${r.note ? `'${r.note}'` : 'NULL'},${r.created_by || 'NULL'},${r.work_restaurant_id || 'NULL'},NOW(),NOW())`);
   };
+  // 기대값은 이번 주 달력에서 — Sara: 월 Off · 일 Close · 나머지 Open(하루 10 h · 식사 포함 11 h), 매장 휴일은 빠짐
+  const dow = (d) => new Date(`${d}T00:00:00Z`).getUTCDay();
+  const addDays = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+  const monday = addDays(today, -((dow(today) + 6) % 7));
+  const offDays = new Set(sql(`SELECT DATE_FORMAT(date, '%Y-%m-%d') d FROM store_holidays WHERE restaurant_id = 38`).map(h => h.d));
+  const works = (d) => dow(d) !== 1 && !offDays.has(d);
+  const workDays = [0, 1, 2, 3, 4, 5, 6].map(n => addDays(monday, n)).filter(works).length;
   const errors = [];
   const mei = tokenFor(MEI);
   try {
+    pauseOthers(true);
     // 11. Week: Mei 칩 «Open» · 주간 시간 60 h work / 66 h incl. meals · 6 days · 규칙 카드
     for (const w of [1280, 820, 390]) {
       const { ctx, page } = await pageAs(browser, mei, 'Restaurant Admin', { width: w, height: 900 }, errors);
@@ -72,10 +81,10 @@ test('근무표 보드 — 칩·주간 시간 · Timeline 막대·식사·누르
       await page.waitForLoadState('networkidle');
       await expect(page.getByTestId('roster-rules')).toBeVisible();
       if (w > 1024) {
-        await expect(page.getByTestId(`sched-week-${SARA}`)).toContainText('60 h work');
-        await expect(page.getByTestId(`sched-week-${SARA}`)).toContainText('66 h incl. meals');
+        await expect(page.getByTestId(`sched-week-${SARA}`)).toContainText(`${workDays * 10} h work`);
+        await expect(page.getByTestId(`sched-week-${SARA}`)).toContainText(`${workDays * 11} h incl. meals`);
       } else {
-        await expect(page.getByText('60 h work').filter({ visible: true }).first()).toBeVisible();
+        await expect(page.getByText(`${workDays * 10} h work`).filter({ visible: true }).first()).toBeVisible();
       }
       expect(await overflow(page), `week overflow @${w}`).toBeLessThanOrEqual(1);
       if (w === 390) {
@@ -101,10 +110,11 @@ test('근무표 보드 — 칩·주간 시간 · Timeline 막대·식사·누르
         await expect(page.getByTestId('rules-shift-1')).toBeVisible();
         expect(await overflow(page)).toBeLessThanOrEqual(1);
         await page.getByRole('button', { name: 'Cancel' }).click();
-        // 오늘(일) Mei = Close 막대 · 식사 칸 · 누르면 «이 날만» → Rest → 막대 사라지고 «Off: Mei»
+        // 오늘 Sara 막대(일요일 Close · 그 밖 Open) · 식사 칸 · 누르면 «이 날만» → Rest → 막대 사라지고 «Off: Mei»
+        if (works(today)) {
         const bar = page.getByTestId(`tl-bar-${SARA}-${today}-0`);
         await expect(bar).toBeVisible();
-        await expect(bar).toContainText('Close');
+        await expect(bar).toContainText(dow(today) === 0 ? 'Close' : 'Open');
         await expect(page.getByTestId(`tl-day-${today}`).locator('[title^="Meal 40 min"]').first()).toBeVisible();
         await bar.click();
         await page.getByTestId('day-off').check();
@@ -112,6 +122,7 @@ test('근무표 보드 — 칩·주간 시간 · Timeline 막대·식사·누르
         await expect(page.getByTestId(`tl-bar-${SARA}-${today}-0`)).toHaveCount(0);
         await expect(page.getByTestId(`tl-day-${today}`)).toContainText('Off:');
         restore();
+        }
       }
       if (w === 390) {
         await page.getByTestId('roster-rules-open').click();
@@ -178,5 +189,5 @@ test('근무표 보드 — 칩·주간 시간 · Timeline 막대·식사·누르
       await ctx.close();
     }
     expect(errors, errors.join('\n')).toEqual([]);
-  } finally { restore(); }
+  } finally { restore(); pauseOthers(false); }
 });

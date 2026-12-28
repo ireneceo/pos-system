@@ -334,6 +334,7 @@
         "transport": "Public transport",
         "health": "Health",
         "family": "Family",
+        "schedule_change": "My shift changed",
         "other": "Other"
       }
     },

@@ -334,6 +334,7 @@
         "transport": "대중교통",
         "health": "건강",
         "family": "가족 일",
+        "schedule_change": "근무가 바뀌었어요",
         "other": "기타"
       }
     },
