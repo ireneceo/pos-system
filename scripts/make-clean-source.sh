@@ -11,7 +11,7 @@
 #   - HEAD 의 추적 파일만 (git archive) — 미커밋·미추적 파일은 들어가지 않는다.
 #   - node_modules: 작업 폴더 것을 심볼릭 링크 (rsync 는 node_modules 를 제외하므로 운영엔 안 간다).
 #   - 추적 안 되는 설정 파일 — 아래 COPY_UNTRACKED 목록만: 프론트 빌드 설정 2개(공개값) + 타입 검사 캐시 +
-#     dev-backend/.env(**개발** DB 접속 — 사본에서 배포 마이그 실전 검사를 dev DB 로 돌리기 위해).
+#     dev-backend/.env(**개발** DB 접속 — 사본에서 배포 마이그 실전 검사를 dev DB 로 돌리기 위해) + 인쇄 서명 열쇠(개발서버 것).
 #     운영엔 가지 않는다: 배포 rsync 가 .env 를 이름으로 제외하고, 무시 파일 보호 목록에도 들어 있다.
 #
 # 사용
@@ -36,7 +36,11 @@ PATHS=(dev-backend dev-frontend desktop-pos deploy-to-production.sh CLAUDE.md)
 # git 이 추적하지 않지만 사본에서 빌드·검사하는 데 필요한 파일 (위 설명 참고 — 운영으로는 안 간다).
 #   dev-frontend/.tsbuildinfo = 타입 검사 캐시(상대경로·파일 해시 기준이라 바뀐 파일만 다시 검사). 없으면 빌드 중
 #   타입 검사가 전체를 처음부터 돌다 힙 한도(2GB)로 죽는다 — 2026-10-11 사본 빌드 시험에서 실측(OOM).
-COPY_UNTRACKED=(dev-frontend/.env dev-frontend/.env.build dev-frontend/.tsbuildinfo dev-backend/.env)
+#   dev-backend/config/qz-cert/private-key.pem = 인쇄 프로그램 서명 열쇠. 없으면 사본 서버가 서명에 500 을 줘
+#   health-check «인쇄 프로그램 서명» 이 실패한다(2026-12-29 배포 준비 실측). 배포 rsync 는 이 파일을 보호 목록으로
+#   제외하고, 목록에 없으면 배포가 멈춘다(deploy-to-production.sh PROTECT_LIST) — 운영 열쇠는 그대로 남는다.
+COPY_UNTRACKED=(dev-frontend/.env dev-frontend/.env.build dev-frontend/.tsbuildinfo dev-backend/.env
+  dev-backend/config/qz-cert/private-key.pem)
 
 COMMIT="$(git -C "$REPO" rev-parse HEAD)"
 
