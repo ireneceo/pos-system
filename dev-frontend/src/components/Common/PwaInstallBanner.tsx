@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router-dom';
 import { usePwaInstall } from '../../contexts/PwaInstallContext';
 import { useAuth } from '../../contexts/AuthContext';
+import BottomNoticeCard from './BottomNoticeCard';
 
 /**
  * PWA Install Banner
@@ -55,19 +56,7 @@ const PwaInstallBanner: React.FC = () => {
   const oldIos = isIOS && iosVersion !== null && iosVersion < 16;
 
   return (
-    <div style={{
-      position: 'fixed',
-      bottom: 16,
-      right: 16,
-      maxWidth: 360,
-      // 2026-09-27 F3 — 9000 이면 모달(dim·창) 위로 떠 버튼을 가렸다. 모달보다 아래, 화면 내용보다 위.
-      zIndex: 900,
-      background: '#fff',
-      borderRadius: 12,
-      boxShadow: '0 10px 30px rgba(10,37,64,0.15)',
-      border: '1px solid #C7CED6',
-      padding: 16
-    }}>
+    <BottomNoticeCard data-testid="pwa-install-banner">
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, position: 'relative' }}>
         <button
           type="button"
@@ -201,7 +190,7 @@ const PwaInstallBanner: React.FC = () => {
           )}
         </div>
       </div>
-    </div>
+    </BottomNoticeCard>
   );
 };
 

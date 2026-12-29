@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { Button } from '../UI/Button';
+import BottomNoticeCard from './BottomNoticeCard';
 import { useNativeAppUpdate } from '../../hooks/useNativeAppUpdate';
 
 const NativeAppUpdateBanner: React.FC = () => {
@@ -39,10 +40,11 @@ const NativeAppUpdateBanner: React.FC = () => {
   const laterLabel = required ? t('common:nativeUpdate.remindLater', 'Remind me in 2 hours') : t('common:nativeUpdate.later', 'Later');
 
   return (
-    <div style={{
-      position: 'fixed', bottom: 16, right: 16, maxWidth: 360, zIndex: 900, background: '#fff', borderRadius: 12,
-      boxShadow: '0 10px 30px rgba(10,37,64,0.15)', border: required ? '2px solid #F59E0B' : '1px solid #C7CED6', padding: 16,
-    }} data-testid="native-update-banner" data-required={required ? 'true' : 'false'}>
+    <BottomNoticeCard
+      border={required ? '2px solid #F59E0B' : undefined}
+      data-testid="native-update-banner"
+      data-required={required ? 'true' : 'false'}
+    >
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, position: 'relative' }}>
         {!required && <button
           type="button" onClick={dismiss}
@@ -78,7 +80,7 @@ const NativeAppUpdateBanner: React.FC = () => {
           </div>
         </div>
       </div>
-    </div>
+    </BottomNoticeCard>
   );
 };
 

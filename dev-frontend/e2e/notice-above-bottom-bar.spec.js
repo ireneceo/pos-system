@@ -54,3 +54,45 @@ for (const [width, height] of [[390, 844], [360, 640], [768, 1024], [1024, 768]]
     await ctx.close();
   });
 }
+
+// 2026-12-29: 앱 설치 안내를 아직 안 닫은 기기 — 설치 카드·프린터 알림·아래 단추 줄이 서로 덮지 않는다.
+const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+for (const [width, height] of [[390, 844], [360, 640], [768, 1024], [1024, 768]]) {
+  test(`설치 안내도 서로 덮지 않음 — ${width}x${height}`, async ({ browser, baseURL }) => {
+    const ctx = await browser.newContext({ storageState: storageStateFor(baseURL, token, 'Restaurant Admin'), viewport: { width, height }, userAgent: IPHONE, ignoreHTTPSErrors: true });
+    const page = await ctx.newPage();
+    await page.addInitScript(() => { localStorage.setItem('i18nextLng', 'en'); localStorage.removeItem('printerGapDismissed'); localStorage.removeItem('pos.pwa-install.dismissed_until'); });
+    await page.goto('/restaurant/38/reservations', { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => !!localStorage.getItem('printerSettings'), null, { timeout: 30000 });
+    const notice = page.getByTestId('printer-gap-banner');
+    const card = page.getByTestId('pwa-install-banner');
+    const clear = async (sel, name) => {
+      await expect(notice).toBeVisible({ timeout: 30000 });
+      await expect(card).toBeVisible();
+      await expect.poll(async () => {
+        const [n, c, b] = [await notice.boundingBox(), await card.boundingBox(), sel ? await boxOf(page, sel) : null];
+        if (!n || !c || (sel && !b)) return 'missing';
+        return [overlap(n, c) && 'notice-card', b && overlap(n, b) && 'notice-bar', b && overlap(c, b) && 'card-bar', (n.y < 0 || c.y < 0) && 'off-screen'].filter(Boolean).join();
+      }, { message: name, timeout: 4000 }).toBe('');
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/install-${width}-${name}.png` });
+    };
+    await page.goto('/pos/purchase-orders', { waitUntil: 'domcontentloaded' });
+    const row = page.locator('[data-po-row]').filter({ hasText: 'Seafood Portion 60g' }).first();
+    await row.scrollIntoViewIfNeeded({ timeout: 40000 }); await row.click();
+    const bar = '[data-testid=po-cart-bar]';
+    await clear(bar, 'po');
+    await notice.click(); await clear(bar, 'po-open');
+    const b = await boxOf(page, bar);
+    await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+    await expect(page.locator('button:has-text("Create POs")')).toBeVisible();
+    await clear('button:has-text("Create POs")', 'cart');
+    await page.goto('/pos/purchase-orders/staging', { waitUntil: 'domcontentloaded' });
+    await clear(null, 'staging');
+    // 맨 아래까지 내리면 «Submit All» 줄이 바닥에 닿는다
+    const submit = page.getByRole('button', { name: 'Submit All', exact: true });
+    await submit.scrollIntoViewIfNeeded({ timeout: 20000 });
+    await page.evaluate(() => document.querySelectorAll('*').forEach((e) => { if (e.scrollHeight > e.clientHeight + 40) e.scrollTop = e.scrollHeight; }));
+    await clear('button:has-text("Submit All")', 'staging-end');
+    await ctx.close();
+  });
+}

@@ -1128,7 +1128,7 @@ const PurchaseOrderStagingPage: React.FC = () => {
       </Content>
 
       {pos.length > 0 && (
-        <SubmitBar>
+        <SubmitBar data-bottom-bar>
           <div>
             <div style={{ fontSize: 12, color: '#4B5563' }}>
               {t('staging.summary', { count: pos.length, defaultValue: '{{count}} POs' })}

@@ -1,0 +1,44 @@
+/**
+ * 화면 아래에 뜨는 안내(설치·새 버전 카드 · «프린터 미지정» 알림)의 자리 계산 — 한 곳 (2026-12-29 Irene «고쳐 줘»).
+ * 아래부터 «단추 줄(data-bottom-bar) → 안내 카드(data-bottom-notice) → 프린터 알림» 순서로 쌓아 서로 덮지 않는다.
+ */
+export const NOTICE_GAP = 16;
+export const NOTICE_COMPACT_MAX = 1024;
+const STACK_GAP = 8;
+const POS_PAY_BAR = 100;
+
+/** 안내가 떠야 할 바닥 높이(px). 바닥에 닿은 `data-bottom-bar` 줄이 있으면 그 위, 없으면 16. */
+export const noticeBottom = (pathname: string): number => {
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  // 폰 POS 화면(≤768)은 맨 아래가 결제 단추 줄(🔒 보호 파일이라 표시를 붙이지 않고 고정값)
+  if (vw <= 768 && /\/pos-terminal/.test(pathname)) return POS_PAY_BAR;
+  if (vw > NOTICE_COMPACT_MAX) return NOTICE_GAP;
+  let bottom = NOTICE_GAP;
+  for (const el of Array.from(document.querySelectorAll('[data-bottom-bar]'))) {
+    const r = el.getBoundingClientRect();
+    if (r.height > 0 && r.top > vh * 0.4 && r.bottom > vh - NOTICE_GAP) bottom = Math.max(bottom, Math.round(vh - r.top) + STACK_GAP);
+  }
+  return bottom;
+};
+
+export type NoticeCard = { left: number; lift: number };
+
+/** 지금 떠 있는 안내 카드의 왼쪽 끝과, 그 위로 올라가려면 더할 높이. 없으면 null. */
+export const noticeCard = (): NoticeCard | null => {
+  const r = document.querySelector('[data-bottom-notice]')?.getBoundingClientRect();
+  return r && r.height > 0 ? { left: Math.round(r.left), lift: Math.ceil(r.height) + STACK_GAP } : null;
+};
+
+/** 0.4초마다 + 누른 직후 + 창 크기 바뀔 때 다시 잰다(단추 줄은 누르는 순간 열리고 닫힌다). 돌려주는 함수로 멈춘다. */
+export const watchBottom = (measure: () => void): (() => void) => {
+  const afterClick = () => window.requestAnimationFrame(measure);
+  const id = window.setInterval(measure, 400);
+  document.addEventListener('click', afterClick);
+  window.addEventListener('resize', measure);
+  return () => {
+    window.clearInterval(id);
+    document.removeEventListener('click', afterClick);
+    window.removeEventListener('resize', measure);
+  };
+};
