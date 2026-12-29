@@ -2,7 +2,9 @@
 
 > **옛 완료 기록(2026-10-31 이전):** [docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md](docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md) — 정리 점검 amxwo1g419f-15 (2026-12-21) 로 옮김. 새 기록은 이 파일에 계속 쓴다.
 
-> **최종 업데이트:** 2026-12-29 — [Claude Code] /개발완료(작업방 9f97ce89): 재고 실사 맨 아래 단추를 설치 안내가 덮던 것 (개발서버만)
+> **최종 업데이트:** 2026-12-29 — [Claude Code] /개발완료(작업방 fb25c2ba): 재고품목 카드 단추를 설치 안내가 덮던 것 (개발서버만)
+>
+> **이전:** 2026-12-29 — [Claude Code] /개발완료(작업방 9f97ce89): 재고 실사 맨 아래 단추를 설치 안내가 덮던 것 (개발서버만)
 >
 > **이전:** 2026-12-29 — [Claude Code] /개발완료(작업방 d69fc7ea): 재고 실사 차이 색·남은 영어 문구·거절 까닭 번역 (개발서버만)
 >
@@ -3444,6 +3446,17 @@ Irene «모바일에서 배송관리가 너무 어려워 … 재고관리, 상�
 ### 수정된 파일
 - `dev-frontend/src/components/Common/BottomNoticeSpacer.tsx` (새 파일) · `src/utils/bottomNotice.ts` · `src/components/PrinterSetupGapBanner.tsx` · `src/pages/Inventory/StockTakePage.tsx`
 - `dev-frontend/e2e/notice-above-bottom-bar.spec.js`
+
+---
+
+## ✅ 완료: 재고품목 — 아래 안내가 카드 단추를 덮던 것 (2026-12-29) [Claude Code]
+
+| 작업 | 설명 | 상태 |
+|------|------|:----:|
+| 본문 끝 빈 자리 | 재고 실사와 같은 부품(BottomNoticeSpacer)을 재고품목 화면에도 | ✅ 완료 |
+
+### 수정된 파일
+- `dev-frontend/src/pages/RecipeManagement/IngredientsPage.tsx` · `dev-frontend/e2e/notice-above-bottom-bar.spec.js`
 
 ---
 

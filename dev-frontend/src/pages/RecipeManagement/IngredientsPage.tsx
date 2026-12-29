@@ -3,6 +3,7 @@ import styled from 'styled-components';
 import { useSearchParams, useParams } from 'react-router-dom';
 import { Container, Header, Title, Content } from '../../components/UI';
 import { Tabs, Tab, Badge } from '../../components/Common/TabComponents';
+import BottomNoticeSpacer from '../../components/Common/BottomNoticeSpacer';
 import { useTabParam } from '../../hooks/useTabParam';
 import { useAuth } from '../../contexts/AuthContext';
 import IngredientsTab from './IngredientsTab';
@@ -148,6 +149,7 @@ const IngredientsPage: React.FC = () => {
             </div>
           </>
         )}
+        <BottomNoticeSpacer />
       </Content>
     </Container>
   );

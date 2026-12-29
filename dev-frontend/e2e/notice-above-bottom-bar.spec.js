@@ -191,3 +191,46 @@ for (const [width, height] of [[390, 844], [360, 640], [768, 1024], [1280, 800]]
     await ctx.close();
   });
 }
+
+// 2026-12-29: 재고품목 — 카드 단추가 본문 맨 끝. 끝까지 내리면 안내가 마지막 카드의 단추(수정·비활성화·삭제)를 덮지 않는다. 누르지는 않는다(trial).
+for (const [width, height] of [[390, 844], [360, 640], [768, 1024], [1280, 800]]) {
+  test(`재고품목 카드 단추를 덮지 않음 — ${width}x${height}`, async ({ browser, baseURL }) => {
+    const ctx = await browser.newContext({ storageState: storageStateFor(baseURL, token, 'Restaurant Admin'), viewport: { width, height }, userAgent: IPHONE, ignoreHTTPSErrors: true, serviceWorkers: 'block' });
+    const page = await ctx.newPage();
+    await page.addInitScript(() => { localStorage.setItem('i18nextLng', 'ko'); localStorage.removeItem('printerGapDismissed'); localStorage.removeItem('pos.pwa-install.dismissed_until'); });
+    await page.goto('/restaurant/38/reservations', { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => !!localStorage.getItem('printerSettings'), null, { timeout: 30000 });
+    await page.goto('/restaurant/38/ingredients', { waitUntil: 'domcontentloaded' });
+    const notice = page.getByTestId('printer-gap-banner');
+    const card = page.getByTestId('pwa-install-banner');
+    const buttons = ['수정', '비활성화', '삭제'].map((name) => page.getByRole('button', { name, exact: true }).last());
+    await expect(buttons[2]).toBeVisible({ timeout: 40000 });
+    await expect(notice).toBeVisible({ timeout: 30000 });
+    await expect(card).toBeVisible();
+    const covered = async () => {
+      await page.evaluate(() => document.querySelectorAll('*').forEach((e) => { if (e.scrollHeight > e.clientHeight + 10) e.scrollTop = e.scrollHeight; }));
+      const notes = [await notice.boundingBox(), (await card.count()) ? await card.boundingBox() : null].filter(Boolean);
+      const bad = [];
+      for (const loc of buttons) {
+        const b = await loc.boundingBox();
+        if (!b || b.y < 0 || b.y + b.height > height || notes.some((n) => overlap(n, b))) bad.push(await loc.innerText());
+      }
+      return bad.join();
+    };
+    // 전체 목록의 마지막 카드 → 검색으로 카드 1장만 남았을 때
+    await expect.poll(covered, { message: '전체 목록: 덮이거나 화면 밖', timeout: 5000 }).toBe('');
+    await page.getByPlaceholder(/검색/).first().fill('Gochujang');
+    await expect(page.getByRole('button', { name: '삭제', exact: true })).toHaveCount(1, { timeout: 10000 });
+    await expect.poll(covered, { message: '검색 1장: 덮이거나 화면 밖', timeout: 5000 }).toBe('');
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/ingredients-${width}.png` });
+    for (const b of buttons) await b.click({ trial: true, timeout: 3000 });
+    // 안내를 닫으면 빈 자리도 줄어든다
+    const spacer = page.getByTestId('bottom-notice-spacer');
+    const before = await spacer.evaluate((e) => e.offsetHeight);
+    await card.getByRole('button').first().click();
+    await expect(card).toHaveCount(0);
+    await expect.poll(() => spacer.evaluate((e) => e.offsetHeight), { timeout: 3000 }).toBeLessThan(before);
+    await expect.poll(covered, { timeout: 5000 }).toBe('');
+    await ctx.close();
+  });
+}

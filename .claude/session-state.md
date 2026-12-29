@@ -1,5 +1,11 @@
 ## 현재 작업 상태
 
+### ✅ 완료(개발서버): 재고품목 카드 «수정·비활성화·삭제» 를 설치 안내가 덮던 것 (작업방 fb25c2ba · 2026-12-29) [Claude Code]
+- 고침: `pages/RecipeManagement/IngredientsPage.tsx` 본문 끝에 `BottomNoticeSpacer`(재고 실사와 같은 부품 · 분류 탭에도 같이 적용)
+- 확인: e2e `notice-above-bottom-bar` 19/19(재고품목 4폭은 고치기 전 모두 실패 — PC 1280 포함) · health-check 689/689 · 타입 신규 0 · 인쇄 보호 8/8 · 화면 버전 6.46. 전 화면 열기(sweep)는 안 돌림 · Fable 안 씀 — 화면 자리 고침
+- 안 봄: 브랜드 재고품목 화면(`BrandProductRecipe/BrandIngredientsPage` — 다른 파일)
+- 운영 반영: 다음 배포 때
+
 ### ✅ 완료(개발서버): 재고 실사 맨 아래 단추를 설치 안내·프린터 알림이 덮던 것 (작업방 9f97ce89 · 2026-12-29) [Claude Code]
 - 원인: 단추 줄이 바닥에 붙은 줄이 아니라 본문 끝인데 그 아래 여백이 없어 끝까지 내려도 안내 밑. 폰뿐 아니라 PC 폭 1280 도 같았음
 - 고침: 본문 끝에 `components/Common/BottomNoticeSpacer` — 안내가 떠 있는 동안만 그 높이만큼 빈 자리(높이는 `utils/bottomNotice.ts` noticeStackHeight). 바닥에 붙은 줄은 그대로 `data-bottom-bar`
