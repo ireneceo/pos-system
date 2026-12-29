@@ -14,6 +14,7 @@ import { formatCurrency } from '../../utils/currency';
 import { useAuth } from '../../contexts/AuthContext';
 import { LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { useTranslation } from 'react-i18next';
+import type { DashboardAlert } from '../../types/dashboardAlert';
 import { useRoleDisplayName } from '../../utils/roleDisplay';
 
 import { getAuthToken } from '../../utils/auth';
@@ -526,7 +527,7 @@ const BrandGeneralDashboard: React.FC = () => {
   const [subscriptionInfo, setSubscriptionInfo] = useState<{ planType?: string; status?: string; daysLeft?: number }>({});
   const [subscriptions, setSubscriptions] = useState<any[]>([]);
   const [franchiseOps, setFranchiseOps] = useState<any | null>(null);
-  const [alerts, setAlerts] = useState<Array<{ type: 'warning' | 'info' | 'success'; title: string; message: string; link?: string }>>([]);
+  const [alerts, setAlerts] = useState<DashboardAlert[]>([]);
   // 알림 줄에만 쓴다 — 대시보드가 이 값을 기다렸다가 알림을 만든다(예전엔 늦게 와서 처음 열 때 공지·문의 알림이 빠졌다)
   const badgeRef = useRef({ systemInquiry: 0, operationInquiry: 0, notices: 0, invoices: 0 });
   const [activeContracts, setActiveContracts] = useState<any[]>([]);
@@ -659,30 +660,30 @@ const BrandGeneralDashboard: React.FC = () => {
       });
 
       // Generate alerts
-      const alertList: Array<{ type: 'warning' | 'info' | 'success'; title: string; message: string; link?: string }> = [];
+      const alertList: DashboardAlert[] = [];
       if (overdueInvoices > 0) {
-        alertList.push({ type: 'warning', title: t('brand:brandGeneralDashboard.overdueInvoices'), message: t('brand:ui.brandDashboard.overdueMsg', { count: overdueInvoices }), link: '/pos/brand/invoices' });
+        alertList.push({ type: 'warning', title: (t) => t('brand:brandGeneralDashboard.overdueInvoices'), message: (t) => t('brand:ui.brandDashboard.overdueMsg', { count: overdueInvoices }), link: '/pos/brand/invoices' });
       }
       if (pendingInvoices > 0) {
-        alertList.push({ type: 'info', title: t('brand:brandGeneralDashboard.pendingInvoices'), message: t('brand:ui.brandDashboard.pendingMsg', { count: pendingInvoices }), link: '/pos/brand/invoices' });
+        alertList.push({ type: 'info', title: (t) => t('brand:brandGeneralDashboard.pendingInvoices'), message: (t) => t('brand:ui.brandDashboard.pendingMsg', { count: pendingInvoices }), link: '/pos/brand/invoices' });
       }
       const noOrderRestaurants = restaurantRevenues.filter((r: any) => (r.order_count || 0) === 0);
       if (noOrderRestaurants.length > 0) {
-        alertList.push({ type: 'info', title: t('brand:ui.brandDashboard.noOrders'), message: t('brand:ui.brandDashboard.noOrdersMsg', { count: noOrderRestaurants.length }), link: '/pos/brand/general/management' });
+        alertList.push({ type: 'info', title: (t) => t('brand:ui.brandDashboard.noOrders'), message: (t) => t('brand:ui.brandDashboard.noOrdersMsg', { count: noOrderRestaurants.length }), link: '/pos/brand/general/management' });
       }
       await badges;
       const badgeCounts = badgeRef.current;
       if (badgeCounts.notices > 0) {
-        alertList.push({ type: 'info', title: t('brand:ui.brandDashboard.unreadNotices'), message: t('brand:ui.brandDashboard.unreadNoticesMsg', { count: badgeCounts.notices }), link: '/pos/brand/notices' });
+        alertList.push({ type: 'info', title: (t) => t('brand:ui.brandDashboard.unreadNotices'), message: (t) => t('brand:ui.brandDashboard.unreadNoticesMsg', { count: badgeCounts.notices }), link: '/pos/brand/notices' });
       }
       if (badgeCounts.systemInquiry > 0) {
-        alertList.push({ type: 'info', title: 'System Inquiry', message: `${badgeCounts.systemInquiry} inquiry(s) with new replies`, link: '/pos/brand/system-inquiry' });
+        alertList.push({ type: 'info', title: (t) => t('common:nav.systemInquiry'), message: (t) => t('brand:ui.brandDashboard.systemInquiryMsg', { count: badgeCounts.systemInquiry }), link: '/pos/brand/system-inquiry' });
       }
       if (badgeCounts.operationInquiry > 0) {
-        alertList.push({ type: 'info', title: 'Operation Inquiry', message: `${badgeCounts.operationInquiry} open inquiry(s)`, link: '/pos/brand/operation-inquiry' });
+        alertList.push({ type: 'info', title: (t) => t('common:nav.operationInquiry'), message: (t) => t('brand:ui.brandDashboard.operationInquiryMsg', { count: badgeCounts.operationInquiry }), link: '/pos/brand/operation-inquiry' });
       }
       if (alertList.length === 0) {
-        alertList.push({ type: 'success', title: 'All Clear', message: 'All systems running smoothly. No issues detected.' });
+        alertList.push({ type: 'success', title: (t) => t('brand:ui.brandDashboard.allClear'), message: (t) => t('brand:ui.brandDashboard.allClearMsg') });
       }
       setAlerts(alertList);
 
@@ -897,8 +898,8 @@ const BrandGeneralDashboard: React.FC = () => {
               {alerts.map((alert, idx) => (
                 <Alert key={idx} type={alert.type} onClick={() => alert.link && navigate(alert.link)}>
                   <AlertContent>
-                    <AlertTitle type={alert.type}>{alert.title}</AlertTitle>
-                    <AlertDescription>{alert.message}</AlertDescription>
+                    <AlertTitle type={alert.type}>{alert.title(t)}</AlertTitle>
+                    <AlertDescription>{alert.message(t)}</AlertDescription>
                   </AlertContent>
                 </Alert>
               ))}

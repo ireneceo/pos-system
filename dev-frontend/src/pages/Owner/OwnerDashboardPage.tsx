@@ -9,6 +9,7 @@ import { BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Toolti
 import { usePaymentStatus } from '../../contexts/PaymentStatusContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTranslation } from 'react-i18next';
+import type { DashboardAlert } from '../../types/dashboardAlert';
 import { useRoleDisplayName } from '../../utils/roleDisplay';
 import { SetupGuide, WelcomeModal } from '../../components/Common';
 import { Walkthrough, TourTrigger, type TourStep } from '../../components/Walkthrough';
@@ -456,7 +457,7 @@ const OwnerDashboardPage: React.FC = () => {
 
   const [restaurants, setRestaurants] = useState<RestaurantSummary[]>([]);
   const [compareData, setCompareData] = useState<any[]>([]);
-  const [alerts, setAlerts] = useState<Array<{ type: 'warning' | 'info' | 'success'; title: string; message: string; link?: string }>>([]);
+  const [alerts, setAlerts] = useState<DashboardAlert[]>([]);
   const [subscriptionInfo, setSubscriptionInfo] = useState<{ planType?: string; status?: string; daysLeft?: number }>({});
   const [currency, setCurrency] = useState('MYR');
   // 알림 줄에만 쓴다 — 대시보드가 이 값을 기다렸다가 알림을 만든다(예전엔 늦게 와서 처음 열 때 공지·문의 알림이 빠졌다)
@@ -546,34 +547,34 @@ const OwnerDashboardPage: React.FC = () => {
       });
 
       // Alerts
-      const alertList: Array<{ type: 'warning' | 'info' | 'success'; title: string; message: string; link?: string }> = [];
+      const alertList: DashboardAlert[] = [];
       if (overdueCount > 0) {
-        alertList.push({ type: 'warning', title: t('brand:brandGeneralDashboard.overdueInvoices'), message: t('owner:ui.ownerDashboard.alertOverdueMsg', { count: overdueCount }), link: '/pos/owner/invoices' });
+        alertList.push({ type: 'warning', title: (t) => t('brand:brandGeneralDashboard.overdueInvoices'), message: (t) => t('owner:ui.ownerDashboard.alertOverdueMsg', { count: overdueCount }), link: '/pos/owner/invoices' });
       }
       if ((dash.pendingInvoices || 0) > 0) {
-        alertList.push({ type: 'info', title: t('owner:ownerDashboardPage.pendingInvoices'), message: t('owner:ui.ownerDashboard.alertPendingMsg', { count: dash.pendingInvoices }), link: '/pos/owner/invoices' });
+        alertList.push({ type: 'info', title: (t) => t('owner:ownerDashboardPage.pendingInvoices'), message: (t) => t('owner:ui.ownerDashboard.alertPendingMsg', { count: dash.pendingInvoices }), link: '/pos/owner/invoices' });
       }
       const inactiveRestaurants = restaurantList.filter((r: RestaurantSummary) => r.status === 'inactive');
       if (inactiveRestaurants.length > 0) {
-        alertList.push({ type: 'warning', title: t('owner:ui.ownerDashboard.alertInactiveTitle'), message: t('owner:ui.ownerDashboard.alertInactiveMsg', { count: inactiveRestaurants.length }), link: '/pos/owner/restaurants' });
+        alertList.push({ type: 'warning', title: (t) => t('owner:ui.ownerDashboard.alertInactiveTitle'), message: (t) => t('owner:ui.ownerDashboard.alertInactiveMsg', { count: inactiveRestaurants.length }), link: '/pos/owner/restaurants' });
       }
       const noRevenueToday = restaurantList.filter((r: RestaurantSummary) => (r.todayRevenue || 0) === 0 && r.status === 'active');
       if (noRevenueToday.length > 0 && noRevenueToday.length < restaurantList.length) {
-        alertList.push({ type: 'info', title: t('owner:ui.ownerDashboard.alertNoOrdersTitle'), message: t('owner:ui.ownerDashboard.alertNoOrdersMsg', { count: noRevenueToday.length }), link: '/pos/owner/restaurants' });
+        alertList.push({ type: 'info', title: (t) => t('owner:ui.ownerDashboard.alertNoOrdersTitle'), message: (t) => t('owner:ui.ownerDashboard.alertNoOrdersMsg', { count: noRevenueToday.length }), link: '/pos/owner/restaurants' });
       }
       await badges;
       const badgeCounts = badgeRef.current;
       if (badgeCounts.notices > 0) {
-        alertList.push({ type: 'info', title: t('settings:restaurantDashboard.unreadNotices'), message: t('owner:ui.ownerDashboard.alertNoticesMsg', { count: badgeCounts.notices }), link: '/pos/owner/notices' });
+        alertList.push({ type: 'info', title: (t) => t('settings:restaurantDashboard.unreadNotices'), message: (t) => t('owner:ui.ownerDashboard.alertNoticesMsg', { count: badgeCounts.notices }), link: '/pos/owner/notices' });
       }
       if (badgeCounts.systemInquiry > 0) {
-        alertList.push({ type: 'info', title: t('common:nav.systemInquiry'), message: t('owner:ui.ownerDashboard.alertSystemInquiryMsg', { count: badgeCounts.systemInquiry }), link: '/pos/owner/system-inquiry' });
+        alertList.push({ type: 'info', title: (t) => t('common:nav.systemInquiry'), message: (t) => t('owner:ui.ownerDashboard.alertSystemInquiryMsg', { count: badgeCounts.systemInquiry }), link: '/pos/owner/system-inquiry' });
       }
       if (badgeCounts.operationInquiry > 0) {
-        alertList.push({ type: 'info', title: t('common:nav.operationInquiry'), message: t('owner:ui.ownerDashboard.alertOperationInquiryMsg', { count: badgeCounts.operationInquiry }), link: '/pos/owner/operation-inquiry' });
+        alertList.push({ type: 'info', title: (t) => t('common:nav.operationInquiry'), message: (t) => t('owner:ui.ownerDashboard.alertOperationInquiryMsg', { count: badgeCounts.operationInquiry }), link: '/pos/owner/operation-inquiry' });
       }
       if (alertList.length === 0) {
-        alertList.push({ type: 'success', title: t('owner:ui.ownerDashboard.alertAllClearTitle'), message: t('owner:ui.ownerDashboard.alertAllClearMsg') });
+        alertList.push({ type: 'success', title: (t) => t('owner:ui.ownerDashboard.alertAllClearTitle'), message: (t) => t('owner:ui.ownerDashboard.alertAllClearMsg') });
       }
       setAlerts(alertList);
 
@@ -778,8 +779,8 @@ const OwnerDashboardPage: React.FC = () => {
               {alerts.map((alert, idx) => (
                 <Alert key={idx} type={alert.type} onClick={() => alert.link && navigate(alert.link)}>
                   <AlertContent>
-                    <AlertTitle type={alert.type}>{alert.title}</AlertTitle>
-                    <AlertDescription>{alert.message}</AlertDescription>
+                    <AlertTitle type={alert.type}>{alert.title(t)}</AlertTitle>
+                    <AlertDescription>{alert.message(t)}</AlertDescription>
                   </AlertContent>
                 </Alert>
               ))}
