@@ -17,6 +17,7 @@ import { formatCurrency } from '../../utils/currency';
 import { fetchAPI } from '../../utils/api';
 import ConfirmModal from '../../components/ConfirmModal';
 import AlertDialog from '../../components/Common/AlertDialog';
+import BottomNoticeSpacer from '../../components/Common/BottomNoticeSpacer';
 import { useTranslation } from 'react-i18next';
 import { formatDate as formatDateTz } from '../../utils/timezone';
 import { stockErrorText } from '../../utils/stockErrorText';
@@ -808,6 +809,7 @@ const StockTakePage: React.FC<{ mode?: 'restaurant' | 'brand' }> = ({ mode = 're
             )}
           </>
         )}
+          <BottomNoticeSpacer />
         </Content>
       </Container>
 

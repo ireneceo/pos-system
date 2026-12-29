@@ -2,7 +2,9 @@
 
 > **옛 완료 기록(2026-10-31 이전):** [docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md](docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md) — 정리 점검 amxwo1g419f-15 (2026-12-21) 로 옮김. 새 기록은 이 파일에 계속 쓴다.
 
-> **최종 업데이트:** 2026-12-29 — [Claude Code] /개발완료(작업방 d69fc7ea): 재고 실사 차이 색·남은 영어 문구·거절 까닭 번역 (개발서버만)
+> **최종 업데이트:** 2026-12-29 — [Claude Code] /개발완료(작업방 9f97ce89): 재고 실사 맨 아래 단추를 설치 안내가 덮던 것 (개발서버만)
+>
+> **이전:** 2026-12-29 — [Claude Code] /개발완료(작업방 d69fc7ea): 재고 실사 차이 색·남은 영어 문구·거절 까닭 번역 (개발서버만)
 >
 > **이전:** 2026-12-29 — [Claude Code] (작업방 a3b8b13e): 유료 고객 받기 전 재고+레시피+발주 점검·고침 — Fable 통과 (개발서버만)
 >
@@ -3430,6 +3432,18 @@ Irene «모바일에서 배송관리가 너무 어려워 … 재고관리, 상�
 | 관리자 | 퇴근 없이 출근만 추가 · 겹치는 기록 막음 · 요청 승인 | ✅ 완료 |
 
 설계: `docs/STAFF_ATTENDANCE_DESIGN.md` §21
+
+---
+
+## ✅ 완료: 재고 실사 — 아래 안내가 단추를 덮던 것 (2026-12-29) [Claude Code]
+
+| 작업 | 설명 | 상태 |
+|------|------|:----:|
+| 본문 끝 빈 자리 | 설치 안내·프린터 알림이 떠 있는 동안 그 높이만큼 더 내려감 | ✅ 완료 |
+
+### 수정된 파일
+- `dev-frontend/src/components/Common/BottomNoticeSpacer.tsx` (새 파일) · `src/utils/bottomNotice.ts` · `src/components/PrinterSetupGapBanner.tsx` · `src/pages/Inventory/StockTakePage.tsx`
+- `dev-frontend/e2e/notice-above-bottom-bar.spec.js`
 
 ---
 

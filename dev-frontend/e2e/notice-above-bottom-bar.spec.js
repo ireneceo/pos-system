@@ -142,3 +142,52 @@ for (const [width, height, ua, lng] of [[1280, 800, undefined, 'ko'], [1440, 900
     await ctx.close();
   });
 }
+
+// 2026-12-29: 재고 실사 — 단추가 본문 맨 끝에 있는 화면. 끝까지 내리면 안내가 합계 줄·단추를 덮지 않는다.
+// 진행 중 실사는 응답만 꾸며 낸다(데모 매장에 실사를 만들지 않음).
+for (const [width, height] of [[390, 844], [360, 640], [768, 1024], [1280, 800]]) {
+  test(`재고 실사 끝 단추를 덮지 않음 — ${width}x${height}`, async ({ browser, baseURL }) => {
+    const ctx = await browser.newContext({ storageState: storageStateFor(baseURL, token, 'Restaurant Admin'), viewport: { width, height }, userAgent: IPHONE, ignoreHTTPSErrors: true, serviceWorkers: 'block' });
+    const page = await ctx.newPage();
+    await page.addInitScript(() => { localStorage.setItem('i18nextLng', 'ko'); localStorage.removeItem('printerGapDismissed'); localStorage.removeItem('pos.pwa-install.dismissed_until'); });
+    const items = ['Gochujang', 'Soy Sauce', 'Sesame Oil'].map((name, i) => ({ id: i + 1, ingredient_id: i + 1, theoretical_stock: 5, actual_stock: null, variance: null, unit_cost: 1, variance_value: null, variance_reason: null, notes: null, ingredient: { id: i + 1, name, unit: 'kg', category: 'Sauces', owner_type: 'restaurant', base_quantity: 1 } }));
+    const st = { id: 999999999, stock_take_date: '2026-12-29', status: 'in_progress', total_items: 3, items_with_variance: 0, total_variance_value: null, variance_percentage: null, items };
+    await page.route(/\/stock-takes/, (r) => {
+      if (r.request().method() !== 'GET') return r.abort();
+      const one = /\/stock-takes\/\d+/.test(r.request().url());
+      return r.fulfill({ json: { success: true, data: one ? st : [st] } });
+    });
+    await page.goto('/restaurant/38/reservations', { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => !!localStorage.getItem('printerSettings'), null, { timeout: 30000 });
+    await page.goto('/restaurant/38/stock-take', { waitUntil: 'domcontentloaded' });
+    const buttons = ['취소', '중간 저장', '실사 완료'].map((name) => page.getByRole('button', { name, exact: true }));
+    const summary = page.getByText('0 / 3', { exact: true });
+    const notice = page.getByTestId('printer-gap-banner');
+    const card = page.getByTestId('pwa-install-banner');
+    await expect(buttons[2]).toBeVisible({ timeout: 40000 });
+    await expect(notice).toBeVisible({ timeout: 30000 });
+    await expect(card).toBeVisible();
+    const toEnd = () => page.evaluate(() => document.querySelectorAll('*').forEach((e) => { if (e.scrollHeight > e.clientHeight + 10) e.scrollTop = e.scrollHeight; }));
+    const covered = async () => {
+      await toEnd();
+      const notes = [await notice.boundingBox(), (await card.count()) ? await card.boundingBox() : null].filter(Boolean);
+      const bad = [];
+      for (const loc of [summary, ...buttons]) {
+        const b = await loc.boundingBox();
+        if (!b || b.y < 0 || b.y + b.height > height || notes.some((n) => overlap(n, b))) bad.push(await loc.innerText());
+      }
+      return bad.join();
+    };
+    await expect.poll(covered, { message: '덮이거나 화면 밖', timeout: 5000 }).toBe('');
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/stocktake-${width}.png` });
+    for (const b of buttons.slice(0, 2)) await b.click({ trial: true, timeout: 3000 });
+    // 안내를 닫으면 빈 자리도 줄어든다
+    const spacer = page.getByTestId('bottom-notice-spacer');
+    const before = await spacer.evaluate((e) => e.offsetHeight);
+    await card.getByRole('button').first().click();
+    await expect(card).toHaveCount(0);
+    await expect.poll(() => spacer.evaluate((e) => e.offsetHeight), { timeout: 3000 }).toBeLessThan(before);
+    await expect.poll(covered, { timeout: 5000 }).toBe('');
+    await ctx.close();
+  });
+}

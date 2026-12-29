@@ -170,6 +170,7 @@ const PrinterSetupGapBanner: React.FC = () => {
         type="button"
         role="alert"
         data-testid="printer-gap-banner"
+        data-printer-notice
         data-compact="1"
         onClick={() => setOpen(true)}
         aria-expanded={false}
@@ -195,6 +196,7 @@ const PrinterSetupGapBanner: React.FC = () => {
       ref={boxRef}
       role="alert"
       data-testid="printer-gap-banner"
+      data-printer-notice
       style={{
         position: 'fixed', left: vw <= COMPACT_MAX ? leftPx : left, bottom: bottomPx, zIndex: Z_NOTICE,
         width: `calc(100vw - ${(vw <= COMPACT_MAX ? leftPx : left) + 16}px)`, maxWidth: BOX_MAX, boxSizing: 'border-box',

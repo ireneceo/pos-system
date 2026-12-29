@@ -1,5 +1,12 @@
 ## 현재 작업 상태
 
+### ✅ 완료(개발서버): 재고 실사 맨 아래 단추를 설치 안내·프린터 알림이 덮던 것 (작업방 9f97ce89 · 2026-12-29) [Claude Code]
+- 원인: 단추 줄이 바닥에 붙은 줄이 아니라 본문 끝인데 그 아래 여백이 없어 끝까지 내려도 안내 밑. 폰뿐 아니라 PC 폭 1280 도 같았음
+- 고침: 본문 끝에 `components/Common/BottomNoticeSpacer` — 안내가 떠 있는 동안만 그 높이만큼 빈 자리(높이는 `utils/bottomNotice.ts` noticeStackHeight). 바닥에 붙은 줄은 그대로 `data-bottom-bar`
+- 확인: e2e `notice-above-bottom-bar` 15/15(실사 4개는 고치기 전 실패) · health-check 689/689 · 타입 신규 0 · 인쇄 보호 8/8 · 화면 버전 6.45. 전 화면 열기(sweep)는 안 돌림 · Fable 안 씀 — 화면 자리 고침
+- 단추가 본문 끝에 있는 다른 화면은 살펴보지 않음 — 같은 증상이면 이 부품 한 줄
+- 운영 반영: 다음 배포 때
+
 ### ✅ 완료(개발서버): 재고 실사 차이 색(모자람 빨강·남음 초록)·남은 영어 문구·재고 거절 까닭 4개 언어 (작업방 d69fc7ea · 2026-12-29) [Claude Code]
 - 원인: `StockTable td { color }` 가 `VarianceCell` 색을 덮음 → `&&`. 서버가 준 차이는 글자("0.0000")라 0 도 «차이 있음» 으로 세던 것(개수·사유 칸)도 숫자로 비교
 - 거절 까닭: `utils/stockErrorText.ts` 한 곳(서버 영어 문장 → 번역 키 `inventory:stockError.*`) — 실사·재고·재료 삭제가 씀. 서버 문장을 바꾸면 여기도(시험 `stockErrorText.test.ts` 가 잡음)

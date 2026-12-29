@@ -33,6 +33,16 @@ export const noticeCard = (): NoticeCard | null => {
   return r && r.height > 0 ? { left: Math.round(r.left), lift: Math.ceil(r.height) + STACK_GAP } : null;
 };
 
+/** 지금 떠 있는 안내들(카드 · 프린터 알림)이 화면 바닥에서 차지하는 높이. 없으면 0. */
+export const noticeStackHeight = (): number => {
+  let height = 0;
+  for (const el of Array.from(document.querySelectorAll('[data-bottom-notice], [data-printer-notice]'))) {
+    const r = el.getBoundingClientRect();
+    if (r.height > 0) height = Math.max(height, Math.ceil(window.innerHeight - r.top));
+  }
+  return height;
+};
+
 /** 0.4초마다 + 누른 직후 + 창 크기 바뀔 때 다시 잰다(단추 줄은 누르는 순간 열리고 닫힌다). 돌려주는 함수로 멈춘다. */
 export const watchBottom = (measure: () => void): (() => void) => {
   const afterClick = () => window.requestAnimationFrame(measure);
