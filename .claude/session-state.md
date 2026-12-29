@@ -1,5 +1,12 @@
 ## 현재 작업 상태
 
+### ✅ 완료(개발서버): 재고 실사 차이 색(모자람 빨강·남음 초록)·남은 영어 문구·재고 거절 까닭 4개 언어 (작업방 d69fc7ea · 2026-12-29) [Claude Code]
+- 원인: `StockTable td { color }` 가 `VarianceCell` 색을 덮음 → `&&`. 서버가 준 차이는 글자("0.0000")라 0 도 «차이 있음» 으로 세던 것(개수·사유 칸)도 숫자로 비교
+- 거절 까닭: `utils/stockErrorText.ts` 한 곳(서버 영어 문장 → 번역 키 `inventory:stockError.*`) — 실사·재고·재료 삭제가 씀. 서버 문장을 바꾸면 여기도(시험 `stockErrorText.test.ts` 가 잡음)
+- 확인: 실브라우저 PC·폰 rgb(220,38,38)/rgb(5,150,105), 저장 뒤 다시 열어도 같음 · health-check 689/689 · 타입 신규 0 · 인쇄 보호 8/8. 시험 실사 3666·3667 취소함 · 화면 버전 6.44 · Fable 안 씀 — 색·글 고침
+- 남겨 둠: 휴대폰에서 설치 안내·«프린터 미지정» 이 실사 아래 단추를 덮음(대기열의 다른 일) · 재료 삭제 확인 창과 재고품목 탭의 영어 · 말레이·중국어 실사 화면의 옛 영어 낱말 몇 개
+- 운영 반영: 다음 배포 때
+
 ### ✅ 완료(개발서버): 유료 고객 받기 전 재고+레시피+발주 점검·고침 — Fable 통과 (작업방 a3b8b13e · 2026-12-29) [Claude Code]
 - 판정 `.claude/fable-verdict-20261229-paid-launch-stock-recipe-po.md` → 최종 `.claude/fable-gate-20261229-paid-launch-stock-recipe-po.md`(통과 · 이 방 조각만) · 사실·검사 숫자 `.claude/facts-20261229-paid-launch-stock-recipe-po.md` · 규칙 `docs/DECISIONS.md` D73·D74
 - 고침 11건 + 화면에서 찾은 것(첫 재료 못 만듦 · 실사 부호 거꾸로 · 실사 영어 고정 글 · 발주 대기 머리줄 잘림 · 프린터 알림이 둘째 메뉴 뒤에 숨음)

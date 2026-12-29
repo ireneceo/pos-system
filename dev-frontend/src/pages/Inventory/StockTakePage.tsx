@@ -19,6 +19,7 @@ import ConfirmModal from '../../components/ConfirmModal';
 import AlertDialog from '../../components/Common/AlertDialog';
 import { useTranslation } from 'react-i18next';
 import { formatDate as formatDateTz } from '../../utils/timezone';
+import { stockErrorText } from '../../utils/stockErrorText';
 
 interface StockTakeItem {
   id: number;
@@ -149,10 +150,15 @@ const ReasonSelect = styled.select`
 `;
 
 const VarianceCell = styled.td<{ variance: number | null }>`
-  color: ${props => {
-    if (props.variance === null || props.variance === 0) return '#0A2540';
-    return props.variance > 0 ? '#DC2626' : '#059669';
-  }};
+  /* && = 표의 «td { color }» 보다 앞서게 — 하나면 덮여서 늘 검정이었다. 저장값은 «기대 − 실측» 이라 + 가 모자람(빨강) */
+  && {
+    color: ${props => {
+      // 서버가 준 값은 «"0.0000"» 같은 글자라 숫자로 바꿔 본다
+      const v = Number(props.variance);
+      if (!v) return '#0A2540';
+      return v > 0 ? '#DC2626' : '#059669';
+    }};
+  }
   font-weight: 600;
 `;
 
@@ -312,7 +318,7 @@ const CategoryHeader = styled.tr`
 
 // mode='brand' = 본사 창고(BG 재고아이템) 실사 — 같은 화면, 서버만 /api/product-ingredients/stock-takes (2026-10-08)
 const StockTakePage: React.FC<{ mode?: 'restaurant' | 'brand' }> = ({ mode = 'restaurant' }) => {
-  const { t } = useTranslation('inventory');
+  const { t } = useTranslation(['inventory', 'common']);
   const { user } = useAuth();
   // 실사 확정·취소는 매니저 이상(서버 requireStockManager 와 같은 기준) — Staff 는 입력·중간 저장까지
   const canFinalize = user?.role !== 'Staff';
@@ -462,7 +468,7 @@ const StockTakePage: React.FC<{ mode?: 'restaurant' | 'brand' }> = ({ mode = 're
       // Progress saved silently
     } catch (error) {
       console.error('Failed to save progress:', error);
-      setSaveError(String((error as Error)?.message || t('inventory:saveErrorBody', 'Please try again.')));
+      setSaveError(stockErrorText({ message: (error as Error)?.message }, t, t('inventory:saveErrorBody') as string));
     } finally {
       setSaving(false);
     }
@@ -512,7 +518,7 @@ const StockTakePage: React.FC<{ mode?: 'restaurant' | 'brand' }> = ({ mode = 're
       }
     } catch (error) {
       console.error('Failed to complete stock take:', error);
-      setSaveError(String((error as Error)?.message || t('inventory:saveErrorBody', 'Please try again.')));
+      setSaveError(stockErrorText({ message: (error as Error)?.message }, t, t('inventory:saveErrorBody') as string));
     } finally {
       setSaving(false);
     }
@@ -548,7 +554,7 @@ const StockTakePage: React.FC<{ mode?: 'restaurant' | 'brand' }> = ({ mode = 're
 
   // Calculate variance summary
   const totalVariance = localItems.reduce((sum, item) => sum + (parseFloat(String(item.variance_value)) || 0), 0);
-  const itemsWithVariance = localItems.filter(item => item.variance !== null && item.variance !== 0).length;
+  const itemsWithVariance = localItems.filter(item => Number(item.variance) !== 0).length;
 
   // Group items by category
   const groupedItems = localItems.reduce((acc, item) => {
@@ -597,7 +603,7 @@ const StockTakePage: React.FC<{ mode?: 'restaurant' | 'brand' }> = ({ mode = 're
               variant="secondary"
               onClick={() => window.location.href = isBrand ? '/pos/brand-inventory' : `/restaurant/${restaurantId}/inventory`}
             >
-              Back to Inventory
+              {t('inventory:stockTakePage.backToInventory')}
             </Button>
           </ActionSection>
         </Header>
@@ -609,20 +615,19 @@ const StockTakePage: React.FC<{ mode?: 'restaurant' | 'brand' }> = ({ mode = 're
                 <GuideTitle>{t('inventory:stockTakePage.howToCompleteStockTake')}</GuideTitle>
                 <GuideList>
                   <GuideStep>{t('inventory:stockTakePage.physicallyCountEachIngredientInYourInventory')}</GuideStep>
-                  <GuideStep>Enter the actual quantity in the "Actual Stock" column</GuideStep>
+                  <GuideStep>{t('inventory:stockTakePage.enterActualQuantity', { column: t('inventory:stockTakePage.actualStock') })}</GuideStep>
                   <GuideStep>{t('inventory:stockTakePage.ifTheresAVarianceSelectAReasonFromTheDropdown')}</GuideStep>
-                  <GuideStep>Click "Save Progress" to save your work and continue later</GuideStep>
-                  <GuideStep>{t('inventory:stockTakePage.completeCountedOnly')}</GuideStep>
+                  <GuideStep>{t('inventory:stockTakePage.saveAndContinueLater', { button: t('inventory:stockTakePage.saveProgress') })}</GuideStep>
+                  <GuideStep>{t('inventory:stockTakePage.completeCountedOnly', { button: t('inventory:stockTakePage.complete') })}</GuideStep>
                 </GuideList>
               </GuideBox>
 
               <InfoBox>
-                The "Theoretical Stock" shows what the system expects based on purchases and sales.
-                Any difference between theoretical and actual stock will be recorded as loss/gain.
+                {t('inventory:stockTakePage.theoreticalInfo', { theoretical: t('inventory:stockTakePage.theoreticalStock') })}
               </InfoBox>
 
             <ProgressText>
-              Progress: {countedItems} / {totalItems} items counted
+              {t('inventory:stockTakePage.progress', { counted: countedItems, total: totalItems })}
             </ProgressText>
             <ProgressBar>
               <ProgressFill percentage={progressPercentage} />
@@ -650,7 +655,7 @@ const StockTakePage: React.FC<{ mode?: 'restaurant' | 'brand' }> = ({ mode = 're
                         <td>
                           {item.ingredient?.name || '-'}
                           {item.ingredient?.owner_type === 'brand' && (
-                            <BrandTag title="Stock item defined by your brand">Brand</BrandTag>
+                            <BrandTag title={t('inventory:brandSharedHint') as string}>{t('inventory:brandShared')}</BrandTag>
                           )}
                         </td>
                         <td>{item.ingredient?.unit || '-'}</td>
@@ -678,7 +683,7 @@ const StockTakePage: React.FC<{ mode?: 'restaurant' | 'brand' }> = ({ mode = 're
                           ) : '-'}
                         </VarianceCell>
                         <td>
-                          {item.variance !== null && item.variance !== 0 && (
+                          {Number(item.variance) !== 0 && (
                             <ReasonSelect
                               value={item.variance_reason || ''}
                               onChange={(e) => handleItemChange(item.id, 'variance_reason', e.target.value || null)}
@@ -811,6 +816,7 @@ const StockTakePage: React.FC<{ mode?: 'restaurant' | 'brand' }> = ({ mode = 're
         onClose={() => setSaveError('')}
         title={t('inventory:saveErrorTitle', 'Could not save') as string}
         message={saveError}
+        buttonText={t('common:ok') as string}
       />
 
       {/* Complete Stock Take Confirm Modal */}

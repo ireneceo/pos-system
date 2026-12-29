@@ -11,6 +11,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { DataTableStatus } from '../../components/UI/DataTable';
 import { Modal, ModalButton, FormGroup as UIFormGroup, FormLabel, FormInput, FormSelect, FormRow as UIFormRow } from '../../components/UI/Modal';
 import ConfirmModal from '../../components/ConfirmModal';
+import { stockErrorText } from '../../utils/stockErrorText';
 import SellerPackSizeModal, { SellerPackSizeTarget } from '../../components/Common/SellerPackSizeModal';
 import SearchableSelect from '../../components/Common/SearchableSelect';
 import ImageUploadDropzone from '../../components/Common/ImageUploadDropzone';
@@ -491,7 +492,7 @@ const EmptyDescription = styled.p`
 
 const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: propsRestaurantId, onCountChange, categoryRefreshKey }) => {
   // 다섯 칸(§2-2) 라벨은 BG 화면과 **같은 i18n 키**를 쓴다 — 문구를 복사하면 곧 갈라진다(2026-09-06).
-  const { t } = useTranslation(['purchaseOrders', 'common', 'brand', 'ingredients']);
+  const { t } = useTranslation(['purchaseOrders', 'common', 'brand', 'ingredients', 'inventory']);
   const { user } = useAuth();
   const { operationSettings } = useStore();
   const { defaultCurrency } = useBrandCurrency();
@@ -974,7 +975,7 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
         setInfoModal({
           open: true,
           title: t('recipes:recipesTab.deleteBlockedTitle', 'Cannot delete') as string,
-          message: data?.message || data?.error?.message || (t('ingredients:common.deleteFailedBody', 'Failed to delete. Please try again.') as string)
+          message: stockErrorText(data, t, t('ingredients:common.deleteFailedBody', 'Failed to delete. Please try again.') as string)
         });
       }
     } catch (error) {
@@ -2087,7 +2088,7 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
         message={infoModal.message}
         onConfirm={() => setInfoModal({ open: false, title: '', message: '' })}
         onCancel={() => setInfoModal({ open: false, title: '', message: '' })}
-        confirmText="OK"
+        confirmText={t('common:ok') as string}
         type="info"
         singleButton
       />

@@ -42,6 +42,7 @@ import SettingsModal from './modals/SettingsModal';
 import GeneralStockFormModal from './modals/GeneralStockFormModal';
 import DeleteConfirmModal from './modals/DeleteConfirmModal';
 import AlertDialog from '../Common/AlertDialog';
+import { stockErrorText } from '../../utils/stockErrorText';
 import ConnectSellerModal from '../Common/ConnectSellerModal';
 import RegisterExternalSupplierModal from '../Common/RegisterExternalSupplierModal';
 
@@ -103,7 +104,7 @@ const InventoryManager: React.FC<InventoryManagerProps> = ({ mode, restaurantId:
     try {
       const res = await authFetch(url, options);
       if (isWrite && res && res.success === false) {
-        setSaveError(res.message || res.error?.message || (t('inventory:saveErrorBody', 'Please try again.') as string));
+        setSaveError(stockErrorText(res, t, t('inventory:saveErrorBody') as string));
       }
       return res;
     } catch (e) {
@@ -623,6 +624,7 @@ const InventoryManager: React.FC<InventoryManagerProps> = ({ mode, restaurantId:
         onClose={() => setSaveError('')}
         title={t('inventory:saveErrorTitle', 'Could not save') as string}
         message={saveError}
+        buttonText={t('common:ok') as string}
       />
 
       <DeleteConfirmModal
