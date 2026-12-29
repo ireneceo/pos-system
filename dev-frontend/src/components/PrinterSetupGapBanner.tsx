@@ -57,6 +57,8 @@ const contentLeft = (): number => {
 const Z_NOTICE = 900;
 const COMPACT_MAX = NOTICE_COMPACT_MAX; // 이 폭 이하(폰·태블릿)는 한 줄 알약으로 접어 둔다(Fable 설계 B1)
 
+const BOX_MAX = 440; // 펼친 상자의 최대 폭
+
 const readDismissed = (): { sig: string; until: number } | null => {
   try { const v = JSON.parse(localStorage.getItem(DISMISS_KEY) || 'null'); return v && typeof v.until === 'number' ? v : null; } catch { return null; }
 };
@@ -93,7 +95,8 @@ const PrinterSetupGapBanner: React.FC = () => {
   // 아래 단추 줄·안내 카드 자리 — 같은 값이면 다시 그리지 않음
   useEffect(() => {
     const measure = () => {
-      setBottom(noticeBottom(pathname));
+      const l = contentLeft();
+      setBottom(noticeBottom(pathname, { left: l, right: l + BOX_MAX }));
       setCard((prev) => { const c = noticeCard(); return prev?.left === c?.left && prev?.lift === c?.lift ? prev : c; });
     };
     measure();
@@ -153,7 +156,7 @@ const PrinterSetupGapBanner: React.FC = () => {
   const compact = vw <= COMPACT_MAX && !open;
   const leftPx = Math.min(left, Math.max(16, vw - 276));
   // 안내 카드와 가로로 겹칠 때만 그 위로 쌓는다(넓은 화면은 왼쪽·오른쪽이라 그대로)
-  const rightEdge = compact ? leftPx + 260 : (vw <= COMPACT_MAX ? leftPx : left) + 440;
+  const rightEdge = compact ? leftPx + 260 : (vw <= COMPACT_MAX ? leftPx : left) + BOX_MAX;
   const bottomPx = bottom + (card && rightEdge > card.left ? card.lift : 0);
 
   if (compact) {
@@ -189,7 +192,7 @@ const PrinterSetupGapBanner: React.FC = () => {
       data-testid="printer-gap-banner"
       style={{
         position: 'fixed', left: vw <= COMPACT_MAX ? leftPx : left, bottom: bottomPx, zIndex: Z_NOTICE,
-        width: `calc(100vw - ${(vw <= COMPACT_MAX ? leftPx : left) + 16}px)`, maxWidth: 440, boxSizing: 'border-box',
+        width: `calc(100vw - ${(vw <= COMPACT_MAX ? leftPx : left) + 16}px)`, maxWidth: BOX_MAX, boxSizing: 'border-box',
         background: '#FFFBEB', color: '#92400E', border: '1px solid #FDE68A', borderRadius: 10,
         padding: '12px 14px', boxShadow: '0 6px 20px rgba(0,0,0,0.18)', fontSize: 14,
       }}

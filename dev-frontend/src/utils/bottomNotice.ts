@@ -7,16 +7,19 @@ export const NOTICE_COMPACT_MAX = 1024;
 const STACK_GAP = 8;
 const POS_PAY_BAR = 100;
 
-/** 안내가 떠야 할 바닥 높이(px). 바닥에 닿은 `data-bottom-bar` 줄이 있으면 그 위, 없으면 16. */
-export const noticeBottom = (pathname: string): number => {
+/**
+ * 안내가 떠야 할 바닥 높이(px). 바닥에 닿은 `data-bottom-bar` 줄이 있으면 그 위, 없으면 16.
+ * span = 안내의 가로 자리. 넓은 화면(1024 초과)은 단추 줄이 오른쪽 칸에만 있을 수 있어 가로로 겹칠 때만 비켜난다.
+ */
+export const noticeBottom = (pathname: string, span: { left: number; right: number }): number => {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   // 폰 POS 화면(≤768)은 맨 아래가 결제 단추 줄(🔒 보호 파일이라 표시를 붙이지 않고 고정값)
   if (vw <= 768 && /\/pos-terminal/.test(pathname)) return POS_PAY_BAR;
-  if (vw > NOTICE_COMPACT_MAX) return NOTICE_GAP;
   let bottom = NOTICE_GAP;
   for (const el of Array.from(document.querySelectorAll('[data-bottom-bar]'))) {
     const r = el.getBoundingClientRect();
+    if (vw > NOTICE_COMPACT_MAX && (r.right <= span.left || r.left >= span.right)) continue;
     if (r.height > 0 && r.top > vh * 0.4 && r.bottom > vh - NOTICE_GAP) bottom = Math.max(bottom, Math.round(vh - r.top) + STACK_GAP);
   }
   return bottom;

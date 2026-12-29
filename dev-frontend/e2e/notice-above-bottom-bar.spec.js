@@ -96,3 +96,49 @@ for (const [width, height] of [[390, 844], [360, 640], [768, 1024], [1024, 768]]
     await ctx.close();
   });
 }
+
+// 2026-12-29: 넓은 화면 — 발주 대기 맨 아래에서 «프린터 미지정» 알림이 건수·합계·배송비 글을 덮던 것.
+for (const [width, height, ua, lng] of [[1280, 800, undefined, 'ko'], [1440, 900, undefined, 'en'], [1280, 800, IPHONE, 'en']]) {
+  test(`넓은 화면 아래 줄 전체를 덮지 않음 — ${width}x${height}${ua ? ' 설치 안내' : ''}`, async ({ browser, baseURL }) => {
+    const ctx = await browser.newContext({ storageState: storageStateFor(baseURL, token, 'Restaurant Admin'), viewport: { width, height }, userAgent: ua, ignoreHTTPSErrors: true });
+    const page = await ctx.newPage();
+    await page.addInitScript(([l, card]) => {
+      localStorage.setItem('i18nextLng', l); localStorage.removeItem('printerGapDismissed');
+      if (card) localStorage.removeItem('pos.pwa-install.dismissed_until'); else localStorage.setItem('pos.pwa-install.dismissed_until', String(Date.now() + 86400000));
+    }, [lng, !!ua]);
+    await page.goto('/restaurant/38/reservations', { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => !!localStorage.getItem('printerSettings'), null, { timeout: 30000 });
+    const notice = page.getByTestId('printer-gap-banner');
+    const card = page.getByTestId('pwa-install-banner');
+    const gap = async () => { const n = await notice.boundingBox(); return n ? Math.round(height - n.y - n.height) : -1; };
+    const covered = async (loc) => {
+      const boxes = [];
+      for (const el of await loc.all()) { const b = await el.boundingBox(); if (b) boxes.push(b); }
+      const notes = [await notice.boundingBox(), ua ? await card.boundingBox() : null].filter(Boolean);
+      return boxes.length ? boxes.filter((b) => notes.some((n) => overlap(n, b))).length : -1;
+    };
+
+    // 발주 화면 — 장바구니 줄은 오른쪽 칸에만 있어 왼쪽 알림은 바닥 그대로, 오른쪽 설치 안내만 비켜난다
+    await page.goto('/pos/purchase-orders', { waitUntil: 'domcontentloaded' });
+    const row = page.locator('[data-po-row]').filter({ hasText: 'Seafood Portion 60g' }).first();
+    await row.scrollIntoViewIfNeeded({ timeout: 40000 }); await row.click();
+    await expect(notice).toBeVisible({ timeout: 30000 });
+    if (ua) await expect(card).toBeVisible();
+    const bar = page.locator('[data-bottom-bar]:visible');
+    await expect.poll(() => covered(bar), { timeout: 4000 }).toBe(0);
+    expect(await gap(), '발주 화면 알림 자리').toBe(16);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/wide-${width}-${ua ? 'install-' : ''}po.png` });
+
+    await page.goto('/pos/purchase-orders/staging', { waitUntil: 'domcontentloaded' });
+    await expect(bar).toHaveCount(1, { timeout: 30000 });
+    await expect(notice).toBeVisible({ timeout: 30000 });
+    // 아래 줄이 아직 화면 밖인 맨 위에서는 바닥 그대로
+    if ((await bar.boundingBox()).y >= height) expect(await gap(), '발주 대기 맨 위 알림 자리').toBe(16);
+    await page.evaluate(() => document.querySelectorAll('*').forEach((e) => { if (e.scrollHeight > e.clientHeight + 40) e.scrollTop = e.scrollHeight; }));
+    await expect.poll(() => covered(bar), { message: '발주 대기 아래 줄 덮임', timeout: 4000 }).toBe(0);
+    // 마지막 발주 카드의 단추도 덮지 않는다
+    expect(await covered(page.locator('button:visible:not([data-testid=printer-gap-banner] *):not([data-bottom-notice] *)')), '단추 덮임').toBe(0);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/wide-${width}-${ua ? 'install-' : ''}staging-end.png` });
+    await ctx.close();
+  });
+}

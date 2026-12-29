@@ -1063,7 +1063,7 @@ const PurchaseOrderStagingPage: React.FC = () => {
         </HeaderRight>
       </Header>
 
-      <Content style={{ flex: 1, paddingBottom: 80 }}>
+      <Content style={{ flex: 1, paddingBottom: 120 }}>
         {/* 「To receive」 블록은 2026-09-18 제거했다 (Irene 「이게 왜 여기 남아? … 그냥 오더히스토리에
             들어가면 되는 건데」 · Fable 판정).
             이 화면은 **아직 안 보낸 것(초안)만** 다룬다. 보낸 뒤의 수령·결제·되돌리기는
