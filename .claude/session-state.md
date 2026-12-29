@@ -1,5 +1,14 @@
 ## 현재 작업 상태
 
+### ✅ 완료(개발서버): 재고품목 화면 영어 글 → 보는 사람 언어 (작업방 f0eb3c1b · 2026-12-29) [Claude Code]
+- 고침: `IngredientsTab.tsx`·`IngredientsPage.tsx` 의 박힌 영어를 번역에 연결(삭제·수정·새 품목·상세·연결 끊기 창, 탭, 필터, 카드 단추, 빈 화면, 오류 안내). 새 키 = `ingredients.json` 의 `item.*` · zh·ms `recipes.json` 의 섞인 값 13개
+- `ingredients` 번역 묶음은 앱이 미리 받지 않음 → 화면이 `ready` 를 기다림(안 그러면 «item.sellers» 같은 키 이름이 비침). 이 묶음을 새로 쓰는 화면은 같은 처리 필요
+- `ImageUploadDropzone` 에 `texts` 칸(안 넘기면 예전 영어 그대로 — 다른 화면 영향 없음)
+- 확인: e2e `ingredients-i18n` 9/9(4언어×PC·폰 + 번역 늦을 때 — 고치기 전 실패) · `stock-item-toggle` 2/2(검색칸을 영어로만 찾던 시험 고침) · health-check 통과 · 전 화면 열기 통과 · 타입 신규 0 · 인쇄 보호 8/8 · 화면 버전 6.48 · Fable 안 씀 — 글자 연결
+- verify-all 25/26 — 남은 1개는 이번 배포 기록 파일 없음(배포 준비 방 몫)
+- 아직 영어: 카드 단추로 여는 «외부 공급업체로 등록» 창(다른 방 미커밋이 있는 파일) · 브랜드 재고품목 화면(`ProductIngredientsTab`) — 새 `item.*` 키를 그대로 쓸 수 있음
+- 운영 반영: 다음 배포 때
+
 ### ✅ 완료(개발서버): 재고품목 카드 «수정·비활성화·삭제» 를 설치 안내가 덮던 것 (작업방 fb25c2ba · 2026-12-29) [Claude Code]
 - 고침: `pages/RecipeManagement/IngredientsPage.tsx` 본문 끝에 `BottomNoticeSpacer`(재고 실사와 같은 부품 · 분류 탭에도 같이 적용)
 - 확인: e2e `notice-above-bottom-bar` 19/19(재고품목 4폭은 고치기 전 모두 실패 — PC 1280 포함) · health-check 689/689 · 타입 신규 0 · 인쇄 보호 8/8 · 화면 버전 6.46. 전 화면 열기(sweep)는 안 돌림 · Fable 안 씀 — 화면 자리 고침

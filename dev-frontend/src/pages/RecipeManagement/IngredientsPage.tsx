@@ -45,7 +45,8 @@ interface Brand {
 type TabType = 'ingredients' | 'ingredient-categories';
 
 const IngredientsPage: React.FC = () => {
-  const { t } = useTranslation('recipes');
+  // 'ingredients' 묶음은 앱이 미리 받지 않는다 — 다 받기 전(ready=false)엔 «불러오는 중» 을 보인다(안 그러면 키 이름이 비침)
+  const { t, ready } = useTranslation(['recipes', 'common', 'ingredients']);
   const { user } = useAuth();
   const { restaurantId: urlRestaurantId } = useParams<{ restaurantId: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -103,7 +104,7 @@ const IngredientsPage: React.FC = () => {
     setSearchParams({ tab: activeTab, brandId: String(brandId) });
   };
 
-  if (loading) {
+  if (loading || !ready) {
     return (
       <Container>
         <Header><Title>{t('recipes:ingredientsPage.ingredients')}</Title></Header>
@@ -132,10 +133,10 @@ const IngredientsPage: React.FC = () => {
       <Content>
         <Tabs>
           <Tab active={activeTab === 'ingredients'} onClick={() => handleTabChange('ingredients')}>
-            Ingredients <Badge count={ingredientsCount} showZero />
+            {t('recipes:ingredientsPage.ingredients')} <Badge count={ingredientsCount} showZero />
           </Tab>
           <Tab active={activeTab === 'ingredient-categories'} onClick={() => handleTabChange('ingredient-categories')}>
-            Categories <Badge count={ingredientCategoriesCount} showZero />
+            {t('common:nav.categories')} <Badge count={ingredientCategoriesCount} showZero />
           </Tab>
         </Tabs>
 

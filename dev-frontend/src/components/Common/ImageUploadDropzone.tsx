@@ -16,6 +16,8 @@ interface ImageUploadDropzoneProps {
   /** QR 결제 이미지처럼 정사각형이어야 하는 업로드에서만 true.
    *  정사각에서 크게 벗어나면(QR 아닌 사진 등) 업로드 전 경고/확인. (Owner-1) */
   squareHint?: boolean;
+  /** 올리는 칸 안쪽 글 — 화면이 자기 번역을 넘긴다. 안 넘기면 예전 영어 그대로 */
+  texts?: { idle?: string; drop?: string; uploading?: string; formats?: string };
 }
 
 const Container = styled.div`
@@ -185,7 +187,8 @@ const ImageUploadDropzone: React.FC<ImageUploadDropzoneProps> = ({
   changeButtonText = 'Change Image',
   removeButtonText = 'Remove Image',
   imageAltText = 'Uploaded',
-  squareHint = false
+  squareHint = false,
+  texts
 }) => {
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
@@ -414,17 +417,17 @@ const ImageUploadDropzone: React.FC<ImageUploadDropzoneProps> = ({
           {isUploading ? (
             <DropzoneContent>
               <LoadingSpinner />
-              <DropzoneText style={{ marginTop: '12px' }}>Uploading...</DropzoneText>
+              <DropzoneText style={{ marginTop: '12px' }}>{texts?.uploading ?? 'Uploading...'}</DropzoneText>
             </DropzoneContent>
           ) : value ? (
             <img src={getImageSrc(value)} alt={imageAltText} />
           ) : (
             <DropzoneContent>
               <DropzoneText>
-                {isDragging ? 'Drop image here' : 'Drag & drop or click to upload'}
+                {isDragging ? (texts?.drop ?? 'Drop image here') : (texts?.idle ?? 'Drag & drop or click to upload')}
               </DropzoneText>
               <DropzoneSubtext>
-                PNG, JPG, GIF up to {maxSize}MB
+                {texts?.formats ?? `PNG, JPG, GIF up to ${maxSize}MB`}
               </DropzoneSubtext>
             </DropzoneContent>
           )}

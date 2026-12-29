@@ -492,7 +492,7 @@ const EmptyDescription = styled.p`
 
 const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: propsRestaurantId, onCountChange, categoryRefreshKey }) => {
   // 다섯 칸(§2-2) 라벨은 BG 화면과 **같은 i18n 키**를 쓴다 — 문구를 복사하면 곧 갈라진다(2026-09-06).
-  const { t } = useTranslation(['purchaseOrders', 'common', 'brand', 'ingredients', 'inventory']);
+  const { t } = useTranslation(['purchaseOrders', 'common', 'brand', 'ingredients', 'inventory', 'recipes']);
   const { user } = useAuth();
   const { operationSettings } = useStore();
   const { defaultCurrency } = useBrandCurrency();
@@ -831,7 +831,7 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
     });
     // ⚠ fetchAPI 는 실패 본문을 버린다(메모리 reference_fetchapi_drops_error_body) — 여기선 직접 읽는다.
     const j = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(j.message || 'Failed to save');
+    if (!res.ok) throw new Error(j.message || t('ingredients:item.saveFailedBody', { status: res.status }));
     reloadWithSellers();
     return j;
   };
@@ -847,13 +847,13 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
       });
       if (!res.ok) {
         const j = await res.json().catch(() => ({}));
-        setInfoModal({ open: true, title: 'Could not disconnect', message: j.message || 'Failed to disconnect the seller source.' });
+        setInfoModal({ open: true, title: t('ingredients:item.disconnectFailTitle'), message: j.message || t('ingredients:item.disconnectFailBody') });
         return;
       }
       reloadWithSellers();
     } catch (err) {
       console.error('Error disconnecting seller source:', err);
-      setInfoModal({ open: true, title: 'Could not disconnect', message: 'Failed to disconnect the seller source.' });
+      setInfoModal({ open: true, title: t('ingredients:item.disconnectFailTitle'), message: t('ingredients:item.disconnectFailBody') });
     }
   };
 
@@ -932,11 +932,11 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
           title: t('ingredients:stock.toggleFailedTitle', 'Could not change') as string,
           message: j?.error?.code === 'IN_USE_BY_RECIPES'
             ? t('ingredients:stock.inUseByRecipes', { count: lines }) as string
-            : (j?.message || j?.error?.message || 'Failed to update the stock item.')
+            : (j?.message || j?.error?.message || t('ingredients:item.toggleFailedBody'))
         });
       }
     } catch (error: any) {
-      setInfoModal({ open: true, title: t('ingredients:stock.toggleFailedTitle', 'Could not change') as string, message: error?.message || 'Network error' });
+      setInfoModal({ open: true, title: t('ingredients:stock.toggleFailedTitle', 'Could not change') as string, message: t('ingredients:item.networkBody') });
     } finally {
       setTogglingId(null);
     }
@@ -975,7 +975,7 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
         setInfoModal({
           open: true,
           title: t('recipes:recipesTab.deleteBlockedTitle', 'Cannot delete') as string,
-          message: stockErrorText(data, t, t('ingredients:common.deleteFailedBody', 'Failed to delete. Please try again.') as string)
+          message: stockErrorText(data, t, t('ingredients:item.deleteFailedBody'))
         });
       }
     } catch (error) {
@@ -1052,7 +1052,7 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
     if (isSubmitting) return;
 
     if (!formData.name || categoryMissing || !formData.unit || !formData.unit_cost) {
-      setInfoModal({ open: true, title: 'Required Fields', message: 'Please fill in all required fields.' });
+      setInfoModal({ open: true, title: t('ingredients:item.requiredTitle'), message: t('ingredients:item.requiredBody') });
       return;
     }
 
@@ -1075,7 +1075,7 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
           ? `/api/restaurants/${effectiveRestaurantId}/ingredients/${selectedIngredient.id}`
           : `/api/restaurants/${effectiveRestaurantId}/ingredients`;
       } else {
-        setInfoModal({ open: true, title: 'Save Context Missing', message: 'Cannot determine save context (missing restaurant or brand id). Please reload the page.' });
+        setInfoModal({ open: true, title: t('ingredients:item.contextTitle'), message: t('ingredients:item.contextBody') });
         return;
       }
 
@@ -1121,14 +1121,14 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
         setBrandSimilar({ open: true, candidates: candidatesFrom409(data) });
         setIsSubmitting(false);
       } else {
-        const msg = data?.message || data?.error?.message || (typeof data?.error === 'string' ? data.error : '') || `Save failed (HTTP ${response.status})`;
+        const msg = data?.message || data?.error?.message || (typeof data?.error === 'string' ? data.error : '') || t('ingredients:item.saveFailedBody', { status: response.status });
         console.error('Ingredient save failed:', response.status, text.slice(0, 300));
-        setInfoModal({ open: true, title: 'Save Failed', message: msg });
+        setInfoModal({ open: true, title: t('ingredients:item.saveFailedTitle'), message: msg });
         setIsSubmitting(false);
       }
     } catch (error: any) {
       console.error('Failed to save ingredient:', error);
-      setInfoModal({ open: true, title: 'Network Error', message: 'Network error: ' + (error?.message || 'unable to reach server') });
+      setInfoModal({ open: true, title: t('ingredients:item.networkTitle'), message: t('ingredients:item.networkBody') });
       setIsSubmitting(false);
     }
   };
@@ -1146,7 +1146,7 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
 
   // Get categories for filter dropdown
   const filterCategories = [
-    { id: 'all', name: 'All Categories' },
+    { id: 'all', name: t('recipes:recipesTab.allCategories') },
     ...ingredientCategories.map(c => ({ id: c.id.toString(), name: c.name }))
   ];
 
@@ -1203,22 +1203,22 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
 
       {loading && filteredIngredients.length === 0 ? (
         <EmptyState>
-          <EmptyTitle>{'Loading...'}</EmptyTitle>
+          <EmptyTitle>{t('recipes:ingredientsTab.loading')}</EmptyTitle>
         </EmptyState>
       ) : filteredIngredients.length === 0 ? (
         <EmptyState>
-          <EmptyTitle>{'No ingredients found'}</EmptyTitle>
+          <EmptyTitle>{t('recipes:ingredientsTab.noIngredientsFound')}</EmptyTitle>
           <EmptyDescription>
             {searchTerm || selectedCategory !== 'all' || ownerFilter !== 'all'
-              ? 'Try adjusting your filters'
-              : 'Create your first ingredient to get started'}
+              ? t('ingredients:item.tryFilters')
+              : t('ingredients:item.emptyHint')}
           </EmptyDescription>
           {!searchTerm && selectedCategory === 'all' && (
             <ThemedButton
               variant="primary"
               onClick={() => handleOpenModal(null)}
             >
-              Create First Ingredient
+              {t('ingredients:item.createFirst')}
             </ThemedButton>
           )}
         </EmptyState>
@@ -1296,7 +1296,7 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
                               />
                               <span style={{ fontSize: 11, color: '#6B7280', whiteSpace: 'nowrap' }}>/ {Number(ingredient.base_quantity) > 0 ? Number(ingredient.base_quantity) : 1} {ingredient.unit}</span>
                               <CostSaveButton onClick={() => handleSaveMyCost(ingredient.id)} disabled={savingCost}>
-                                {savingCost ? '...' : 'Save'}
+                                {savingCost ? '...' : t('common:button.save')}
                               </CostSaveButton>
                               <CostCancelButton onClick={() => setEditingCostId(null)}>
                                 ✕
@@ -1376,7 +1376,7 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
                 </InfoRow>
                 {(ingredient.supplier?.name || ingredient.supplier_name) && (
                   <InfoRow>
-                    <InfoLabel>{'Supplier'}</InfoLabel>
+                    <InfoLabel>{t('recipes:ingredientsTab.supplier')}</InfoLabel>
                     <InfoValue>{ingredient.supplier?.name || ingredient.supplier_name}</InfoValue>
                   </InfoRow>
                 )}
@@ -1391,7 +1391,7 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
                   };
                   return (
                     <InfoRow>
-                      <InfoLabel>{'Sellers'}</InfoLabel>
+                      <InfoLabel style={{ whiteSpace: 'nowrap', flexShrink: 0, marginRight: 8 }}>{t('ingredients:item.sellers')}</InfoLabel>
                       <InfoValue style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-start' }}>
                         {sellers.length > 0 && (
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
@@ -1437,7 +1437,7 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
                               fontSize: 12, fontWeight: 600, cursor: 'pointer'
                             }}
                           >
-                            {sellers.length === 0 ? 'No seller — click to connect →' : 'Add another seller'}
+                            {sellers.length === 0 ? t('ingredients:item.noSellerConnect') : t('ingredients:item.addSeller')}
                           </button>
                           {/* 솔루션 미가입 외부공급업체로 이 재고를 바로 등록(상품 생성 + 매핑) */}
                           <button
@@ -1450,7 +1450,7 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
                               fontSize: 12, fontWeight: 600, cursor: 'pointer'
                             }}
                           >
-                            Register on external supplier
+                            {t('ingredients:item.registerExternal')}
                           </button>
                           {/* 그대로 파는 물건이면 프로덕트로도 등록 — 재고는 이 아이템 한 곳에만 남는다
                               (브랜드 재료는 매장이 못 판다 — 재료 본체는 브랜드 것) */}
@@ -1533,12 +1533,12 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
       <Modal
         isOpen={showModal}
         onClose={handleCloseModal}
-        title={selectedIngredient ? 'Edit Stock Item' : 'New Stock Item'}
+        title={selectedIngredient ? t('ingredients:item.editTitle') : t('recipes:ui.ingredients.newStockItem')}
         size="medium"
         footer={(
           <>
             <ModalButton type="button" variant="secondary" onClick={handleCloseModal} disabled={isSubmitting}>
-              Cancel
+              {t('common:button.cancel')}
             </ModalButton>
             <ModalButton
               type="submit"
@@ -1546,7 +1546,7 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
               variant="primary"
               disabled={!canSubmit}
             >
-              {isSubmitting ? 'Saving...' : (selectedIngredient ? 'Update Stock Item' : 'Create Stock Item')}
+              {isSubmitting ? t('ingredients:item.saving') : (selectedIngredient ? t('ingredients:item.update') : t('ingredients:item.create'))}
             </ModalButton>
           </>
         )}
@@ -1555,18 +1555,26 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
           <ImageUploadDropzone
             value={formData.image_url || ''}
             onChange={(url) => setFormData({ ...formData, image_url: url })}
-            label="Image"
-            helpText="Drag & drop or click to upload (auto-compressed)"
+            label={t('recipes:ingredientsTab.image')}
+            helpText={t('ingredients:item.imageHelp')}
+            changeButtonText={t('ingredients:item.imageChange')}
+            removeButtonText={t('ingredients:item.imageRemove')}
+            texts={{
+              idle: t('ingredients:item.imageIdle'),
+              drop: t('ingredients:item.imageDrop'),
+              uploading: t('ingredients:item.imageUploading'),
+              formats: t('ingredients:item.imageFormats', { mb: 10 }),
+            }}
           />
 
           <UIFormRow>
             <UIFormGroup>
-              <FormLabel>Stock Item Name *</FormLabel>
+              <FormLabel>{t('brand:productIngredientsTab.stockItemName')} *</FormLabel>
               <FormInput
                 type="text"
                 value={formData.name}
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                placeholder="e.g., Rice"
+                placeholder={t('ingredients:item.namePh')}
                 required
               />
             </UIFormGroup>
@@ -1583,13 +1591,13 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
 
           <UIFormRow>
             <UIFormGroup>
-              <FormLabel>{ingredientCategories.length > 0 ? 'Category *' : 'Category'}</FormLabel>
+              <FormLabel>{t('ingredients:item.category')}{ingredientCategories.length > 0 ? ' *' : ''}</FormLabel>
               <FormSelect
                 value={formData.ingredient_category_id}
                 onChange={(e) => setFormData({ ...formData, ingredient_category_id: e.target.value })}
                 required={ingredientCategories.length > 0}
               >
-                <option value="">{'Select category...'}</option>
+                <option value="">{t('recipes:ingredientsTab.selectCategory')}</option>
                 {ingredientCategories.map(cat => (
                   <option key={cat.id} value={cat.id}>
                     {cat.emoji} {cat.name}
@@ -1610,22 +1618,22 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
               )}
             </UIFormGroup>
             <UIFormGroup>
-              <FormLabel>{'Supplier source'}</FormLabel>
+              <FormLabel>{t('ingredients:item.supplierSource')}</FormLabel>
               {(selectedIngredient?.supplier?.name || selectedIngredient?.supplier_name) && (
                 <div style={{ fontSize: 14, color: '#0A2540', padding: '2px 0' }}>
                   {selectedIngredient?.supplier?.name || selectedIngredient?.supplier_name}
-                  <span style={{ fontSize: 12, color: '#9CA3AF', marginLeft: 6 }}>(legacy)</span>
+                  <span style={{ fontSize: 12, color: '#9CA3AF', marginLeft: 6 }}>{t('ingredients:item.legacy')}</span>
                 </div>
               )}
               <div style={{ fontSize: 12, color: '#6B7280', marginTop: 4 }}>
-                Add the supplier's own product name, SKU and price as a supplier source on the item (from the item's supplier sources).
+                {t('ingredients:item.supplierSourceHint')}
               </div>
             </UIFormGroup>
           </UIFormRow>
 
           <UIFormRow>
             <UIFormGroup>
-              <FormLabel>Base Quantity *</FormLabel>
+              <FormLabel>{t('brand:productIngredientsTab.baseQty')} *</FormLabel>
               <FormInput
                 type="number"
                 step="0.01"
@@ -1637,13 +1645,13 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
               />
             </UIFormGroup>
             <UIFormGroup>
-              <FormLabel>Unit *</FormLabel>
+              <FormLabel>{t('brand:productIngredientsTab.usageUnit')} *</FormLabel>
               <FormSelect
                 value={formData.unit}
                 onChange={(e) => setFormData({ ...formData, unit: e.target.value })}
                 required
               >
-                <option value="">{'Select unit...'}</option>
+                <option value="">{t('recipes:ingredientsTab.selectUnit')}</option>
                 <option value="kg">kg</option>
                 <option value="g">g</option>
                 <option value="L">L</option>
@@ -1686,7 +1694,7 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
 
           <UIFormRow>
             <UIFormGroup>
-              <FormLabel>Unit Cost ({getCurrencySymbol(selectedCurrency)}) *</FormLabel>
+              <FormLabel>{t('recipes:ingredientsTab.unitCost')} ({getCurrencySymbol(selectedCurrency)}) *</FormLabel>
               <FormInput
                 type="number"
                 step="0.01"
@@ -1697,7 +1705,7 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
               />
             </UIFormGroup>
             <UIFormGroup>
-              <FormLabel>{'Minimum Stock'}</FormLabel>
+              <FormLabel>{t('recipes:ingredientsTab.minimumStock')}</FormLabel>
               <FormInput
                 type="number"
                 value={formData.min_stock}
@@ -1718,7 +1726,7 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
               연결은 ingredient_id 매핑이 필요 → 새로 만들 때(id 없음)는 저장 후로 안내.
               연결/외부등록 모달은 컴포넌트 하단에 단일 렌더(connectTarget/extTarget) — 여기선 핸들러만 호출(중복 정의 X). */}
           <div style={{ borderTop: '1px solid #F1F4F8', paddingTop: '16px' }}>
-            <FormLabel>{'Suppliers'}</FormLabel>
+            <FormLabel>{t('ingredients:item.suppliers')}</FormLabel>
             {selectedIngredient ? (
               <>
                 {/* 현재 연결된 발주처(있으면) */}
@@ -1776,11 +1784,11 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
                         )}
                         <button
                           type="button"
-                          title="Disconnect this seller source"
-                          aria-label="Disconnect this seller source"
+                          title={t('ingredients:item.disconnectAria')}
+                          aria-label={t('ingredients:item.disconnectAria')}
                           onClick={() => setUnlinkTarget({
                             id: s.id,
-                            label: [s.seller_name, s.seller_product_name].filter(Boolean).join(' · ') || 'this seller source',
+                            label: [s.seller_name, s.seller_product_name].filter(Boolean).join(' · ') || t('ingredients:item.thisSource'),
                           })}
                           style={{
                             marginLeft: 2, padding: 0, width: 16, height: 16, lineHeight: '14px',
@@ -1807,7 +1815,7 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
                       fontSize: 13, fontWeight: 600, cursor: 'pointer'
                     }}
                   >
-                    Connect supplier product
+                    {t('ingredients:item.connectSellerProduct')}
                   </button>
                   <button
                     type="button"
@@ -1819,7 +1827,7 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
                       fontSize: 13, fontWeight: 600, cursor: 'pointer'
                     }}
                   >
-                    Register on external supplier
+                    {t('ingredients:item.registerExternal')}
                   </button>
                   {!isBrandRole && selectedIngredient?.sold_as_menu && (
                     <span style={{ fontSize: 13, color: '#4B5563', alignSelf: 'center' }}>
@@ -1897,12 +1905,12 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
       />
       <ConfirmModal
         isOpen={deleteConfirm.isOpen}
-        title="Delete Ingredient"
-        message={`Are you sure you want to delete "${deleteConfirm.ingredientName}"? This action cannot be undone.`}
+        title={t('ingredients:item.deleteTitle')}
+        message={t('ingredients:item.deleteMessage', { name: deleteConfirm.ingredientName })}
         onConfirm={handleDeleteConfirm}
         onCancel={handleDeleteCancel}
-        confirmText="Delete"
-        cancelText="Cancel"
+        confirmText={t('common:button.delete')}
+        cancelText={t('common:button.cancel')}
         type="danger"
       />
 
@@ -1960,14 +1968,14 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
               <div style={{ fontSize: '14px', fontWeight: 600 }}>{specText(detailIngredient)}</div>
             </div>
             <div style={{ padding: '10px', background: '#F9FAFB', borderRadius: '8px', textAlign: 'center' }}>
-              <div style={{ fontSize: '11px', color: '#4B5563', marginBottom: '3px' }}>{'Current Stock'}</div>
+              <div style={{ fontSize: '11px', color: '#4B5563', marginBottom: '3px' }}>{t('recipes:ingredientsTab.currentStock')}</div>
               <div style={{ fontSize: '14px', fontWeight: 600, color: Number(detailIngredient.current_stock || 0) <= Number(detailIngredient.min_stock || 0) ? '#EF4444' : '#0A2540' }}>
                 {`${Number(detailIngredient.current_stock || 0).toFixed(1)} ${detailIngredient.unit}`}
                 {(() => { const b = buyBasisStockText(detailIngredient.current_stock, buyBasisOf(detailIngredient, (detailIngredient as any).sellers)); return b ? ` (${b})` : ''; })()}
               </div>
             </div>
             <div style={{ padding: '10px', background: '#F9FAFB', borderRadius: '8px', textAlign: 'center' }}>
-              <div style={{ fontSize: '11px', color: '#4B5563', marginBottom: '3px' }}>{'Min Stock'}</div>
+              <div style={{ fontSize: '11px', color: '#4B5563', marginBottom: '3px' }}>{t('recipes:ingredientsTab.minStock')}</div>
               <div style={{ fontSize: '14px', fontWeight: 600 }}>{`${Number(detailIngredient.min_stock || 0)} ${detailIngredient.unit}`}</div>
             </div>
           </div>
@@ -1975,26 +1983,26 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
           {/* Supplier */}
           {(detailIngredient.supplier?.name || detailIngredient.supplier_name) && (
             <div style={{ marginBottom: '16px', fontSize: '13px', color: '#4B5563' }}>
-              Supplier: <span style={{ color: '#0A2540', fontWeight: 500 }}>{detailIngredient.supplier?.name || detailIngredient.supplier_name}</span>
+              {t('recipes:ingredientsTab.supplier')}: <span style={{ color: '#0A2540', fontWeight: 500 }}>{detailIngredient.supplier?.name || detailIngredient.supplier_name}</span>
             </div>
           )}
 
           {/* Connected recipes/menus */}
           <div style={{ padding: '12px', background: '#F0F4FF', borderRadius: '8px', border: '1px solid #DBEAFE', marginBottom: '16px' }}>
-            <div style={{ fontSize: '12px', fontWeight: 600, color: '#1E40AF', marginBottom: '8px' }}>{'Used In'}</div>
+            <div style={{ fontSize: '12px', fontWeight: 600, color: '#1E40AF', marginBottom: '8px' }}>{t('recipes:ingredientsTab.usedIn')}</div>
             {linkedItems.recipes.length === 0 && linkedItems.products.length === 0 ? (
-              <div style={{ fontSize: '13px', color: '#4B5563' }}>{'Not linked to any recipe or menu yet.'}</div>
+              <div style={{ fontSize: '13px', color: '#4B5563' }}>{t('recipes:ingredientsTab.notLinkedToAnyRecipeOrMenuYet')}</div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                 {linkedItems.recipes.map((r: any) => (
                   <div key={'r' + r.id} style={{ fontSize: '13px', color: '#1E40AF' }}>
-                    <span style={{ fontSize: '11px', background: '#EFF6FF', padding: '1px 6px', borderRadius: '3px', marginRight: '6px' }}>{'Recipe'}</span>
+                    <span style={{ fontSize: '11px', background: '#EFF6FF', padding: '1px 6px', borderRadius: '3px', marginRight: '6px' }}>{t('recipes:ingredientsTab.recipe')}</span>
                     {r.name}
                   </div>
                 ))}
                 {linkedItems.products.map((p: any) => (
                   <div key={'p' + p.id} style={{ fontSize: '13px', color: '#059669' }}>
-                    <span style={{ fontSize: '11px', background: '#ECFDF5', padding: '1px 6px', borderRadius: '3px', marginRight: '6px' }}>{'Menu'}</span>
+                    <span style={{ fontSize: '11px', background: '#ECFDF5', padding: '1px 6px', borderRadius: '3px', marginRight: '6px' }}>{t('recipes:ingredientsTab.menu')}</span>
                     {p.name}
                   </div>
                 ))}
@@ -2004,7 +2012,7 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
 
           {isItemReadOnly(detailIngredient) && (
             <div style={{ padding: '10px 12px', background: '#FEF3C7', borderRadius: '6px', fontSize: '12px', color: '#92400E', textAlign: 'center' }}>
-              Managed by Brand. You can set My Cost from the ingredient list.
+              {t('ingredients:item.managedByBrand')}
             </div>
           )}
         </Modal>
@@ -2066,14 +2074,14 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
 
       <ConfirmModal
         isOpen={unlinkTarget !== null}
-        title="Disconnect seller source"
+        title={t('ingredients:item.disconnectTitle')}
         message={unlinkTarget
-          ? `${unlinkTarget.label} will no longer be linked to this stock item. The supplier product itself is not deleted — you can connect it again anytime.`
+          ? t('ingredients:item.disconnectMessage', { label: unlinkTarget.label })
           : ''}
         onConfirm={confirmUnlinkSeller}
         onCancel={() => setUnlinkTarget(null)}
-        confirmText="Disconnect"
-        cancelText="Keep"
+        confirmText={t('ingredients:item.disconnect')}
+        cancelText={t('ingredients:item.keep')}
         type="warning"
       />
       <SellerPackSizeModal

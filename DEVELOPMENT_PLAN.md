@@ -2,7 +2,9 @@
 
 > **옛 완료 기록(2026-10-31 이전):** [docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md](docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md) — 정리 점검 amxwo1g419f-15 (2026-12-21) 로 옮김. 새 기록은 이 파일에 계속 쓴다.
 
-> **최종 업데이트:** 2026-12-29 — [Claude Code] /개발완료(작업방 fb25c2ba): 재고품목 카드 단추를 설치 안내가 덮던 것 (개발서버만)
+> **최종 업데이트:** 2026-12-29 — [Claude Code] /개발완료(작업방 f0eb3c1b): 재고품목 화면 영어 글 4개 언어로 (개발서버만)
+>
+> **이전:** 2026-12-29 — [Claude Code] /개발완료(작업방 fb25c2ba): 재고품목 카드 단추를 설치 안내가 덮던 것 (개발서버만)
 >
 > **이전:** 2026-12-29 — [Claude Code] /개발완료(작업방 9f97ce89): 재고 실사 맨 아래 단추를 설치 안내가 덮던 것 (개발서버만)
 >
@@ -3457,6 +3459,18 @@ Irene «모바일에서 배송관리가 너무 어려워 … 재고관리, 상�
 
 ### 수정된 파일
 - `dev-frontend/src/pages/RecipeManagement/IngredientsPage.tsx` · `dev-frontend/e2e/notice-above-bottom-bar.spec.js`
+
+---
+
+## ✅ 완료: 재고품목 화면 영어 글 4개 언어로 (2026-12-29) [Claude Code]
+
+| 작업 | 설명 | 상태 |
+|------|------|:----:|
+| 번역 연결 | 삭제·수정·새 품목·상세 창, 탭, 필터, 카드 단추, 오류 안내 (`ingredients:item.*`) | ✅ 완료 |
+| 키 이름 비침 막기 | 번역을 다 받을 때까지 «불러오는 중» | ✅ 완료 |
+
+### 수정된 파일
+- `dev-frontend/src/pages/RecipeManagement/IngredientsTab.tsx` · `IngredientsPage.tsx` · `components/Common/ImageUploadDropzone.tsx` · 번역 파일 6개 · `e2e/ingredients-i18n.spec.js` · `e2e/stock-item-toggle.spec.js`
 
 ---
 

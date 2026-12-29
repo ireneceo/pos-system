@@ -51,7 +51,7 @@ for (const vp of [{ w: 1440, h: 900 }, { w: 390, h: 844 }]) {
     }, token);
     await page.goto('/restaurant/38/ingredients', { waitUntil: 'domcontentloaded' });
 
-    const search = page.getByPlaceholder(/search/i).first();
+    const search = page.getByPlaceholder(/search|검색|搜索|cari/i).first();
     await search.fill(name);
     const toggle = page.getByTestId(`stock-toggle-${ing.id}`);
     await expect(toggle).toBeVisible({ timeout: 20000 });
