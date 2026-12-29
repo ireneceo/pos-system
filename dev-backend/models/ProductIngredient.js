@@ -1,4 +1,5 @@
 const { DataTypes, Model } = require('sequelize');
+const { stockQtyColumn } = require('../utils/stockQty');
 const database = require('../config/database');
 
 class ProductIngredient extends Model {}
@@ -90,11 +91,10 @@ ProductIngredient.init({
     defaultValue: 0,
     comment: '최소 주문량'
   },
-  current_stock: {
-    type: DataTypes.DECIMAL(10, 2),
+  current_stock: stockQtyColumn('current_stock', {
     defaultValue: 0,
     comment: '현재 재고'
-  },
+  }),
   // PAR Level 계산
   lead_time_days: {
     type: DataTypes.INTEGER,
@@ -121,11 +121,10 @@ ProductIngredient.init({
     defaultValue: 'none',
     comment: '예측 신뢰도'
   },
-  last_actual_stock: {
-    type: DataTypes.DECIMAL(10, 2),
+  last_actual_stock: stockQtyColumn('last_actual_stock', {
     defaultValue: 0,
     comment: '마지막 실사 재고'
-  },
+  }),
   last_stock_take_at: {
     type: DataTypes.DATE,
     allowNull: true,

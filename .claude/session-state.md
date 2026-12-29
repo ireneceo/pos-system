@@ -1,5 +1,19 @@
 ## 현재 작업 상태
 
+### ✅ 완료(개발서버): 유료 고객 받기 전 재고+레시피+발주 점검·고침 — Fable 통과 (작업방 a3b8b13e · 2026-12-29) [Claude Code]
+- 판정 `.claude/fable-verdict-20261229-paid-launch-stock-recipe-po.md` → 최종 `.claude/fable-gate-20261229-paid-launch-stock-recipe-po.md`(통과 · 이 방 조각만) · 사실·검사 숫자 `.claude/facts-20261229-paid-launch-stock-recipe-po.md` · 규칙 `docs/DECISIONS.md` D73·D74
+- 고침 11건 + 화면에서 찾은 것(첫 재료 못 만듦 · 실사 부호 거꾸로 · 실사 영어 고정 글 · 발주 대기 머리줄 잘림 · 프린터 알림이 둘째 메뉴 뒤에 숨음)
+- 확인: 여정 스크립트 전부 맞음(🔒 1건 제외) · verify-all --full 24/26(시간 표기는 고친 뒤 통과 · 배포 기록 파일 없음은 배포 준비 몫) · 실브라우저 PC·폰·공급업체. 브랜드 쪽 화면은 안 눌러 봄
+- 운영 반영: 다음 배포 때
+- **배포 기록에 옮길 것:** 바뀌는 동작 — 주문 1건 차감 1번 · 수율 나누기 · 수량 4자리 · 음수/빈 값 거절 · 같은 이름 재료 409 · 쓰는 재료/레시피 삭제 안내 · 실사 차이 부호. 마이그 `migrate-stock-qty-precision.js`(16칸 넓히기 · 표를 다시 써서 주문 적은 시간에). 화면 버전 6.43. 볼 곳 — 재고 이력·실사·레시피 삭제 확인창·수령 뒤 청구서 번호
+- **남은 일(출시를 막지 않음):**
+  1. 다음 Fable 설계 1건으로 묶음 — 재고 0 인 재료는 팔아도 기록 없음 + 식재료비 보고서 첫 달 «실제 사용» 음수
+  2. `PATCH /orders/:id` 완료는 차감 0 — 🔒 orders-crud.js, 실제 화면은 전부 /status
+  3. 완료 → 되돌림 → 품목 추가 → 다시 완료의 추가분은 안 빠짐
+  4. 청구서 발행이 연결 1개 더 잡음(아주 몰리면 최대 60초 뒤 오류 · 정산서 때 다시 발행)
+  5. 실사 차이 소수 2자리 표시 · 재고 목록 표 1360px 가로 스크롤 · 옛 주소 `/restaurant/:id/suppliers` 잔존 · 브랜드 쪽 화면 확인
+  6. 최소재고·원가 없는 재료 = 고객 데이터(처음 안내 거리)
+
 ### ✅ 완료(개발서버): 발주 대기 «Already paid» 이름·녹색 (작업방 5773ee41 · 2026-12-28) [Claude Code]
 - 보내기 단추와 한 쌍: «Mark as Sent»/«… + Paid» · «Submit»/«… + Paid» · 승인 필요면 «Submit for approval»/«… + Paid»(가입 업체 카드도 이제 «Submit for approval» — 예전엔 «Submit» 으로 보임). 4개 언어 · 녹색 · 동작·서버 변경 0
 - 확인: 새 e2e `po-staging-send-button-names` 1280·390 × 3회 6/6 · `po-approval-paid-claim`(옛 이름 «Receive + pay» 로 멈춰 있던 것 고침 · 첫 회 실패 뒤 재시도 통과) · health-check 684/684 · mount sweep 전체는 안 돌림

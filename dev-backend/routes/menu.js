@@ -802,7 +802,7 @@ router.put('/product/:id', checkProductTenant, async (req, res) => {
     const wantSelfStock = updateData.current_stock !== undefined ? (parseFloat(updateData.current_stock) || 0) : null;
     delete updateData.current_stock;
     await product.update(updateData);
-    if (wantSelfStock !== null && Math.round((wantSelfStock - (parseFloat(product.current_stock) || 0)) * 100) !== 0) {
+    if (wantSelfStock !== null && Math.round((wantSelfStock - (parseFloat(product.current_stock) || 0)) * 10000) !== 0) {
       await Product.sequelize.transaction(t => stockLedger.record({
         target: { kind: 'product', row: product }, restaurantId: product.restaurant_id, type: 'adjustment',
         setTo: wantSelfStock, unit: product.stock_unit || 'ea', notes: 'Edited in menu form', userId: req.user?.id || null, transaction: t,

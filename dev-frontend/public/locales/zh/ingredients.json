@@ -1,6 +1,7 @@
 {
   "ingredients": {
     "costNotSet": "未设置成本",
+    "noCategoriesYet": "还没有分类。可以先不选分类保存，之后再添加。",
     "categoryRequiredToSave": "请选择分类后才能保存。"
   },
   "stock": {

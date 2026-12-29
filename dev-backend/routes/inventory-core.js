@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { Op } = require('sequelize');
 const database = require('../config/database');
-const { Ingredient, InventoryTransaction, StockTake, StockTakeItem, StockAlert, Restaurant, InventoryBatch, GeneralStock, GeneralStockTransaction, Supplier, RestaurantIngredientCost, PurchaseOrder, PurchaseOrderItem } = require('../models');
+const { Ingredient, IngredientCategory, InventoryTransaction, StockTake, StockTakeItem, StockAlert, Restaurant, InventoryBatch, GeneralStock, GeneralStockTransaction, Supplier, RestaurantIngredientCost, PurchaseOrder, PurchaseOrderItem } = require('../models');
 const { getStartOfMonth, getRestaurantTimezone } = require('../utils/dateTimeHelper');
 
 // 레스토랑의 코스트 오버라이드 맵 조회 헬퍼
@@ -31,6 +31,7 @@ const { perBaseCost } = require('../utils/recipeCost');
 const stockLedger = require('../services/stockLedger');
 const { deductStockFIFO } = require('../services/inventoryDeductionService');
 const { WASTE_REASONS, isWasteReason } = require('../utils/wasteReasons');
+const { quantityError } = require('../utils/stockInput');
 
 /**
  * 실사가 이 매장 소유인지 — URL 의 :restaurantId 는 checkRestaurantAccess 가 보지만,
@@ -336,12 +337,12 @@ router.get('/:restaurantId/inventory/alerts', async (req, res) => {
 // PUT /api/restaurants/:restaurantId/inventory/alerts/:alertId/resolve - 알림 해결
 router.put('/:restaurantId/inventory/alerts/:alertId/resolve', async (req, res) => {
   try {
-    const { alertId } = req.params;
+    const { restaurantId, alertId } = req.params;
 
-    await StockAlert.update(
-      { is_resolved: true, resolved_at: new Date() },
-      { where: { id: alertId } }
-    );
+    // 알림도 이 매장 것만 — 예전엔 번호만 봐서 남의 매장 알림을 처리함으로 바꿀 수 있었다(2026-12-29 M4)
+    const alert = await StockAlert.findOne({ where: { id: alertId, restaurant_id: restaurantId } });
+    if (!alert) return res.status(404).json({ success: false, message: 'Alert not found' });
+    await alert.update({ is_resolved: true, resolved_at: new Date() });
 
     res.json({ success: true, message: 'Alert resolved' });
   } catch (error) {
@@ -362,6 +363,13 @@ router.post('/:restaurantId/inventory/initial', requireStockManager, async (req,
     const { restaurantId } = req.params;
     const { items } = req.body; // [{ ingredient_id, quantity }]
     const userId = req.user.id;
+
+    const badItem = !Array.isArray(items) || !items.length ? 'items is required'
+      : items.map(i => quantityError(i && i.quantity, 'nonneg')).find(Boolean);
+    if (badItem) {
+      await transaction.rollback();
+      return res.status(400).json({ success: false, message: badItem });
+    }
 
     for (const item of items) {
       const ingredient = await ownedIngredient(item.ingredient_id, restaurantId, transaction);
@@ -477,6 +485,12 @@ router.post('/:restaurantId/inventory/receive', async (req, res) => {
     } = req.body;
     const userId = req.user.id;
 
+    const badQty = quantityError(quantity, 'positive');
+    if (badQty) {
+      await transaction.rollback();
+      return res.status(400).json({ success: false, message: badQty });
+    }
+
     const ingredient = await ownedIngredient(ingredient_id, restaurantId, transaction);
     if (!ingredient) {
       await transaction.rollback();
@@ -484,7 +498,7 @@ router.post('/:restaurantId/inventory/receive', async (req, res) => {
     }
 
     // Round to 2 decimal places for consistency
-    const addQty = Math.round((parseFloat(quantity) || 0) * 100) / 100;
+    const addQty = Math.round((parseFloat(quantity) || 0) * 10000) / 10000;
     // 재고 + 장부를 한 번에. 수동 입고도 실제 매입이다 — 본문 unit_cost(취급단위 1 의 값)가 있으면
     //   장부 금액 = 그 값 × 기준양 기준, 매장 원가도 «마지막 실제 매입가» 로 (2026-10-08 Fable 게이트 Ⅲ-B 2).
     //   없으면 그 순간 매장 원가로 금액만 남긴다(원가는 안 바꿈).
@@ -563,6 +577,11 @@ router.post('/:restaurantId/inventory/waste', async (req, res) => {
       await transaction.rollback();
       return res.status(400).json({ success: false, code: 'WASTE_REASON_REQUIRED', message: `reason_code must be one of: ${WASTE_REASONS.join(', ')}`, reasons: WASTE_REASONS });
     }
+    const badQty = quantityError(quantity, 'positive');
+    if (badQty) {
+      await transaction.rollback();
+      return res.status(400).json({ success: false, message: badQty });
+    }
 
     const ingredient = await ownedIngredient(ingredient_id, restaurantId, transaction);
     if (!ingredient) {
@@ -604,6 +623,13 @@ router.post('/:restaurantId/inventory/adjust', requireStockManager, async (req, 
     const { restaurantId } = req.params;
     const { ingredient_id, quantity, new_quantity, notes, reason } = req.body;
     const userId = req.user.id;
+
+    const badQty = (new_quantity !== undefined && new_quantity !== null && new_quantity !== '')
+      ? quantityError(new_quantity, 'nonneg') : quantityError(quantity, 'nonzero');
+    if (badQty) {
+      await transaction.rollback();
+      return res.status(400).json({ success: false, message: badQty });
+    }
 
     const ingredient = await ownedIngredient(ingredient_id, restaurantId, transaction);
     if (!ingredient) {
@@ -882,7 +908,8 @@ router.post('/:restaurantId/stock-takes', async (req, res) => {
         include: [{
           model: Ingredient,
           as: 'ingredient',
-          attributes: ['id', 'name', 'unit', 'category', 'owner_type', 'base_quantity']
+          attributes: ['id', 'name', 'unit', 'category', 'owner_type', 'base_quantity'],
+          include: [{ model: IngredientCategory, as: 'ingredientCategory', attributes: ['id', 'name'], required: false }]
         }]
       }]
     });
@@ -907,7 +934,8 @@ router.get('/:restaurantId/stock-takes/:stockTakeId', async (req, res) => {
         include: [{
           model: Ingredient,
           as: 'ingredient',
-          attributes: ['id', 'name', 'unit', 'category', 'owner_type', 'base_quantity']
+          attributes: ['id', 'name', 'unit', 'category', 'owner_type', 'base_quantity'],
+          include: [{ model: IngredientCategory, as: 'ingredientCategory', attributes: ['id', 'name'], required: false }]
         }]
       }]
     });
@@ -936,6 +964,11 @@ router.put('/:restaurantId/stock-takes/:stockTakeId/items', async (req, res) => 
     if (stockTake.status !== 'in_progress') {
       return res.status(400).json({ success: false, message: 'Stock take not found or not in progress' });
     }
+
+    // 센 수량은 0 이상 — 빈 칸은 «아직 안 셈» 이라 건너뛴다
+    const badCount = !Array.isArray(items) ? 'items is required'
+      : items.filter(i => i && !isNaN(parseFloat(i.actual_stock))).map(i => quantityError(i.actual_stock, 'nonneg')).find(Boolean);
+    if (badCount) return res.status(400).json({ success: false, message: badCount });
 
     for (const item of items) {
       const actualStock = parseFloat(item.actual_stock);
@@ -969,7 +1002,8 @@ router.put('/:restaurantId/stock-takes/:stockTakeId/items', async (req, res) => 
         include: [{
           model: Ingredient,
           as: 'ingredient',
-          attributes: ['id', 'name', 'unit', 'category', 'owner_type', 'base_quantity']
+          attributes: ['id', 'name', 'unit', 'category', 'owner_type', 'base_quantity'],
+          include: [{ model: IngredientCategory, as: 'ingredientCategory', attributes: ['id', 'name'], required: false }]
         }]
       }]
     });
@@ -1032,9 +1066,9 @@ router.post('/:restaurantId/stock-takes/:stockTakeId/complete', requireStockMana
       // 재료 1회만 조회해 기준양·unit 까지 재사용(예전엔 트랜잭션 로그용으로 또 조회했다).
       const ing = await Ingredient.findByPk(item.ingredient_id, { transaction });
       const perUnit = perBaseCost(item.unit_cost, ing && ing.base_quantity);
-      const moved = Math.round((movement.get(Number(item.ingredient_id)) || 0) * 100) / 100;
-      const expected = Math.round((parseFloat(item.theoretical_stock) + moved) * 100) / 100;
-      const variance = Math.round((expected - parseFloat(item.actual_stock)) * 100) / 100;
+      const moved = Math.round((movement.get(Number(item.ingredient_id)) || 0) * 10000) / 10000;
+      const expected = Math.round((parseFloat(item.theoretical_stock) + moved) * 10000) / 10000;
+      const variance = Math.round((expected - parseFloat(item.actual_stock)) * 10000) / 10000;
       const varianceValue = Math.round(variance * perUnit * 100) / 100;
       if (moved !== 0) movementSinceStart.push({ item_id: item.id, ingredient_id: item.ingredient_id, movement: moved, expected });
       await StockTakeItem.update({ variance, variance_value: varianceValue }, { where: { id: item.id }, transaction });
@@ -1088,7 +1122,8 @@ router.post('/:restaurantId/stock-takes/:stockTakeId/complete', requireStockMana
         include: [{
           model: Ingredient,
           as: 'ingredient',
-          attributes: ['id', 'name', 'unit', 'category', 'owner_type', 'base_quantity']
+          attributes: ['id', 'name', 'unit', 'category', 'owner_type', 'base_quantity'],
+          include: [{ model: IngredientCategory, as: 'ingredientCategory', attributes: ['id', 'name'], required: false }]
         }]
       }]
     });

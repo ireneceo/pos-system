@@ -31,7 +31,7 @@ const { getPrepIngredient } = require('../services/prepIngredientSync');
 router.use(authenticateToken);
 router.use('/:restaurantId', checkRestaurantAccess);
 
-const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+const { round4 } = require('../utils/stockQty');
 
 /** 준비 재료 + 그 레시피 + 원재료 줄을 한 번에 읽는다 */
 async function loadPrep(ingredientId, restaurantId, transaction) {
@@ -61,15 +61,15 @@ async function buildPreview(prep, batches, restaurantId, transaction) {
   for (const l of prep.lines) {
     const ing = l.ingredient;
     if (!ing) continue;
-    const need = round2((Number(l.quantity) || 0) * batches);
-    const have = round2(await stockFor(ing, restaurantId, transaction));
+    const need = round4((Number(l.quantity) || 0) * batches);
+    const have = round4(await stockFor(ing, restaurantId, transaction));
     rows.push({
       ingredient_id: ing.id,
       name: ing.name,
       unit: ing.unit,
       needed: need,
       current_stock: have,
-      short_by: have < need ? round2(need - have) : 0
+      short_by: have < need ? round4(need - have) : 0
     });
   }
   return rows;
@@ -91,7 +91,7 @@ router.get('/:restaurantId/inventory/produce-preview', async (req, res) => {
     if (prep.error) return res.status(404).json({ success: false, message: '준비 레시피를 찾을 수 없습니다' });
 
     const consumes = await buildPreview(prep, batches, restaurantId, null);
-    const expectedYield = round2((Number(prep.recipe.yield_amount) || 0) * batches);
+    const expectedYield = round4((Number(prep.recipe.yield_amount) || 0) * batches);
     res.json({
       success: true,
       data: {
@@ -135,10 +135,10 @@ router.post('/:restaurantId/inventory/produce', async (req, res) => {
       return res.status(status).json({ success: false, message });
     }
 
-    const expectedYield = round2((Number(prep.recipe.yield_amount) || 0) * batches);
+    const expectedYield = round4((Number(prep.recipe.yield_amount) || 0) * batches);
     // «실제로 나온 양» — 사람이 고칠 수 있다(3kg 재서 2.4kg 나오는 날이 있다). 없으면 수율 × 판수.
     const actualYield = req.body.actual_yield === undefined || req.body.actual_yield === null || req.body.actual_yield === ''
-      ? expectedYield : round2(req.body.actual_yield);
+      ? expectedYield : round4(req.body.actual_yield);
     if (!(actualYield > 0)) {
       await transaction.rollback();
       return res.status(400).json({ success: false, message: '실제로 나온 양은 0보다 커야 합니다' });
@@ -151,10 +151,10 @@ router.post('/:restaurantId/inventory/produce', async (req, res) => {
     for (const l of prep.lines) {
       const ing = l.ingredient;
       if (!ing) continue;
-      const need = round2((Number(l.quantity) || 0) * batches);
+      const need = round4((Number(l.quantity) || 0) * batches);
       if (!(need > 0)) continue;
 
-      const have = round2(await stockFor(ing, restaurantId, transaction));
+      const have = round4(await stockFor(ing, restaurantId, transaction));
       const take = Math.min(need, Math.max(0, have));   // 없는 재고를 음수로 만들지 않는다
       if (have < need) shortages.push({ ingredient_id: ing.id, name: ing.name, needed: need, had: have });
 

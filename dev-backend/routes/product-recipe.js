@@ -12,6 +12,7 @@ const {
 } = require('../models');
 const { authenticateToken } = require('../middleware/auth');
 const { convertQuantity } = require('../utils/recipeCost');
+const { perSaleFactor } = require('../utils/recipeYield');
 
 // All routes require authentication
 router.use(authenticateToken);
@@ -149,7 +150,7 @@ router.get('/restaurants/:restaurantId/products/recipe-status', async (req, res)
       include: [{
         model: Recipe,
         as: 'recipe',
-        attributes: ['id', 'name', 'total_ingredient_cost', 'owner_type'],
+        attributes: ['id', 'name', 'total_ingredient_cost', 'owner_type', 'yield_amount', 'yield_unit'],
         required: false,
         include: [{
           model: RecipeIngredient,
@@ -176,6 +177,7 @@ router.get('/restaurants/:restaurantId/products/recipe-status', async (req, res)
         });
         ingredientCost = recalculated;
       }
+      ingredientCost *= perSaleFactor(p.recipe);   // 여러 인분 레시피면 메뉴 1개 몫만 (utils/recipeYield)
 
       const price = parseFloat(p.price);
       return {
@@ -416,7 +418,7 @@ router.get('/restaurants/:restaurantId/recipes/available', async (req, res) => {
         ],
         is_active: true
       },
-      attributes: ['id', 'name', 'description', 'category', 'total_ingredient_cost', 'owner_type'],
+      attributes: ['id', 'name', 'description', 'category', 'total_ingredient_cost', 'owner_type', 'yield_amount', 'yield_unit'],
       include: [{
         model: RecipeIngredient,
         as: 'recipeIngredients',
@@ -516,6 +518,7 @@ router.get('/restaurants/:restaurantId/products/:productId/ingredient-cost', asy
       });
     });
 
+    totalCost *= perSaleFactor(product.recipe);   // 메뉴 1개 몫 (재료별 줄은 레시피 전체 그대로)
     const productPrice = parseFloat(product.price);
     const profitMargin = productPrice > 0 ? ((productPrice - totalCost) / productPrice * 100) : 0;
 

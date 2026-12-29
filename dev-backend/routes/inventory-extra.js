@@ -7,6 +7,7 @@ const { Ingredient, InventoryTransaction, StockTake, StockTakeItem, StockAlert, 
 const { getStartOfMonth, getRestaurantTimezone } = require('../utils/dateTimeHelper');
 const { readableIngredient, writableIngredient, stockFor, applyStock, applySettings, overlayMapFor, effectiveSettings } = require('../utils/brandStockAccess');
 const { checkAndCreateAlert } = require('../utils/stockAlerts');
+const { quantityError, nonNegativeFieldError } = require('../utils/stockInput');
 
 // 레스토랑의 코스트 오버라이드 맵 조회 헬퍼
 
@@ -136,6 +137,8 @@ router.post('/:restaurantId/inventory/general-stock/:itemId/receive', async (req
   try {
     const { restaurantId, itemId } = req.params;
     const { quantity, notes, batch_number, manufacture_date, expiry_date } = req.body;
+    const badQty = quantityError(quantity, 'positive');
+    if (badQty) return res.status(400).json({ success: false, message: badQty });
 
     const item = await GeneralStock.findOne({
       where: { id: itemId, restaurant_id: restaurantId, is_active: true }
@@ -174,6 +177,8 @@ router.post('/:restaurantId/inventory/general-stock/:itemId/adjust', async (req,
   try {
     const { restaurantId, itemId } = req.params;
     const { new_quantity, reason } = req.body;
+    const badQty = quantityError(new_quantity, 'nonneg');
+    if (badQty) return res.status(400).json({ success: false, message: badQty });
 
     const item = await GeneralStock.findOne({
       where: { id: itemId, restaurant_id: restaurantId, is_active: true }
@@ -383,6 +388,11 @@ router.put('/:restaurantId/inventory/:ingredientId/settings', async (req, res) =
     const { restaurantId, ingredientId } = req.params;
     const { lead_time_days, safety_stock_percent, manual_daily_usage, min_stock, min_order } = req.body;
 
+    const badField = nonNegativeFieldError(req.body, {
+      lead_time_days: 'Lead time', safety_stock_percent: 'Safety stock', manual_daily_usage: 'Daily usage', min_stock: 'Minimum stock', min_order: 'Minimum order'
+    });
+    if (badField) return res.status(400).json({ success: false, message: badField });
+
     // PAR 설정은 **매장별**이다 — 지점마다 좌석·회전율이 달라 발주점·리드타임이 같을 수 없다
     // (프랜차이즈 표준: 본사가 재료를 표준화하고 PAR 은 지점이 정한다).
     // 브랜드 표준 재료면 공유 행 대신 **매장 오버레이**에 저장한다(형제 매장 무영향).
@@ -528,6 +538,12 @@ router.post('/:restaurantId/inventory/deduct', async (req, res) => {
     const { restaurantId } = req.params;
     const { ingredient_id, quantity, reason, notes } = req.body;
     const userId = req.user.id;
+
+    const badQty = quantityError(quantity, 'positive');
+    if (badQty) {
+      await transaction.rollback();
+      return res.status(400).json({ success: false, message: badQty });
+    }
 
     // 소유권 — 자기 매장 재료 ∪ 부모 브랜드 재료 (예전엔 검사가 없어 남의 재료 id 로도 차감됐다)
     const ingredient = await readableIngredient(

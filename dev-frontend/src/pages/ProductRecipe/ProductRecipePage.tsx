@@ -18,6 +18,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { Modal, ModalButton, FormGroup as UIFormGroup, FormLabel, FormInput, FormSelect } from '../../components/UI/Modal';
 import { useBrandCurrency } from '../../hooks/useBrandCurrency';
 import { formatCurrency } from '../../utils/currency';
+import { costPerSale } from '../../utils/recipeYield';
 import { fetchAPI } from '../../utils/api';
 import { useTranslation } from 'react-i18next';
 
@@ -40,6 +41,8 @@ interface Recipe {
   description: string | null;
   category: string | null;
   total_ingredient_cost: number;
+  yield_amount?: number | string | null;
+  yield_unit?: string | null;
   owner_type: 'brand' | 'restaurant';
 }
 
@@ -700,7 +703,7 @@ const ProductRecipePage: React.FC = () => {
                 <option value="">{t('recipes:productRecipePage.noRecipe')}</option>
                 {availableRecipes.map(recipe => (
                   <option key={recipe.id} value={recipe.id}>
-                    {recipe.name} {recipe.owner_type === 'brand' ? '(Brand)' : ''} - {formatCurrency(recipe.total_ingredient_cost, selectedCurrency)}
+                    {recipe.name} {recipe.owner_type === 'brand' ? '(Brand)' : ''} - {formatCurrency(costPerSale(recipe), selectedCurrency)}
                   </option>
                 ))}
               </FormSelect>

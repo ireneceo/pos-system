@@ -14,6 +14,7 @@ const { QueryTypes, Op } = require('sequelize');
 const { ingredientPeriod, totals } = require('../utils/foodCostMath');
 const { getDateBounds, getRestaurantTimezone, getSiteTimezone } = require('../utils/dateTimeHelper');
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+const { round4 } = require('../utils/stockQty');
 
 function sel(sql, replacements) {
   const { sequelize } = require('../config/database');
@@ -62,8 +63,8 @@ async function periodLines(items, keyCol, entityWhere, rep, startUTC, endUTC) {
   const lines = [];
   for (const it of items) {
     const k = Number(it.id);
-    const openingQty = r2(it.qty - (aS.get(k) || 0));
-    const closingQty = r2(it.qty - (aE.get(k) || 0));
+    const openingQty = round4(it.qty - (aS.get(k) || 0));
+    const closingQty = round4(it.qty - (aE.get(k) || 0));
     const perBase = it.unit_cost ? it.unit_cost / (it.base_quantity || 1) : 0;
     const t = byType.get(k) || {};
     if (!openingQty && !closingQty && !Object.keys(t).length) continue; // 기간에 아무 일도 없고 재고도 없는 재료는 표에서 뺀다
@@ -142,7 +143,7 @@ async function restaurantWaste(restaurantId, start, end) {
     br.count++; br.value = r2(br.value + (val || 0)); byReason.set(reason, br);
     const key = `${r.ingredient_id}|${reason}`;
     const bi = byIng.get(key) || { ingredient_id: r.ingredient_id, name: r.name, unit: r.unit, reason_code: reason, quantity: 0, value: 0 };
-    bi.quantity = r2(bi.quantity + qty); bi.value = r2(bi.value + (val || 0)); byIng.set(key, bi);
+    bi.quantity = round4(bi.quantity + qty); bi.value = r2(bi.value + (val || 0)); byIng.set(key, bi);
     const month = new Date(r.created_at).toLocaleDateString('en-CA', { timeZone: tz }).slice(0, 7);
     byMonth.set(month, r2((byMonth.get(month) || 0) + (val || 0)));
   }

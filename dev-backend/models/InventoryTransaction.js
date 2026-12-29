@@ -1,4 +1,5 @@
 const { DataTypes, Model } = require('sequelize');
+const { stockQtyColumn } = require('../utils/stockQty');
 const database = require('../config/database');
 
 class InventoryTransaction extends Model {}
@@ -54,20 +55,18 @@ InventoryTransaction.init({
     ),
     allowNull: false
   },
-  quantity_change: {
-    type: DataTypes.DECIMAL(10, 2),
+  quantity_change: stockQtyColumn('quantity_change', {
     allowNull: false,
     comment: '양수: 증가, 음수: 감소'
-  },
+  }),
   unit: {
     type: DataTypes.STRING(20),
     allowNull: false
   },
-  stock_after: {
-    type: DataTypes.DECIMAL(10, 2),
+  stock_after: stockQtyColumn('stock_after', {
     allowNull: false,
     comment: '거래 후 재고'
-  },
+  }),
   order_id: {
     type: DataTypes.INTEGER,
     allowNull: true

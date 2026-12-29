@@ -140,10 +140,10 @@ async function record(p) {
   if (!transaction) throw new Error('stockLedger.record: transaction 필요 — 재고와 장부는 한 트랜잭션');
   if (delta === undefined && setTo === undefined) throw new Error('stockLedger.record: delta 또는 setTo 필요');
 
-  const before = round2(await lockAndReadStock(target, restaurantId, transaction));
-  let after = setTo !== undefined ? round2(setTo) : round2(before + (parseFloat(delta) || 0));
+  const before = round4(await lockAndReadStock(target, restaurantId, transaction));
+  let after = setTo !== undefined ? round4(setTo) : round4(before + (parseFloat(delta) || 0));
   if (clampAtZero && after < 0) after = 0;
-  const change = round2(after - before);
+  const change = round4(after - before);   // 수량은 4자리, 돈(costValue)은 2자리 — utils/stockQty
 
   if (change !== 0 || setTo !== undefined) {
     await applyNewStock(target, restaurantId, after, transaction, applyOpts);

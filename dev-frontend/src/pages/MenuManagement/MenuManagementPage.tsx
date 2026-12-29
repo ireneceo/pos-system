@@ -13,6 +13,7 @@ import ImageUploadDropzone from '../../components/Common/ImageUploadDropzone';
 import ItemScheduleEditor from './ItemScheduleEditor';
 // Common UI components
 import {
+import { costPerSale } from '../../utils/recipeYield';
   Modal as UIModal,
   FormGroup as UIFormGroup,
   FormLabel,
@@ -787,6 +788,8 @@ interface Recipe {
   id: number;
   name: string;
   total_ingredient_cost: number;
+  yield_amount?: number | string | null;
+  yield_unit?: string | null;
 }
 
 const MenuItemImageWithFallback: React.FC<{ src?: string | null; alt?: string; emoji?: string | null }> = ({ src, alt, emoji }) => {
@@ -2179,7 +2182,7 @@ const MenuManagementPage: React.FC = () => {
               options={recipes.map(recipe => ({
                 value: recipe.id,
                 label: recipe.name,
-                subLabel: `Cost: RM ${Number(recipe.total_ingredient_cost || 0).toFixed(2)}`
+                subLabel: `Cost: RM ${costPerSale(recipe).toFixed(2)}`
               }))}
               value={formData.recipe_id || null}
               onChange={(value) => setFormData({ ...formData, recipe_id: value as number | null })}
@@ -2566,7 +2569,7 @@ const MenuManagementPage: React.FC = () => {
               options={recipes.map(recipe => ({
                 value: recipe.id,
                 label: recipe.name,
-                subLabel: `Cost: RM ${Number(recipe.total_ingredient_cost || 0).toFixed(2)}`
+                subLabel: `Cost: RM ${costPerSale(recipe).toFixed(2)}`
               }))}
               value={formData.recipe_id || null}
               onChange={(value) => setFormData({ ...formData, recipe_id: value as number | null })}

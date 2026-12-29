@@ -734,7 +734,7 @@ router.put('/foodcourt-products/:productId', async (req, res) => {
       lead_time_days: lead_time_days !== undefined ? lead_time_days : product.lead_time_days,
       sync_to_ingredients: sync_to_ingredients !== undefined ? !!sync_to_ingredients : product.sync_to_ingredients
     }, { transaction: t });
-    if (current_stock !== undefined && Math.round(((parseFloat(current_stock) || 0) - (parseFloat(product.current_stock) || 0)) * 100) !== 0) {
+    if (current_stock !== undefined && Math.round(((parseFloat(current_stock) || 0) - (parseFloat(product.current_stock) || 0)) * 10000) !== 0) {
       await stockLedger.record({
         target: { kind: 'foodcourt_product', row: product }, entity: { type: 'foodcourt', id: product.foodcourt_id },
         type: 'adjustment', setTo: parseFloat(current_stock) || 0, unit: product.unit || 'unit',

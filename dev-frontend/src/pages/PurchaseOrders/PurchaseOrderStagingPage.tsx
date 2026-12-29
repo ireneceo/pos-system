@@ -1030,7 +1030,8 @@ const PurchaseOrderStagingPage: React.FC = () => {
         onClose={() => setRepeatPoId(null)}
         onSaved={() => { setRepeatPoId(null); navigate('/pos/purchase-orders/recurring'); }}
       />
-      <Header>
+      {/* 단추가 많아 두 줄로 접히면 80px 고정 머리에서 위가 잘렸다(1360px · 2026-12-29) */}
+      <Header style={{ height: 'auto', maxHeight: 'none' }}>
         <div>
           <Title>{t('staging.title', 'Pending Purchase Orders')}</Title>
         </div>
@@ -1076,7 +1077,7 @@ const PurchaseOrderStagingPage: React.FC = () => {
           <Empty>
             <strong>{t('staging.empty.title', 'No pending POs')}</strong>
             <div style={{ marginTop: 8, fontSize: 12 }}>
-              {t('staging.empty.desc', 'Submit a cart from /pos/purchase-orders to create draft POs.')}
+              {t('staging.empty.desc', 'Submit a cart on the Purchase Order page to create draft POs.')}
             </div>
           </Empty>
         ) : (

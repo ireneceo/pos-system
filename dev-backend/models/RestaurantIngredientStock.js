@@ -1,4 +1,5 @@
 const { DataTypes, Model } = require('sequelize');
+const { stockQtyColumn } = require('../utils/stockQty');
 const database = require('../config/database');
 
 /**
@@ -30,12 +31,11 @@ RestaurantIngredientStock.init({
     allowNull: false,
     comment: 'Brand Ingredient FK (owner_type=brand only)'
   },
-  current_stock: {
-    type: DataTypes.DECIMAL(10, 2),
+  current_stock: stockQtyColumn('current_stock', {
     allowNull: false,
     defaultValue: 0,
     comment: 'This restaurant stock on hand for the brand ingredient'
-  },
+  }),
   last_stock_take_at: {
     type: DataTypes.DATE,
     allowNull: true
@@ -45,7 +45,7 @@ RestaurantIngredientStock.init({
   // 지점마다 좌석·회전율이 달라 발주점·리드타임·사용량이 같을 수 없다(프랜차이즈 표준:
   // 본사가 재료를 표준화하고 PAR 은 지점별). 0 은 유효한 오버라이드이므로
   // 상속 판정은 반드시 `!= null` 로 — falsy 판정 금지.
-  last_actual_stock: { type: DataTypes.DECIMAL(10, 2), allowNull: true, comment: 'Last confirmed stock from stock take (this restaurant)' },
+  last_actual_stock: stockQtyColumn('last_actual_stock', { allowNull: true, comment: 'Last confirmed stock from stock take (this restaurant)' }),
   min_stock: { type: DataTypes.DECIMAL(10, 2), allowNull: true, comment: 'NULL = inherit brand default' },
   min_order: { type: DataTypes.DECIMAL(10, 2), allowNull: true, comment: 'NULL = inherit brand default' },
   lead_time_days: { type: DataTypes.INTEGER, allowNull: true, comment: 'NULL = inherit brand default' },

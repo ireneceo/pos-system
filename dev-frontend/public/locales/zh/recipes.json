@@ -187,6 +187,7 @@
   },
   "recipesTab": {
     "deleteBlockedTitle": "无法删除",
+    "deleteInUseMessage": "以下菜品正在使用“{{name}}”：{{menus}}。删除后，售出这些菜品将不再扣减库存，成本也会变为空。仍要删除吗？",
     "noteLabel": "备注",
     "notePlaceholder": "选填 — 处理方式、替代食材等",
     "copyFailed": "复制食谱失败",

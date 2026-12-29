@@ -39,7 +39,7 @@ async function reverseBuyerStock({
   const delta = parseFloat(qty) || 0;
   if (!(delta > 0)) return null;
   const conv = parseFloat(item && item.unit_conversion) || 1;
-  const reverseQty = Math.round(delta * conv * 100) / 100;
+  const reverseQty = Math.round(delta * conv * 10000) / 10000;
   const price = unitPrice != null ? unitPrice : (item && item.unit_price);
   const extra = reasonCode ? { reasonCode } : {};
   const ingId = ingredientId !== undefined ? ingredientId : (item && item.ingredient_id) || null;
@@ -155,7 +155,7 @@ async function restoreSellerStock({
       for (const ri of recipeIngs) {
         const pIng = await ProductIngredient.findByPk(ri.ingredient_id, { lock: t.LOCK.UPDATE, transaction: t });
         if (!pIng) continue;
-        const backQty = Math.round((parseFloat(ri.quantity) || 0) * delta * 100) / 100;
+        const backQty = Math.round((parseFloat(ri.quantity) || 0) * delta * 10000) / 10000;
         if (backQty <= 0) continue;
         await stockLedger.record({
           target: { kind: 'product_ingredient', row: pIng }, entity: { type: 'brand', id: po.seller_entity_id },
@@ -174,7 +174,7 @@ async function restoreSellerStock({
       const { conv, compatible } = directDeductConversion({ stock: pIngD, sellerProduct: bp });
       await stockLedger.record({
         target: { kind: 'product_ingredient', row: pIngD }, entity: { type: 'brand', id: po.seller_entity_id },
-        type: ledgerType, delta: Math.round(delta * conv * 100) / 100, refs: { purchase_order_id: po.id },
+        type: ledgerType, delta: Math.round(delta * conv * 10000) / 10000, refs: { purchase_order_id: po.id },
         notes: `${note} (brand seller, ${bp.name})` + (compatible ? '' : ` [unit_mismatch ${bp.unit}↔${pIngD.unit}]`),
         userId, transaction: t, ...extra,
       });
@@ -195,7 +195,7 @@ async function restoreSellerStock({
     const taken = -moved.filter(m => m.transaction_type === 'order_deduct').reduce((a, m) => a + (parseFloat(m.quantity_change) || 0), 0);
     const given = moved.filter(m => m.transaction_type !== 'order_deduct' && (parseFloat(m.quantity_change) || 0) > 0)
       .reduce((a, m) => a + (parseFloat(m.quantity_change) || 0), 0);
-    const back = Math.round(Math.min(delta, Math.max(0, taken - given)) * 100) / 100;
+    const back = Math.round(Math.min(delta, Math.max(0, taken - given)) * 10000) / 10000;
     if (!(back > 0)) return false;
     await stockLedger.record({
       target: { kind: 'brand_product', row: bpLocked }, entity: { type: 'brand', id: po.seller_entity_id },

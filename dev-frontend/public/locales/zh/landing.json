@@ -872,7 +872,7 @@
   "featuresPage.restaurant.recipe_management.p1": "分步骤创建食谱",
   "featuresPage.restaurant.recipe_management.p2": "食材对应",
   "featuresPage.restaurant.recipe_management.p3": "按份计算成本",
-  "featuresPage.restaurant.recipe_management.p4": "食谱版本管理",
+  "featuresPage.restaurant.recipe_management.p4": "批量导入食谱 (CSV)",
   "featuresPage.restaurant.ingredients.title": "食材",
   "featuresPage.restaurant.ingredients.desc": "带成本和分类跟踪的食材目录",
   "featuresPage.restaurant.ingredients.p1": "食材库",

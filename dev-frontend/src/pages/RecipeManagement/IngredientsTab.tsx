@@ -970,7 +970,12 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
       if (data.success) {
         setIngredients(prev => prev.filter(i => i.id !== deleteConfirm.ingredientId));
       } else {
-        console.error('Delete failed:', data.error);
+        // 레시피가 쓰는 재료 등 — 까닭을 화면에 보여 준다(예전엔 창만 닫혀 «안 지워짐» 으로 보였다)
+        setInfoModal({
+          open: true,
+          title: t('recipes:recipesTab.deleteBlockedTitle', 'Cannot delete') as string,
+          message: data?.message || data?.error?.message || (t('ingredients:common.deleteFailedBody', 'Failed to delete. Please try again.') as string)
+        });
       }
     } catch (error) {
       console.error('Failed to delete ingredient:', error);
@@ -1025,7 +1030,9 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
     return Object.keys(formData).some(k => (formData as any)[k] !== (initialFormData as any)[k]);
   }, [formData, initialFormData]);
 
-  const isFormValid = !!(formData.name && formData.ingredient_category_id && formData.unit && formData.unit_cost);
+  // 분류가 하나도 없는 새 매장은 분류 없이 저장한다 — 예전엔 고를 것이 없는데 필수라 첫 재료를 만들 수 없었다(2026-12-29)
+  const categoryMissing = ingredientCategories.length > 0 && !formData.ingredient_category_id;
+  const isFormValid = !!(formData.name && !categoryMissing && formData.unit && formData.unit_cost);
   const canSubmit = isFormValid && !isSubmitting && (!selectedIngredient || isDirty);
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1043,7 +1050,7 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
     e.preventDefault();
     if (isSubmitting) return;
 
-    if (!formData.name || !formData.ingredient_category_id || !formData.unit || !formData.unit_cost) {
+    if (!formData.name || categoryMissing || !formData.unit || !formData.unit_cost) {
       setInfoModal({ open: true, title: 'Required Fields', message: 'Please fill in all required fields.' });
       return;
     }
@@ -1113,7 +1120,7 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
         setBrandSimilar({ open: true, candidates: candidatesFrom409(data) });
         setIsSubmitting(false);
       } else {
-        const msg = data?.error || data?.message || `Save failed (HTTP ${response.status})`;
+        const msg = data?.message || data?.error?.message || (typeof data?.error === 'string' ? data.error : '') || `Save failed (HTTP ${response.status})`;
         console.error('Ingredient save failed:', response.status, text.slice(0, 300));
         setInfoModal({ open: true, title: 'Save Failed', message: msg });
         setIsSubmitting(false);
@@ -1575,11 +1582,11 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
 
           <UIFormRow>
             <UIFormGroup>
-              <FormLabel>Category *</FormLabel>
+              <FormLabel>{ingredientCategories.length > 0 ? 'Category *' : 'Category'}</FormLabel>
               <FormSelect
                 value={formData.ingredient_category_id}
                 onChange={(e) => setFormData({ ...formData, ingredient_category_id: e.target.value })}
-                required
+                required={ingredientCategories.length > 0}
               >
                 <option value="">{'Select category...'}</option>
                 {ingredientCategories.map(cat => (
@@ -1590,7 +1597,12 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
               </FormSelect>
               {/* 공급업체 카탈로그에서 담아 만든 재료(from-catalog)는 분류 없이 생긴다. 분류가 비면 저장 버튼이
                   말없이 잠겨 «수정이 안 된다» 로 보였다(2026-10-09 K-DINE IPC) — 왜 잠겼는지 여기서 알려 준다. */}
-              {selectedIngredient && !formData.ingredient_category_id && (
+              {ingredientCategories.length === 0 && (
+                <div style={{ fontSize: 13, color: '#4B5563', marginTop: 6 }}>
+                  {t('ingredients:ingredients.noCategoriesYet', 'No categories yet. You can save without one and add it later.')}
+                </div>
+              )}
+              {selectedIngredient && categoryMissing && (
                 <div style={{ fontSize: 13, color: '#EF4444', marginTop: 6 }}>
                   {t('ingredients:ingredients.categoryRequiredToSave', 'Choose a category to save changes.')}
                 </div>

@@ -1,4 +1,5 @@
 const { DataTypes, Model } = require('sequelize');
+const { stockQtyColumn } = require('../utils/stockQty');
 const database = require('../config/database');
 
 class InventoryBatch extends Model {}
@@ -35,16 +36,14 @@ InventoryBatch.init({
     comment: 'Batch or lot number from supplier'
   },
   // Quantity
-  initial_quantity: {
-    type: DataTypes.DECIMAL(10, 2),
+  initial_quantity: stockQtyColumn('initial_quantity', {
     allowNull: false,
     comment: 'Original quantity received'
-  },
-  remaining_quantity: {
-    type: DataTypes.DECIMAL(10, 2),
+  }),
+  remaining_quantity: stockQtyColumn('remaining_quantity', {
     allowNull: false,
     comment: 'Current remaining quantity'
-  },
+  }),
   unit: {
     type: DataTypes.STRING(20),
     allowNull: false

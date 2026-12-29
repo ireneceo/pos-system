@@ -1,4 +1,5 @@
 const { DataTypes, Model } = require('sequelize');
+const { stockQtyColumn } = require('../utils/stockQty');
 const database = require('../config/database');
 
 class Product extends Model {}
@@ -77,11 +78,10 @@ Product.init({
     // 안 쓰는 품목은 `is_active=false` 로 끈다(원래 그 용도). 저재고 알림은 min_stock>0 만 뜬다.
     comment: 'Whether to track stock for this product (deprecated gate — always tracked)'
   },
-  current_stock: {
-    type: DataTypes.DECIMAL(10, 2),
+  current_stock: stockQtyColumn('current_stock', {
     defaultValue: 0,
     comment: 'Current stock quantity'
-  },
+  }),
   min_stock: {
     type: DataTypes.DECIMAL(10, 2),
     defaultValue: 0,

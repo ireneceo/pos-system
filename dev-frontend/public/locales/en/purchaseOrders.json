@@ -744,7 +744,7 @@
     "back": "← Back to Cart",
     "empty": {
       "title": "No pending POs",
-      "desc": "Submit a cart from /pos/purchase-orders to create draft POs."
+      "desc": "Submit a cart on the Purchase Order page to create draft POs."
     },
     "externalSection": "External Suppliers — Manual Send",
     "systemSection": "System Suppliers — Auto Send",

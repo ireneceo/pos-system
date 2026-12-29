@@ -872,7 +872,7 @@
   "featuresPage.restaurant.recipe_management.p1": "조리 단계를 포함한 레시피 작성",
   "featuresPage.restaurant.recipe_management.p2": "식자재 연결",
   "featuresPage.restaurant.recipe_management.p3": "1인분 원가 계산",
-  "featuresPage.restaurant.recipe_management.p4": "레시피 버전 관리",
+  "featuresPage.restaurant.recipe_management.p4": "레시피 한꺼번에 올리기 (CSV)",
   "featuresPage.restaurant.ingredients.title": "식자재",
   "featuresPage.restaurant.ingredients.desc": "원가와 카테고리를 함께 관리하는 식자재 목록",
   "featuresPage.restaurant.ingredients.p1": "식자재 라이브러리",

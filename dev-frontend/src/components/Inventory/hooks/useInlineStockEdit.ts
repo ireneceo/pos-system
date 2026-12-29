@@ -37,7 +37,7 @@ export function useInlineStockEdit({
 
   const save = useCallback(async (id: number) => {
     const newValue = parseFloat(editingStockValue);
-    if (isNaN(newValue) || newValue < 0) {
+    if (isNaN(newValue)) {   // 음수는 서버가 까닭과 함께 거절한다
       cancel();
       return;
     }

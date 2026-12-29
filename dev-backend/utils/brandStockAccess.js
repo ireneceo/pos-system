@@ -162,7 +162,7 @@ async function stockMapFor(restaurantId, ingredientIds, transaction) {
  * **호출부가 계산한 값이 버려졌다**(입고·차감이 다 지나간 뒤 마지막에 사라지는 자리였다).
  */
 async function applyStock(ing, restaurantId, newStock, transaction, opts = {}) {
-  const rounded = Math.round((parseFloat(newStock) || 0) * 100) / 100;
+  const rounded = Math.round((parseFloat(newStock) || 0) * 10000) / 10000;
   // recordActual = 실사로 확정된 값(last_actual_stock 까지 기록). 입고/PO 입고는 stockTake 만 찍던
   // 기존 동작 그대로 — 그 호출부를 건드리지 않으려고 옵션을 분리했다.
   const stamp = {

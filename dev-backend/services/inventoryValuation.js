@@ -8,6 +8,7 @@
  */
 const { Op } = require('sequelize');
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+const { round4 } = require('../utils/stockQty');
 const LIST_MAX = 20;
 
 /** 이 매장이 보는 재료(매장 소유 + 부모 브랜드 공유) — 재고 요약(inventory/summary)과 같은 범위 */
@@ -53,7 +54,7 @@ async function restaurantValuation(restaurantId) {
     const base = parseFloat(i.base_quantity) || 1;
     const known = Number.isFinite(cost) && cost > 0;
     return {
-      id: i.id, name: i.name, unit: i.unit, qty: round2(qty), base_quantity: base,
+      id: i.id, name: i.name, unit: i.unit, qty: round4(qty), base_quantity: base,
       unit_cost: known ? cost : null,
       value: known ? round2((qty / base) * cost) : null,
       category: i.ingredientCategory ? i.ingredientCategory.name : (i.category || null),
@@ -75,7 +76,7 @@ async function stockItemValuation(ownerUserId) {
     const base = parseFloat(p.base_quantity) || 1;
     const known = Number.isFinite(cost) && cost > 0;
     return {
-      id: p.id, name: p.name, unit: p.unit, qty: round2(qty), base_quantity: base,
+      id: p.id, name: p.name, unit: p.unit, qty: round4(qty), base_quantity: base,
       unit_cost: known ? cost : null, value: known ? round2((qty / base) * cost) : null,
       category: p.category ? p.category.name : null,
     };

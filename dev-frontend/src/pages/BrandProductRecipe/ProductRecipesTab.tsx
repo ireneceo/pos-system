@@ -15,6 +15,7 @@ import { formatCurrency, getCurrencySymbol } from '../../utils/currency';
 import { fetchAPI } from '../../utils/api';
 import { STANDARD_UNITS, calculateIngredientCost, calculateCostPerUnit, formatQuantity } from '../../utils/unitConversion';
 import ConfirmModal from '../../components/ConfirmModal';
+import AlertDialog from '../../components/Common/AlertDialog';
 
 interface ProductRecipesTabProps {
   /**
@@ -862,6 +863,7 @@ const ProductRecipesTab: React.FC<ProductRecipesTabProps> = ({ brandId: brandIdP
   // View mode for modal
   const [isViewMode, setIsViewMode] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
   const [deletingRecipe, setDeletingRecipe] = useState<ProductRecipe | null>(null);
 
   // Emoji options for recipe
@@ -1208,9 +1210,12 @@ const ProductRecipesTab: React.FC<ProductRecipesTabProps> = ({ brandId: brandIdP
         fetchData();
       } else {
         console.error('Failed to delete recipe:', response.error);
+        setDeleteError(String(response.error || response.message || t('recipes:recipesTab.deleteFailed', 'Failed to delete recipe')));
       }
     } catch (error) {
       console.error('Failed to delete recipe:', error);
+      // 상품이 쓰는 레시피면 서버가 까닭을 준다 — 예전엔 창만 닫히고 아무 말이 없었다
+      setDeleteError(String((error as Error)?.message || t('recipes:recipesTab.deleteFailed', 'Failed to delete recipe')));
     }
     setDeletingRecipe(null);
   };
@@ -1586,6 +1591,7 @@ const ProductRecipesTab: React.FC<ProductRecipesTabProps> = ({ brandId: brandIdP
         <UIFormGroup>
           <FormLabel>{t('brand:productRecipesTab.recipeImage', 'Recipe Image')}</FormLabel>
           <ImageUploadDropzone
+                helpText=""
             value={formData.image}
             onChange={(value) => setFormData({ ...formData, image: value })}
             label={(t('brand:productRecipesTab.imageDropLabel', 'Drop recipe image here or click to upload') as string)}
@@ -1855,6 +1861,13 @@ const ProductRecipesTab: React.FC<ProductRecipesTabProps> = ({ brandId: brandIdP
           </RecipeModalContent>
         </RecipeModalOverlay>
       )}
+
+      <AlertDialog
+        isOpen={!!deleteError}
+        onClose={() => setDeleteError('')}
+        title={t('recipes:recipesTab.deleteBlockedTitle', 'Cannot delete') as string}
+        message={deleteError}
+      />
 
       <ConfirmModal
         isOpen={showDeleteConfirm}

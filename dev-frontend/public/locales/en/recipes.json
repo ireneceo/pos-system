@@ -187,6 +187,7 @@
   },
   "recipesTab": {
     "deleteBlockedTitle": "Cannot delete",
+    "deleteInUseMessage": "These menu items use \"{{name}}\": {{menus}}. If you delete it, selling them will no longer reduce stock and their cost will be empty. Delete anyway?",
     "noteLabel": "Note",
     "notePlaceholder": "Optional — prep method, substitute, etc.",
     "copyFailed": "Failed to copy recipe",

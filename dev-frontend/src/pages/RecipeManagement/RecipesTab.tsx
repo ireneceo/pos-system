@@ -1008,7 +1008,7 @@ const RecipesTab: React.FC<RecipesTabProps> = ({ brandId, restaurantId: propsRes
   //   서버가 409 `PREP_INGREDIENT_IN_USE` 와 사유를 준다. 예전엔 console 로만 흘려
   //   화면에서는 «아무 일도 안 일어난 것» 처럼 보였다 (2026-09-18).
   const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [deleteConfirm, setDeleteConfirm] = useState<{ isOpen: boolean; recipeId: number | null; recipeName: string }>({
+  const [deleteConfirm, setDeleteConfirm] = useState<{ isOpen: boolean; recipeId: number | null; recipeName: string; menus?: string }>({
     isOpen: false,
     recipeId: null,
     recipeName: ''
@@ -1349,6 +1349,7 @@ const RecipesTab: React.FC<RecipesTabProps> = ({ brandId, restaurantId: propsRes
 
   const handleDeleteConfirm = async () => {
     if (!deleteConfirm.recipeId) return;
+    let askAgain = false;
 
     try {
       const token = getToken();
@@ -1359,13 +1360,19 @@ const RecipesTab: React.FC<RecipesTabProps> = ({ brandId, restaurantId: propsRes
         url = `/api/restaurants/${effectiveRestaurantId}/recipes/${deleteConfirm.recipeId}`;
       }
 
-      const response = await fetch(url, {
+      // 메뉴가 쓰는 레시피면 서버가 메뉴 이름을 돌려준다 → 한 번 더 묻고, 확인하면 연결을 풀며 지운다
+      const response = await fetch(deleteConfirm.menus ? `${url}?confirm_unlink=1` : url, {
         method: 'DELETE',
         headers: { 'Authorization': `Bearer ${token}` }
       });
       const data = await response.json();
 
-      if (data.success) {
+      if (data?.error?.code === 'IN_USE_BY_MENUS') {
+        askAgain = true;
+        const names = (data.error.menus || []).map((m: { name: string }) => m.name);
+        const more = (data.error.menu_count || names.length) - names.length;
+        setDeleteConfirm(prev => ({ ...prev, menus: names.join(', ') + (more > 0 ? ` +${more}` : '') }));
+      } else if (data.success) {
         // Update local state immediately for instant feedback
         setRecipes(prev => prev.filter(r => r.id !== deleteConfirm.recipeId));
         // 준비 레시피를 지우면 그 준비 재료도 선택기에서 빠져야 한다 — 목록을 다시 읽는다.
@@ -1378,7 +1385,7 @@ const RecipesTab: React.FC<RecipesTabProps> = ({ brandId, restaurantId: propsRes
     } catch (error) {
       console.error('Failed to delete recipe:', error);
     } finally {
-      setDeleteConfirm({ isOpen: false, recipeId: null, recipeName: '' });
+      if (!askAgain) setDeleteConfirm({ isOpen: false, recipeId: null, recipeName: '' });
     }
   };
 
@@ -2434,6 +2441,7 @@ const RecipesTab: React.FC<RecipesTabProps> = ({ brandId, restaurantId: propsRes
                 value={formData.image}
                 onChange={(value) => setFormData({ ...formData, image: value })}
                 label={t('recipes:recipesTab.imageDropLabel', 'Drop recipe image here or click to upload') as string}
+                helpText=""
               />
             </UIFormGroup>
 
@@ -2708,7 +2716,9 @@ const RecipesTab: React.FC<RecipesTabProps> = ({ brandId, restaurantId: propsRes
       <ConfirmModal
         isOpen={deleteConfirm.isOpen}
         title={t('recipes:recipesTab.deleteTitle', 'Delete Recipe') as string}
-        message={t('recipes:recipesTab.deleteMessage', 'Are you sure you want to delete "{{name}}"? This action cannot be undone.', { name: deleteConfirm.recipeName }) as string}
+        message={deleteConfirm.menus
+          ? t('recipes:recipesTab.deleteInUseMessage', 'These menu items use "{{name}}": {{menus}}. If you delete it, selling them will no longer reduce stock and their cost will be empty. Delete anyway?', { name: deleteConfirm.recipeName, menus: deleteConfirm.menus }) as string
+          : t('recipes:recipesTab.deleteMessage', 'Are you sure you want to delete "{{name}}"? This action cannot be undone.', { name: deleteConfirm.recipeName }) as string}
         onConfirm={handleDeleteConfirm}
         onCancel={handleDeleteCancel}
         confirmText={t('recipes:common.delete', 'Delete') as string}

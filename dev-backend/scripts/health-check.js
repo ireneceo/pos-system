@@ -7818,6 +7818,172 @@ function defineInventoryTests({ demoRestId, demoRaToken, demoBgUserId, demoBgTok
     if (made.recipe) { await X('DELETE FROM recipe_ingredients WHERE recipe_id = :r', { r: made.recipe.id }); await X('DELETE FROM recipes WHERE id = :r', { r: made.recipe.id }); }
     if (made.ing) await X('DELETE FROM ingredients WHERE id = :i', { i: made.ing.id });
   }
+  // ── 유료 고객 받기 전 점검 (2026-12-29 Fable 판정 .claude/fable-verdict-20261229-paid-launch-stock-recipe-po.md) ──
+  //   고장주입: M1 «이미 차감» 확인 제거 → ① 실패 · perSaleFactor=1 → ① · quantityError 통과 → ② · 알림 매장 조건 제거 → ② ·
+  //            발행 잠금 제거 → ③ · 번호를 개수+1 로 → ③ · confirm_unlink 게이트 제거 → ④
+  async function hcPaidLaunch(fn) {
+    if (!demoRaToken || !demoRestId) { console.log(c.gray('      (건너뜀: 데모 매장 RA 없음 — 계약 미검증)')); return true; }
+    const { sequelize } = require('../config/database');
+    const auth = { Authorization: `Bearer ${demoRaToken}` };
+    const S = (sql, rep) => sequelize.query(sql, { replacements: rep, type: sequelize.QueryTypes.SELECT });
+    const X = async (sql, rep) => { try { await sequelize.query(sql, { replacements: rep }); } catch (e) { console.log(c.gray(`      (정리 실패: ${e.message.slice(0, 120)})`)); } };
+    const made = { ing: [], recipe: [], product: [], order: [] };
+    const tag = `ZZ-HC-PAID-${Date.now()}`;
+    const base = `/restaurants/${demoRestId}`;
+    const api = {
+      auth, S, X, made, tag, base, sequelize,
+      ing: async (over = {}) => {
+        const r = await request('POST', `${base}/ingredients`, { name: `${tag}-${made.ing.length}`, unit: 'kg', unit_cost: 4, base_quantity: 1, ...over }, auth);
+        if (r.body?.data?.id) made.ing.push(r.body.data.id);
+        return r;
+      },
+      recipe: async (lines, over = {}) => {
+        const r = await request('POST', `${base}/recipes`, { name: `${tag}-R${made.recipe.length}`, ingredients: lines, ...over }, auth);
+        if (r.body?.data?.id) made.recipe.push(r.body.data.id);
+        return r;
+      },
+      product: async (recipeId) => {
+        const [cat] = await S('SELECT name FROM categories WHERE restaurant_id = ? LIMIT 1', [demoRestId]);
+        const p = await require('../models').Product.create({ restaurant_id: demoRestId, name: `${tag}-M${made.product.length}`, price: 10, category: cat ? cat.name : null, recipe_id: recipeId, is_active: true });
+        made.product.push(p.id); return p;
+      },
+      sell: async (p, qty = 1) => {
+        const r = await request('POST', '/orders', { restaurant_id: demoRestId, order_type: 'takeaway', payment_status: 'pending', needs_print: false,
+          order_items: [{ id: `order-${Date.now()}`, menuItem: { id: p.id, name: p.name }, product_id: p.id, name: p.name, quantity: qty, price: 10 }],
+          subtotal: 10 * qty, total_amount: 10 * qty, total: 10 * qty }, auth);
+        if (r.body?.data?.id) made.order.push(r.body.data.id);
+        return r.body?.data?.id;
+      },
+      status: (id, status) => request('PATCH', `/orders/${id}/status`, { status }, auth),
+      stock: async (id) => Number((await S('SELECT current_stock s FROM ingredients WHERE id = ?', [id]))[0]?.s),
+      fail: (m) => { console.log(c.red(`      ↳ ${m}`)); return false; },
+    };
+    try { return await fn(api); }
+    catch (e) { return api.fail(`예외: ${e.message}`); }
+    finally {
+      if (made.order.length) {
+        await new Promise((r) => setTimeout(r, 300));
+        for (const t of ['order_actions', 'order_payments', 'order_items']) { try { await sequelize.query(`DELETE FROM ${t} WHERE order_id IN (:i)`, { replacements: { i: made.order } }); } catch { /* 표 없음 */ } }
+        await X('DELETE FROM inventory_transactions WHERE order_id IN (:i)', { i: made.order });
+        await X('DELETE FROM orders WHERE id IN (:i)', { i: made.order });
+      }
+      if (made.product.length) await X('DELETE FROM products WHERE id IN (:i)', { i: made.product });
+      if (made.recipe.length) { await X('DELETE FROM recipe_ingredients WHERE recipe_id IN (:i)', { i: made.recipe }); await X('DELETE FROM recipes WHERE id IN (:i)', { i: made.recipe }); }
+      if (made.ing.length) {
+        for (const t of ['inventory_transactions', 'inventory_batches', 'stock_alerts']) await X(`DELETE FROM ${t} WHERE ingredient_id IN (:i)`, { i: made.ing });
+        await X('DELETE FROM ingredients WHERE id IN (:i)', { i: made.ing });
+      }
+    }
+  }
+
+  test('inventory', '유료 점검 ① 판매 차감 — 10인분 레시피는 한 접시 몫만 · g 줄은 kg 로 환산 · 다시 완료·동시 완료해도 한 번 · 원가도 한 접시 몫', async () =>
+    hcPaidLaunch(async (h) => {
+      const ing = (await h.ing()).body?.data;
+      await request('POST', `${h.base}/inventory/initial`, { items: [{ ingredient_id: ing.id, quantity: 10 }] }, h.auth);
+      const rec = (await h.recipe([{ ingredient_id: ing.id, quantity: 150, unit: 'g' }], { yield_amount: 10, yield_unit: 'portion' })).body?.data;
+      const p = await h.product(rec.id);
+      const o1 = await h.sell(p);
+      await h.status(o1, 'completed');
+      const s1 = await h.stock(ing.id);
+      await h.status(o1, 'preparing'); await h.status(o1, 'completed');
+      const s2 = await h.stock(ing.id);
+      const o2 = await h.sell(p);
+      const codes = (await Promise.all([1, 2, 3].map(() => h.status(o2, 'completed')))).map((r) => r.status);
+      const s3 = await h.stock(ing.id);
+      const [led] = await h.S('SELECT SUM(quantity_change) q FROM inventory_transactions WHERE ingredient_id = ?', [ing.id]);
+      const cost = (await require('../utils/productCost').menuUnitCosts(demoRestId, [p.id])).get(p.id);
+      const cu = Number(cost && (cost.unit_cost ?? cost.cost ?? cost));
+      return (s1 === 9.985 && s2 === 9.985 && s3 === 9.97 && Number(led.q) === 9.97 && Math.abs(cu - 0.06) < 1e-9)
+        || h.fail(`첫 완료 ${s1}(9.985) · 다시 완료 ${s2}(9.985) · 동시 3번 ${s3}(9.97) ${codes} · 장부합 ${led.q} · 원가 ${JSON.stringify(cost)}(0.06)`);
+    }));
+
+  test('security', '유료 점검 ② 음수·빈 값 거절(폐기·입고·차감·초기·조정·레시피·재료·발주) · 남의 매장 재고 알림은 404', async () =>
+    hcPaidLaunch(async (h) => {
+      const ing = (await h.ing()).body?.data;
+      const inv = `${h.base}/inventory`;
+      await request('POST', `${inv}/initial`, { items: [{ ingredient_id: ing.id, quantity: 100 }] }, h.auth);
+      const before = (await h.S('SELECT COUNT(*) n FROM recipes WHERE restaurant_id = ?', [demoRestId]))[0].n;
+      const cases = {
+        waste: await request('POST', `${inv}/waste`, { ingredient_id: ing.id, quantity: -5, reason_code: 'spoiled' }, h.auth),
+        receive: await request('POST', `${inv}/receive`, { ingredient_id: ing.id, quantity: -5 }, h.auth),
+        deduct: await request('POST', `${inv}/deduct`, { ingredient_id: ing.id, quantity: -5 }, h.auth),
+        initial: await request('POST', `${inv}/initial`, { items: [{ ingredient_id: ing.id, quantity: -5 }] }, h.auth),
+        adjust: await request('POST', `${inv}/adjust`, { ingredient_id: ing.id, new_quantity: -5 }, h.auth),
+        recipeNeg: await h.recipe([{ ingredient_id: ing.id, quantity: -1, unit: 'kg' }]),
+        recipeBlank: await h.recipe([{ ingredient_id: ing.id, quantity: '', unit: 'kg' }]),
+        recipeUnit: await h.recipe([{ ingredient_id: ing.id, quantity: 1, unit: 'pack' }]),
+        ingBlank: await h.ing({ name: '   ' }), ingCost: await h.ing({ unit_cost: -4 }), ingUnit: await h.ing({ unit: undefined }),
+        poPrice: await request('POST', '/purchase-orders', { seller_type: 'supplier', seller_entity_id: 1, items: [{ ingredient_id: ing.id, quantity_ordered: 1, unit_price: -5 }] }, h.auth),
+      };
+      const bad = Object.entries(cases).filter(([, r]) => r.status !== 400).map(([k, r]) => `${k}=${r.status}`);
+      const dup = await h.ing({ name: `  ${ing.name.toLowerCase()} ` });
+      const after = (await h.S('SELECT COUNT(*) n FROM recipes WHERE restaurant_id = ?', [demoRestId]))[0].n;
+      const stock = await h.stock(ing.id);
+      const [other] = await h.S('SELECT id FROM restaurants WHERE id <> ? AND is_demo = 1 LIMIT 1', [demoRestId]);
+      const { StockAlert } = require('../models');
+      const al = await StockAlert.create({ restaurant_id: other.id, ingredient_id: ing.id, alert_type: 'low_stock', current_stock: 1, min_stock: 2, is_resolved: false });
+      let res, still;
+      try {
+        res = await request('PUT', `${inv}/alerts/${al.id}/resolve`, {}, h.auth);
+        if (res.body?.message !== 'Alert not found') return h.fail(`알림 ${res.status} ${JSON.stringify(res.body)}`);   // 주소가 바뀌어 난 404 를 통과로 보지 않게
+        await al.reload(); still = al.is_resolved;
+      } finally { await al.destroy(); }
+      return (!bad.length && dup.status === 409 && dup.body?.code === 'DUPLICATE_NAME' && stock === 100 && Number(before) === Number(after) && res.status === 404 && !still)
+        || h.fail(`400 아님: ${bad.join(' ') || '없음'} · 같은 이름 ${dup.status} · 재고 ${stock} · 레시피 ${before}→${after} · 남의 알림 ${res.status}/${still}`);
+    }));
+
+  test('inventory', '유료 점검 ③ 거래 청구서 — 같은 발주 동시 발행은 1장 · 번호는 가장 큰 끝 번호 다음(가운데가 비어도 겹치지 않음)', async () => {
+    let made = null; const extra = [];
+    const { sequelize } = require('../config/database');
+    const { createTradeInvoice } = require('../services/purchaseOrderService');
+    const M = require('../models');
+    try {
+      made = await hcOverlayFixture();
+      if (!made) { console.log(c.gray('      (건너뜀: 데모 브랜드 매장 없음 — 계약 미검증)')); return true; }
+      const src = await M.PurchaseOrder.findByPk(made.po.id);
+      const clone = async (n) => {
+        const { id, trade_invoice_id, createdAt, updatedAt, created_at, updated_at, ...rest } = src.get({ plain: true });
+        const po = await M.PurchaseOrder.create({ ...rest, po_number: `${src.po_number}-${n}` }); extra.push(po.id);
+        const { id: iid, createdAt: a, updatedAt: b, created_at: a2, updated_at: b2, ...it } = made.item.get({ plain: true });
+        await M.PurchaseOrderItem.create({ ...it, purchase_order_id: po.id });
+        return po;
+      };
+      const p2 = await clone(2), p3 = await clone(3), p4 = await clone(4);
+      const same = await Promise.all([1, 2, 3].map(() => createTradeInvoice({ id: made.po.id })));
+      const [cnt] = await sequelize.query('SELECT COUNT(*) n FROM invoices WHERE id IN (:i)', { replacements: { i: [...new Set(same.map((i) => i.id))] }, type: sequelize.QueryTypes.SELECT });
+      const i2 = await createTradeInvoice({ id: p2.id });
+      await sequelize.query('UPDATE purchase_orders SET trade_invoice_id = NULL WHERE id = ?', { replacements: [made.po.id] });
+      await sequelize.query('DELETE FROM invoice_items WHERE invoice_id = ?', { replacements: [same[0].id] });
+      await sequelize.query('DELETE FROM invoices WHERE id = ?', { replacements: [same[0].id] });   // 앞 번호가 빈 상태
+      const both = await Promise.all([createTradeInvoice({ id: p3.id }), createTradeInvoice({ id: p4.id })]);
+      const tail = (i) => Number(String(i.invoice_number).split('-').pop());
+      const nums = [i2, ...both].map(tail);
+      const ok = Number(cnt.n) === 1 && new Set(nums).size === 3 && Math.min(...nums.slice(1)) === nums[0] + 1 && Math.max(...nums) === nums[0] + 2;
+      if (!ok) console.log(c.red(`      ↳ 같은 발주 ${cnt.n}장 · 끝 번호 ${nums}`));
+      return ok;
+    } catch (e) { console.log(c.red(`      ↳ 예외: ${e.message}`)); return false; }
+    finally {
+      try { if (extra.length) await hcCleanupPurchaseOrders(extra, { waitMs: 0 }); } catch {}
+      await hcOverlayCleanup(made);
+    }
+  });
+
+  test('inventory', '유료 점검 ④ 쓰는 재료·레시피 지우기 — 이름을 알려 주고 막음 · 확인하면 레시피만 지워지고 메뉴는 남음', async () =>
+    hcPaidLaunch(async (h) => {
+      const ing = (await h.ing()).body?.data;
+      const rec = (await h.recipe([{ ingredient_id: ing.id, quantity: 1, unit: 'kg' }])).body?.data;
+      const p = await h.product(rec.id);
+      const a = await request('DELETE', `${h.base}/ingredients/${ing.id}`, null, h.auth);
+      const b = await request('DELETE', `${h.base}/recipes/${rec.id}`, null, h.auth);
+      const [mid] = await h.S('SELECT recipe_id r FROM products WHERE id = ?', [p.id]);
+      const d = await request('DELETE', `${h.base}/recipes/${rec.id}?confirm_unlink=1`, null, h.auth);
+      const [end] = await h.S('SELECT recipe_id r FROM products WHERE id = ?', [p.id]);
+      const e = await request('DELETE', `${h.base}/ingredients/${ing.id}`, null, h.auth);
+      return (a.status === 409 && a.body?.code === 'IN_USE_BY_RECIPES' && b.status === 409 && b.body?.error?.code === 'IN_USE_BY_MENUS'
+        && b.body.error.menus?.[0]?.name === p.name && mid.r === rec.id && d.status === 200 && end && end.r === null && e.status === 200)
+        || h.fail(`재료 ${a.status}/${a.body?.code} · 레시피 ${b.status}/${b.body?.error?.code} · 연결 ${mid.r} · 확인 ${d.status} · 메뉴 ${JSON.stringify(end)} · 재료 다시 ${e.status}`);
+    }));
+
   const hcReconcile22 = (made) => request('POST', `/purchase-orders/${made.po.id}/reconcile`, {
     invoice: { total: 22 },
     lines: [{ item_id: made.item.id, invoiced_unit_price: 22, invoiced_quantity: 1, apply_to_seller_price: true }],

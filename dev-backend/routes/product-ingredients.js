@@ -2,6 +2,7 @@ const express = require('express');
 const stockLedger = require('../services/stockLedger');
 const { isWasteReason } = require('../utils/wasteReasons');
 const router = express.Router();
+const { ingredientFieldError } = require('../utils/stockInput');
 const { authenticateToken } = require('../middleware/auth');
 const { requireBGScope, applyBGFilter, assertBGOwnsRow, requireBrandScope } = require('../middleware/brandScope');
 const { parseConversion, propagateToOpenPoLines, buildConfirmationFields, conversionStatusFor, ConversionError, deriveLinkConversion } = require('../services/sellerLinkConversion');
@@ -614,6 +615,9 @@ router.post('/', async (req, res) => {
       manual_daily_usage
     } = req.body;
 
+    const badField = ingredientFieldError(req.body, { creating: true });
+    if (badField) return res.status(400).json({ success: false, message: badField });
+
     // 비슷한 이름이 이미 있으면 먼저 묻는다(재고아이템·판매 상품·브랜드 재료를 가로질러) — 막지 않는다, force 로 통과
     //   (2026-10-11 Fable 판정 fable-verdict-20261011-similar-name-guard · Irene «이거 있는데 그래도 만들거면 만들어. 라는 형태»)
     if (req.bgOwnerId != null && req.body?.force !== true) {
@@ -688,6 +692,9 @@ router.put('/:id', async (req, res) => {
   try {
     const ingredient = await ProductIngredient.findByPk(req.params.id);
     if (!assertBGOwnsRow(ingredient, req, res)) return;
+
+    const badField = ingredientFieldError(req.body, { creating: false });
+    if (badField) return res.status(400).json({ success: false, message: badField });
 
     // 부분 업데이트 지원 - undefined가 아닌 필드만 업데이트
     // 레거시 supplier_name/supplier_id 는 목록에서 제외 = API 로 더는 수정 안 함(기존 값 보존). 공급처=seller-source 매핑.

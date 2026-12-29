@@ -532,6 +532,8 @@ POS 가 저장하는 주문 라인에는 **`product_id` 가 없다.** 상품은 
 
 ### 1. 주문 시 재고 차감
 
+> 2026-12-29 (결정 D73·D74): 주문 1건은 한 번만 차감한다(되돌렸다 다시 완료해도). 실제 코드 = `services/inventoryDeductionService.js` · 수율 규칙 = `utils/recipeYield.js`. 아래는 줄인 예시.
+
 ```javascript
 // Order 완료 시 호출
 async function deductInventoryForOrder(order) {
@@ -544,8 +546,8 @@ async function deductInventoryForOrder(order) {
     });
 
     for (const ri of recipeIngredients) {
-      // 차감량 = 레시피 수량 × 주문 수량
-      const deductQty = ri.quantity * item.quantity;
+      // 차감량 = 재료 단위로 환산한 레시피 수량 × 주문 수량 × perSaleFactor(1/수율 · 무게 수율은 1)
+      const deductQty = convertQuantity(ri.quantity, ri.unit, stockUnit) * item.quantity * perSaleFactor(recipe);
 
       // 재고 차감
       await Ingredient.decrement('current_stock', {

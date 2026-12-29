@@ -1030,7 +1030,7 @@ router.post('/:id/ship', async (req, res) => {
               if (pIngD) {
                 const { directDeductConversion } = require('../services/sellerLinkConversion');
                 const { conv, compatible } = directDeductConversion({ stock: pIngD, sellerProduct: bp });
-                const takeD = Math.round(soldQtyD * conv * 100) / 100;
+                const takeD = Math.round(soldQtyD * conv * 10000) / 10000;
                 // 재고 + 장부(금액 = 그 순간 재고아이템 원가) — services/stockLedger 단일 함수
                 await stockLedger.record({
                   target: { kind: 'product_ingredient', row: pIngD }, entity: { type: 'brand', id: locked.seller_entity_id }, type: 'order_deduct', delta: -takeD,
@@ -1058,7 +1058,7 @@ router.post('/:id/ship', async (req, res) => {
             if (soldQtyDirect <= 0) continue;
             const curBp = parseFloat(bp.current_stock) || 0;
             const takeBp = Math.min(soldQtyDirect, curBp);      // 음수 재고 금지
-            const shortBp = Math.round((soldQtyDirect - takeBp) * 100) / 100;
+            const shortBp = Math.round((soldQtyDirect - takeBp) * 10000) / 10000;
             // 0 에서 0 을 빼는 원장 줄은 남기지 않는다(재고 이력이 빈 줄로 덮이지 않게 — stockLedger 가 변화 0 이면 안 남김)
             if (takeBp > 0) {
               await stockLedger.record({
@@ -1077,7 +1077,7 @@ router.post('/:id/ship', async (req, res) => {
           for (const ri of recipeIngs) {
             const pIng = await ProductIngredient.findByPk(ri.ingredient_id, { lock: t.LOCK.UPDATE, transaction: t });
             if (!pIng) continue;
-            const useQty = Math.round((parseFloat(ri.quantity) || 0) * soldQty * 100) / 100;
+            const useQty = Math.round((parseFloat(ri.quantity) || 0) * soldQty * 10000) / 10000;
             if (useQty <= 0) continue;
             // 2026-09-01: 스위치 제거, 항상 추적 — 재고 + 장부 (services/stockLedger 단일 함수)
             await stockLedger.record({

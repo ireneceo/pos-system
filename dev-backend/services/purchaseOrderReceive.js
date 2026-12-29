@@ -76,7 +76,7 @@ async function receiveIntoProductIngredient({ item, po, quantity, userId, t, not
   const conv = parseFloat(item.unit_conversion) || 1;
   const qty = parseFloat(quantity) || 0;
   if (qty <= 0) return { ok: true, skipped: true };
-  const delta = Math.round(qty * conv * 100) / 100;
+  const delta = Math.round(qty * conv * 10000) / 10000;
   // 2026-09-01: track_stock 스위치 제거 — 항상 추적한다. 재고 + 장부(금액 = 들어온 가격, 기준양 가격으로)
   const base = parseFloat(target.base_quantity) || 1;
   const { after: next } = await stockLedger.record({
@@ -111,7 +111,7 @@ async function receiveIntoIngredient({
   const qty = parseFloat(quantity) || 0;
   if (qty <= 0) return { ok: true, skipped: true, stockAfter: currentStock };
 
-  const stockDelta = Math.round(qty * conv * 100) / 100;
+  const stockDelta = Math.round(qty * conv * 10000) / 10000;
   const cost = unitCost != null ? parseFloat(unitCost) : (parseFloat(item.unit_price) || 0);
 
   await InventoryBatch.create({
@@ -188,7 +188,7 @@ async function applyReceiptToStock({
     const conv = parseFloat(item.unit_conversion) || 1;
     const qty = parseFloat(quantity) || 0;
     if (qty <= 0) return { ok: true, skipped: true };
-    const delta = Math.round(qty * conv * 100) / 100;
+    const delta = Math.round(qty * conv * 10000) / 10000;
     const r = await receiveIntoProduct({ item, po, delta, userId, t, note });
     return r.ok ? { ...r, normalQty: qty } : r;
   }

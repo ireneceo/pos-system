@@ -187,6 +187,7 @@
   },
   "recipesTab": {
     "deleteBlockedTitle": "Tidak boleh dipadam",
+    "deleteInUseMessage": "Item menu ini menggunakan \"{{name}}\": {{menus}}. Jika dipadam, jualan item ini tidak lagi menolak stok dan kosnya akan kosong. Padam juga?",
     "noteLabel": "Nota",
     "notePlaceholder": "Pilihan — cara penyediaan, ganti bahan, dll.",
     "copyFailed": "Gagal menyalin resipi",

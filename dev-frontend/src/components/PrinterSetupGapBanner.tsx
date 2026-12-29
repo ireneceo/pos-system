@@ -43,6 +43,11 @@ const contentLeft = (): number => {
       const r = el.getBoundingClientRect();
       if (r.left <= 1 && r.right > 40 && r.height > window.innerHeight * 0.5) right = Math.max(right, r.right);
     }
+    // 메뉴 칸 바로 옆에 붙은 둘째 메뉴 칸(aside) — 알림 왼쪽 절반이 그 뒤에 숨어 글이 잘렸다(2026-12-29)
+    for (const el of Array.from(document.querySelectorAll('aside'))) {
+      const r = el.getBoundingClientRect();
+      if (right > 0 && Math.abs(r.left - right) <= 2 && r.width > 40 && r.height > window.innerHeight * 0.5) right = Math.max(right, r.right);
+    }
     // 하위 메뉴 창(사이드바 옆에 뜨는 창)이 열려 있으면 그 오른쪽으로 — 창 아래 항목(«프린터» 등)을 덮어
     // 알림이 대신 눌렸다(2026-11-18 Fable 검증 ①)
     for (const el of Array.from(document.querySelectorAll('[data-sec-popover]'))) {

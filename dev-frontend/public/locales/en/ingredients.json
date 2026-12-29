@@ -1,6 +1,7 @@
 {
   "ingredients": {
     "costNotSet": "Cost not set",
+    "noCategoriesYet": "No categories yet. You can save without one and add it later.",
     "categoryRequiredToSave": "Choose a category to save changes."
   },
   "stock": {

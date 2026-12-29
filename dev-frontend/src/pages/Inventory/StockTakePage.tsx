@@ -16,6 +16,7 @@ import { useBrandCurrency } from '../../hooks/useBrandCurrency';
 import { formatCurrency } from '../../utils/currency';
 import { fetchAPI } from '../../utils/api';
 import ConfirmModal from '../../components/ConfirmModal';
+import AlertDialog from '../../components/Common/AlertDialog';
 import { useTranslation } from 'react-i18next';
 import { formatDate as formatDateTz } from '../../utils/timezone';
 
@@ -34,6 +35,7 @@ interface StockTakeItem {
     name: string;
     unit: string;
     category: string;
+    ingredientCategory?: { id: number; name: string } | null;
     owner_type?: 'brand' | 'restaurant' | 'foodcourt';  // brand = 브랜드 표준 재료(정의는 브랜드 소유)
     base_quantity?: number | string;  // unit_cost 는 이 양의 가격 — 금액 계산 때 나눈다
   };
@@ -149,7 +151,7 @@ const ReasonSelect = styled.select`
 const VarianceCell = styled.td<{ variance: number | null }>`
   color: ${props => {
     if (props.variance === null || props.variance === 0) return '#0A2540';
-    return props.variance > 0 ? '#059669' : '#DC2626';
+    return props.variance > 0 ? '#DC2626' : '#059669';
   }};
   font-weight: 600;
 `;
@@ -324,6 +326,7 @@ const StockTakePage: React.FC<{ mode?: 'restaurant' | 'brand' }> = ({ mode = 're
   const [saving, setSaving] = useState(false);
 
   // ConfirmModal states
+  const [saveError, setSaveError] = useState('');   // 저장·확정 실패 까닭 — 예전엔 아무 말 없이 «Saved» 처럼 보였다
   const [showCompleteConfirm, setShowCompleteConfirm] = useState(false);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
 
@@ -459,6 +462,7 @@ const StockTakePage: React.FC<{ mode?: 'restaurant' | 'brand' }> = ({ mode = 're
       // Progress saved silently
     } catch (error) {
       console.error('Failed to save progress:', error);
+      setSaveError(String((error as Error)?.message || t('inventory:saveErrorBody', 'Please try again.')));
     } finally {
       setSaving(false);
     }
@@ -508,6 +512,7 @@ const StockTakePage: React.FC<{ mode?: 'restaurant' | 'brand' }> = ({ mode = 're
       }
     } catch (error) {
       console.error('Failed to complete stock take:', error);
+      setSaveError(String((error as Error)?.message || t('inventory:saveErrorBody', 'Please try again.')));
     } finally {
       setSaving(false);
     }
@@ -547,7 +552,8 @@ const StockTakePage: React.FC<{ mode?: 'restaurant' | 'brand' }> = ({ mode = 're
 
   // Group items by category
   const groupedItems = localItems.reduce((acc, item) => {
-    const category = item.ingredient?.category || 'Other';
+    // 매장이 만든 분류 이름을 쓴다 — 옛 category 칸은 새 재료에 «other» 로만 들어 있다
+    const category = item.ingredient?.ingredientCategory?.name || item.ingredient?.category || 'Other';
     if (!acc[category]) acc[category] = [];
     acc[category].push(item);
     return acc;
@@ -637,7 +643,7 @@ const StockTakePage: React.FC<{ mode?: 'restaurant' | 'brand' }> = ({ mode = 're
                 {Object.entries(groupedItems).map(([category, items]) => (
                   <React.Fragment key={category}>
                     <CategoryHeader>
-                      <td colSpan={6}>{category}</td>
+                      <td colSpan={6}>{category.toLowerCase() === 'other' ? t('inventory:stockTakePage.other') : category}</td>
                     </CategoryHeader>
                     {items.map(item => (
                       <tr key={item.id}>
@@ -655,13 +661,14 @@ const StockTakePage: React.FC<{ mode?: 'restaurant' | 'brand' }> = ({ mode = 're
                             step="0.01"
                             value={item.actual_stock ?? ''}
                             onChange={(e) => handleItemChange(item.id, 'actual_stock', e.target.value)}
-                            placeholder="Enter"
+                            placeholder={t('inventory:stockTakePage.enter') as string}
                           />
                         </td>
                         <VarianceCell variance={item.variance}>
                           {item.variance !== null ? (
                             <>
-                              {item.variance > 0 ? '+' : ''}{item.variance.toFixed(2)} {item.ingredient?.unit}
+                              {/* 저장값은 «기대 − 실측»(+ = 모자람). 화면은 센 결과대로 모자라면 −, 남으면 + (2026-12-29) */}
+                              {item.variance < 0 ? '+' : item.variance > 0 ? '-' : ''}{Math.abs(item.variance).toFixed(2)} {item.ingredient?.unit}
                               {item.variance_value !== null && (
                                 <span style={{ display: 'block', fontSize: '12px' }}>
                                   ({formatCurrency(Math.abs(item.variance_value), selectedCurrency)})
@@ -703,8 +710,8 @@ const StockTakePage: React.FC<{ mode?: 'restaurant' | 'brand' }> = ({ mode = 're
                 <SummaryValue color="#D97706">{itemsWithVariance}</SummaryValue>
               </SummaryItem>
               <SummaryItem>
-                <SummaryLabel>{t('inventory:stockTakePage.totalLossValue')}</SummaryLabel>
-                <SummaryValue color={totalVariance < 0 ? '#DC2626' : '#059669'}>
+                <SummaryLabel>{totalVariance < 0 ? t('inventory:stockTakePage.totalGainValue') : t('inventory:stockTakePage.totalLossValue')}</SummaryLabel>
+                <SummaryValue color={totalVariance > 0 ? '#DC2626' : '#059669'}>
                   {formatCurrency(Math.abs(totalVariance), selectedCurrency)}
                 </SummaryValue>
               </SummaryItem>
@@ -713,15 +720,15 @@ const StockTakePage: React.FC<{ mode?: 'restaurant' | 'brand' }> = ({ mode = 're
             <ButtonGroup>
               {canFinalize && (
                 <ThemedButton variant="secondary" onClick={handleCancel} disabled={saving}>
-                  Cancel
+                  {t('inventory:stockTakePage.cancel')}
                 </ThemedButton>
               )}
               <ThemedButton variant="secondary" onClick={handleSaveProgress} disabled={saving}>
-                {saving ? 'Saving...' : 'Save Progress'}
+                {saving ? t('inventory:stockTakePage.saving') : t('inventory:stockTakePage.saveProgress')}
               </ThemedButton>
               {canFinalize && (
                 <ThemedButton variant="primary" onClick={handleComplete} disabled={saving || countedItems === 0}>
-                  {saving ? 'Processing...' : 'Complete Stock Take'}
+                  {saving ? t('inventory:stockTakePage.saving') : t('inventory:stockTakePage.complete')}
                 </ThemedButton>
               )}
             </ButtonGroup>
@@ -746,9 +753,7 @@ const StockTakePage: React.FC<{ mode?: 'restaurant' | 'brand' }> = ({ mode = 're
             <EmptyState>
               <EmptyTitle>{t('inventory:stockTakePage.readyToStart')}</EmptyTitle>
               <EmptyDescription>
-                Click the button below to begin counting your inventory.
-                You can save your progress and continue later if needed.
-                Once completed, your stock levels will be updated automatically.
+                {t('inventory:stockTakePage.readyBody')}
               </EmptyDescription>
               {categories.length > 0 && (
                 <div style={{ margin: '0 0 16px', textAlign: 'left', width: '100%', maxWidth: 640 }}>
@@ -766,7 +771,7 @@ const StockTakePage: React.FC<{ mode?: 'restaurant' | 'brand' }> = ({ mode = 're
                 </div>
               )}
               <Button variant="primary" onClick={handleStartStockTake}>
-                Start Stock Take
+                {t('inventory:stockTakePage.start')}
               </Button>
             </EmptyState>
 
@@ -779,13 +784,17 @@ const StockTakePage: React.FC<{ mode?: 'restaurant' | 'brand' }> = ({ mode = 're
                       <HistoryInfo>
                         <HistoryDate>{formatDateTz(st.stock_take_date, null)}</HistoryDate>
                         <HistoryMeta>
-                          {st.total_items} items |
-                          {st.items_with_variance > 0 && ` ${st.items_with_variance} with variance |`}
-                          {st.total_variance_value !== null && ` Loss: ${formatCurrency(Math.abs(st.total_variance_value), selectedCurrency)}`}
+                          {[
+                            t('inventory:stockTakePage.historyItems', { n: st.total_items }),
+                            st.items_with_variance > 0 ? t('inventory:stockTakePage.historyVariance', { n: st.items_with_variance }) : '',
+                            st.total_variance_value !== null && Number(st.total_variance_value) !== 0
+                              ? `${Number(st.total_variance_value) < 0 ? t('inventory:stockTakePage.gain') : t('inventory:stockTakePage.loss')}: ${formatCurrency(Math.abs(Number(st.total_variance_value)), selectedCurrency)}`
+                              : '',
+                          ].filter(Boolean).join(' | ')}
                         </HistoryMeta>
                       </HistoryInfo>
                       <StatusBadge status={st.status}>
-                        {st.status === 'completed' ? 'Completed' : 'Cancelled'}
+                        {st.status === 'completed' ? t('inventory:stockTakePage.completed') : t('inventory:stockTakePage.cancelled')}
                       </StatusBadge>
                     </HistoryCard>
                   ))}
@@ -797,27 +806,34 @@ const StockTakePage: React.FC<{ mode?: 'restaurant' | 'brand' }> = ({ mode = 're
         </Content>
       </Container>
 
+      <AlertDialog
+        isOpen={!!saveError}
+        onClose={() => setSaveError('')}
+        title={t('inventory:saveErrorTitle', 'Could not save') as string}
+        message={saveError}
+      />
+
       {/* Complete Stock Take Confirm Modal */}
       <ConfirmModal
         isOpen={showCompleteConfirm}
-        title="Complete Stock Take"
-        message="Complete this stock take? This will update all stock levels to the counted values."
+        title={t('inventory:stockTakePage.complete') as string}
+        message={t('inventory:stockTakePage.completeConfirm') as string}
         onConfirm={confirmComplete}
         onCancel={() => setShowCompleteConfirm(false)}
-        confirmText="Complete"
-        cancelText="Cancel"
+        confirmText={t('inventory:stockTakePage.completeShort') as string}
+        cancelText={t('inventory:stockTakePage.goBack') as string}
         type="warning"
       />
 
       {/* Cancel Stock Take Confirm Modal */}
       <ConfirmModal
         isOpen={showCancelConfirm}
-        title="Cancel Stock Take"
-        message="Cancel this stock take? All entered data will be lost."
+        title={t('inventory:stockTakePage.cancelTitle') as string}
+        message={t('inventory:stockTakePage.cancelConfirm') as string}
         onConfirm={confirmCancel}
         onCancel={() => setShowCancelConfirm(false)}
-        confirmText="Cancel Stock Take"
-        cancelText="Go Back"
+        confirmText={t('inventory:stockTakePage.cancelTitle') as string}
+        cancelText={t('inventory:stockTakePage.goBack') as string}
         type="danger"
       />
     </>

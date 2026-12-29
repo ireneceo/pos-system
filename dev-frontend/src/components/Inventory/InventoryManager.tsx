@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { Container, Header, Title, Content, TabContainer, Tab, EmptyState } from '../UI';
@@ -41,6 +41,7 @@ import { useStore } from '../../contexts/StoreContext';
 import SettingsModal from './modals/SettingsModal';
 import GeneralStockFormModal from './modals/GeneralStockFormModal';
 import DeleteConfirmModal from './modals/DeleteConfirmModal';
+import AlertDialog from '../Common/AlertDialog';
 import ConnectSellerModal from '../Common/ConnectSellerModal';
 import RegisterExternalSupplierModal from '../Common/RegisterExternalSupplierModal';
 
@@ -95,10 +96,26 @@ const InventoryManager: React.FC<InventoryManagerProps> = ({ mode, restaurantId:
   // 빠지는 것이 정상이고, 그 사실이 화면에 그대로 보이는 편이 덜 헷갈린다.
 
 
+  // 저장이 거절되면 까닭을 보여 준다 — 예전엔 창이 그대로 있거나 값이 되돌아갈 뿐 아무 말이 없었다(2026-12-29).
+  const [saveError, setSaveError] = useState('');
+  const saveFetch = useCallback(async (url: string, options?: RequestInit) => {
+    const isWrite = !!options?.method && options.method !== 'GET';
+    try {
+      const res = await authFetch(url, options);
+      if (isWrite && res && res.success === false) {
+        setSaveError(res.message || res.error?.message || (t('inventory:saveErrorBody', 'Please try again.') as string));
+      }
+      return res;
+    } catch (e) {
+      if (isWrite) setSaveError(t('inventory:saveErrorBody', 'Please try again.') as string);
+      throw e;
+    }
+  }, [authFetch, t]);
+
   const adjust = useIngredientAdjustModal({
     mode,
     restaurantId,
-    authFetch,
+    authFetch: saveFetch,
     setInventory: data.setInventory,
     setAlerts: data.setAlerts,
   });
@@ -114,13 +131,13 @@ const InventoryManager: React.FC<InventoryManagerProps> = ({ mode, restaurantId:
   const settings = useSettingsModal({
     mode,
     restaurantId,
-    authFetch,
+    authFetch: saveFetch,
     setInventory: data.setInventory,
   });
 
   const initialStock = useInitialStockModal({
     restaurantId,
-    authFetch,
+    authFetch: saveFetch,
     inventory: data.inventory,
     setInventory: data.setInventory,
   });
@@ -128,14 +145,14 @@ const InventoryManager: React.FC<InventoryManagerProps> = ({ mode, restaurantId:
   const gsReceive = useGeneralStockReceiveModal({
     restaurantId,
     isBrandGeneralMode,
-    authFetch,
+    authFetch: saveFetch,
     setGeneralStockInventory: data.setGeneralStockInventory,
   });
 
   const gsForm = useGeneralStockForm({
     restaurantId,
     isBrandGeneralMode,
-    authFetch,
+    authFetch: saveFetch,
     setGeneralStockInventory: data.setGeneralStockInventory,
   });
 
@@ -143,7 +160,7 @@ const InventoryManager: React.FC<InventoryManagerProps> = ({ mode, restaurantId:
     mode,
     restaurantId,
     isBrandGeneralMode,
-    authFetch,
+    authFetch: saveFetch,
     setInventory: data.setInventory,
     setGeneralStockInventory: data.setGeneralStockInventory,
   });
@@ -209,7 +226,7 @@ const InventoryManager: React.FC<InventoryManagerProps> = ({ mode, restaurantId:
     mode,
     restaurantId,
     isBrandGeneralMode,
-    authFetch,
+    authFetch: saveFetch,
     setInventory: data.setInventory,
     setGeneralStockInventory: data.setGeneralStockInventory,
   });
@@ -600,6 +617,13 @@ const InventoryManager: React.FC<InventoryManagerProps> = ({ mode, restaurantId:
           />
         </>
       )}
+
+      <AlertDialog
+        isOpen={!!saveError}
+        onClose={() => setSaveError('')}
+        title={t('inventory:saveErrorTitle', 'Could not save') as string}
+        message={saveError}
+      />
 
       <DeleteConfirmModal
         isOpen={deleteConfirm.showModal}

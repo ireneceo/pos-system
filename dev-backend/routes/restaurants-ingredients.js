@@ -328,6 +328,20 @@ router.get('/:restaurantId/ingredients/:ingredientId/usage', authenticateToken, 
   }
 });
 
+const { ingredientFieldError } = require('../utils/stockInput');
+// 같은 이름 재료 막기 (2026-12-29 M3) — 같은 매장·켜진 재료, 앞뒤 공백·대소문자 무시. CSV·카탈로그 담기 길은 대상 아님.
+const nameKey = (v) => String(v || '').trim().replace(/\s+/g, ' ').toLowerCase();
+async function duplicateIngredient(restaurantId, name, excludeId = null) {
+  const key = nameKey(name);
+  const rows = await Ingredient.findAll({
+    where: { restaurant_id: restaurantId, owner_type: 'restaurant', is_active: true }, attributes: ['id', 'name']
+  });
+  return rows.find(r => r.id !== excludeId && nameKey(r.name) === key) || null;
+}
+const duplicateNameBody = (row) => {
+  const message = `"${row.name}" already exists. Use the existing item or choose another name.`;
+  return { success: false, code: 'DUPLICATE_NAME', message, existing_id: row.id, error: { code: 'DUPLICATE_NAME', message, existing_id: row.id } };
+};
 router.post('/:restaurantId/ingredients', authenticateToken, checkRestaurantAccess, async (req, res) => {
   try {
     const { restaurantId } = req.params;
@@ -335,6 +349,11 @@ router.post('/:restaurantId/ingredients', authenticateToken, checkRestaurantAcce
       code, name, image_url, category, ingredient_category_id, unit,
       base_quantity, package_unit, package_quantity, unit_cost, supplier_name, supplier_id, min_stock
     } = req.body;
+
+    const badField = ingredientFieldError(req.body, { creating: true });
+    if (badField) return res.status(400).json({ success: false, message: badField });
+    const dup = await duplicateIngredient(restaurantId, name);
+    if (dup) return res.status(409).json(duplicateNameBody(dup));
 
     // 다섯 칸(§2-2) 잠금 — 2026-09-06. 이 경로가 두 칸(`package_unit`·`package_quantity`)을
     //   **아예 안 받고 있었다**(실측: 화면이 보내도 NULL 로 저장). 화면만 고치면 값이 사라진다.
@@ -360,7 +379,7 @@ router.post('/:restaurantId/ingredients', authenticateToken, checkRestaurantAcce
       brand_id: null,
       restaurant_id: restaurantId,
       code: finalCode,
-      name,
+      name: name.trim(),
       image_url: normalizedImage,
       category,
       ingredient_category_id: ingredient_category_id || null,
@@ -380,7 +399,7 @@ router.post('/:restaurantId/ingredients', authenticateToken, checkRestaurantAcce
     res.json({ success: true, data: ingredient });
   } catch (error) {
     console.error('Create restaurant ingredient error:', error);
-    res.status(500).json({ error: error.message || 'Failed to create ingredient' });
+    res.status(500).json({ success: false, message: 'Failed to create ingredient' });
   }
 });
 
@@ -562,10 +581,18 @@ router.put('/:restaurantId/ingredients/:ingredientId', authenticateToken, checkR
       }
     }
 
+    const badField = ingredientFieldError(req.body, { creating: false });
+    if (badField) return res.status(400).json({ success: false, message: badField });
+    // 이름을 **바꿀 때만** 같은 이름을 막는다 — 이미 같은 이름이 둘인 매장이 다른 칸을 고치는 것은 그대로 된다
+    if (name !== undefined && nameKey(name) !== nameKey(ingredient.name)) {
+      const dup = await duplicateIngredient(restaurantId, name, ingredient.id);
+      if (dup) return res.status(409).json(duplicateNameBody(dup));
+    }
+
     // Build update object with only provided fields
     const updateData = {};
     if (code !== undefined) updateData.code = code;
-    if (name !== undefined) updateData.name = name;
+    if (name !== undefined) updateData.name = name.trim();
     if (category !== undefined) updateData.category = category;
     if (unit !== undefined) updateData.unit = unit;
     if (unit_cost !== undefined) updateData.unit_cost = unit_cost;
@@ -646,6 +673,10 @@ router.delete('/:restaurantId/ingredients/:ingredientId', authenticateToken, che
         message: shared ? 'Brand-owned stock item is read-only. Only the brand can delete it.' : 'Ingredient not found'
       });
     }
+    // 레시피가 쓰는 재료는 못 지운다 — 예전엔 DB 가 막아 까닭 없는 500 이 났다(끄기와 같은 코드 · 2026-12-29 M9)
+    const { recipesUsingIngredients, inUseBody } = require('../utils/ingredientRecipeUsage');
+    const usedBy = await recipesUsingIngredients(ingredient.id);
+    if (usedBy.length) return res.status(409).json(inUseBody(usedBy));
     await ingredient.destroy();
     res.json({ success: true, message: 'Ingredient deleted' });
   } catch (error) {

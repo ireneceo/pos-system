@@ -1,4 +1,5 @@
 const { DataTypes } = require('sequelize');
+const { stockQtyColumn } = require('../utils/stockQty');
 const { sequelize } = require('../config/database');
 
 const BrandProduct = sequelize.define('BrandProduct', {
@@ -102,11 +103,10 @@ const BrandProduct = sequelize.define('BrandProduct', {
     defaultValue: 'stock',
     comment: '상품 종류 — stock 재고/배송 · made_to_order 재고없음/배송 · service 재고없음/배송없음'
   },
-  current_stock: {
-    type: DataTypes.DECIMAL(10, 2),
+  current_stock: stockQtyColumn('current_stock', {
     defaultValue: 0,
     comment: '레시피 없는 상품의 자체 재고'
-  },
+  }),
   min_stock: {
     type: DataTypes.DECIMAL(10, 2),
     defaultValue: 0,

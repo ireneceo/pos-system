@@ -16,6 +16,7 @@
 
 const express = require('express');
 const router = express.Router();
+const { poLineError } = require('../utils/stockInput');
 
 // ── 발주 라인 단위 = 공급업체 기준 (2026-09-07 Irene 지시)
 //   원문: "발주정보는 공급업체 기준. 발주페이지는 다 포장단위여야 하네"
@@ -1036,6 +1037,8 @@ async function createPurchaseOrderCore({ buyerEntity, userId, payload, transacti
 
   const validatedItems = [];
   for (const raw of items) {
+    const badLine = poLineError(raw);   // 음수 단가·터무니없는 수량 (2026-12-29 M3)
+    if (badLine) return { ok: false, status: 400, body: { success: false, message: badLine } };
     // 2026-09-01: 레시피 없는 프로덕트 = 재고아이템 자체(수량이 프로덕트에 산다).
     // 그전에는 발주 라인이 재료만 가리킬 수 있어 **사온 물건이 프로덕트로 들어올 길이 없었다**
     // → 같은 물건이 프로덕트와 따로 만든 재고아이템으로 갈라졌다(GIT 포장재).
@@ -1637,6 +1640,11 @@ router.put('/purchase-orders/:id', async (req, res) => {
       }
       const validated = [];
       for (const raw of items) {
+        const badLine = poLineError(raw);
+        if (badLine) {
+          await t.rollback();
+          return res.status(400).json({ success: false, message: badLine });
+        }
         const ingredientId = parseInt(raw.ingredient_id, 10);
         const qty = parseFloat(raw.quantity_ordered);
         if (!Number.isFinite(ingredientId) || !(qty > 0)) {

@@ -1,4 +1,5 @@
 const { DataTypes, Model } = require('sequelize');
+const { stockQtyColumn } = require('../utils/stockQty');
 const database = require('../config/database');
 
 class Ingredient extends Model {}
@@ -145,11 +146,10 @@ Ingredient.init({
     defaultValue: 0,
     comment: 'Minimum order quantity from supplier'
   },
-  current_stock: {
-    type: DataTypes.DECIMAL(10, 2),
+  current_stock: stockQtyColumn('current_stock', {
     defaultValue: 0,
     comment: 'Current stock level'
-  },
+  }),
   // PAR Level calculation fields
   lead_time_days: {
     type: DataTypes.INTEGER,
@@ -176,11 +176,10 @@ Ingredient.init({
     defaultValue: 'none',
     comment: 'Confidence level of usage prediction'
   },
-  last_actual_stock: {
-    type: DataTypes.DECIMAL(10, 2),
+  last_actual_stock: stockQtyColumn('last_actual_stock', {
     defaultValue: 0,
     comment: 'Last confirmed stock from stock take'
-  },
+  }),
   last_stock_take_at: {
     type: DataTypes.DATE,
     allowNull: true,

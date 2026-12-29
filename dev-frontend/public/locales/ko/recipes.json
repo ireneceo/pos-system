@@ -187,6 +187,7 @@
   },
   "recipesTab": {
     "deleteBlockedTitle": "삭제할 수 없습니다",
+    "deleteInUseMessage": "이 메뉴들이 \"{{name}}\" 레시피를 쓰고 있어요: {{menus}}. 지우면 이 메뉴를 팔아도 재고가 줄지 않고 원가가 비게 됩니다. 그래도 지울까요?",
     "noteLabel": "메모",
     "notePlaceholder": "선택 — 손질 방법, 대체 재료 등",
     "copyFailed": "레시피를 복사하지 못했습니다",

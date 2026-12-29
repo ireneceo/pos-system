@@ -1260,7 +1260,7 @@ router.put('/brand-products/:productId', authenticateToken, requireBGScope, asyn
       stock_unit: product.stock_unit
     });
     // 수량이 바뀌면 장부(adjustment) 한 줄과 함께 — 수정 창에서 고쳐도 이력에 남는다 (2026-10-08 장부 단일 진실)
-    if (Math.round((nextSelfStock - prevSelfStock) * 100) !== 0) {
+    if (Math.round((nextSelfStock - prevSelfStock) * 10000) !== 0) {
       await BrandProduct.sequelize.transaction(t => stockLedger.record({
         target: { kind: 'brand_product', row: product }, entity: { type: 'brand', id: req.user?.brand_id || null },
         type: 'adjustment', setTo: nextSelfStock, unit: require('../utils/poLineSpec').selfStockUnit(product, 'ea'),

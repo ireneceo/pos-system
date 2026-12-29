@@ -1,4 +1,5 @@
 const { DataTypes } = require('sequelize');
+const { stockQtyColumn } = require('../utils/stockQty');
 const { sequelize } = require('../config/database');
 
 const FoodcourtProduct = sequelize.define('FoodcourtProduct', {
@@ -24,7 +25,7 @@ const FoodcourtProduct = sequelize.define('FoodcourtProduct', {
     comment: 'all=foodcourt 모든 입점 매장 노출, specific_restaurants=foodcourt_product_restaurants 매핑된 지점만'
   },
   sort_order: { type: DataTypes.INTEGER, defaultValue: 0 },
-  current_stock: { type: DataTypes.DECIMAL(10, 2), defaultValue: 0 },
+  current_stock: stockQtyColumn('current_stock', { defaultValue: 0 }),
   low_stock_threshold: { type: DataTypes.DECIMAL(10, 2), defaultValue: 0 },
   lead_time_days: { type: DataTypes.INTEGER, defaultValue: 0 },
   emoji: { type: DataTypes.STRING(10), allowNull: true },

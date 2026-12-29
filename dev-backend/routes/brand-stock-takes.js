@@ -18,6 +18,7 @@ router.use((req, res, next) => (req.bgOwnerId == null
   ? res.status(400).json({ success: false, message: 'owner_user_id required' }) : next()));
 
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+const { round4 } = require('../utils/stockQty');   // 수량은 4자리
 // 화면(StockTakePage)은 매장 실사와 같은 모양을 읽는다 — 줄의 대상(재고아이템)을 «ingredient» 자리에 실어 준다
 const shape = (st) => {
   if (!st) return st;
@@ -76,7 +77,7 @@ router.put('/:id/items', async (req, res) => {
       if (isNaN(actual)) continue;
       const row = await StockTakeItem.findByPk(item.id, { include: [{ model: ProductIngredient, as: 'productIngredient', attributes: ['base_quantity'] }] });
       if (!row || Number(row.stock_take_id) !== Number(st.id)) continue; // 남의 실사 줄 섞기 금지
-      const variance = r2(parseFloat(row.theoretical_stock) - actual);
+      const variance = round4(parseFloat(row.theoretical_stock) - actual);
       await row.update({ actual_stock: actual, variance, variance_value: r2(variance * perBaseCost(row.unit_cost, row.productIngredient && row.productIngredient.base_quantity)),
         variance_reason: item.variance_reason || null, notes: item.notes || null, counted_at: new Date() });
     }
@@ -102,9 +103,9 @@ router.post('/:id/complete', async (req, res) => {
       const p = await ProductIngredient.findByPk(it.product_ingredient_id, { lock: t.LOCK.UPDATE, transaction: t });
       if (!p) continue;
       const per = perBaseCost(it.unit_cost, p.base_quantity);
-      const mv = r2(moved.get(Number(p.id)) || 0);
-      const expected = r2(parseFloat(it.theoretical_stock) + mv);
-      const variance = r2(expected - parseFloat(it.actual_stock));
+      const mv = round4(moved.get(Number(p.id)) || 0);
+      const expected = round4(parseFloat(it.theoretical_stock) + mv);
+      const variance = round4(expected - parseFloat(it.actual_stock));
       const value = r2(variance * per);
       if (mv) movement.push({ item_id: it.id, product_ingredient_id: p.id, movement: mv, expected });
       await it.update({ variance, variance_value: value }, { transaction: t });

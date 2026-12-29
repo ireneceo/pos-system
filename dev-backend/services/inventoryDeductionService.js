@@ -3,7 +3,7 @@
  * Handles automatic inventory deduction when orders are completed
  */
 
-const { Op } = require('sequelize');
+const { Op, QueryTypes } = require('sequelize');
 const database = require('../config/database');
 // 브랜드 공유 재료의 재고는 매장별 오버레이가 단일 소스 (docs/BRAND_STOCK_SHARING_DESIGN.md)
 const { stockFor, applyStock, effectiveMinStock } = require('../utils/brandStockAccess');
@@ -15,6 +15,9 @@ const { stockFor, applyStock, effectiveMinStock } = require('../utils/brandStock
 // 규칙을 새로 만들지 않고 기존 단일 소스를 그대로 쓴다.
 const { resolveProductId } = require('../utils/stationEnrichment');
 const stockLedger = require('./stockLedger');
+const { convertQuantity } = require('../utils/recipeCost');   // 원가와 같은 환산표 — 차감량과 원가 기준량이 갈리지 않게
+const { perSaleFactor } = require('../utils/recipeYield');
+const round4 = (n) => Math.round((Number(n) || 0) * 10000) / 10000;
 const {
   Product,
   Recipe,
@@ -92,7 +95,8 @@ const checkAndCreateAlert = (restaurantId, ingredientId, currentStock, _minStock
   syncStockAlert(ingredientId, restaurantId, currentStock, transaction);
 
 /**
- * Get recipe ingredients for a product
+ * Get recipe ingredients for a product — 메뉴 **1개** 가 쓰는 양, **재료 단위** 로 (2026-12-29 Fable 판정 M5·M6)
+ *   ÷ 수율(utils/recipeYield) → 줄 단위를 재료 단위로 환산. 환산이 안 되면 quantity = null(부르는 쪽이 빼지 않고 경고).
  */
 async function getProductRecipeIngredients(productId, transaction = null) {
   const product = await Product.findByPk(productId, {
@@ -115,12 +119,18 @@ async function getProductRecipeIngredients(productId, transaction = null) {
     return [];
   }
 
-  return product.recipe.recipeIngredients.map(ri => ({
-    ingredient_id: ri.ingredient_id,
-    ingredient: ri.ingredient,
-    quantity: parseFloat(ri.quantity),
-    unit: ri.unit
-  }));
+  const factor = perSaleFactor(product.recipe);
+  return product.recipe.recipeIngredients.map(ri => {
+    const stockUnit = (ri.ingredient && ri.ingredient.unit) || ri.unit;
+    const converted = convertQuantity(ri.quantity, ri.unit || stockUnit, stockUnit);
+    return {
+      ingredient_id: ri.ingredient_id,
+      ingredient: ri.ingredient,
+      quantity: converted === null ? null : converted * factor,
+      unit: stockUnit,
+      line_unit: ri.unit
+    };
+  });
 }
 
 /** 주문 참조 → { id: 주문 행 id | null, label: 장부 메모에 쓸 번호 } */
@@ -186,6 +196,23 @@ async function deductOnce(restaurantId, orderItems, orderRef) {
       // 위의 계기판이 또 거짓말을 한다(2026-09-02 사고의 관측 구멍).
       unresolved_line: 0
     };
+
+    // ── 주문 1건 = 차감 1번 (2026-12-29 Fable 판정 M1) ─────────────────────────
+    // 완료 → 되돌림 → 다시 완료, 또는 완료 요청이 동시에 여러 번 와도 재료는 한 번만 빠진다.
+    // 이 트랜잭션의 **첫 문장**으로 주문 행을 잠근다 → 같은 주문의 다음 차감은 앞 것이 끝난 뒤 들어온다.
+    // 바로 뒤의 일반 읽기가 이 트랜잭션의 첫 스냅샷이라, 앞 차감이 남긴 장부 줄이 보인다.
+    //   (장부 쪽을 FOR UPDATE 로 읽지 않는다 — 없는 order_id 에 갭 잠금이 걸려 서로 다른 주문끼리 데드락난다.)
+    if (orderRef.id) {
+      await database.sequelize.query('SELECT id FROM orders WHERE id = :id FOR UPDATE',
+        { replacements: { id: orderRef.id }, type: QueryTypes.SELECT, transaction });
+      const done = await InventoryTransaction.findOne({
+        where: { order_id: orderRef.id, transaction_type: 'order_deduct' }, attributes: ['id'], transaction
+      });
+      if (done) {
+        await transaction.commit();
+        return { ...results, already_deducted: true };
+      }
+    }
 
     // Process each order item
     for (const item of orderItems) {
@@ -291,7 +318,6 @@ async function deductOnce(restaurantId, orderItems, orderRef) {
 
         // Deduct each ingredient
         for (const ri of recipeIngredients) {
-          const deductQty = ri.quantity * tgtQty;
           const ingredient = ri.ingredient;
 
           if (!ingredient) {
@@ -301,6 +327,17 @@ async function deductOnce(restaurantId, orderItems, orderRef) {
             });
             continue;
           }
+
+          // 레시피 단위를 재료 단위로 못 바꾸면 빼지 않는다 — 숫자를 그대로 빼면 재고가 통째로 사라진다
+          if (ri.quantity === null) {
+            results.warnings.push({
+              ingredient_id: ingredient.id,
+              ingredient_name: ingredient.name,
+              message: `Unit mismatch (${ri.line_unit} -> ${ingredient.unit}) - not deducted`
+            });
+            continue;
+          }
+          const deductQty = round4(ri.quantity * tgtQty);
 
           // 브랜드 공유 재료면 이 매장의 오버레이 재고가 기준
           const currentStock = await stockLedger.lockAndReadStock({ kind: 'ingredient', row: ingredient }, restaurantId, transaction);
@@ -454,7 +491,8 @@ async function calculateRequiredIngredients(orderItems, restaurantId = null) {
 
       for (const ri of recipeIngredients) {
         const key = ri.ingredient_id;
-        const requiredQty = ri.quantity * tgt.qty;
+        if (ri.quantity === null) continue; // 단위를 못 바꾸는 줄 — 차감도 안 하므로 필요량에도 안 넣는다
+        const requiredQty = round4(ri.quantity * tgt.qty);
 
         if (ingredientMap.has(key)) {
           const existing = ingredientMap.get(key);

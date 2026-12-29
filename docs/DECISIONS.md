@@ -73,6 +73,8 @@
 | D68 | 2026-12-26 | Irene(①A · Fable 재검토) | 같은 주인 매장에 따로 있는 같은 업체는 **오너가 화면에서 눌러** 하나로 합친다 — 자동 병합 없음 · 상품은 이름+단위가 모두 같을 때만 · 가격만 다르면 최근 입고가 · 지난 기록은 안 지움 · 전부 성공 아니면 전부 취소 · 직전 백업 | 매장마다 한 번씩 고쳐야 하고 공유하면 두 장으로 보임 | `dev-backend/services/ownerSupplierMerge.js` · health-check «오너 공급업체 합치기» | 살아 있음 | 같은 문서 §H-5 |
 | D69 | 2026-12-26 | Irene(②B) | 오너 공통 업체의 **상품 추가·가격 수정은 매장 관리자도** — 업체 이름·삭제·전체 끄기·상품 삭제는 오너만. 기록 필수 · 30% 이상이면 재확인 · 다른 매장에 영향이 가면 오너 알림 · 이전 가격으로 되돌리기 | 물건을 매일 받는 쪽이 매장 | `routes/supplier-directory.js` loadProductEditableSupplier · 같은 시험 | 살아 있음 | 같은 문서 §H-5 |
 | D70 | 2026-12-27 | Fable 설계 | 카드단말기(GHL) 신청은 **전용 화면 `/card-terminal` + 매장 설정 안 창** 두 곳, 폼 부품·서버 길은 하나. 신청은 매장 책임자(Restaurant Admin)만 · 매장당 열린 신청 1건. «인증 완료·공식 파트너·수수료 숫자·기간» 은 GHL 인증 시험 통과 전까지 쓰지 않음 | Irene «GHL을 연결해서 … 바로 사용 가능하다는 걸 안내하고 신청하게 하는 루트» — 일반 문의 폼에서는 매장·계산대 수를 다시 물어야 했음 | `services/cardTerminalRequest.js` · `check-seo-pipeline.js` | 살아 있음 | docs/CARD_TERMINAL_ECR_DESIGN.md §4-5 |
+| D73 | 2026-12-29 | Fable | 메뉴 1개 원가·재고 차감 = 레시피 합계 ÷ 산출량(인분·컵·개처럼 **세는 단위일 때만**) · 무게·부피 산출(kg·g·L·ml)은 레시피 전체 그대로 · 재고·장부 수량은 소수 4자리(돈은 2자리) | 10인분 레시피를 메뉴에 걸면 한 접시에 10인분이 빠지고 원가도 10배였음 · 0.002 pack 차감이 0 으로 반올림됐음(유료 고객 받기 전 점검) | `dev-backend/utils/recipeYield.js`+프론트 `.ts` · `utils/stockQty.js` · health-check «유료 점검 ①» | 살아 있음 | `.claude/fable-verdict-20261229-paid-launch-stock-recipe-po.md` M5~M7 |
+| D74 | 2026-12-29 | Fable | 주문 1건은 재고를 한 번만 뺀다(다시 완료·동시 완료 포함) · **완료 뒤 취소는 재고를 되돌리지 않는다** — 이미 만든 음식, 틀렸으면 재고 조정으로 | 되돌렸다 다시 완료하면 두 번 빠졌음 | `dev-backend/services/inventoryDeductionService.js` · health-check «유료 점검 ①» | 살아 있음 | 같은 판정 M1·§2 |
 
 ## 매출 · 메뉴 · POS
 

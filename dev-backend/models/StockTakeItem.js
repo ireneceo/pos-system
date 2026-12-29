@@ -1,4 +1,5 @@
 const { DataTypes, Model } = require('sequelize');
+const { stockQtyColumn } = require('../utils/stockQty');
 const database = require('../config/database');
 
 class StockTakeItem extends Model {}
@@ -22,19 +23,16 @@ StockTakeItem.init({
     type: DataTypes.INTEGER,
     allowNull: true
   },
-  theoretical_stock: {
-    type: DataTypes.DECIMAL(10, 2),
+  theoretical_stock: stockQtyColumn('theoretical_stock', {
     allowNull: false
-  },
-  actual_stock: {
-    type: DataTypes.DECIMAL(10, 2),
+  }),
+  actual_stock: stockQtyColumn('actual_stock', {
     allowNull: true
-  },
-  variance: {
-    type: DataTypes.DECIMAL(10, 2),
+  }),
+  variance: stockQtyColumn('variance', {
     allowNull: true,
     comment: '이론 - 실사'
-  },
+  }),
   unit_cost: {
     type: DataTypes.DECIMAL(10, 4),
     allowNull: false

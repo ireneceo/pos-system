@@ -428,6 +428,9 @@ router.put('/brands/:brandId/ingredients/:ingredientId', authenticateToken, isBr
       return res.status(404).json({ success: false, error: { message: 'Ingredient not found', code: 'NOT_FOUND' } });
     }
 
+    const badField = require('../utils/stockInput').ingredientFieldError(req.body, { creating: false });
+    if (badField) return res.status(400).json({ success: false, error: { message: badField, code: 'VALIDATION_ERROR' } });
+
     // ⛔ F3 (2026-09-04): 이 행이 Stock Item 의 거울이면 **정체성 필드는 여기서 못 고친다.**
     //   Stock Items 에서 고치면 동기화(F2)가 따라온다. 방향은 Stock Item → 거울 한 방향뿐.
     //   ⚠ 막는 것은 거울 행 **자체**의 이름·단위·카테고리·코드뿐이다 —
@@ -454,8 +457,8 @@ router.put('/brands/:brandId/ingredients/:ingredientId', authenticateToken, isBr
     }
 
     // ⛔ 취급단위 잠금 (2026-09-05 · docs/TRADE_STRUCTURE.md §2-2) — 재고아이템 쪽과 같은 규칙.
-    //   판매 차감(`inventoryDeductionService.js`)은 레시피 줄 수량을 **환산 없이** 뺀다.
-    //   그래서 취급단위를 바꾸면 붙어 있는 줄의 뜻이 말없이 바뀐다(`20 g` → `20 pack`).
+    //   판매 차감(`inventoryDeductionService.js`)은 레시피 줄의 단위를 재료 취급단위로 환산해 뺀다(2026-12-29 · D73).
+    //   줄에 단위가 없으면 취급단위로 읽으므로, 취급단위를 바꾸면 붙어 있는 줄의 뜻이 말없이 바뀐다(`20 g` → `20 pack`).
     //   ⚠ 매장 재료에는 이 잠금이 **없었다** — 재고아이템에만 있었다(2026-09-05 실측).
     if (unit !== undefined && String(unit) !== String(ingredient.unit)) {
       const [{ n: recipeLines }] = await Ingredient.sequelize.query(

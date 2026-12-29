@@ -861,7 +861,7 @@
   "featuresPage.restaurant.recipe_management.p1": "Recipe creation with steps",
   "featuresPage.restaurant.recipe_management.p2": "Ingredient mapping",
   "featuresPage.restaurant.recipe_management.p3": "Cost calculation per serving",
-  "featuresPage.restaurant.recipe_management.p4": "Recipe versioning",
+  "featuresPage.restaurant.recipe_management.p4": "Bulk recipe import (CSV)",
   "featuresPage.restaurant.ingredients.title": "Ingredients",
   "featuresPage.restaurant.ingredients.desc": "Ingredient catalog with cost and category tracking",
   "featuresPage.restaurant.ingredients.p1": "Ingredient library",

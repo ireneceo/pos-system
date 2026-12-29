@@ -1,6 +1,7 @@
 {
   "ingredients": {
     "costNotSet": "Kos belum ditetapkan",
+    "noCategoriesYet": "Belum ada kategori. Anda boleh simpan tanpa kategori dan tambah kemudian.",
     "categoryRequiredToSave": "Pilih kategori untuk menyimpan perubahan."
   },
   "stock": {

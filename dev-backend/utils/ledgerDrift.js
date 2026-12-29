@@ -16,8 +16,8 @@ const TOL = 0.01;
 const QUERIES = {
   restaurant_ingredient: `
     SELECT i.id, 'restaurant' entity_type, i.restaurant_id entity_id, i.name,
-           CAST(i.current_stock AS DECIMAL(14,2)) current_stock,
-           CAST(COALESCE(SUM(t.quantity_change),0) AS DECIMAL(14,2)) ledger_sum
+           CAST(i.current_stock AS DECIMAL(16,4)) current_stock,
+           CAST(COALESCE(SUM(t.quantity_change),0) AS DECIMAL(16,4)) ledger_sum
       FROM ingredients i
       LEFT JOIN inventory_transactions t
         ON t.ingredient_id = i.id AND t.entity_type = 'restaurant' AND t.entity_id = i.restaurant_id
@@ -26,8 +26,8 @@ const QUERIES = {
     HAVING ABS(current_stock - ledger_sum) > ${TOL}`,
   brand_overlay: `
     SELECT r.ingredient_id id, 'restaurant' entity_type, r.restaurant_id entity_id, i.name,
-           CAST(r.current_stock AS DECIMAL(14,2)) current_stock,
-           CAST(COALESCE(SUM(t.quantity_change),0) AS DECIMAL(14,2)) ledger_sum
+           CAST(r.current_stock AS DECIMAL(16,4)) current_stock,
+           CAST(COALESCE(SUM(t.quantity_change),0) AS DECIMAL(16,4)) ledger_sum
       FROM restaurant_ingredient_stocks r
       JOIN ingredients i ON i.id = r.ingredient_id AND i.owner_type = 'brand'
       LEFT JOIN inventory_transactions t
@@ -36,16 +36,16 @@ const QUERIES = {
     HAVING ABS(current_stock - ledger_sum) > ${TOL}`,
   product_ingredient: `
     SELECT p.id, 'brand' entity_type, NULL entity_id, p.name,
-           CAST(p.current_stock AS DECIMAL(14,2)) current_stock,
-           CAST(COALESCE(SUM(t.quantity_change),0) AS DECIMAL(14,2)) ledger_sum
+           CAST(p.current_stock AS DECIMAL(16,4)) current_stock,
+           CAST(COALESCE(SUM(t.quantity_change),0) AS DECIMAL(16,4)) ledger_sum
       FROM product_ingredients p
       LEFT JOIN inventory_transactions t ON t.product_ingredient_id = p.id
      GROUP BY p.id
     HAVING ABS(current_stock - ledger_sum) > ${TOL}`,
   product: `
     SELECT p.id, 'restaurant' entity_type, p.restaurant_id entity_id, p.name,
-           CAST(COALESCE(p.current_stock,0) AS DECIMAL(14,2)) current_stock,
-           CAST(COALESCE(SUM(t.quantity_change),0) AS DECIMAL(14,2)) ledger_sum
+           CAST(COALESCE(p.current_stock,0) AS DECIMAL(16,4)) current_stock,
+           CAST(COALESCE(SUM(t.quantity_change),0) AS DECIMAL(16,4)) ledger_sum
       FROM products p
       LEFT JOIN inventory_transactions t
         ON t.product_id = p.id AND t.entity_type = 'restaurant'
@@ -53,16 +53,16 @@ const QUERIES = {
     HAVING ABS(current_stock - ledger_sum) > ${TOL}`,
   brand_product: `
     SELECT b.id, 'brand' entity_type, NULL entity_id, b.name,
-           CAST(COALESCE(b.current_stock,0) AS DECIMAL(14,2)) current_stock,
-           CAST(COALESCE(SUM(t.quantity_change),0) AS DECIMAL(14,2)) ledger_sum
+           CAST(COALESCE(b.current_stock,0) AS DECIMAL(16,4)) current_stock,
+           CAST(COALESCE(SUM(t.quantity_change),0) AS DECIMAL(16,4)) ledger_sum
       FROM brand_products b
       LEFT JOIN inventory_transactions t ON t.brand_product_id = b.id
      GROUP BY b.id
     HAVING ABS(current_stock - ledger_sum) > ${TOL}`,
   foodcourt_product: `
     SELECT f.id, 'foodcourt' entity_type, f.foodcourt_id entity_id, f.name,
-           CAST(COALESCE(f.current_stock,0) AS DECIMAL(14,2)) current_stock,
-           CAST(COALESCE(SUM(t.quantity_change),0) AS DECIMAL(14,2)) ledger_sum
+           CAST(COALESCE(f.current_stock,0) AS DECIMAL(16,4)) current_stock,
+           CAST(COALESCE(SUM(t.quantity_change),0) AS DECIMAL(16,4)) ledger_sum
       FROM foodcourt_products f
       LEFT JOIN inventory_transactions t
         ON t.product_id = f.id AND t.entity_type = 'foodcourt' AND t.entity_id = f.foodcourt_id
@@ -84,7 +84,7 @@ async function findLedgerDrift(q, { kinds } = {}) {
       const cur = Number(r.current_stock) || 0;
       const sum = Number(r.ledger_sum) || 0;
       out.push({ kind, id: r.id, entity_type: r.entity_type, entity_id: r.entity_id, name: r.name,
-        current_stock: cur, ledger_sum: sum, diff: Math.round((cur - sum) * 100) / 100 });
+        current_stock: cur, ledger_sum: sum, diff: Math.round((cur - sum) * 10000) / 10000 });
     }
   }
   return out;

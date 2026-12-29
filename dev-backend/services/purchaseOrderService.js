@@ -71,12 +71,12 @@ async function generateTradeInvoiceNumber(po) {
   const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
   const baseNumber = `TRD-${prefix}${sellerId}-${dateStr}`;
 
-  // Find next seq
-  const { Op } = require('sequelize');
-  const existing = await Invoice.count({
-    where: { invoice_number: { [Op.like]: `${baseNumber}-%` } }
-  });
-  const seq = String(existing + 1).padStart(3, '0');
+  // 다음 번호 = 가장 큰 끝 번호 + 1 (2026-12-29 Fable 판정 M8).
+  //   예전엔 «개수 + 1» 이라 가운데 번호가 지워지면 이미 있는 번호가 또 나왔고, 그 청구서는 조용히 안 만들어졌다.
+  const [row] = await Invoice.sequelize.query(
+    `SELECT MAX(CAST(SUBSTRING_INDEX(invoice_number, '-', -1) AS UNSIGNED)) AS last FROM invoices WHERE invoice_number LIKE :p`,
+    { replacements: { p: `${baseNumber}-%` }, type: Invoice.sequelize.QueryTypes.SELECT });
+  const seq = String((Number(row && row.last) || 0) + 1).padStart(3, '0');
   return `${baseNumber}-${seq}`;
 }
 
@@ -224,7 +224,44 @@ async function settlementModeForPo(po) {
   return monthly ? 'monthly_soa' : 'per_order';
 }
 
+/**
+ * 발주 1건 = 청구서 1장. 같은 발주를 두 곳이 동시에 부르면(수령 직후 발행 ↔ 정산서 채우기) 두 장이 나올 수 있어
+ * 발주 번호로 이름 붙인 DB 잠금 하나를 잡고 줄을 세운다(2026-12-29 Fable 판정 M8).
+ *   발주 행을 FOR UPDATE 로 잠그지 않는 까닭: 안쪽(finalizeInvoice·반품 붙이기·발주 갱신)이 각자 자기 연결로 써서
+ *   행 잠금이면 자기 자신을 기다린다. 이름 잠금은 행을 막지 않고, 연결이 끊기면 저절로 풀린다.
+ *   ⚠ 여전히 **커밋 뒤**에 부른다(아래 issueTradeInvoiceAfterCommit 설명).
+ */
 async function createTradeInvoice(po) {
+  const { sequelize } = Invoice;
+  const lockName = `trade_invoice_po_${po.id}`;
+  const one = (sql, transaction) => sequelize.query(sql, { replacements: { n: lockName }, type: sequelize.QueryTypes.SELECT, transaction });
+  return sequelize.transaction(async (t) => {           // 잠금이 한 연결에 묶이게 연결을 붙잡아 두는 용도
+    const [got] = await one('SELECT GET_LOCK(:n, 20) AS ok', t);
+    if (Number(got.ok) !== 1) throw new Error(`Trade invoice for PO ${po.id} is being issued by another request`);
+    try {
+      return await issueTradeInvoice(po);
+    } finally {
+      await one('SELECT RELEASE_LOCK(:n) AS ok', t);
+    }
+  });
+}
+
+/** 번호가 겹치면(다른 발주와 동시 발행) 다시 뽑아 최대 5번. 그래도 안 되면 오류를 올린다 — 삼키지 않는다. */
+async function createInvoiceWithNumber(po, attrs) {
+  for (let attempt = 1; ; attempt++) {
+    const invoice_number = await generateTradeInvoiceNumber(po);
+    try {
+      return await Invoice.create({ ...attrs, invoice_number });
+    } catch (e) {
+      const taken = e.name === 'SequelizeUniqueConstraintError' && (e.errors || []).some(x => String(x.path).includes('invoice_number'));
+      if (!taken || attempt >= 5) throw e;
+      console.warn(`[trade-invoice] number ${invoice_number} taken, retry ${attempt}/5`);
+      await new Promise(r => setTimeout(r, 20 + Math.random() * 80));
+    }
+  }
+}
+
+async function issueTradeInvoice(po) {
   // Reload with items to ensure freshness
   const fullPo = await PurchaseOrder.findByPk(po.id, {
     include: [{ model: PurchaseOrderItem, as: 'items' }]
@@ -239,7 +276,6 @@ async function createTradeInvoice(po) {
 
   const paymentTerms = await resolvePaymentTerms(fullPo);
   const payer = await resolvePayer(fullPo);
-  const invoiceNumber = await generateTradeInvoiceNumber(fullPo);
   const invoiceDate = new Date();
   // 발행일 = **배송 완료일** (2026-10-30 Irene «배송완료일 기준으로 다 발행일 맞춰») — 늦게 만든 청구서
   //   (구매자가 며칠 뒤 «받았어요» · 정산서 직전 채우기)도 그 물건이 간 날로 찍는다. 배송 기록이 없으면
@@ -296,8 +332,7 @@ async function createTradeInvoice(po) {
   }
 
   // Create Invoice
-  const invoice = await Invoice.create({
-    invoice_number: invoiceNumber,
+  const invoice = await createInvoiceWithNumber(fullPo, {
     type: 'automatic',
     invoice_category: 'trade',
     category_display_name: 'Purchase Order',

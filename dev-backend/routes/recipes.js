@@ -18,6 +18,15 @@ const { requireRestaurantModule } = require('../middleware/requireModule');
 const { generateRecipeCode } = require('../utils/codeGenerator');
 const { resolveLineCost, convertQuantity } = require('../utils/recipeCost');
 const { processImage, deleteOldImages } = require('../utils/imageProcessor');
+const { recipeLinesError } = require('../utils/stockInput');
+const { sequelize } = require('../config/database');
+
+/** 저장 전 재료 줄 검사(수량 > 0 · 환산되는 단위) — 문제가 있으면 400 을 보내고 true (2026-12-29 M3·M5) */
+async function rejectBadLines(res, ingredients) {
+  const message = recipeLinesError(ingredients, await loadIngredientMap(Array.isArray(ingredients) ? ingredients : []));
+  if (message) res.status(400).json({ success: false, message, error: { code: 'VALIDATION_ERROR', message } });
+  return !!message;
+}
 
 // Tier gate (P0-3, 2026-06-08): a restaurant managing its OWN recipes is an
 // Advanced-tier feature (recipe_management module — Enterprise, or granted via
@@ -208,7 +217,20 @@ async function applyPrepSwitch(res, recipe, body, { createdNow = false } = {}) {
 //      이 코드 경로의 회귀는 health-check 「준비 레시피 삭제 게이트」 계약이 받친다.
 //   순서 고정: disable → Product 연결 해제 → destroy. 409 로 거부됐는데 메뉴 연결만
 //   풀리는 부분 실행을 막는다(트랜잭션이 있어도 순서는 이렇게 둔다).
-async function deleteRecipeWithPrepGate(res, recipe) {
+//   메뉴가 쓰는 레시피는 먼저 409 로 어떤 메뉴인지 알린다 — `?confirm_unlink=1` 로 다시 오면 연결을 풀고 지운다
+//   (예전엔 말없이 풀려 그 메뉴가 재고를 안 빼게 됐다 · 2026-12-29 Fable 판정 M9).
+async function deleteRecipeWithPrepGate(res, recipe, { confirmUnlink = false } = {}) {
+  if (!confirmUnlink) {
+    const menus = await Product.findAll({ where: { recipe_id: recipe.id }, attributes: ['id', 'name'], order: [['name', 'ASC']] });
+    if (menus.length) {
+      const message = `Used by ${menus.length} menu item(s)`;
+      res.status(409).json({
+        success: false, message,
+        error: { code: 'IN_USE_BY_MENUS', message, menu_count: menus.length, menus: menus.slice(0, 10).map(m => ({ id: m.id, name: m.name })) }
+      });
+      return { ok: false };
+    }
+  }
   const { disablePrepIngredient, PrepError } = require('../services/prepIngredientSync');
   const sequelize = require('../config/database').sequelize;
   const t = await sequelize.transaction();
@@ -259,8 +281,11 @@ router.post('/brands/:brandId/recipes', authenticateToken, isBrandManager, async
     if (badIng.length) {
       return res.status(400).json({ success: false, message: `Ingredient not in this brand: ${badIng.join(', ')}` });
     }
+    if (await rejectBadLines(res, ingredients)) return;
 
     // 레시피 생성 (owner_type = 'brand')
+    //   머리와 재료 줄은 한 트랜잭션 — 줄 저장이 실패하면 줄 없는 레시피가 남지 않게
+    const recipe = await sequelize.transaction(async (t) => {
     const recipe = await Recipe.create({
       owner_type: 'brand',
       brand_id,
@@ -282,7 +307,7 @@ router.post('/brands/:brandId/recipes', authenticateToken, isBrandManager, async
       instructions_detail: instructions_detail || null,
       suggested_price: suggested_price ? parseFloat(suggested_price) : 0,
       total_ingredient_cost: 0
-    });
+    }, { transaction: t });
 
     // 재료 추가 및 원가 계산 — **원가는 서버가 재료 단가에서 계산한다** (2026-09-09 Irene 지시).
     //   화면이 보낸 값을 그대로 믿던 탓에, 화면이 재료를 못 찾는 순간 0 이 DB 에 박혔다.
@@ -299,13 +324,15 @@ router.post('/brands/:brandId/recipes', authenticateToken, isBrandManager, async
           unit: item.unit,
           cost,
           notes: item.notes || null
-        });
+        }, { transaction: t });
         totalCost += cost;
       }
     }
 
     // 총 원가 업데이트
-    await recipe.update({ total_ingredient_cost: totalCost });
+    await recipe.update({ total_ingredient_cost: totalCost }, { transaction: t });
+    return recipe;
+    });
 
     // 재료 포함해서 다시 조회
     const createdRecipe = await Recipe.findByPk(recipe.id, {
@@ -386,15 +413,18 @@ router.put('/brands/:brandId/recipes/:recipeId', authenticateToken, canEditRecip
     if (badIng.length) {
       return res.status(400).json({ success: false, message: `Ingredient not in this brand: ${badIng.join(', ')}` });
     }
+    if (await rejectBadLines(res, ingredients)) return;
 
-    await recipe.update(updateData);
-    // 재료 업데이트 (기존 삭제 후 재생성)
+    if (!ingredients) await recipe.update(updateData);
+    // 재료 업데이트 (기존 삭제 후 재생성) — 머리와 줄은 한 트랜잭션
     if (ingredients) {
       // 지우기 전에 저장돼 있던 원가를 들고 있는다 — 서버 계산도, 화면 값도 못 쓸 때
       // **있던 값을 지키기 위해서**다(0 으로 덮지 않는다).
       const prevRows = await RecipeIngredient.findAll({ where: { recipe_id } });
       const prevCostByIngredient = new Map(prevRows.map(r => [r.ingredient_id, r.cost]));
-      await RecipeIngredient.destroy({ where: { recipe_id } });
+      await sequelize.transaction(async (t) => {
+      await recipe.update(updateData, { transaction: t });
+      await RecipeIngredient.destroy({ where: { recipe_id }, transaction: t });
 
       // 원가는 서버가 재료 단가에서 계산한다 (2026-09-09 Irene 지시, utils/recipeCost.js).
       const ingMap = await loadIngredientMap(ingredients);
@@ -409,11 +439,12 @@ router.put('/brands/:brandId/recipes/:recipeId', authenticateToken, canEditRecip
           unit: item.unit,
           cost,
           notes: item.notes || null
-        });
+        }, { transaction: t });
         totalCost += cost;
       }
 
-      await recipe.update({ total_ingredient_cost: totalCost });
+      await recipe.update({ total_ingredient_cost: totalCost }, { transaction: t });
+      });
     }
 
     // 재료 포함해서 다시 조회
@@ -455,7 +486,7 @@ router.delete('/brands/:brandId/recipes/:recipeId', authenticateToken, canEditRe
     }
 
     // 준비 재료 게이트 + 메뉴 연결 해제 + 삭제를 한 트랜잭션으로 (S-REF-004 하니스: 대롱거리는 FK 방지)
-    const gate = await deleteRecipeWithPrepGate(res, recipe);
+    const gate = await deleteRecipeWithPrepGate(res, recipe, { confirmUnlink: req.query.confirm_unlink === '1' });
     if (!gate.ok) return;
 
     res.json({ success: true, message: 'Recipe deleted successfully' });
@@ -648,8 +679,11 @@ router.post('/restaurants/:restaurantId/recipes', authenticateToken, checkRestau
     if (badIng.length) {
       return res.status(400).json({ success: false, message: `Ingredient not available to this restaurant: ${badIng.join(', ')}` });
     }
+    if (await rejectBadLines(res, ingredients)) return;
 
     // 레시피 생성 (owner_type = 'restaurant')
+    //   머리와 재료 줄은 한 트랜잭션 — 줄 저장이 실패하면 줄 없는 레시피가 남지 않게
+    const recipe = await sequelize.transaction(async (t) => {
     const recipe = await Recipe.create({
       owner_type: 'restaurant',
       brand_id: null,
@@ -671,7 +705,7 @@ router.post('/restaurants/:restaurantId/recipes', authenticateToken, checkRestau
       instructions_detail: instructions_detail || null,
       suggested_price: suggested_price ? parseFloat(suggested_price) : 0,
       total_ingredient_cost: 0
-    });
+    }, { transaction: t });
 
     // 재료 추가 및 원가 계산 — **서버가 계산한다**(2026-09-09 Irene 지시).
     //   매장은 자기가 보는 단가를 쓴다: 오버라이드가 있으면 그 값, 없으면 재료 단가.
@@ -689,12 +723,14 @@ router.post('/restaurants/:restaurantId/recipes', authenticateToken, checkRestau
           unit: item.unit,
           cost,
           notes: item.notes || null
-        });
+        }, { transaction: t });
         totalCost += cost;
       }
     }
 
-    await recipe.update({ total_ingredient_cost: totalCost });
+    await recipe.update({ total_ingredient_cost: totalCost }, { transaction: t });
+    return recipe;
+    });
 
     const createdRecipe = await Recipe.findByPk(recipe.id, {
       include: [
@@ -733,7 +769,7 @@ router.put('/restaurants/:restaurantId/recipes/:recipeId', authenticateToken, ch
       return res.status(403).json({ success: false, error: { message: 'You can only edit your own restaurant recipes', code: 'FORBIDDEN' } });
     }
 
-    const { name, description, category, emoji, image, option_groups, ingredients, yield_amount, yield_unit, prep_time, cook_time, instructions, instructions_summary, instructions_detail, suggested_price } = req.body;
+    const { name, description, category, recipe_category_id, emoji, image, option_groups, ingredients, yield_amount, yield_unit, prep_time, cook_time, instructions, instructions_summary, instructions_detail, suggested_price } = req.body;
 
     // 이미지 처리 (base64 → 파일 저장)
     let newImageUrl = image;
@@ -751,8 +787,9 @@ router.put('/restaurants/:restaurantId/recipes/:recipeId', authenticateToken, ch
     if (badIng.length) {
       return res.status(400).json({ success: false, message: `Ingredient not available to this restaurant: ${badIng.join(', ')}` });
     }
+    if (await rejectBadLines(res, ingredients)) return;
 
-    await recipe.update({
+    const updateData = {
       name,
       description,
       category,
@@ -767,15 +804,19 @@ router.put('/restaurants/:restaurantId/recipes/:recipeId', authenticateToken, ch
       instructions_summary,
       instructions_detail,
       suggested_price
-    });
-
+    };
+    // 분류도 저장한다 — 화면은 보내는데 여기서 안 읽어, 분류를 바꿔 저장해도 그대로였다(2026-12-29)
+    if (recipe_category_id !== undefined) updateData.recipe_category_id = recipe_category_id || null;
+    if (!ingredients) await recipe.update(updateData);
 
     // 재료 업데이트 (기존 삭제 후 재생성)
     if (ingredients) {
       // 지우기 전에 저장돼 있던 원가를 들고 있는다 — 마지막 폴백(0 으로 덮지 않기).
       const prevRows = await RecipeIngredient.findAll({ where: { recipe_id: recipeId } });
       const prevCostByIngredient = new Map(prevRows.map(r => [r.ingredient_id, r.cost]));
-      await RecipeIngredient.destroy({ where: { recipe_id: recipeId } });
+      await sequelize.transaction(async (t) => {
+      await recipe.update(updateData, { transaction: t });
+      await RecipeIngredient.destroy({ where: { recipe_id: recipeId }, transaction: t });
 
       // 서버가 계산한다. 매장은 오버라이드 단가가 있으면 그것이 자기 원가다.
       const ingMap = await loadIngredientMap(ingredients);
@@ -792,11 +833,12 @@ router.put('/restaurants/:restaurantId/recipes/:recipeId', authenticateToken, ch
           unit: item.unit,
           cost,
           notes: item.notes || null
-        });
+        }, { transaction: t });
         totalCost += cost;
       }
 
-      await recipe.update({ total_ingredient_cost: totalCost });
+      await recipe.update({ total_ingredient_cost: totalCost }, { transaction: t });
+      });
     }
 
     // 재료 포함해서 다시 조회
@@ -838,7 +880,7 @@ router.delete('/restaurants/:restaurantId/recipes/:recipeId', authenticateToken,
     }
 
     // 준비 재료 게이트 + 메뉴 연결 해제 + 삭제를 한 트랜잭션으로 (S-REF-004 하니스: 대롱거리는 FK 방지)
-    const gate = await deleteRecipeWithPrepGate(res, recipe);
+    const gate = await deleteRecipeWithPrepGate(res, recipe, { confirmUnlink: req.query.confirm_unlink === '1' });
     if (!gate.ok) return;
 
     res.json({ success: true, message: 'Recipe deleted successfully' });
