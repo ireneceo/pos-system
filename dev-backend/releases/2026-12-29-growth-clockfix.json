@@ -19,14 +19,16 @@
     "발주 대기 «Already paid» → 보내기 단추와 한 쌍 이름 «… + Paid»·녹색 (12-28)",
     "손님 휴대폰 주문 뒤 «Order not found» 고침 (12-28)",
     "인쇄 서명 주소 «지켜보기» 기록(서명 답은 그대로) (12-28)",
-    "리포트 기간 칸을 사이트 시간대로 (12-28)"
+    "리포트 기간 칸을 사이트 시간대로 (12-28)",
+    "휴대폰 — «Purple POS 설치» 안내가 장바구니 줄·프린터 알림과 겹치지 않게 아래부터 쌓음 (12-29)"
   ],
   "issues": [
     "비회원 휴대폰 주문 뒤 확인 화면이 «Order not found» 로 뜨던 문제",
     "비회원 번호로 로그인하면 예약이 막히고 주문 이름이 비던 문제",
     "예약에서 고른 시간이 기기 시간대로 저장되던 문제",
     "프린터 안내가 창·발주 단추를 덮던 문제",
-    "브랜드·푸드코트·오너 대시보드가 처음 열릴 때 공지·문의 알림 줄이 빠지던 문제"
+    "브랜드·푸드코트·오너 대시보드가 처음 열릴 때 공지·문의 알림 줄이 빠지던 문제",
+    "오너·브랜드·푸드코트 대시보드 알림 줄이 처음 약 1분 다른 언어로 나오던 문제"
   ],
   "upcoming": [
     "인쇄 서명 «지켜보기» 기록 3~5일 뒤 집계 → 막기 켤지 결정",
@@ -57,7 +59,7 @@
     "browser": "각 방 e2e live-stats 29/29 · po-staging-send-button-names 6/6 · reservation-store-time 4/4 · notice-above-bottom-bar 4/4 · growth-stats 8/8 · 출퇴근 새 화면 4/4 × 3회",
     "fable_note": "통과: 카드단말기 신청(.claude/fable-verdict-20261227-ghl-apply-route.md) · 인쇄 서명 지켜보기(.claude/fable-gate-20261228-qz-sign-watch.md) · 안 찍은 출퇴근 · 근무표와 다름 · 비회원 이름 칸(전체 검사 조건 충족) / 조건부 통과 뒤 조건 반영: 단말기 인증 시험(.claude/fable-verdict-20261227-ghl-uat-gate.md) · 방문·가입 통계(.claude/fable-verdict-20261228-growth-analytics.md) · 블로그 마이그 · 주문 열쇠(배포에 실어도 됨 — 배포 검사 자리 고침은 따로, 아직 미커밋) / 통계 자동 갱신·안내 위치·이름·예약 시간은 Fable 안 씀(기계로 갈림)"
   },
-  "notes": "지난 배포 8ceb75d3c 뒤 커밋 45dbb7126..4f7d4e12e",
+  "notes": "지난 배포 8ceb75d3c 뒤 커밋 45dbb7126..6cb1655d6 · de3ed5e79 는 배포 검사만(화면·기능 변화 없음)",
   "irene_actions_after_deploy": [],
   "resolves": []
 }
