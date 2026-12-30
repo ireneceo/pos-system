@@ -2126,6 +2126,47 @@ function defineSecurityTests({ customerToken, member, restId, adminToken }) {
     finally { if (t) await sequelize.query('DELETE FROM operation_tickets WHERE id = :id', { replacements: { id: t.id } }).catch(() => {}); }
   });
 
+  test('security', '운영 문의 목록·통계 — 주소에 역할·번호를 꾸며도 남의 것 0건 (점검 amxwpssvd69-7)', async () => {
+    const { sequelize } = require('../config/database');
+    const { OperationTicket } = require('../models');
+    const [[r]] = await sequelize.query('SELECT id, brand_id, is_demo FROM restaurants WHERE id = 38');
+    const [[ra]] = await sequelize.query("SELECT id FROM users WHERE role = 'Restaurant Admin' AND restaurant_id = 38 AND is_active = 1 LIMIT 1");
+    const [[sa]] = await sequelize.query("SELECT id FROM users WHERE role = 'System Admin' AND is_active = 1 LIMIT 1");
+    const [demo] = await sequelize.query("SELECT id, email FROM users WHERE email IN ('demo-brand@purplehere.com', 'demo-foodcourt@purplehere.com', 'demo-owner@purplehere.com', 'demo-supplier@purplehere.com')");
+    const idOf = (n) => demo.find(u => u.email === `demo-${n}@purplehere.com`)?.id;
+    const bg = idOf('brand'), fc = idOf('foodcourt'), ow = idOf('owner'), sup = idOf('supplier');
+    if (!r || !r.is_demo || Number(r.brand_id) !== 17 || !ra || !sa || !bg || !fc || !ow || !sup) { console.log(c.gray('      (건너뜀: 데모 매장 38·브랜드 17 픽스처 없음)')); return true; }
+    const sign = (id) => ({ Authorization: `Bearer ${require('jsonwebtoken').sign({ userId: id }, process.env.JWT_SECRET, { expiresIn: '5m' })}` });
+    const fail = (m) => { console.log(c.gray(`      (${m})`)); return false; };
+    let t = null;
+    try {
+      // 받는 사람 칸은 매장 관리자 — 브랜드가 보는 것은 «매장 범위» 로만 닿는지 본다
+      t = await OperationTicket.create({ ticketNumber: `HC-OPL-${Date.now()}`, managerId: ra.id, managerName: 'hc', requesterId: ra.id, requesterName: 'hc',
+        requesterEmail: 'hc-probe@example.com', requesterRole: 'Restaurant Admin', restaurantId: 38, restaurantName: 'hc', subject: 'health-check', description: 'health-check', inquiryType: 'brand' });
+      const has = (x) => Array.isArray(x.body) && x.body.some(k => k.id === t.id);
+      const forged = ['', '?userRole=System%20Admin', `?userId=${ra.id}&userRole=Restaurant%20Admin`, `?userId=${bg}&userRole=Brand%20General`,
+        `?userId=${sa.id}&userRole=System%20Admin&restaurantId=38`, `?userRole=Restaurant%20Owner&restaurantId=38`, `?managerId=${ra.id}`];
+      for (const [who, id] of [['관계 없는 공급업체', sup], ['다른 매장 오너', ow], ['브랜드 문의를 안 받는 푸드코트', fc]]) {
+        for (const q of forged) {
+          const g = await request('GET', `/operation-tickets${q}`, null, sign(id));
+          if (g.status !== 200 || !Array.isArray(g.body)) return fail(`${who} 목록${q} ${g.status} (200 배열이어야)`);
+          if (has(g)) return fail(`${who} 목록${q} 에 남의 문의가 보임`);
+        }
+        const s = await request('GET', `/operation-tickets/stats/summary?managerId=${ra.id}`, null, sign(id));
+        if (s.status !== 200 || s.body?.totalTickets !== 0) return fail(`${who} 통계 ${s.status} 총 ${s.body?.totalTickets} (0 이어야)`);
+      }
+      for (const [who, id] of [['보낸 매장 관리자', ra.id], ['받는 브랜드', bg], ['시스템 관리자', sa.id]]) {
+        const g = await request('GET', '/operation-tickets', null, sign(id));
+        if (g.status !== 200 || !has(g)) return fail(`${who} 목록 ${g.status} 에 문의가 없음`);
+        const s = await request('GET', '/operation-tickets/stats/summary', null, sign(id));
+        if (s.status !== 200 || s.body?.totalTickets !== g.body.length) return fail(`${who} 통계 총 ${s.body?.totalTickets} ≠ 목록 ${g.body.length}`);
+      }
+      const n = await request('GET', '/operation-tickets?restaurantId[]=38', null, sign(ra.id)); if (n.status !== 400) return fail(`이상한 매장 번호 ${n.status} (400 이어야)`);
+      return true;
+    } catch (e) { return fail(`예외: ${e.message}`); }
+    finally { if (t) await sequelize.query('DELETE FROM operation_tickets WHERE id = :id', { replacements: { id: t.id } }).catch(() => {}); }
+  });
+
   test('security', '업무 매뉴얼 상세·복사 — 범위 밖이면 404 · 같은 매장 200 (점검 amxwpssvd69-8)', async () => {
     const { sequelize } = require('../config/database');
     const { WorkManual } = require('../models');

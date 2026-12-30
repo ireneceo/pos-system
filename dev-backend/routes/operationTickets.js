@@ -11,67 +11,49 @@ const { inquiryReceivedEmail, ticketStatusChangedEmail } = require('../utils/not
 // All routes require authentication
 router.use(authenticateToken);
 
-// 단건 조회·수정·삭제 범위 — 목록(GET /)과 같은 기준 (점검 amxwpssvd69-7)
-async function canAccessTicket(user, ticket) {
-  if (!user || !ticket) return false;
-  if (user.role === 'System Admin') return true;
+// 이 사람이 볼 수 있는 운영 문의의 조건 — 목록·통계·단건이 모두 이 하나를 쓴다 (점검 amxwpssvd69-7).
+//   판정 재료는 로그인한 사람(req.user)뿐이다. 주소의 userId·userRole 은 읽지 않는다.
+//   시스템 관리자 = 전체({}) · 그 밖 = 내가 보낸 것·받은 것 + 역할이 닿는 매장의 것.
+async function ticketScopeWhere(user) {
+  if (user.role === 'System Admin') return {};
   const uid = Number(user.id);
-  if (Number(ticket.requesterId) === uid || Number(ticket.managerId) === uid) return true;
-  const rid = Number(ticket.restaurantId);
+  const reach = [{ requesterId: uid }, { managerId: uid }];
   if (user.role === 'Restaurant Owner') {
-    const own = await RestaurantManager.findOne({ where: { manager_id: uid, restaurant_id: rid, relationship_type: 'ownership' }, attributes: ['id'] });
-    return !!own;
+    const owned = await RestaurantManager.findAll({ where: { manager_id: uid, relationship_type: 'ownership' }, attributes: ['restaurant_id'] });
+    reach.push({ restaurantId: { [Op.in]: owned.map(r => Number(r.restaurant_id)) } });
   }
   const kind = (user.role === 'Brand General' || user.role === 'Brand Manager') ? 'brand'
     : (user.role === 'Foodcourt General' || user.role === 'Foodcourt Manager') ? 'foodcourt' : null;
-  if (kind && ticket.inquiryType === kind) {
-    const ids = await getInboxRestaurantIds(uid, kind);
-    return ids.includes(rid);
-  }
-  return false;
+  if (kind) reach.push({ inquiryType: kind, restaurantId: { [Op.in]: await getInboxRestaurantIds(uid, kind) } });
+  return { [Op.or]: reach };
 }
+
+async function canAccessTicket(user, ticket) {
+  if (!user || !ticket) return false;
+  return (await OperationTicket.count({ where: { [Op.and]: [{ id: ticket.id }, await ticketScopeWhere(user)] } })) > 0;
+}
+
+// 목록·통계의 좁히기 값(restaurantId·managerId) — 범위에 AND 로만 붙으므로 남의 번호를 넣어도 0건. 숫자가 아니면 null.
+const FILTER_KEYS = ['restaurantId', 'managerId'];
+function readFilters(query) {
+  const out = {};
+  for (const key of FILTER_KEYS) {
+    const raw = query[key];
+    if (raw === undefined || raw === '') continue;
+    if (typeof raw !== 'string' || !/^[1-9]\d*$/.test(raw)) return null;
+    out[key] = Number(raw);
+  }
+  return out;
+}
+const badFilter = (res) => res.status(400).json({ success: false, error: { message: 'Invalid filter', code: 'VALIDATION_ERROR' } });
 const notFound = (res) => res.status(404).json({ success: false, error: { message: 'Ticket not found', code: 'NOT_FOUND' } });
 
-// Get operation tickets for manager or staff/admin
+// Get operation tickets — 로그인한 사람이 볼 수 있는 것만
 router.get('/', async (req, res) => {
   try {
-    const { userId, userRole, restaurantId, managerId } = req.query;
-    let whereClause = {};
-
-    if (userRole === 'Foodcourt General' || userRole === 'Foodcourt Manager') {
-      // Foodcourt managers see all foodcourt inquiries from their restaurants
-      const restaurantIds = await getInboxRestaurantIds(userId, 'foodcourt');
-      whereClause = {
-        restaurantId: { [Op.in]: restaurantIds },
-        inquiryType: 'foodcourt'
-      };
-    } else if (userRole === 'Brand General' || userRole === 'Brand Manager') {
-      // Brand managers see all brand inquiries from their restaurants
-      const restaurantIds = await getInboxRestaurantIds(userId, 'brand');
-      whereClause = {
-        restaurantId: { [Op.in]: restaurantIds },
-        inquiryType: 'brand'
-      };
-    } else if (userRole === 'Restaurant Owner') {
-      // Restaurant Owner sees all tickets from their owned restaurants
-      const ownedRestaurants = await RestaurantManager.findAll({
-        where: { manager_id: userId, relationship_type: 'ownership' },
-        attributes: ['restaurant_id']
-      });
-      const restaurantIds = ownedRestaurants.map(r => r.restaurant_id);
-      if (restaurantId) {
-        // If specific restaurant requested, filter to that one (if owned)
-        whereClause.restaurantId = restaurantId;
-      } else {
-        whereClause.restaurantId = { [Op.in]: restaurantIds };
-      }
-    } else if (userRole === 'Restaurant Admin' || userRole === 'Staff') {
-      // Restaurant Admin and Staff see their own tickets
-      whereClause.requesterId = userId;
-    } else {
-      // Super Admin can see all operation tickets
-      // No filter needed
-    }
+    const filters = readFilters(req.query);
+    if (!filters) return badFilter(res);
+    const whereClause = { [Op.and]: [filters, await ticketScopeWhere(req.user)] };
 
     const tickets = await OperationTicket.findAll({
       where: whereClause,
@@ -258,16 +240,18 @@ router.delete('/:id', async (req, res) => {
   }
 });
 
-// Get statistics for operation tickets
+// Get statistics for operation tickets — 목록과 같은 범위
 router.get('/stats/summary', async (req, res) => {
   try {
-    const { managerId } = req.query;
-    const whereClause = managerId ? { managerId } : {};
+    const filters = readFilters(req.query);
+    if (!filters) return badFilter(res);
+    const scope = { [Op.and]: [filters, await ticketScopeWhere(req.user)] };
+    const countBy = (status) => OperationTicket.count({ where: status ? { [Op.and]: [scope, { status }] } : scope });
 
-    const totalTickets = await OperationTicket.count({ where: whereClause });
-    const openTickets = await OperationTicket.count({ where: { ...whereClause, status: 'open' } });
-    const inProgressTickets = await OperationTicket.count({ where: { ...whereClause, status: 'in-progress' } });
-    const resolvedTickets = await OperationTicket.count({ where: { ...whereClause, status: 'resolved' } });
+    const totalTickets = await countBy();
+    const openTickets = await countBy('open');
+    const inProgressTickets = await countBy('in-progress');
+    const resolvedTickets = await countBy('resolved');
 
     res.json({
       totalTickets,
