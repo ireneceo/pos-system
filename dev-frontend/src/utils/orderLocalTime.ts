@@ -49,6 +49,14 @@ export const localHour = (iso: string | Date | null | undefined, tz: string): nu
   return h === 24 ? 0 : h;
 };
 
+/** 그 시간대의 벽시계를 담은 Date — getHours·getDate·getMonth 로 묶을 때만 쓴다(실제 시각 계산 금지). 값이 없으면 Invalid Date */
+export const localWallDate = (iso: string | Date | null | undefined, tz: string): Date => {
+  const key = localDateKey(iso, tz);
+  if (!key) return new Date(NaN);
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(y, m - 1, d, localHour(iso, tz));
+};
+
 /** 'YYYY-MM-DD' 를 달력일로 n 일 옮긴다(시간대 무관 — UTC 산술) */
 export const shiftDateKey = (key: string, n: number): string => {
   const d = new Date(`${key}T00:00:00Z`);

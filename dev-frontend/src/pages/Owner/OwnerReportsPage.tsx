@@ -16,6 +16,7 @@ import { getAuthToken } from '../../utils/auth';
 // 매출 정의 단일 소스(f44885685) — 이 import 가 빠져 기간에 주문이 있으면 화면이 ErrorBoundary 로 죽었다(2026-10-01 mount sweep 발견)
 import { isSalesOrder, isDeletedOrder, orderRevenueAmount, orderRevenueShare } from '../../utils/orderRevenue';
 import { formatDateTime } from '../../utils/timezone';
+import { localDateKey, localWallDate, inDateRange, restaurantTimeZone, daysBetween, DEFAULT_TZ } from '../../utils/orderLocalTime';
 import { monthLabelFromYM } from '../../components/Common/CalendarPicker';
 import {
   LineChart, Line, BarChart, Bar, PieChart, Pie, Cell,
@@ -300,6 +301,8 @@ type TabType = 'sales' | 'details' | 'menu' | 'customers' | 'operations' | 'rank
 interface Restaurant {
   id: string;
   name: string;
+  branch_name?: string | null;
+  timeZone?: string;
   status?: string;
 }
 
@@ -331,6 +334,19 @@ const OwnerReportsPage: React.FC = () => {
   const [restaurantSearchQuery, setRestaurantSearchQuery] = useState('');
   const [showRestaurantDropdown, setShowRestaurantDropdown] = useState(false);
   const [filteredRestaurants, setFilteredRestaurants] = useState<Restaurant[]>([]);
+
+  // «오늘»·시간대별 묶음은 브라우저가 아니라 주문 매장의 시간대로 센다 (2026-12-30 «오늘»·«어제» 칸 추가)
+  const reportTz = restaurants[0]?.timeZone || DEFAULT_TZ;
+  const tzOf = useMemo(() => new Map(restaurants.map(r => [String(r.id), r.timeZone || DEFAULT_TZ])), [restaurants]);
+  const orderTz = (order: any) => tzOf.get(String(order.restaurant_id)) || reportTz;
+  const orderDayKey = (order: any) => localDateKey(order.createdAt || order.order_date, orderTz(order));
+  const orderWallDate = (order: any) => localWallDate(order.createdAt || order.order_date, orderTz(order));
+  useEffect(() => {
+    if (isCustomDateRange) return;
+    const next = calculatePeriodDateRange(activePeriod, reportTz);
+    setDateRange(prev => (prev.start === next.start && prev.end === next.end ? prev : next));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reportTz]);
 
   // Data state
   const [orders, setOrders] = useState<any[]>([]);
@@ -381,6 +397,8 @@ const OwnerReportsPage: React.FC = () => {
             const formattedRestaurants = result.data.map((r: any) => ({
               id: r.id?.toString(),
               name: r.name,
+              branch_name: r.branch_name || null,
+              timeZone: restaurantTimeZone(r),
               status: r.status
             }));
             setRestaurants(formattedRestaurants);
@@ -504,7 +522,7 @@ const OwnerReportsPage: React.FC = () => {
     if (!isLatest()) return;
     const mine = new Set(restaurants.map(r => String(r.id)));
     setOrders(prev => replaceRecentOrders(prev, recent.orders.filter(o => mine.has(String(o.restaurant_id))), recent.from));
-  }, { busy: loading, period: { active: activePeriod, custom: isCustomDateRange, range: dateRange, setRange: setDateRange } });
+  }, { busy: loading, period: { active: activePeriod, custom: isCustomDateRange, range: dateRange, setRange: setDateRange, timeZone: reportTz } });
 
   // Restaurant search handler
   const handleRestaurantSearch = (query: string) => {
@@ -538,21 +556,11 @@ const OwnerReportsPage: React.FC = () => {
   const filteredOrders = useMemo(() => {
     if (!orders || orders.length === 0) return [];
 
-    const startDate = new Date(dateRange.start);
-    startDate.setHours(0, 0, 0, 0);
-    const endDate = new Date(dateRange.end);
-    endDate.setHours(23, 59, 59, 999);
-
-    return orders.filter(order => {
-      const orderDateValue = order.order_date || order.createdAt;
-      if (!orderDateValue) return false;
-      const orderDate = new Date(orderDateValue);
-      const isInRange = orderDate >= startDate && orderDate <= endDate;
-      // 기간 안의 «살아 있는 주문 전체» — 주문 수·이행률·시간대 같은 **활동** 지표용.
-      //   ⛔ 「결제상태가 completed 면 포함」 금지 — 결제됐다가 취소된 주문이 매출로 샌다(2026-09-17).
-      return isInRange && !isDeletedOrder(order as any);
-    });
-  }, [orders, dateRange.start, dateRange.end]);
+    // 기간 안의 «살아 있는 주문 전체» — 주문 수·이행률·시간대 같은 **활동** 지표용.
+    //   ⛔ 「결제상태가 completed 면 포함」 금지 — 결제됐다가 취소된 주문이 매출로 샌다(2026-09-17).
+    return orders.filter(order => inDateRange(orderDayKey(order), dateRange.start, dateRange.end) && !isDeletedOrder(order as any));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orders, tzOf, dateRange.start, dateRange.end]);
 
   // 돈을 세는 패널은 이것만 본다 — 정의는 utils/orderRevenue 하나뿐(서버와 같은 값).
   const revenueOrders = useMemo(
@@ -583,7 +591,7 @@ const OwnerReportsPage: React.FC = () => {
       : 0;
     const hourCounts: Record<number, number> = {};
     filteredOrders.forEach((o: any) => {
-      const h = new Date(o.order_date || o.createdAt).getHours();
+      const h = orderWallDate(o).getHours();
       hourCounts[h] = (hourCounts[h] || 0) + 1;
     });
     let peak = -1, peakC = -1;
@@ -600,20 +608,21 @@ const OwnerReportsPage: React.FC = () => {
   const salesData = useMemo(() => {
     if (revenueOrders.length === 0) return [];
 
-    const getOrderDate = (order: any) => new Date(order.order_date || order.createdAt);
+    const getOrderDate = orderWallDate;
     const getOrderAmount = (order: any) => (isSalesOrder(order) ? orderRevenueAmount(order) : 0); // 스탭밀 몫 뺌 · 매출 주문만
 
-    if (activePeriod === 'today') {
-      const hourlyData: Record<string, number> = {};
+    if (activePeriod === 'today' || activePeriod === 'yesterday') {
+      const hourlyData: Record<number, number> = {};
       revenueOrders.forEach(order => {
         const hour = getOrderDate(order).getHours();
-        const hourLabel = hour === 12 ? '12PM' : hour > 12 ? `${hour - 12}PM` : `${hour}AM`;
-        hourlyData[hourLabel] = (hourlyData[hourLabel] || 0) + getOrderAmount(order);
+        hourlyData[hour] = (hourlyData[hour] || 0) + getOrderAmount(order);
       });
-      return Object.entries(hourlyData).map(([date, sales]) => ({ date, sales: Math.round(sales) }));
+      // 숫자 키라 시간 순서대로 나온다
+      return Object.entries(hourlyData).map(([h, sales]) => ({ date: `${Number(h) % 12 || 12}${Number(h) < 12 ? 'AM' : 'PM'}`, sales: Math.round(sales) }));
     } else if (activePeriod === 'week') {
       const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-      const today = new Date();
+      const [ey, em, ed] = dateRange.end.split('-').map(Number);
+      const today = new Date(ey, em - 1, ed);
       const dates: Date[] = [];
       for (let i = 6; i >= 0; i--) {
         const date = new Date(today);
@@ -694,7 +703,7 @@ const OwnerReportsPage: React.FC = () => {
 
   // Calculate menu performance
   const allMenuData = useMemo(() => {
-    if (filteredOrders.length === 0) return [];
+    if (revenueOrders.length === 0) return [];
 
     const categoryIdToName: Record<string, string> = {};
     categories.forEach((cat: any) => {
@@ -711,7 +720,7 @@ const OwnerReportsPage: React.FC = () => {
 
     const menuStats: Record<string, { category: string; price: number; orders: number; revenue: number }> = {};
 
-    filteredOrders.forEach(order => {
+    revenueOrders.forEach(order => {
       if (order.order_items && Array.isArray(order.order_items)) {
         order.order_items.forEach((item: any) => {
           const menuName = item.menu_name || item.name || 'Unknown';
@@ -738,13 +747,13 @@ const OwnerReportsPage: React.FC = () => {
     menuArray.forEach(menu => { menu.performance = Math.round((menu.orders / maxOrders) * 100); });
 
     return menuArray;
-  }, [filteredOrders, menuItems, categories]);
+  }, [revenueOrders, menuItems, categories]);
 
   // Calculate hourly data
   const hourlyData = useMemo(() => {
     if (filteredOrders.length === 0) return [];
 
-    const getOrderDate = (order: any) => new Date(order.order_date || order.createdAt);
+    const getOrderDate = orderWallDate;
     const hourlyStats: Record<string, number> = {};
 
     filteredOrders.forEach(order => {
@@ -769,7 +778,7 @@ const OwnerReportsPage: React.FC = () => {
   const drilldownData = useMemo(() => {
     if (revenueOrders.length === 0) return {};
 
-    const getOrderDate = (order: any) => new Date(order.order_date || order.createdAt);
+    const getOrderDate = orderWallDate;
     const getOrderAmount = (order: any) => (isSalesOrder(order) ? orderRevenueAmount(order) : 0); // 스탭밀 몫 뺌 · 매출 주문만
 
     const yearData: Record<string, any> = {};
@@ -779,7 +788,7 @@ const OwnerReportsPage: React.FC = () => {
       const year = orderDate.getFullYear().toString();
       const monthNum = (orderDate.getMonth() + 1).toString().padStart(2, '0');
       const month = `${year}-${monthNum}`;
-      const day = orderDate.toISOString().split('T')[0];
+      const day = orderDayKey(order);
 
       if (!yearData[year]) {
         yearData[year] = { year, revenue: 0, orders: 0, months: {} };
@@ -807,7 +816,7 @@ const OwnerReportsPage: React.FC = () => {
   const peakTimesData = useMemo(() => {
     if (filteredOrders.length === 0) return [];
 
-    const getOrderDate = (order: any) => new Date(order.order_date || order.createdAt);
+    const getOrderDate = orderWallDate;
     const getOrderAmount = (order: any) => (isSalesOrder(order) ? orderRevenueAmount(order) : 0); // 스탭밀 몫 뺌 · 매출 주문만
     const hourlySlots: Record<string, { orders: number; revenue: number }> = {};
 
@@ -831,27 +840,12 @@ const OwnerReportsPage: React.FC = () => {
 
   // Calculate restaurant rankings
   const rankingData = useMemo(() => {
-    if (orders.length === 0) return { restaurants: [] };
-
-    const getOrderAmount = (order: any) => (isSalesOrder(order) ? orderRevenueAmount(order) : 0); // 스탭밀 몫 뺌 · 매출 주문만
-
-    // Filter by date range
-    const startDate = new Date(dateRange.start);
-    startDate.setHours(0, 0, 0, 0);
-    const endDate = new Date(dateRange.end);
-    endDate.setHours(23, 59, 59, 999);
-
-    const dateFilteredOrders = orders.filter(order => {
-      const orderDateValue = order.order_date || order.createdAt;
-      if (!orderDateValue) return false;
-      const orderDate = new Date(orderDateValue);
-      return orderDate >= startDate && orderDate <= endDate && order.status === 'completed';
-    });
+    if (revenueOrders.length === 0) return { restaurants: [] };
 
     // Restaurant rankings
     const restaurantStats: Record<string, { name: string; orders: number; revenue: number }> = {};
 
-    dateFilteredOrders.forEach(order => {
+    revenueOrders.forEach(order => {
       const restaurantId = order.restaurant_id?.toString();
       if (!restaurantId) return;
 
@@ -862,7 +856,7 @@ const OwnerReportsPage: React.FC = () => {
         restaurantStats[restaurantId] = { name: restaurantName, orders: 0, revenue: 0 };
       }
       restaurantStats[restaurantId].orders += 1;
-      restaurantStats[restaurantId].revenue += getOrderAmount(order);
+      restaurantStats[restaurantId].revenue += orderRevenueAmount(order);
     });
 
     const restaurantRankings = Object.entries(restaurantStats)
@@ -870,13 +864,11 @@ const OwnerReportsPage: React.FC = () => {
       .sort((a, b) => b.revenue - a.revenue);
 
     return { restaurants: restaurantRankings };
-  }, [orders, restaurants, dateRange]);
+  }, [revenueOrders, restaurants]);
 
   // Date range helpers
   const getDateRangeDays = () => {
-    const start = new Date(dateRange.start);
-    const end = new Date(dateRange.end);
-    return Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
+    return daysBetween(dateRange.start, dateRange.end) + 1; // 양 끝 포함 — «오늘» 은 1일
   };
 
   // Auto-expand drilldown based on date range
@@ -931,7 +923,7 @@ const OwnerReportsPage: React.FC = () => {
   const handlePeriodChange = (period: PeriodType) => {
     setActivePeriod(period);
     setIsCustomDateRange(false);
-    setDateRange(calculatePeriodDateRange(period));
+    setDateRange(calculatePeriodDateRange(period, reportTz));
   };
 
   const handleCalendarRangeSelect = (start: string, end: string) => {
@@ -983,6 +975,7 @@ const OwnerReportsPage: React.FC = () => {
           isCustomDateRange={isCustomDateRange}
           onPeriodChange={handlePeriodChange}
           onCalendarRangeSelect={handleCalendarRangeSelect}
+          includeToday
         />
       </div>
     </div>
@@ -1347,6 +1340,7 @@ const OwnerReportsPage: React.FC = () => {
               isCustomDateRange={isCustomDateRange}
               onPeriodChange={handlePeriodChange}
               onCalendarRangeSelect={handleCalendarRangeSelect}
+              includeToday
             />
 
             {/* Restaurant Rankings */}
