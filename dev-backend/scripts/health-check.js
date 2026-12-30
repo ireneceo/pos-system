@@ -5706,6 +5706,47 @@ function defineInventoryTests({ demoRestId, demoRaToken, demoBgUserId, demoBgTok
     }
   });
 
+  // ── 공급업체 상품 연결 창 — 계약 없는 형제 브랜드에서도 소유자의 계약 상품이 보인다 (2026-12-30 Irene «연결할 때 검색이 안 돼») ──
+  test('inventory', '연결 창 카탈로그 owner_brands — 형제 브랜드 계약 상품 보임 · 전용 상품은 대상 브랜드만 · 발주용(안 보냄)은 고른 브랜드만 · 남의 계약 안 보임', async () => {
+    const { sequelize } = require('../config/database');
+    const jwt = require('jsonwebtoken');
+    const Q = (sql, r = []) => sequelize.query(sql, { replacements: r, type: sequelize.QueryTypes.SELECT });
+    const say = (m) => { console.log(c.gray(`      (${m})`)); return false; };
+    const bg = (await Q("SELECT id FROM users WHERE email = 'demo-brand@purplehere.com'"))[0];
+    const brands = bg ? await Q('SELECT id FROM brands WHERE owner_id = ? ORDER BY id LIMIT 2', [bg.id]) : [];
+    const other = bg ? (await Q('SELECT id FROM brands WHERE owner_id IS NOT NULL AND owner_id <> ? ORDER BY id LIMIT 1', [bg.id]))[0] : null;
+    if (brands.length < 2 || !other) return say('데모 BG 브랜드 2개·남의 브랜드 없음 — 검사 불가');
+    const [A, B] = brands.map(b => Number(b.id));
+    const auth = { Authorization: `Bearer ${jwt.sign({ userId: bg.id }, process.env.JWT_SECRET, { expiresIn: '5m' })}` };
+    const tag = 'ZZ-HC-OWNERCAT-' + Date.now().toString(36);
+    let sid = null;
+    const ids = async (qs) => ((await request('GET', `/supplier-catalog?entity_type=brand&${qs}`, null, auth)).body?.data || [])
+      .filter(r => String(r.name).startsWith(tag)).map(r => r.name.slice(tag.length + 1)).sort().join(',');
+    try {
+      sid = (await request('POST', `/external-suppliers?entity_type=brand&entity_id=${A}`, { name: tag }, auth)).body?.data?.supplier?.id;
+      if (!sid) return say('공급업체 준비 실패');
+      const mk = async (n) => (await request('POST', `/external-suppliers/${sid}/products?entity_type=brand&entity_id=${A}`, { name: `${tag} ${n}`, unit: 'pcs', unit_price: 2 }, auth)).body?.data?.id;
+      await mk('all'); const forA = await mk('forA'); const forB = await mk('forB');
+      await sequelize.query("UPDATE supplier_products SET audience_mode = 'selected' WHERE id IN (?, ?)", { replacements: [forA, forB] });
+      const { SupplierProductBuyer } = require('../models');
+      await SupplierProductBuyer.bulkCreate([{ supplier_product_id: forA, entity_type: 'brand', entity_id: A }, { supplier_product_id: forB, entity_type: 'brand', entity_id: B }]);
+      const linkB = await ids(`entity_id=${B}&owner_brands=1`);   // 계약은 A 에만 — forB 는 저장 문도 404 라 안 보여야 한다
+      const poB = await ids(`entity_id=${B}`);
+      const poA = await ids(`entity_id=${A}`);
+      await sequelize.query('UPDATE supplier_contracts SET entity_id = ? WHERE supplier_company_id = ?', { replacements: [other.id, sid] });
+      const foreign = await ids(`entity_id=${B}&owner_brands=1`);
+      const ok = linkB === 'all,forA' && poB === '' && poA === 'all,forA' && foreign === '';
+      return ok || say(JSON.stringify({ linkB, poB, poA, foreign }));
+    } finally {
+      if (sid) {
+        await sequelize.query('DELETE FROM supplier_product_buyers WHERE supplier_product_id IN (SELECT id FROM supplier_products WHERE supplier_company_id = ?)', { replacements: [sid] });
+        await sequelize.query('DELETE FROM supplier_products WHERE supplier_company_id = ?', { replacements: [sid] });
+        await sequelize.query('DELETE FROM supplier_contracts WHERE supplier_company_id = ?', { replacements: [sid] });
+        await sequelize.query('DELETE FROM supplier_companies WHERE id = ?', { replacements: [sid] });
+      }
+    }
+  });
+
   // ── 카탈로그 «Add as menu / product» = 재고아이템 + 그대로 파는 메뉴/프로덕트 (2026-10-15 Fable 설계 D1·D2) ──
   //   Irene «레스토랑관리자는 메뉴추가는 재고아이템에도 추가하고 메뉴에도 추가하는 거 맞아?» → 그렇게 만든다.
   //   깨지면: 같은 물건 두 줄(메뉴 자체재고 + 재고아이템) · 메뉴 두 개 · 브랜드 카드가 영영 «안 담음».

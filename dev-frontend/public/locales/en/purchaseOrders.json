@@ -977,6 +977,7 @@
     "help": "Pick a catalog item to link as a seller for this stock item.",
     "searchPlaceholder": "Search catalog by name, supplier, category...",
     "loading": "Loading catalog…",
+    "loadFailed": "Could not load the catalog. Close this window and try again.",
     "allMapped": "All matching items are already linked.",
     "noResults": "No catalog items found.",
     "conversion": "Unit conversion",

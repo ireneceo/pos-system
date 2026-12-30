@@ -977,6 +977,7 @@
     "help": "Pilih produk pembekal untuk dipautkan kepada item stok ini.",
     "searchPlaceholder": "Cari mengikut nama, pembekal, kategori...",
     "loading": "Memuatkan produk…",
+    "loadFailed": "Produk tidak dapat dimuatkan. Tutup tetingkap ini dan cuba lagi.",
     "allMapped": "Semua produk yang sepadan sudah dipautkan.",
     "noResults": "Tiada produk ditemui.",
     "conversion": "Penukaran unit",

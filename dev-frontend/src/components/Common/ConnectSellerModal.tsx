@@ -133,6 +133,7 @@ export default function ConnectSellerModal({ open, ingredient, targetKind = 'ing
   const { t } = useTranslation('purchaseOrders');
   const [items, setItems] = useState<CatalogItem[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<CatalogItem | null>(null);
   const [conversion, setConversion] = useState<string>('1');
@@ -147,21 +148,27 @@ export default function ConnectSellerModal({ open, ingredient, targetKind = 'ing
     setSelected(null); setSearch(''); setError(null);
   }, [open, ingredient?.id]);
 
+  // 목록은 창을 열 때 한 번 받고 검색은 받은 목록에서 바로 거른다 (2026-12-30).
+  //   글자마다 서버를 다시 부르던 때는 늦게 온 앞 글자의 답이 뒤 글자의 답을 덮어써 결과가 비거나 틀렸다.
+  // 브랜드 재고아이템은 소유자 것 → 소유자의 모든 브랜드 계약에서 고른다(owner_brands — 서버 저장 문과 같은 범위).
+  const ownerWide = targetKind === 'product_ingredient' || targetKind === 'brand_product';
   useEffect(() => {
     if (!open) return;
-    setLoading(true);
-    const token = getAuthToken();
+    const ctrl = new AbortController();
+    setLoading(true); setItems([]); setLoadFailed(false);
     const scopeParams = buyerScopeQS ? buyerScopeQS.replace(/^\?/, '') : '';
-    const qs = [search ? `search=${encodeURIComponent(search)}` : '', scopeParams].filter(Boolean).join('&');
-    const url = `/api/supplier-catalog${qs ? `?${qs}` : ''}`;
-    fetch(url, { headers: { Authorization: `Bearer ${token}` } })
+    const qs = [ownerWide ? 'owner_brands=1' : '', scopeParams].filter(Boolean).join('&');
+    fetch(`/api/supplier-catalog${qs ? `?${qs}` : ''}`, { headers: { Authorization: `Bearer ${getAuthToken()}` }, signal: ctrl.signal })
       .then(r => r.json())
       .then(j => {
-        setItems(Array.isArray(j?.data) ? j.data : []);
+        if (ctrl.signal.aborted) return;
+        if (!j?.success || !Array.isArray(j.data)) { setLoadFailed(true); return; }
+        setItems(j.data);
       })
-      .catch(() => setItems([]))
-      .finally(() => setLoading(false));
-  }, [open, search]);
+      .catch(() => { if (!ctrl.signal.aborted) setLoadFailed(true); })
+      .finally(() => { if (!ctrl.signal.aborted) setLoading(false); });
+    return () => ctrl.abort();
+  }, [open, buyerScopeQS, ownerWide]);
 
   // Fetch already-mapped seller_product ids of this target.
   // 종류마다 "내 목록" 이 다르다 — 재료는 ingredients, 프로덕트는 stock-products.
@@ -204,15 +211,16 @@ export default function ConnectSellerModal({ open, ingredient, targetKind = 'ing
     return { ...conv, note };
   }, [selected, ingredient, t]);
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return items.filter(i => {
-      if (alreadyMappedIds.has(`${i.supplier?.seller_type || 'supplier'}:${i.id}`)) return false;
-      if (!q) return true;
-      return (i.name || '').toLowerCase().includes(q)
-        || (i.supplier?.name || '').toLowerCase().includes(q)
-        || (i.category_name || '').toLowerCase().includes(q);
+  // 낱말 순서와 상관없이 모두 들어 있으면 맞음(이름·SKU·공급업체·카테고리). NFKC = 맥에서 넣은 풀어쓴 한글·전각도 같은 글자로.
+  const { filtered, linkedMatches } = useMemo(() => {
+    const norm = (v: unknown) => String(v ?? '').normalize('NFKC').toLowerCase();
+    const words = norm(search).split(/\s+/).filter(Boolean);
+    const matched = items.filter(i => {
+      const text = norm([i.name, i.sku, i.supplier?.name, i.category_name].filter(Boolean).join(' '));
+      return words.every(w => text.includes(w));
     });
+    const free = matched.filter(i => !alreadyMappedIds.has(`${i.supplier?.seller_type || 'supplier'}:${i.id}`));
+    return { filtered: free, linkedMatches: matched.length - free.length };
   }, [items, search, alreadyMappedIds]);
 
   if (!open || !ingredient) return null;
@@ -291,9 +299,13 @@ export default function ConnectSellerModal({ open, ingredient, targetKind = 'ing
             <div style={{ padding: 24, textAlign: 'center', color: '#475569', fontSize: 13 }}>
               {t('connect.loading', 'Loading catalog…')}
             </div>
+          ) : loadFailed ? (
+            <div style={{ padding: 24, textAlign: 'center', color: '#B91C1C', fontSize: 13 }}>
+              {t('connect.loadFailed', 'Could not load the catalog. Close this window and try again.')}
+            </div>
           ) : filtered.length === 0 ? (
             <div style={{ padding: 24, textAlign: 'center', color: '#475569', fontSize: 13 }}>
-              {alreadyMappedIds.size > 0
+              {linkedMatches > 0
                 ? t('connect.allMapped', 'All matching items are already linked.')
                 : t('connect.noResults', 'No catalog items found.')}
             </div>

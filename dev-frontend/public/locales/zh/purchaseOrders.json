@@ -977,6 +977,7 @@
     "help": "选择要关联到此库存品项的供应商商品。",
     "searchPlaceholder": "按商品名、供应商、分类搜索...",
     "loading": "正在加载商品…",
+    "loadFailed": "无法加载商品。请关闭窗口后重试。",
     "allMapped": "符合条件的商品均已关联。",
     "noResults": "没有找到商品。",
     "conversion": "单位换算",

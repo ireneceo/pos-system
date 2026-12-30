@@ -665,15 +665,31 @@ router.get('/supplier-catalog', async (req, res) => {
     const IngredientSellerProduct = require('../models/IngredientSellerProduct');
     const Ingredient = require('../models/Ingredient');
 
+    // 0. owner_brands=1 — «재고아이템에 공급처 연결» 창 전용 (2026-12-30 · 브랜드 13 «검색이 안 됨»).
+    //   브랜드 재고아이템은 소유자 것이라 어느 브랜드에서 열어도 같은 목록인데, 계약은 브랜드별이다.
+    //   한 브랜드 계약만 보면 계약 없는 형제 브랜드에서 후보가 0건이 된다. 저장 문(POST /product-ingredients/from-catalog)은
+    //   원래 소유자의 브랜드 전부를 보므로 목록도 같은 범위로 맞춘다 — 거기서 거절될 «누구나 주문» 업체는 넣지 않는다.
+    //   발주 화면은 이 값을 보내지 않는다(발주는 고른 브랜드 명의).
+    let ownerBrandIds = null;
+    if (req.query.owner_brands === '1' && req.buyerEntity.type === 'brand') {
+      const { companyOwnerIdFor } = require('../utils/managerBrandScope');
+      const ownerId = req.buyerIsAdmin
+        ? (await Brand.findByPk(req.buyerEntity.id, { attributes: ['owner_id'] }))?.owner_id
+        : await companyOwnerIdFor(req.user);
+      if (ownerId != null) {
+        ownerBrandIds = (await Brand.findAll({ where: { owner_id: ownerId }, attributes: ['id'], raw: true })).map(b => Number(b.id));
+      }
+    }
+
     // 1. 내 active contract supplier_id 목록
     const contracts = await SupplierContract.findAll({
-      where: { entity_type: req.buyerEntity.type, entity_id: req.buyerEntity.id, status: 'active' },
-      attributes: ['supplier_company_id']
+      where: { entity_type: req.buyerEntity.type, entity_id: ownerBrandIds || req.buyerEntity.id, status: 'active' },
+      attributes: ['supplier_company_id', 'entity_id']
     });
     // 계약이 있는 곳 ∪ 판매자가 «누구나 주문 가능» 으로 열어 둔 곳
     // (docs/BUYER_FREE_TIER_DESIGN.md §6-2 — 무료 발주 등급이 계약 없이 담을 수 있는 유일한 문)
     const { openSupplierCompanyIds } = require('../utils/salesAccess');
-    const openIds = await openSupplierCompanyIds();
+    const openIds = ownerBrandIds ? [] : await openSupplierCompanyIds();
     // 매장이면 오너에게서 받은 업체도 — 매장이 끈 것(자기 행이 active 아님)은 뺀다(findEffectiveContract 와 같은 규칙, §H-3)
     let inheritedIds = [];
     if (req.buyerEntity.type === 'restaurant') {
@@ -693,7 +709,13 @@ router.get('/supplier-catalog', async (req, res) => {
       supplier_company_id: { [Op.in]: supplierIds.length > 0 ? supplierIds : [-1] },
       is_active: true,
       // 전용 상품은 그 손님에게만(2026-11-28 · docs/TRADE_STRUCTURE.md §2-6 · utils/supplierProductAudience.js)
-      [Op.and]: [audienceWhere(req.buyerEntity)]
+      //   소유자 범위면 «그 업체와 계약한 브랜드» 마다 따로 판정 — 저장 문의 contractedBrandBuyers 와 같은 답.
+      [Op.and]: [ownerBrandIds && contracts.length
+        ? { [Op.or]: [...new Set(contracts.map(c => c.entity_id))].map(bid => ({
+          supplier_company_id: { [Op.in]: contracts.filter(c => c.entity_id === bid).map(c => c.supplier_company_id) },
+          [Op.and]: [audienceWhere({ type: 'brand', id: bid })]
+        })) }
+        : audienceWhere(req.buyerEntity)]
     };
     const search = (req.query.search || '').trim();
     if (search) {
