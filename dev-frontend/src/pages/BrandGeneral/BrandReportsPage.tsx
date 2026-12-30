@@ -13,7 +13,7 @@ import { useBrandCurrency } from '../../hooks/useBrandCurrency';
 import DatePeriodFilter, { PeriodType, calculatePeriodDateRange } from '../../components/Common/DatePeriodFilter';
 import { localDateKey, localHour, inDateRange, shiftDateKey, fetchWindow, daysBetween, restaurantTimeZone, DEFAULT_TZ } from '../../utils/orderLocalTime';
 import { useTranslation } from 'react-i18next';
-import { isRevenueOrder, isDeletedOrder } from '../../utils/orderRevenue';
+import { isSalesOrder, isDeletedOrder, orderRevenueAmount, orderRevenueShare } from '../../utils/orderRevenue';
 import { getAuthToken } from '../../utils/auth';
 import { formatDateTime } from '../../utils/timezone';
 import { monthLabelFromYM } from '../../components/Common/CalendarPicker';
@@ -665,14 +665,14 @@ const BrandReportsPage: React.FC = () => {
 
   // 돈을 세는 패널은 이것만 본다 — 정의는 utils/orderRevenue 하나뿐이고 서버와 같은 값이다.
   const revenueOrders = useMemo(
-    () => filteredOrders.filter(o => isRevenueOrder(o as any)),
+    () => filteredOrders.filter(o => isSalesOrder(o as any)), // 전부 스탭밀 주문은 빠짐 (2026-12-15)
     [filteredOrders]
   );
 
   // 총매출 = 매출 주문 금액의 정확한 합(2026-11-01). 예전엔 차트 칸(날·시간)마다 반올림한 값을 더해
   //   데모 30일 RM 2,761.71 이 RM 2,764.00 으로 보였다. 차트 막대는 그대로 반올림.
   const revenueTotal = useMemo(
-    () => Math.round(revenueOrders.reduce((sum, o: any) => sum + (parseFloat(o.total_amount || 0) || 0), 0) * 100) / 100,
+    () => Math.round(revenueOrders.reduce((sum, o: any) => sum + orderRevenueAmount(o), 0) * 100) / 100, // 스탭밀 몫 뺌
     [revenueOrders]
   );
 
@@ -680,7 +680,7 @@ const BrandReportsPage: React.FC = () => {
   const salesData = useMemo(() => {
     if (revenueOrders.length === 0) return [];
 
-    const getOrderAmount = (order: any) => parseFloat(order.final_price || order.total_amount || order.total_price || 0);
+    const getOrderAmount = (order: any) => (isSalesOrder(order) ? orderRevenueAmount(order) : 0); // 스탭밀 몫 뺌 · 매출 주문만
 
     if (activePeriod === 'today') {
       const hourlyData: Record<string, number> = {};
@@ -746,7 +746,7 @@ const BrandReportsPage: React.FC = () => {
     revenueOrders.forEach(order => {
       if (order.order_items && Array.isArray(order.order_items)) {
         order.order_items.forEach((item: any) => {
-          const itemTotal = parseFloat(item.price || 0) * parseInt(item.quantity || 1);
+          const itemTotal = parseFloat(item.price || 0) * parseInt(item.quantity || 1) * orderRevenueShare(order as any); // 섞인 스탭밀 주문은 매출 몫만
           totalSales += itemTotal;
           const menuItemId = item.menuItem?.id?.toString() || item.product_id?.toString();
           const category = menuItemId ? (productCategoryMap[menuItemId] || 'Other') : 'Other';
@@ -826,7 +826,7 @@ const BrandReportsPage: React.FC = () => {
           const quantity = parseInt(item.quantity || 1);
           const itemPrice = parseFloat(item.price || 0);
           menuStats[menuName].orders += quantity;
-          menuStats[menuName].revenue += itemPrice * quantity;
+          menuStats[menuName].revenue += itemPrice * quantity * orderRevenueShare(order as any); // 수량은 그대로 · 금액은 매출 몫
         });
       }
     });
@@ -869,7 +869,7 @@ const BrandReportsPage: React.FC = () => {
   const drilldownData = useMemo(() => {
     if (revenueOrders.length === 0) return {};
 
-    const getOrderAmount = (order: any) => parseFloat(order.final_price || order.total_amount || order.total_price || 0);
+    const getOrderAmount = (order: any) => (isSalesOrder(order) ? orderRevenueAmount(order) : 0); // 스탭밀 몫 뺌 · 매출 주문만
 
     const yearData: Record<string, any> = {};
 
@@ -905,7 +905,7 @@ const BrandReportsPage: React.FC = () => {
   const peakTimesData = useMemo(() => {
     if (filteredOrders.length === 0) return [];
 
-    const getOrderAmount = (order: any) => parseFloat(order.final_price || order.total_amount || order.total_price || 0);
+    const getOrderAmount = (order: any) => (isSalesOrder(order) ? orderRevenueAmount(order) : 0); // 스탭밀 몫 뺌 · 매출 주문만
     const hourlySlots: Record<string, { orders: number; revenue: number }> = {};
 
     filteredOrders.forEach(order => {
@@ -930,7 +930,7 @@ const BrandReportsPage: React.FC = () => {
   const rankingData = useMemo(() => {
     if (orders.length === 0) return { brands: [], restaurants: [] };
 
-    const getOrderAmount = (order: any) => parseFloat(order.final_price || order.total_amount || order.total_price || 0);
+    const getOrderAmount = (order: any) => (isSalesOrder(order) ? orderRevenueAmount(order) : 0); // 스탭밀 몫 뺌 · 매출 주문만
 
     // 기간 안 매출 주문 — 다른 탭과 같은 정의(isRevenueOrder · 매장 시간대 · createdAt). 예전엔 completed 만 셌다.
     const dateFilteredOrders = revenueOrders;

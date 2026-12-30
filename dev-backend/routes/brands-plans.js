@@ -738,8 +738,8 @@ router.get('/:id/revenue', authenticateToken, async (req, res) => {
     const revenueData = await Order.findAll({
       attributes: [
         'restaurant_id',
-        [sequelize.fn('SUM', sequelize.col('total_amount')), 'revenue'],
-        [sequelize.fn('COUNT', sequelize.col('id')), 'order_count']
+        [sequelize.literal(`SUM(${require('../utils/staffMealAllowance').REVENUE_SQL})`), 'revenue'] /* 스탭밀 회사 부담 몫 뺌 — 비율 요금 매출 기준 (2026-12-15 Irene «권고대로») */,
+        [sequelize.literal(`SUM(CASE WHEN ${require('../utils/staffMealAllowance').FULL_STAFF_MEAL_SQL} THEN 0 ELSE 1 END)`), 'order_count']
       ],
       where: {
         restaurant_id: { [Op.in]: restaurantIds },
@@ -814,7 +814,7 @@ router.get('/:id/invoice-preview', authenticateToken, async (req, res) => {
     // Get revenue for this restaurant in the period
     const revenueResult = await Order.findOne({
       attributes: [
-        [sequelize.fn('SUM', sequelize.col('total_amount')), 'revenue']
+        [sequelize.literal(`SUM(${require('../utils/staffMealAllowance').REVENUE_SQL})`), 'revenue'] /* 스탭밀 회사 부담 몫 뺌 — 비율 요금 매출 기준 (2026-12-15 Irene «권고대로») */
       ],
       where: {
         restaurant_id,
@@ -962,7 +962,7 @@ router.post('/:id/generate-invoices', authenticateToken, async (req, res) => {
 
         // Get revenue
         const revenueResult = await Order.findOne({
-          attributes: [[sequelize.fn('SUM', sequelize.col('total_amount')), 'revenue']],
+          attributes: [[sequelize.literal(`SUM(${require('../utils/staffMealAllowance').REVENUE_SQL})`), 'revenue'] /* 스탭밀 회사 부담 몫 뺌 — 비율 요금 매출 기준 (2026-12-15 Irene «권고대로») */],
           where: {
             restaurant_id: restaurant.id,
             status: 'completed',
@@ -1117,8 +1117,8 @@ router.get('/:id/subscriptions', authenticateToken, requireBrandModule('brand_su
       revenueData = await Order.findAll({
         attributes: [
           'restaurant_id',
-          [sequelize.fn('SUM', sequelize.col('total_amount')), 'revenue'],
-          [sequelize.fn('COUNT', sequelize.col('id')), 'order_count']
+          [sequelize.literal(`SUM(${require('../utils/staffMealAllowance').REVENUE_SQL})`), 'revenue'] /* 스탭밀 회사 부담 몫 뺌 — 비율 요금 매출 기준 (2026-12-15 Irene «권고대로») */,
+          [sequelize.literal(`SUM(CASE WHEN ${require('../utils/staffMealAllowance').FULL_STAFF_MEAL_SQL} THEN 0 ELSE 1 END)`), 'order_count']
         ],
         where: {
           restaurant_id: { [Op.in]: restaurantIds },
@@ -1299,8 +1299,8 @@ router.get('/:id/sales-trend', authenticateToken, requireRole('Brand General', '
         status: { [Op.notIn]: ['cancelled', 'refunded'] }
       },
       attributes: [
-        [sequelize.fn('SUM', sequelize.col('total_amount')), 'sales'],
-        [sequelize.fn('COUNT', sequelize.col('*')), 'orders'],
+        [sequelize.literal(`SUM(${require('../utils/staffMealAllowance').REVENUE_SQL})`), 'sales'], // 스탭밀 몫 뺌 (2026-12-15)
+        [sequelize.literal(`SUM(CASE WHEN ${require('../utils/staffMealAllowance').FULL_STAFF_MEAL_SQL} THEN 0 ELSE 1 END)`), 'orders'], // 전부 스탭밀 주문은 건수에서 빠짐
         [sequelize.literal(dateFormat), 'date']
       ],
       group: [sequelize.literal(dateFormat)],

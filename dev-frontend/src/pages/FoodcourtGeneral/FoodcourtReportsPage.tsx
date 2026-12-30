@@ -14,7 +14,7 @@ import DatePeriodFilter, { PeriodType, calculatePeriodDateRange } from '../../co
 import { useTranslation } from 'react-i18next';
 import { getAuthToken } from '../../utils/auth';
 // 매출 정의 단일 소스(f44885685) — 이 import 가 빠져 기간에 주문이 있으면 화면이 ErrorBoundary 로 죽었다(2026-10-01 mount sweep 발견)
-import { isRevenueOrder, isDeletedOrder } from '../../utils/orderRevenue';
+import { isSalesOrder, isDeletedOrder, orderRevenueAmount, orderRevenueShare } from '../../utils/orderRevenue';
 import { formatDateTime } from '../../utils/timezone';
 import { monthLabelFromYM } from '../../components/Common/CalendarPicker';
 import {
@@ -578,8 +578,15 @@ const FoodcourtReportsPage: React.FC = () => {
 
   // 돈을 세는 패널은 이것만 본다 — 정의는 utils/orderRevenue 하나뿐(서버와 같은 값).
   const revenueOrders = useMemo(
-    () => filteredOrders.filter(o => isRevenueOrder(o as any)),
+    () => filteredOrders.filter(o => isSalesOrder(o as any)), // 전부 스탭밀 주문은 빠짐 (2026-12-15)
     [filteredOrders]
+  );
+
+  // 총매출·평균 = 매출 주문 금액(스탭밀 몫 뺌)의 정확한 합 ÷ 매출 주문 수 — 브랜드 리포트와 같은 식(2026-12-15).
+  //   예전엔 차트 칸마다 반올림한 값을 더하고 평균은 취소·대기 포함 전체 주문 수로 나눴다.
+  const revenueTotal = useMemo(
+    () => Math.round(revenueOrders.reduce((sum, o: any) => sum + orderRevenueAmount(o), 0) * 100) / 100,
+    [revenueOrders]
   );
 
   // Calculate sales data
@@ -616,7 +623,7 @@ const FoodcourtReportsPage: React.FC = () => {
     if (revenueOrders.length === 0) return [];
 
     const getOrderDate = (order: any) => new Date(order.order_date || order.createdAt);
-    const getOrderAmount = (order: any) => parseFloat(order.final_price || order.total_amount || order.total_price || 0);
+    const getOrderAmount = (order: any) => (isSalesOrder(order) ? orderRevenueAmount(order) : 0); // 스탭밀 몫 뺌 · 매출 주문만
 
     if (activePeriod === 'today') {
       const hourlyData: Record<string, number> = {};
@@ -689,7 +696,7 @@ const FoodcourtReportsPage: React.FC = () => {
     revenueOrders.forEach(order => {
       if (order.order_items && Array.isArray(order.order_items)) {
         order.order_items.forEach((item: any) => {
-          const itemTotal = parseFloat(item.price || 0) * parseInt(item.quantity || 1);
+          const itemTotal = parseFloat(item.price || 0) * parseInt(item.quantity || 1) * orderRevenueShare(order as any); // 섞인 스탭밀 주문은 매출 몫만
           totalSales += itemTotal;
           const menuItemId = item.menuItem?.id?.toString() || item.product_id?.toString();
           const category = menuItemId ? (productCategoryMap[menuItemId] || 'Other') : 'Other';
@@ -740,7 +747,7 @@ const FoodcourtReportsPage: React.FC = () => {
           const quantity = parseInt(item.quantity || 1);
           const itemPrice = parseFloat(item.price || 0);
           menuStats[menuName].orders += quantity;
-          menuStats[menuName].revenue += itemPrice * quantity;
+          menuStats[menuName].revenue += itemPrice * quantity * orderRevenueShare(order as any); // 수량은 그대로 · 금액은 매출 몫
         });
       }
     });
@@ -785,7 +792,7 @@ const FoodcourtReportsPage: React.FC = () => {
     if (revenueOrders.length === 0) return {};
 
     const getOrderDate = (order: any) => new Date(order.order_date || order.createdAt);
-    const getOrderAmount = (order: any) => parseFloat(order.final_price || order.total_amount || order.total_price || 0);
+    const getOrderAmount = (order: any) => (isSalesOrder(order) ? orderRevenueAmount(order) : 0); // 스탭밀 몫 뺌 · 매출 주문만
 
     const yearData: Record<string, any> = {};
 
@@ -823,7 +830,7 @@ const FoodcourtReportsPage: React.FC = () => {
     if (filteredOrders.length === 0) return [];
 
     const getOrderDate = (order: any) => new Date(order.order_date || order.createdAt);
-    const getOrderAmount = (order: any) => parseFloat(order.final_price || order.total_amount || order.total_price || 0);
+    const getOrderAmount = (order: any) => (isSalesOrder(order) ? orderRevenueAmount(order) : 0); // 스탭밀 몫 뺌 · 매출 주문만
     const hourlySlots: Record<string, { orders: number; revenue: number }> = {};
 
     filteredOrders.forEach(order => {
@@ -848,7 +855,7 @@ const FoodcourtReportsPage: React.FC = () => {
   const rankingData = useMemo(() => {
     if (orders.length === 0) return { brands: [], restaurants: [] };
 
-    const getOrderAmount = (order: any) => parseFloat(order.final_price || order.total_amount || order.total_price || 0);
+    const getOrderAmount = (order: any) => (isSalesOrder(order) ? orderRevenueAmount(order) : 0); // 스탭밀 몫 뺌 · 매출 주문만
 
     // Filter by date range
     const startDate = new Date(dateRange.start);
@@ -1071,7 +1078,7 @@ const FoodcourtReportsPage: React.FC = () => {
                 <StatsRow>
                   <StatCard color="#059669">
                     <StatLabel>{t('foodcourt:foodcourtReportsPage.totalRevenue')}</StatLabel>
-                    <StatValue>{formatCurrency(salesData.reduce((sum, item) => sum + item.sales, 0), selectedCurrency)}</StatValue>
+                    <StatValue>{formatCurrency(revenueTotal, selectedCurrency)}</StatValue>
                     <StatDescription>{filteredOrders.length} orders in selected period</StatDescription>
                   </StatCard>
                   <StatCard color="#2563EB">
@@ -1081,7 +1088,7 @@ const FoodcourtReportsPage: React.FC = () => {
                   </StatCard>
                   <StatCard color="#DC2626">
                     <StatLabel>{t('foodcourt:foodcourtReportsPage.averageOrderValue')}</StatLabel>
-                    <StatValue>{formatCurrency(filteredOrders.length > 0 ? (salesData.reduce((sum, item) => sum + item.sales, 0) / filteredOrders.length) : 0, selectedCurrency)}</StatValue>
+                    <StatValue>{formatCurrency(revenueOrders.length > 0 ? (revenueTotal / revenueOrders.length) : 0, selectedCurrency)}</StatValue>
                     <StatDescription>{t('foodcourt:foodcourtReportsPage.perOrder')}</StatDescription>
                   </StatCard>
                   <StatCard color="#7C3AED">
@@ -1147,7 +1154,7 @@ const FoodcourtReportsPage: React.FC = () => {
                 <StatsRow>
                   <StatCard color="#059669">
                     <StatLabel>{t('foodcourt:foodcourtReportsPage.totalRevenue')}</StatLabel>
-                    <StatValue>{formatCurrency(salesData.reduce((sum, item) => sum + item.sales, 0), selectedCurrency)}</StatValue>
+                    <StatValue>{formatCurrency(revenueTotal, selectedCurrency)}</StatValue>
                     <StatDescription>{filteredOrders.length} orders in selected period</StatDescription>
                   </StatCard>
                   <StatCard color="#2563EB">
@@ -1157,7 +1164,7 @@ const FoodcourtReportsPage: React.FC = () => {
                   </StatCard>
                   <StatCard color="#DC2626">
                     <StatLabel>{t('foodcourt:foodcourtReportsPage.averageOrderValue')}</StatLabel>
-                    <StatValue>{formatCurrency(filteredOrders.length > 0 ? (salesData.reduce((sum, item) => sum + item.sales, 0) / filteredOrders.length) : 0, selectedCurrency)}</StatValue>
+                    <StatValue>{formatCurrency(revenueOrders.length > 0 ? (revenueTotal / revenueOrders.length) : 0, selectedCurrency)}</StatValue>
                     <StatDescription>{t('foodcourt:foodcourtReportsPage.perOrderAverage')}</StatDescription>
                   </StatCard>
                   <StatCard color="#7C3AED">

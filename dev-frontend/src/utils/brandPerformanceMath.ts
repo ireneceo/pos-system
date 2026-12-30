@@ -3,7 +3,7 @@
  * .claude/fable-design-20261101-brand-performance.md §2-3-8). 화면은 호출만 한다.
  *
  * 정의
- *   - 매출 주문 = isRevenueOrder (completed/served · 삭제 아님) — 서버 utils/revenueOrders 와 같다.
+ *   - 매출 주문 = isSalesOrder (completed/served · 삭제 아님 · 전부 스탭밀 아님) · 금액 = orderRevenueAmount(스탭밀 몫 뺌).
  *   - 기간 = 그 주문 매장 시간대의 createdAt 날짜가 [start, end] 안 (orderLocalTime).
  *   - Customers = 매출 주문의 고유 customer_id. 총계는 매장별 합이 아니라 합집합.
  *   - Avg Fulfillment = createdAt→served_at 분의 주문 가중 평균(총계도 Σ분 ÷ Σ건).
@@ -15,7 +15,7 @@
  *     완료 전(pending·preparing·ready·outstanding …) 주문까지 들어간다 — 매출(Revenue)과 다른 값.
  *   - Max Fulfillment = createdAt→served_at 분의 최댓값(Avg 와 같은 주문들 · 음수는 0).
  */
-import { isRevenueOrder, isDeletedOrder } from './orderRevenue';
+import { isSalesOrder, isDeletedOrder, orderRevenueAmount } from './orderRevenue';
 import { localDateKey, inDateRange, previousPeriod } from './orderLocalTime';
 
 export interface PerfRestaurant {
@@ -76,20 +76,9 @@ export interface PerformanceStats {
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const r1 = (n: number) => Math.round(n * 10) / 10;
-const amount = (o: PerfOrder) => parseFloat(String(o.total_amount ?? '0')) || 0;
 
-/**
- * 스탭밀 뺀 주문 금액 — 서버 utils/staffMealAllowance.revenueShare 와 같은 식(2026-12-12).
- * f = (전액 − 회사 부담) ÷ 전액 · 회사 부담 = staff_meal_amount(있으면) 아니면 대표 결제수단이 staffMeal 이면 전액.
- */
-export function staffMealExcludedAmount(o: PerfOrder): number {
-  const total = amount(o);
-  const pmStaff = String(o.payment_method || '').toLowerCase() === 'staffmeal';
-  const v = o.staff_meal_amount;
-  const sm = v !== null && v !== undefined && v !== '' ? (Number(v) || 0) : (pmStaff ? total : 0);
-  if (total > 0) return total * Math.max(0, Math.min(1, (total - sm) / total));
-  return pmStaff ? 0 : total;
-}
+/** 스탭밀 뺀 주문 금액 — 정의는 utils/orderRevenue.orderRevenueAmount 한 곳(서버 revenuePart 와 같은 식). */
+export const staffMealExcludedAmount = (o: PerfOrder): number => orderRevenueAmount(o);
 
 // 이전 기간 매출이 0 이거나 거의 없어 +1000% 를 넘는 값은 의미가 없다 → null(화면 «—» · «이전 기간 매출 거의 없음»)
 // (2026-11-17 Irene 실제 테스트: +3285.2%·+2512.3% 처럼 나옴 → «—» 또는 «새 매출»로)
@@ -129,11 +118,13 @@ export function computeRestaurantMetrics(
       if (inDateRange(k, range.start, range.end)) cur.push(o);
       else if (inDateRange(k, prev.start, prev.end)) prv.push(o);
     }
-    const rev = cur.filter(o => isRevenueOrder(o as any));
-    const prevRev = prv.filter(o => isRevenueOrder(o as any));
-    const sales = rev.reduce((s, o) => s + amount(o), 0);
-    const previousSales = prevRev.reduce((s, o) => s + amount(o), 0);
-    const maxOrder = rev.reduce((m, o) => Math.max(m, amount(o)), 0);
+    // 매출 주문 = 완료/서빙 · 삭제 아님 · 전부 스탭밀 아님 — 금액은 스탭밀 회사 부담 몫을 뺀 값(2026-12-15 Irene «모든 통계 체크»)
+    //   Orders·Avg·Max·Customers·Fulfillment 도 같은 주문들로 센다.
+    const rev = cur.filter(o => isSalesOrder(o));
+    const prevRev = prv.filter(o => isSalesOrder(o));
+    const sales = rev.reduce((s, o) => s + orderRevenueAmount(o), 0);
+    const previousSales = prevRev.reduce((s, o) => s + orderRevenueAmount(o), 0);
+    const maxOrder = rev.reduce((m, o) => Math.max(m, orderRevenueAmount(o)), 0);
     const customerIds = Array.from(new Set(rev.filter(o => o.customer_id != null && o.customer_id !== '').map(o => String(o.customer_id))));
     let servedCount = 0;
     let servedMinutesSum = 0;

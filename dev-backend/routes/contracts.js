@@ -1312,7 +1312,7 @@ router.get('/:id/billing-preview', authenticateToken, async (req, res, next) => 
     if (contract.restaurant_id && links.some(l => l.entityPlan?.charge_type === 'percentage')) {
       const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
       const [rows] = await sequelize.query(`
-        SELECT COALESCE(SUM(total_amount), 0) AS rev
+        SELECT COALESCE(SUM(${require('../utils/staffMealAllowance').REVENUE_SQL}), 0) AS rev
         FROM orders
         WHERE restaurant_id = :rid
           AND status IN ('completed', 'served')

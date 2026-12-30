@@ -31,3 +31,36 @@ export const isDeletedOrder = (o: RevenueOrderLike): boolean =>
 /** 이 주문을 매출로 세는가 */
 export const isRevenueOrder = (o: RevenueOrderLike): boolean =>
   !!o && !isDeletedOrder(o) && REVENUE_STATUSES.includes((o.status || '') as any);
+
+/**
+ * 스탭밀 빼기 — 서버 `dev-backend/utils/staffMealAllowance.js` revenuePart/revenueShare 와 같은 식 (2026-12-15).
+ *   f = (전액 − 회사 부담) ÷ 전액 · 회사 부담 = staff_meal_amount(있으면) 아니면 대표 결제수단이 staffMeal 이면 전액.
+ *   매출 금액 = total_amount × f. 전부 스탭밀(f = 0)인 주문은 매출 건수·평균·최대·품목에서도 빠진다.
+ *   섞인 주문은 건수 1 · 금액·품목 금액은 f 몫 · 품목 수량은 그대로.
+ * 돈을 세는 화면은 isRevenueOrder 대신 isSalesOrder + orderRevenueAmount 를 쓴다.
+ * ⚠ 주문 목록에 staff_meal_amount · payment_method 두 칸이 와야 한다(GET /api/orders 는 전부 옴).
+ */
+export interface StaffMealOrderLike extends RevenueOrderLike {
+  total_amount?: string | number | null;
+  staff_meal_amount?: string | number | null;
+  payment_method?: string | null;
+}
+
+const orderTotal = (o: StaffMealOrderLike): number => parseFloat(String(o?.total_amount ?? '0')) || 0;
+
+/** 매출로 셀 비율 f (0~1) */
+export function orderRevenueShare(o: StaffMealOrderLike): number {
+  const total = orderTotal(o);
+  const pmStaff = String(o?.payment_method || '').toLowerCase() === 'staffmeal';
+  const v = o?.staff_meal_amount;
+  const sm = v !== null && v !== undefined && v !== '' ? (Number(v) || 0) : (pmStaff ? total : 0);
+  if (total > 0) return Math.max(0, Math.min(1, (total - sm) / total));
+  return pmStaff ? 0 : 1;
+}
+
+/** 스탭밀 회사 부담 몫을 뺀 주문 금액 */
+export const orderRevenueAmount = (o: StaffMealOrderLike): number => orderTotal(o) * orderRevenueShare(o);
+
+/** 매출로 세는 주문인가 — 상태(isRevenueOrder) + 전부 스탭밀 아님 */
+export const isSalesOrder = (o: StaffMealOrderLike): boolean =>
+  isRevenueOrder(o) && orderRevenueShare(o) > 1e-9;

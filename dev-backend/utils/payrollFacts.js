@@ -34,9 +34,15 @@ const sha = (o) => crypto.createHash('sha256').update(JSON.stringify(o)).digest(
 async function shopSalesCents(restaurantId, month, tz) {
   const { y, m } = monthDates(month);
   const { monthStart, monthEnd } = getMonthBounds(y, m, tz);
-  const v = await Order.sum('total_amount', {
+  // 스탭밀 회사 부담 몫은 뺀다 — 통계 화면과 같은 매출(2026-12-15 Irene «권고대로»). 마감된 달은 snapshot 이라 안 바뀜.
+  const { sequelize } = require('../config/database');
+  const { REVENUE_SQL } = require('./staffMealAllowance');
+  const row = await Order.findOne({
+    attributes: [[sequelize.literal(`COALESCE(SUM(${REVENUE_SQL}), 0)`), 'rev']],
     where: { restaurant_id: restaurantId, order_date: { [Op.gte]: monthStart, [Op.lte]: monthEnd }, ...revenueOrderWhere() },
+    raw: true,
   });
+  const v = row && row.rev;
   return P.toCents(Number(v || 0).toFixed(2)) || 0;
 }
 

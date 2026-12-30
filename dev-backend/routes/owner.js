@@ -11,6 +11,7 @@ const InvoiceItem = require('../models/InvoiceItem');
 const { getIssuerCompanyInfo, getPayerCompanyInfo } = require('./invoices');
 const { newRestaurantPaymentSettings } = require('../utils/newRestaurantPaymentSettings');
 const { getTodayBounds, getStartOfMonth, getEndOfMonth, getSiteTimezone } = require('../utils/dateTimeHelper');
+const { revenuePart } = require('../utils/staffMealAllowance'); // 매출에서 스탭밀 몫 빼기 — 한 곳 (2026-12-15)
 
 // All routes require authentication
 router.use(authenticateToken);
@@ -110,7 +111,7 @@ router.get('/dashboard', requireRole('Restaurant Owner'), async (req, res) => {
         createdAt: { [Op.gte]: today, [Op.lte]: tomorrow },
         status: { [Op.notIn]: ['cancelled', 'refunded'] }
       },
-      attributes: ['restaurant_id', 'total_amount']
+      attributes: ['restaurant_id', 'total_amount', 'staff_meal_amount', 'payment_method']
     });
 
     // 이번 달 매출 (레스토랑별)
@@ -120,7 +121,7 @@ router.get('/dashboard', requireRole('Restaurant Owner'), async (req, res) => {
         createdAt: { [Op.gte]: monthStart, [Op.lte]: monthEnd },
         status: { [Op.notIn]: ['cancelled', 'refunded'] }
       },
-      attributes: ['restaurant_id', 'total_amount']
+      attributes: ['restaurant_id', 'total_amount', 'staff_meal_amount', 'payment_method']
     });
 
     // 미결제 인보이스 수
@@ -138,13 +139,13 @@ router.get('/dashboard', requireRole('Restaurant Owner'), async (req, res) => {
     let totalMonthRevenue = 0;
 
     todayOrders.forEach(order => {
-      const amount = parseFloat(order.total_amount) || 0;
+      const amount = revenuePart(order).amount; // 스탭밀 몫 뺌
       todayByRestaurant[order.restaurant_id] = (todayByRestaurant[order.restaurant_id] || 0) + amount;
       totalTodayRevenue += amount;
     });
 
     monthOrders.forEach(order => {
-      const amount = parseFloat(order.total_amount) || 0;
+      const amount = revenuePart(order).amount; // 스탭밀 몫 뺌
       monthByRestaurant[order.restaurant_id] = (monthByRestaurant[order.restaurant_id] || 0) + amount;
       totalMonthRevenue += amount;
     });
@@ -225,11 +226,12 @@ router.get('/restaurants/:restaurantId/stats', requireRole('Restaurant Owner'), 
         createdAt: { [Op.gte]: startDate },
         status: { [Op.notIn]: ['cancelled', 'refunded'] }
       },
-      attributes: ['id', 'total_amount', 'order_type', 'payment_method', 'createdAt', 'status']
+      attributes: ['id', 'total_amount', 'staff_meal_amount', 'order_type', 'payment_method', 'createdAt', 'status']
     });
 
-    const totalRevenue = orders.reduce((sum, o) => sum + (parseFloat(o.total_amount) || 0), 0);
-    const totalOrders = orders.length;
+    // 매출·건수·평균 = 스탭밀 몫 뺀 금액 · 전부 스탭밀 주문은 건수에서도 빠짐 (2026-12-15)
+    const totalRevenue = orders.reduce((sum, o) => sum + revenuePart(o).amount, 0);
+    const totalOrders = orders.filter(o => revenuePart(o).counts).length;
     const averageOrderValue = totalOrders > 0 ? totalRevenue / totalOrders : 0;
 
     // 주문 유형별 집계
@@ -312,7 +314,7 @@ router.get('/statistics/compare', requireRole('Restaurant Owner'), async (req, r
         createdAt: { [Op.gte]: startDate },
         status: { [Op.notIn]: ['cancelled', 'refunded'] }
       },
-      attributes: ['restaurant_id', 'total_amount', 'createdAt']
+      attributes: ['restaurant_id', 'total_amount', 'staff_meal_amount', 'payment_method', 'createdAt']
     });
 
     // 레스토랑별 집계
@@ -324,8 +326,9 @@ router.get('/statistics/compare', requireRole('Restaurant Owner'), async (req, r
     orders.forEach(order => {
       const rid = order.restaurant_id;
       if (statsByRestaurant[rid]) {
-        statsByRestaurant[rid].revenue += parseFloat(order.total_amount) || 0;
-        statsByRestaurant[rid].orderCount += 1;
+        const part = revenuePart(order); // 스탭밀 몫 뺌 · 전부 스탭밀이면 건수에서도 빠짐 (2026-12-15)
+        statsByRestaurant[rid].revenue += part.amount;
+        if (part.counts) statsByRestaurant[rid].orderCount += 1;
       }
     });
 

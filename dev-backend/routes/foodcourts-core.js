@@ -72,8 +72,11 @@ router.get('/:id/tenancy-map', authenticateToken, async (req, res) => {
 
     const restaurantIds = restaurants.map(r => r.id);
     const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    // 매출 = 스탭밀 회사 부담 뺀 금액(Reports·대시보드와 같은 규칙 · utils/staffMealAllowance · 2026-12-15 지도 누락분)
+    const SMA = require('../utils/staffMealAllowance');
     const salesRows = restaurantIds.length > 0 ? await sequelize.query(`
-      SELECT restaurant_id, COALESCE(SUM(total_amount), 0) AS sales_30d, COUNT(*) AS order_count
+      SELECT restaurant_id, COALESCE(SUM(${SMA.REVENUE_SQL}), 0) AS sales_30d,
+             SUM(CASE WHEN ${SMA.FULL_STAFF_MEAL_SQL} THEN 0 ELSE 1 END) AS order_count
       FROM orders
       WHERE restaurant_id IN (:ids)
         AND status IN ('completed', 'served')

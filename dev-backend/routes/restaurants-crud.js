@@ -220,8 +220,8 @@ router.get('/', authenticateToken, async (req, res) => {
 
         const salesStats = await sequelize.query(`
           SELECT restaurant_id,
-            COALESCE(SUM(total_amount), 0) as total_sales,
-            COUNT(*) as order_count
+            COALESCE(SUM(${require('../utils/staffMealAllowance').REVENUE_SQL}), 0) as total_sales, -- 스탭밀 몫 뺌 (2026-12-15)
+            SUM(CASE WHEN ${require('../utils/staffMealAllowance').FULL_STAFF_MEAL_SQL} THEN 0 ELSE 1 END) as order_count
           FROM orders
           WHERE restaurant_id IN (:ids)
             AND status IN ('completed', 'served')
@@ -473,8 +473,8 @@ router.get('/manager/:managerId', authenticateToken, async (req, res) => {
 
         const salesStats = await sequelize.query(`
           SELECT restaurant_id,
-            COALESCE(SUM(total_amount), 0) as total_sales,
-            COUNT(*) as order_count
+            COALESCE(SUM(${require('../utils/staffMealAllowance').REVENUE_SQL}), 0) as total_sales, -- 스탭밀 몫 뺌 (2026-12-15)
+            SUM(CASE WHEN ${require('../utils/staffMealAllowance').FULL_STAFF_MEAL_SQL} THEN 0 ELSE 1 END) as order_count
           FROM orders
           WHERE restaurant_id IN (:ids)
             AND status IN ('completed', 'served')

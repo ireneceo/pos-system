@@ -21,6 +21,7 @@ import { statusLabel } from '../../utils/statusLabel';
 
 
 import { getAuthToken } from '../../utils/auth';
+import { isSalesOrder, orderRevenueAmount } from '../../utils/orderRevenue';
 import { useLiveStats, useLatestRun, useFullReloadDue } from '../../hooks/useLiveStats';
 import { fetchFor, fetchRecentOrders, replaceRecentOrders } from '../../utils/liveStats';
 const SortRow = styled.div`
@@ -318,7 +319,8 @@ const OwnerPerformance: React.FC = () => {
       const ordersPromises = restaurants.map(async (restaurant) => {
         try {
           const response = await fetchFor(quiet)(
-            `/api/orders?restaurant_id=${restaurant.id}&start_date=${dateRange.start}&end_date=${dateRange.end}`,
+            // 이전 기간부터 받아야 Growth 가 계산된다 · limit=0 = 전부(기본 50건이면 기간 매출이 잘림) — 2026-12-15
+            `/api/orders?restaurant_id=${restaurant.id}&start_date=${getPreviousPeriodRange.start}&end_date=${dateRange.end}&limit=0`,
             {
               headers: { 'Authorization': `Bearer ${token}` }
             }
@@ -429,15 +431,16 @@ const OwnerPerformance: React.FC = () => {
       });
 
       // Calculate metrics
-      const completedOrders = currentPeriodOrders.filter(o => o.status === 'completed');
-      const prevCompletedOrders = previousPeriodOrders.filter(o => o.status === 'completed');
+      // 매출 주문 = 완료/서빙 · 삭제 아님 · 전부 스탭밀 아님 · 금액은 스탭밀 몫 뺌 — utils/orderRevenue 한 곳(2026-12-15)
+      const completedOrders = currentPeriodOrders.filter(o => isSalesOrder(o as any));
+      const prevCompletedOrders = previousPeriodOrders.filter(o => isSalesOrder(o as any));
 
       const totalSales = completedOrders.reduce((sum, order) => {
-        return sum + parseFloat(order.total_amount || '0');
+        return sum + orderRevenueAmount(order as any);
       }, 0);
 
       const previousSales = prevCompletedOrders.reduce((sum, order) => {
-        return sum + parseFloat(order.total_amount || '0');
+        return sum + orderRevenueAmount(order as any);
       }, 0);
 
       const growth = previousSales > 0
@@ -450,7 +453,7 @@ const OwnerPerformance: React.FC = () => {
 
       // Max order value
       const maxOrder = completedOrders.reduce((max, order) => {
-        const price = parseFloat(order.total_amount || '0');
+        const price = orderRevenueAmount(order as any);
         return price > max ? price : max;
       }, 0);
 

@@ -547,7 +547,7 @@ class InvoiceScheduler {
 
             // Get revenue for billing period
             const revenueResult = await Order.findOne({
-              attributes: [[sequelize.fn('SUM', sequelize.col('total_amount')), 'revenue']],
+              attributes: [[sequelize.literal(`SUM(${require('../utils/staffMealAllowance').REVENUE_SQL})`), 'revenue'] /* 스탭밀 회사 부담 몫 뺌 — 비율 요금 매출 기준 (2026-12-15 Irene «권고대로») */],
               where: {
                 restaurant_id: restaurant.id,
                 status: 'completed',
