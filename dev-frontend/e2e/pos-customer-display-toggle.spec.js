@@ -52,3 +52,43 @@ test('꺼진 채 들어오면 안 뜸 → ▾ 에서 켜고 다시 들어오면 
   await page.mouse.click(400, 300); await page.waitForTimeout(3000);
   expect(popups.some((u) => /checkout-display/.test(u)), `열린 창: ${popups}`).toBeTruthy();
 });
+
+// 2026-12-30 AI 테스트: 폰에서 ▾ 목록이 화면 왼쪽 밖으로 잘려 «Open now» 가 안 보이던 것
+for (const width of [320, 390, 768, 1280]) {
+  for (const autoOpen of ['1', '0']) {
+    test(`▾ 목록이 화면 안에 다 보임 — ${width}px · 자동 열기 ${autoOpen}`, async ({ page, request, baseURL }) => {
+      await page.setViewportSize({ width, height: 844 });
+      const user = await asAdmin(page, request, baseURL, autoOpen);
+      await page.goto(`/restaurant/${user.restaurant_id}/pos-terminal`, { waitUntil: 'networkidle' });
+      await trigger(page).click();
+      for (const el of [page.getByRole('menu'), page.getByRole('menuitem', { name: 'Open now' }), autoItem(page)]) {
+        await expect(el).toBeVisible();
+        const box = await el.boundingBox();
+        expect(box.x, '왼쪽').toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width, '오른쪽').toBeLessThanOrEqual(width);
+      }
+    });
+  }
+}
+
+// 머리줄은 이름·시계 폭에 따라 줄이 바뀌어 ▾ 가 왼쪽에 올 때만 잘렸다 → 그 배치를 일부러 만들고, 보정을 빼면 잘리는 것까지 본다(반증)
+test('▾ 가 화면 왼쪽에 있어도 목록이 안 잘림 — 390px', async ({ page, request, baseURL }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const user = await asAdmin(page, request, baseURL, '1');
+  await page.goto(`/restaurant/${user.restaurant_id}/pos-terminal`, { waitUntil: 'networkidle' });
+  await page.addStyleTag({ content: '[data-cd-control]{margin-right:230px}' });
+  await trigger(page).click();
+  const menu = page.getByRole('menu');
+  const box = await menu.boundingBox();
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  const rawLeft = await menu.evaluate((el) => {
+    const keep = el.style.transform; el.style.transform = '';
+    const left = el.getBoundingClientRect().left; el.style.transform = keep; return left;
+  });
+  expect(rawLeft, '보정 없으면 잘리는 배치여야 이 시험이 뜻이 있다').toBeLessThan(0);
+  await page.screenshot({ path: test.info().outputPath('menu.png') });
+  await page.getByRole('menuitem', { name: 'Open now' }).click({ trial: true });
+  await autoItem(page).click();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('cd.autoOpen'))).toBe('0');
+});

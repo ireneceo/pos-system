@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import ReactDOM from 'react-dom';
 import styled from 'styled-components';
 
@@ -11,7 +11,7 @@ import styled from 'styled-components';
  *
  * Behaviour:
  *  - Click outside or press Escape to close.
- *  - Right-aligned dropdown anchored to the trigger.
+ *  - Right-aligned dropdown anchored to the trigger; shifted sideways when it would leave the screen (phones).
  *  - Each item runs its onClick then auto-closes the menu.
  */
 export interface OverflowMenuItem {
@@ -49,9 +49,30 @@ interface OverflowMenuProps {
   closeLabel?: string;
 }
 
+/** 펼친 목록과 화면 끝 사이 여백(px) */
+const EDGE_GAP = 8;
+
 const OverflowMenu: React.FC<OverflowMenuProps> = ({ items, ariaLabel = 'More actions', triggerTitle = 'More', triggerIcon, triggerSize = 32, presentation = 'dropdown', sheetTitle, closeLabel = 'Close', triggerLabel }) => {
   const [open, setOpen] = useState(false);
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  // 단추가 화면 왼쪽에 있으면 오른쪽 맞춤 목록이 화면 밖으로 나간다 → 나간 만큼만 옆으로 민다(2026-12-30).
+  useLayoutEffect(() => {
+    if (!open || presentation === 'sheet') return;
+    const keepOnScreen = () => {
+      const el = panelRef.current;
+      if (!el) return;
+      el.style.transform = '';
+      const { left, right } = el.getBoundingClientRect();
+      const maxRight = document.documentElement.clientWidth - EDGE_GAP;
+      const shift = left < EDGE_GAP ? EDGE_GAP - left : right > maxRight ? maxRight - right : 0;
+      if (shift) el.style.transform = `translateX(${shift}px)`;
+    };
+    keepOnScreen();
+    window.addEventListener('resize', keepOnScreen);
+    return () => window.removeEventListener('resize', keepOnScreen);
+  }, [open, presentation]);
 
   useEffect(() => {
     if (!open || presentation === 'sheet') return;
@@ -134,7 +155,7 @@ const OverflowMenu: React.FC<OverflowMenuProps> = ({ items, ariaLabel = 'More ac
         document.body
       )}
       {open && presentation !== 'sheet' && (
-        <Panel role="menu" aria-label={ariaLabel}>
+        <Panel ref={panelRef} role="menu" aria-label={ariaLabel}>
           {items.map(item => (
             <MenuItem
               key={item.id}
@@ -192,6 +213,8 @@ const Panel = styled.div`
   top: calc(100% + 6px);
   right: 0;
   min-width: 200px;
+  width: max-content;
+  max-width: calc(100vw - ${EDGE_GAP * 2}px);
   background: var(--pos-surface, white);
   border: 1px solid var(--pos-border, rgba(15, 23, 42, 0.08));
   border-radius: 12px;
@@ -218,7 +241,6 @@ const MenuItem = styled.button<{ $destructive?: boolean }>`
   cursor: pointer;
   text-align: left;
   transition: background 0.12s;
-  white-space: nowrap;
 
   &:hover:not(:disabled) {
     background: ${p => p.$destructive ? 'rgba(220, 38, 38, 0.08)' : 'var(--pos-surface-2, #F4F6F9)'};
