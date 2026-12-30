@@ -5331,6 +5331,62 @@ function defineInventoryTests({ demoRestId, demoRaToken, demoBgUserId, demoBgTok
     }
   });
 
+  // ── 브랜드 매니저 발주 (2026-12-30 Irene · 운영 매니저 «Stock item 181 not accessible to this buyer») ──
+  //   재고아이템은 브랜드 소유자 명의인데 «만든 사람 = 주인» 만 봐서 매니저 발주가 전부 400 이었다.
+  //   매니저: 소유자 재고아이템 단건·bulk 201 → 보내기 200 · 소유자가 다른 재고아이템은 그대로 400. 시험 데이터 ZZ-HC-BMPO-* · 끝나면 지움.
+  test('inventory', '브랜드 매니저 발주 — 브랜드 소유자의 재고아이템 단건·bulk 201 · 보내기 200 · 남의 재고아이템 400', async () => {
+    const { sequelize } = require('../config/database');
+    const M = require('../models');
+    const Q = (s, r) => sequelize.query(s, { replacements: r, type: sequelize.QueryTypes.SELECT });
+    const X = (s, r) => sequelize.query(s, { replacements: r });
+    const fail = (m) => { console.log(c.gray(`      (${m})`)); return false; };
+    const [bm] = await Q("SELECT id, brand_id FROM users WHERE email = 'test-brand-manager@example.com' LIMIT 1");
+    const [brand] = await Q('SELECT id, owner_id FROM brands WHERE id = 10');
+    const [other] = brand ? await Q("SELECT id FROM users WHERE role = 'Brand General' AND id <> :o LIMIT 1", { o: brand.owner_id }) : [];
+    const [sup] = await Q("SELECT supplier_company_id s FROM supplier_contracts WHERE entity_type='brand' AND entity_id=10 AND status='active' AND deleted_at IS NULL ORDER BY id LIMIT 1");
+    if (!bm || Number(bm.brand_id) !== 10 || !brand || !other || !sup || Number(brand.owner_id) === Number(bm.id)) return fail('시험 매니저·브랜드 10·계약 업체 없음 — 검사 불가');
+    const SUP = Number(sup.s);
+    const auth = { Authorization: `Bearer ${jwt.sign({ userId: bm.id }, process.env.JWT_SECRET, { expiresIn: '10m' })}` };
+    const tag = `ZZ-HC-BMPO-${Date.now()}`;
+    const made = { pi: [], sp: [], map: [], po: [] };
+    try {
+      const sp = await M.SupplierProduct.create({ supplier_company_id: SUP, name: tag + ' Item', unit: 'pack', base_quantity: 1, unit_price: 5, min_order_quantity: 1, is_active: true });
+      made.sp.push(sp.id);
+      const mk = async (owner, suffix) => {
+        const pi = await M.ProductIngredient.create({ owner_user_id: owner, name: tag + suffix, unit: 'pack', base_quantity: 1, unit_cost: 5, current_stock: 0, min_stock: 0, is_active: true });
+        made.pi.push(pi.id);
+        const link = await M.IngredientSellerProduct.create({ product_ingredient_id: pi.id, seller_type: 'supplier', seller_entity_id: SUP, seller_product_id: sp.id,
+          unit_price: 5, unit_conversion: 1, min_order_quantity: 1, is_preferred: true, is_active: true });
+        made.map.push(link.id);
+        return { seller_type: 'supplier', seller_entity_id: SUP, items: [{ product_ingredient_id: pi.id, ingredient_seller_product_id: link.id, quantity_ordered: 100, unit_price: 5 }] };
+      };
+      const mine = await mk(brand.owner_id, ' Own');
+      const foreign = await mk(other.id, ' Foreign');
+      const url = '?entity_type=brand&entity_id=10';
+      const one = await request('POST', `/purchase-orders${url}`, mine, auth);
+      if (one.body?.data?.id) made.po.push(one.body.data.id);
+      if (one.status !== 201) return fail(`단건 ${one.status} ${JSON.stringify(one.body).slice(0, 200)}`);
+      const no = await request('POST', `/purchase-orders${url}`, foreign, auth);
+      if (no.body?.data?.id) made.po.push(no.body.data.id);
+      if (no.status !== 400 || !/not accessible/.test(no.body?.message || '')) return fail(`남의 것 ${no.status} ${JSON.stringify(no.body).slice(0, 200)}`);
+      const sent = await request('POST', `/purchase-orders/${one.body.data.id}/submit${url}`, {}, auth);
+      if (sent.status !== 200) return fail(`보내기 ${sent.status} ${JSON.stringify(sent.body).slice(0, 200)}`);
+      const bulk = await request('POST', `/purchase-orders/bulk${url}`, { groups: [mine] }, auth);
+      const rows = await Q('SELECT DISTINCT purchase_order_id id FROM purchase_order_items WHERE product_ingredient_id = :i', { i: made.pi[0] });
+      rows.forEach(r => { if (!made.po.includes(r.id)) made.po.push(r.id); });
+      if (bulk.status !== 201 || rows.length !== 2) return fail(`bulk ${bulk.status} 발주 ${rows.length} ${JSON.stringify(bulk.body).slice(0, 200)}`);
+      return true;
+    } catch (e) { return fail(`예외: ${e.message}`); }
+    finally {
+      try {
+        if (made.po.length) await hcCleanupPurchaseOrders(made.po, { waitMs: 300 });
+        if (made.map.length) await X('DELETE FROM ingredient_seller_products WHERE id IN (:i)', { i: made.map });
+        if (made.sp.length) await X('DELETE FROM supplier_products WHERE id IN (:i)', { i: made.sp });
+        if (made.pi.length) await X('DELETE FROM product_ingredients WHERE id IN (:i)', { i: made.pi });
+      } catch (e) { console.log(c.gray(`      (정리 실패: ${e.message})`)); }
+    }
+  });
+
   // ── 재고 «미리 안내» 2단계 (2026-11-03 Fable 설계 .claude/fable-design-20261103-stock-foresight-phase2.md §7-2 ⑦~⑩) ──
   //   ⑦ 가용량 = 받은 주문 배지 = 매장 안내 = 1단계 약속한 양(같은 수) ⑧ 막기 설정(block 400 · warn 통과 · BM 403 · 남의 브랜드 404)
   //   ⑨ 아침 알림 하루 1번·꺼짐·이른 시각 ⑩ 설정 저장이 남의 칸을 안 지움. 시험 데이터 ZZ-HC-STOCK2-* · 설정·로그는 원래 값으로 되돌림.

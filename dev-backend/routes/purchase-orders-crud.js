@@ -1024,6 +1024,15 @@ async function createPurchaseOrderCore({ buyerEntity, userId, payload, transacti
   }
   const contractId = relation.contractId;
 
+  // 본사 재고아이템·프로덕트는 «브랜드 소유자» 명의다 — 발주를 만든 사람 id 하나로만 보면 브랜드 매니저가 전부 막힌다
+  //   (2026-12-30 운영: 매니저 계정 «Stock item 181 not accessible to this buyer»). 만든 사람 ∪ 이 구매 브랜드의 소유자.
+  //   구매 브랜드는 buyerScope 가 이미 권한을 확인했다. 소유자가 다른 물건은 그대로 막힌다.
+  const stockOwnerIds = new Set([Number(userId)]);
+  if (buyerEntity && buyerEntity.type === 'brand') {
+    const buyerBrand = await require('../models/Brand').findByPk(buyerEntity.id, { attributes: ['owner_id'], transaction });
+    if (buyerBrand && buyerBrand.owner_id != null) stockOwnerIds.add(Number(buyerBrand.owner_id));
+  }
+
   // 고른 옵션(공급업체 상품) — 연결 하나와 option_ids 로 스냅샷·조정액을 서버가 낸다(utils/poLineOptions.js).
   //   옵션이 있는 줄은 화면의 unit_price 를 보지 않는다 — 단가 = 연결 단가 + DB 조정액.
   const lineOptionsFor = async (raw, mappingRow) => {
@@ -1057,7 +1066,7 @@ async function createPurchaseOrderCore({ buyerEntity, userId, payload, transacti
       }
       // 소유권 — 프로덕트는 매장(RA) 또는 BG 오너 소유다. 남의 프로덕트로 입고가 흘러가면 안 된다.
       const owned = isBrandSide
-        ? (prod.owner_user_id != null && prod.owner_user_id === userId)
+        ? (prod.owner_user_id != null && stockOwnerIds.has(Number(prod.owner_user_id)))
         : (buyerEntity && buyerEntity.type === 'restaurant' && parseInt(prod.restaurant_id, 10) === buyerEntity.id);
       if (!owned) {
         return { ok: false, status: 400, body: { success: false, message: `Product ${pid} not accessible to this buyer` } };
@@ -1115,8 +1124,8 @@ async function createPurchaseOrderCore({ buyerEntity, userId, payload, transacti
       }
       const ProductIngredient = require('../models/ProductIngredient');
       const pIng = await ProductIngredient.findByPk(piId, { transaction });
-      // 소유권: BG 본인(owner_user_id===생성자) 만. 공용 모델이라 유저 단위.
-      if (!pIng || (pIng.owner_user_id != null && pIng.owner_user_id !== userId)) {
+      // 소유권: 만든 사람 또는 구매 브랜드의 소유자(위 stockOwnerIds). 공용 모델이라 유저 단위.
+      if (!pIng || (pIng.owner_user_id != null && !stockOwnerIds.has(Number(pIng.owner_user_id)))) {
         return { ok: false, status: 400, body: { success: false, message: `Stock item ${piId} not accessible to this buyer` } };
       }
       let convB = 1, priceB = 0, mappingB = raw.ingredient_seller_product_id || null, mappingRowB = null;
