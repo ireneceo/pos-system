@@ -7,6 +7,9 @@
  * RestaurantManager(ownership) join 으로 직접 해석한다. server.js 에서 purchaseOrdersRouter
  * "앞"에 마운트해야 /purchase-orders/:id/approve 등이 requireBuyerRole 을 건너뛴다.
  *
+ * 브랜드 발주(2026-12-30 Fable 설계 .claude/fable-design-20261230-brand-po-approval.md) — 매니저가 보낸 브랜드 발주는
+ * 그 브랜드의 Brand General 이 같은 라우트에서 승인한다(req.approverBrandIds). 예외 규칙은 매장 전용.
+ *
  * Endpoints (authenticateToken + 오너 scope):
  *   GET  /purchase-orders/pending-approval        — 오너 승인 대기 큐
  *   POST /purchase-orders/:id/approve             — 승인 → submitted (판매자 통지)
@@ -18,11 +21,14 @@ const express = require('express');
 const router = express.Router();
 const { Op } = require('sequelize');
 const database = require('../config/database');
-const { PurchaseOrder, PurchaseOrderItem, PurchaseOrderSchedule, Restaurant } = require('../models');
+const { PurchaseOrder, PurchaseOrderItem, PurchaseOrderSchedule, Restaurant, Brand } = require('../models');
 const { authenticateToken, checkRestaurantAccess } = require('../middleware/auth');
 const { sanitizeString } = require('../middleware/validation');
 const { appendTrackingEvent, actorFields, emitPoEvent } = require('../services/poRealtimeService');
-const { resolveOwnerRestaurantIds, canRevokeApproval, isApprovalRequiredForRestaurant, restaurantHasOwner } = require('../utils/poOwnerApproval');
+const {
+  resolveOwnerRestaurantIds, canRevokeApproval, isApprovalRequiredForRestaurant, restaurantHasOwner,
+  approverLabel, resolveApproverScope, approverEntityWhere, brandHasManager
+} = require('../utils/poOwnerApproval');
 const { resolveSellers, getSeller, getSellerName, isExternalSeller } = require('../utils/sellerNames');
 const { completeDirectPurchase } = require('../services/poDirectPurchase');
 // 승인하면서 바로 결제 (2026-12-19 Fable 설계 po-approve-and-pay) — 결제·되돌리기는 기존 단일 함수 그대로
@@ -38,8 +44,9 @@ const {
 } = require('../services/poNotifications');
 
 /**
- * 오너 scope 미들웨어 — 이 유저가 ownership 으로 소유한 restaurant_id 집합을 req.ownerRestaurantIds 에.
- * 소유 매장이 없으면 403. (System Admin 은 전체 허용)
+ * 승인자 scope 미들웨어 — ownership 으로 소유한 restaurant_id 집합을 req.ownerRestaurantIds 에,
+ * Brand General 이 승인하는 brand_id 집합을 req.approverBrandIds 에.
+ * 둘 다 없으면 403. (System Admin 은 전체 허용)
  */
 async function requireOwnerScope(req, res, next) {
   try {
@@ -48,14 +55,16 @@ async function requireOwnerScope(req, res, next) {
     if (user.role === 'System Admin') {
       req.ownerIsAdmin = true;
       req.ownerRestaurantIds = null; // null = 전체
+      req.approverBrandIds = null;
       return next();
     }
-    const ids = await resolveOwnerRestaurantIds(user);
-    if (!ids.length) {
+    const { restaurantIds: ids, brandIds } = await resolveApproverScope(user);
+    if (!ids.length && !brandIds.length) {
       return res.status(403).json({ success: false, message: 'Owner role with a connected restaurant required' });
     }
     req.ownerIsAdmin = false;
     req.ownerRestaurantIds = ids;
+    req.approverBrandIds = brandIds;
     next();
   } catch (e) {
     console.error('[po-approval] requireOwnerScope error:', e.message);
@@ -63,11 +72,29 @@ async function requireOwnerScope(req, res, next) {
   }
 }
 
-/** PO 가 이 오너의 소유 레스토랑 발주인지 검증. */
+/** 이 발주(또는 정기 발주 틀)가 이 승인자의 매장·브랜드 것인지 검증. */
 function ownsPO(po, req) {
-  if (po.entity_type !== 'restaurant') return false;
+  if (!po || !['restaurant', 'brand'].includes(po.entity_type)) return false;
   if (req.ownerIsAdmin) return true;
-  return Array.isArray(req.ownerRestaurantIds) && req.ownerRestaurantIds.includes(parseInt(po.entity_id, 10));
+  const ids = po.entity_type === 'brand' ? req.approverBrandIds : req.ownerRestaurantIds;
+  return Array.isArray(ids) && ids.includes(parseInt(po.entity_id, 10));
+}
+
+/** 승인자가 볼 수 있는 구매자 조건 — 발주 목록·정기 발주 틀 목록 공용. */
+function approverWhere(req) {
+  return req.ownerIsAdmin
+    ? { entity_type: { [Op.in]: ['restaurant', 'brand'] } }
+    : approverEntityWhere(req.ownerRestaurantIds, req.approverBrandIds);
+}
+
+/** 구매자 이름 — (row) => 매장 이름 또는 브랜드 이름. */
+async function buyerNamer(rows) {
+  const idsOf = (type) => [...new Set(rows.filter(r => r.entity_type === type).map(r => Number(r.entity_id)))];
+  const load = async (Model, ids) => (ids.length
+    ? new Map((await Model.findAll({ where: { id: { [Op.in]: ids } }, attributes: ['id', 'name'] })).map(x => [Number(x.id), x.name]))
+    : new Map());
+  const maps = { restaurant: await load(Restaurant, idsOf('restaurant')), brand: await load(Brand, idsOf('brand')) };
+  return (row) => (maps[row.entity_type] && maps[row.entity_type].get(Number(row.entity_id))) || null;
 }
 
 // per-route 가드만 적용 — 블랭킷 router.use 금지(레스토랑 Admin 의 발주 생성/조회까지 403 으로
@@ -232,12 +259,77 @@ router.put('/purchase-orders/approval-master', authenticateToken, requireOwnerSc
 });
 
 // ============================================
-// GET /purchase-orders/pending-approval — 오너 승인 대기 큐
+// 브랜드 발주 승인 스위치 — brands.operation_settings.requirePoApproval (2026-12-30 Fable 설계 §2-3)
+//   그 브랜드 승인자(Brand General)·System Admin 만. 매니저는 requireOwnerScope 에서 403.
+//   GET /purchase-orders/approval-master/brands · PUT /purchase-orders/approval-master/brand {brand_id, on}
+// ============================================
+router.get('/purchase-orders/approval-master/brands', authenticateToken, requireOwnerScope, async (req, res) => {
+  try {
+    let ids = req.approverBrandIds;
+    if (req.ownerIsAdmin) {
+      const bid = parseRid(req.query.brand_id);
+      if (!bid) return res.status(400).json({ success: false, message: 'brand_id is required' });
+      ids = [bid];
+    }
+    const brands = ids.length
+      ? await Brand.findAll({ where: { id: { [Op.in]: ids } }, attributes: ['id', 'name', 'operation_settings'], order: [['id', 'ASC']] })
+      : [];
+    const data = [];
+    for (const b of brands) {
+      data.push({
+        brand_id: b.id, name: b.name,
+        on: !(b.operation_settings && b.operation_settings.requirePoApproval === false),
+        has_manager: await brandHasManager(b.id)
+      });
+    }
+    res.json({ success: true, data });
+  } catch (e) {
+    console.error('[po-approval] GET approval-master/brands error:', e.message);
+    res.status(500).json({ success: false, message: 'Failed to load approval setting' });
+  }
+});
+
+router.put('/purchase-orders/approval-master/brand', authenticateToken, requireOwnerScope, async (req, res) => {
+  try {
+    const bid = parseRid(req.body?.brand_id);
+    if (!bid) return res.status(400).json({ success: false, message: 'brand_id is required' });
+    if (!req.ownerIsAdmin && !req.approverBrandIds.includes(bid)) {
+      return res.status(403).json({ success: false, message: 'Only the Brand General of this brand can change this' });
+    }
+    if (typeof req.body?.on !== 'boolean') return res.status(400).json({ success: false, message: 'on must be true or false' });
+    let found = true;
+    let before;
+    await database.sequelize.transaction(async (transaction) => {
+      const [[row]] = await database.sequelize.query('SELECT operation_settings FROM brands WHERE id = :bid FOR UPDATE', { replacements: { bid }, transaction });
+      if (!row) { found = false; return; }
+      let os = {};
+      if (row.operation_settings) {
+        try { os = (typeof row.operation_settings === 'string' ? JSON.parse(row.operation_settings) : row.operation_settings) || {}; }
+        catch { throw new Error('operation_settings parse error — refusing to overwrite'); }
+      }
+      before = os.requirePoApproval;
+      os.requirePoApproval = req.body.on;
+      await database.sequelize.query('UPDATE brands SET operation_settings = :v WHERE id = :bid', { replacements: { v: JSON.stringify(os), bid }, transaction });
+    });
+    if (!found) return res.status(404).json({ success: false, message: 'Brand not found' });
+    await logActivity(req, {
+      action_type: 'update', entity_type: 'brand_settings', entity_id: bid,
+      entity_name: 'requirePoApproval', changes: { requirePoApproval: { from: before === undefined ? null : before, to: req.body.on } },
+      description: `Brand General approval for purchase orders turned ${req.body.on ? 'on' : 'off'}`
+    });
+    res.json({ success: true, data: { brand_id: bid, on: req.body.on } });
+  } catch (e) {
+    console.error('[po-approval] PUT approval-master/brand error:', e.message);
+    res.status(500).json({ success: false, message: 'Failed to update approval setting' });
+  }
+});
+
+// ============================================
+// GET /purchase-orders/pending-approval — 승인 대기 큐(오너 = 소유 매장 · 브랜드 제너럴 = 그 브랜드)
 // ============================================
 router.get('/purchase-orders/pending-approval', authenticateToken, requireOwnerScope, async (req, res) => {
   try {
-    const where = { entity_type: 'restaurant', status: 'pending_approval' };
-    if (!req.ownerIsAdmin) where.entity_id = { [Op.in]: req.ownerRestaurantIds };
+    const where = { ...approverWhere(req), status: 'pending_approval' };
 
     const rows = await PurchaseOrder.findAll({
       where,
@@ -245,19 +337,14 @@ router.get('/purchase-orders/pending-approval', authenticateToken, requireOwnerS
       order: [['created_at', 'DESC']]
     });
 
-    // 레스토랑 이름 매핑
-    const rids = [...new Set(rows.map(p => p.entity_id))];
-    const restaurants = rids.length
-      ? await Restaurant.findAll({ where: { id: { [Op.in]: rids } }, attributes: ['id', 'name'] })
-      : [];
-    const nameMap = {};
-    restaurants.forEach(r => { nameMap[r.id] = r.name; });
+    // 구매자 이름(매장·브랜드)
+    const buyerName = await buyerNamer(rows);
 
     // Seller 이름 (supplier/brand/foodcourt/system_admin) — 목록·상세·제안과 동일 해석기
     const sellerMap = await resolveSellers(rows);
 
     // 신고자·결제자 이름 (2026-11-30 po-approval-paid-flag §2-4) — 승인 화면이 «누가 이미 결제했다고 했는지» 를 보인다
-    const uids = [...new Set(rows.flatMap(p => [p.direct_claim_by_user_id, p.paid_by_user_id]).filter(Boolean))];
+    const uids = [...new Set(rows.flatMap(p => [p.direct_claim_by_user_id, p.paid_by_user_id, p.created_by_user_id]).filter(Boolean))];
     const userNames = {};
     if (uids.length) {
       const { User } = require('../models');
@@ -283,7 +370,9 @@ router.get('/purchase-orders/pending-approval', authenticateToken, requireOwnerS
 
     const data = rows.map(p => {
       const o = p.toJSON();
-      o.restaurant_name = nameMap[p.entity_id] || null;
+      o.buyer_name = buyerName(p);
+      o.restaurant_name = p.entity_type === 'restaurant' ? o.buyer_name : null;
+      o.created_by_name = p.created_by_user_id ? (userNames[p.created_by_user_id] || null) : null;
       o.settlement_mode = modeByPair.get(p._settlementKey) ?? null;
       o.direct_claim_by_name = p.direct_claim_by_user_id ? (userNames[p.direct_claim_by_user_id] || null) : null;
       o.paid_by_name = p.paid_by_user_id ? (userNames[p.paid_by_user_id] || null) : null;
@@ -378,10 +467,11 @@ router.post('/purchase-orders/:id/approve', authenticateToken, requireOwnerScope
           e.code = 'PAY_VIA_SOA'; e.statusCode = 400; throw e;
         }
       }
+      const L = approverLabel(locked.entity_type);
       const tracking = appendTrackingEvent(locked, 'submitted',
-        isClaim ? 'Approved by Owner (already bought and paid)'
-          : isPrepaidClaim ? `Approved by Owner (paid in advance · ${locked.direct_claim_method})`
-          : payment ? `Approved by Owner (paid · ${payment.method})` : 'Approved by Owner',
+        isClaim ? `Approved by ${L} (already bought and paid)`
+          : isPrepaidClaim ? `Approved by ${L} (paid in advance · ${locked.direct_claim_method})`
+          : payment ? `Approved by ${L} (paid · ${payment.method})` : `Approved by ${L}`,
         null, { owner_signed: true, ...actorFields(req.user) });
       await locked.update({
         status: 'submitted',
@@ -520,7 +610,7 @@ router.post('/purchase-orders/:id/reject', authenticateToken, requireOwnerScope,
       }
       sellerSawBefore = !!require('../utils/sellerVisibility').sellerHoldOf(locked);
       const now = new Date();
-      const tracking = appendTrackingEvent(locked, 'draft', `Rejected by Owner: ${reason}`.slice(0, 240), null, actorFields(req.user));
+      const tracking = appendTrackingEvent(locked, 'draft', `Rejected by ${approverLabel(locked.entity_type)}: ${reason}`.slice(0, 240), null, actorFields(req.user));
       await locked.update({
         status: 'draft',
         rejected_by_user_id: req.user.id,
@@ -537,7 +627,7 @@ router.post('/purchase-orders/:id/reject', authenticateToken, requireOwnerScope,
       // 정기 발주에서 나온 발주를 반려 → 틀 일시정지(매주 같은 반려가 반복되지 않게 · recurring-po §4-4)
       if (locked.schedule_id) {
         await PurchaseOrderSchedule.update(
-          { status: 'paused', paused_reason: `Owner rejected PO ${locked.po_number}: ${reason}`.slice(0, 255) },
+          { status: 'paused', paused_reason: `${approverLabel(locked.entity_type)} rejected PO ${locked.po_number}: ${reason}`.slice(0, 255) },
           { where: { id: locked.schedule_id, status: { [Op.in]: ['active', 'pending_approval'] } }, transaction: t });
       }
       return locked;
@@ -606,7 +696,7 @@ router.post('/purchase-orders/:id/revoke-approval', authenticateToken, requireOw
       }
 
       const tracking = appendTrackingEvent(locked, 'pending_approval',
-        `Approval revoked by Owner${reason ? ': ' + reason.slice(0, 200) : ''}`, null,
+        `Approval revoked by ${approverLabel(locked.entity_type)}${reason ? ': ' + reason.slice(0, 200) : ''}`, null,
         {
           ...actorFields(req.user),
           approval_revoked: true,
@@ -648,23 +738,16 @@ router.post('/purchase-orders/:id/revoke-approval', authenticateToken, requireOw
 //   POST /purchase-orders/schedules/:id/owner-pause    일시정지 · /owner-end 종료
 //   (구매자 쪽 pause/end 와 경로를 나눈 이유: 이 라우터가 앞에 마운트돼 같은 경로면 매장 관리자가 오너 가드 403 에 막힌다)
 // ============================================
-function ownsSchedule(s, req) {
-  if (!s || s.entity_type !== 'restaurant') return false;
-  if (req.ownerIsAdmin) return true;
-  return Array.isArray(req.ownerRestaurantIds) && req.ownerRestaurantIds.includes(parseInt(s.entity_id, 10));
-}
+const ownsSchedule = ownsPO;   // 틀도 entity_type·entity_id 로 같은 판정
 
 async function ownerSchedulesWhere(req, extra = {}) {
-  const where = { entity_type: 'restaurant', ...extra };
-  if (!req.ownerIsAdmin) where.entity_id = { [Op.in]: req.ownerRestaurantIds };
-  return where;
+  return { ...approverWhere(req), ...extra };
 }
 
+/** restaurant_name = 구매자 이름(브랜드 틀이면 브랜드 이름 — 화면이 같은 칸에 보인다). */
 async function withRestaurantNames(list) {
-  const rids = [...new Set(list.map(s => s.entity_id))];
-  const rs = rids.length ? await Restaurant.findAll({ where: { id: { [Op.in]: rids } }, attributes: ['id', 'name'] }) : [];
-  const m = new Map(rs.map(r => [r.id, r.name]));
-  return list.map(s => ({ ...s, restaurant_name: m.get(s.entity_id) || null }));
+  const nameOf = await buyerNamer(list);
+  return list.map(s => ({ ...s, restaurant_name: nameOf(s) }));
 }
 
 router.get('/purchase-orders/schedules/pending-approval', authenticateToken, requireOwnerScope, async (req, res) => {
@@ -738,7 +821,7 @@ router.post('/purchase-orders/schedules/:id/reject', authenticateToken, requireO
     if (s.status !== 'pending_approval') return res.status(400).json({ success: false, message: 'Only standing orders awaiting approval can be rejected' });
     await s.update({
       status: 'paused',
-      paused_reason: `Rejected by Owner: ${reason}`.slice(0, 255),
+      paused_reason: `Rejected by ${approverLabel(s.entity_type)}: ${reason}`.slice(0, 255),
       rejected_by_user_id: req.user.id, rejected_at: new Date(), rejected_reason: reason.slice(0, 1000)
     });
     const { fireScheduleApprovalResultNotification } = require('../services/poScheduleNotifications');
@@ -755,7 +838,7 @@ router.post('/purchase-orders/schedules/:id/owner-pause', authenticateToken, req
   try {
     const s = await loadOwnerSchedule(req, res); if (!s) return;
     if (s.status !== 'active' && s.status !== 'pending_approval') return res.status(400).json({ success: false, message: 'Only active standing orders can be paused' });
-    await s.update({ status: 'paused', paused_reason: 'Paused by Owner' });
+    await s.update({ status: 'paused', paused_reason: `Paused by ${approverLabel(s.entity_type)}` });
     const [out] = await require('./purchase-orders-recurring').decorateSchedules([s]);
     res.json({ success: true, data: out });
   } catch (err) {
@@ -768,7 +851,7 @@ router.post('/purchase-orders/schedules/:id/owner-end', authenticateToken, requi
   try {
     const s = await loadOwnerSchedule(req, res); if (!s) return;
     if (s.status === 'ended') return res.status(400).json({ success: false, message: 'Already ended' });
-    await s.update({ status: 'ended', paused_reason: 'Ended by Owner' });
+    await s.update({ status: 'ended', paused_reason: `Ended by ${approverLabel(s.entity_type)}` });
     const [out] = await require('./purchase-orders-recurring').decorateSchedules([s]);
     res.json({ success: true, data: out });
   } catch (err) {

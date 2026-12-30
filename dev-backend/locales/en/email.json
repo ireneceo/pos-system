@@ -126,7 +126,9 @@
       "subjectRevoked": "Approval withdrawn: {{poNumber}}",
       "headingRevoked": "Approval Revoked",
       "bodyRevoked": "The owner revoked the approval of this purchase order. It is awaiting approval again.",
-      "bodyRevokedExternal": "The owner revoked the approval of this purchase order. It is awaiting approval again. If you already sent it to the supplier by WhatsApp, PDF or email, please let them know."
+      "bodyRevokedExternal": "The owner revoked the approval of this purchase order. It is awaiting approval again. If you already sent it to the supplier by WhatsApp, PDF or email, please let them know.",
+      "bodyRevokedBrand": "The Brand General revoked the approval of this purchase order. It is awaiting approval again.",
+      "bodyRevokedExternalBrand": "The Brand General revoked the approval of this purchase order. It is awaiting approval again. If you already sent it to the supplier by WhatsApp, PDF or email, please let them know."
     },
     "buyerConfirm": {
       "subject": "Order placed: {{poNumber}} · to {{seller}}",
@@ -233,6 +235,11 @@
       "rejectedSubject": "Standing order rejected: {{schedule}}",
       "rejectedHeading": "Standing Order Rejected",
       "rejectedBody": "The Owner rejected <strong>{{schedule}}</strong>. It is paused and no orders will be placed.",
+      "pendingSubjectBrand": "Standing order awaiting Brand General approval: {{poNumber}}",
+      "pendingHeadingBrand": "Standing Order Waiting for Brand General Approval",
+      "pendingBodyBrand": "This week's order from <strong>{{schedule}}</strong> needs the Brand General's approval before it goes out: {{reason}}",
+      "approvedBodyBrand": "The Brand General approved <strong>{{schedule}}</strong>. Orders will be placed automatically ({{cadence}}).",
+      "rejectedBodyBrand": "The Brand General rejected <strong>{{schedule}}</strong>. It is paused and no orders will be placed.",
       "textFallback": "{{heading}} — {{schedule}} · {{seller}}.",
       "weekly": "every {{day}}",
       "biweekly": "every other {{day}}",

@@ -6,7 +6,7 @@
  * (알림 실패가 PO 상태전이를 막지 않음).
  */
 const {
-  sendNotificationBatch,
+  sendNotificationBatch, entityNameOf,
   getEntityAddressees, getRestaurantAddressees, getUserAddressee
 } = require('../utils/notificationService');
 const { mailFor } = require('../utils/notificationAddressee');
@@ -150,12 +150,23 @@ async function fireShortClaimNotification(po) {
   }
 }
 
-/** 레스토랑 발주가 오너 승인 대기 — 연결된 오너 통지. */
+/**
+ * 승인 요청을 받을 사람 + 자격 — 발주·정기 발주 틀 공용(poScheduleNotifications 도 쓴다).
+ *   매장 = 연결된 오너 전원(집합 = getRestaurantOwnerIds) · 브랜드 = 그 브랜드 제너럴 전원(2026-12-30) · 그 밖 = 없음.
+ */
+async function approverAddressees(entityType, entityId) {
+  if (entityType === 'restaurant') return (await getRestaurantAddressees(entityId)).filter(r => r.addressee.kind === 'owner');
+  if (entityType !== 'brand') return [];
+  const ids = await require('../utils/poOwnerApproval').brandApproverUserIds(entityId);
+  if (!ids.length) return [];
+  const name = await entityNameOf('brand', entityId);
+  return ids.map(id => ({ id, addressee: { kind: 'brand', entity_type: 'brand', entity_id: Number(entityId), entity_name: name } }));
+}
+
+/** 발주가 승인 대기 — 승인자(매장 오너 · 브랜드 제너럴) 통지. */
 async function fireOwnerApprovalPendingNotification(po) {
   try {
-    if (po.entity_type !== 'restaurant') return;
-    // 오너 전원(집합 = getRestaurantOwnerIds) · 자격 «{매장} · 오너»
-    const list = (await getRestaurantAddressees(po.entity_id)).filter(r => r.addressee.kind === 'owner');
+    const list = await approverAddressees(po.entity_type, po.entity_id);
     const ownerIds = list.map(r => r.id);
     if (!ownerIds.length) return;
     const buyerName = await resolveBuyerName(po);
@@ -201,6 +212,7 @@ async function fireOwnerApprovalResultNotification(po, { approved, revoked = fal
     }
     const args = {
       poNumber: po.po_number,
+      approverKind: po.entity_type === 'brand' ? 'brand' : 'owner',
       approved: !!approved,
       revoked: !!revoked,
       isExternal,
@@ -453,6 +465,7 @@ module.exports = {
   resolveBuyerName,
   fireSellerSubmittedNotification,
   fireBuyerConfirmNotification,
+  approverAddressees,
   fireOwnerApprovalPendingNotification,
   fireOwnerApprovalResultNotification,
   fireBuyerReceivedNotification,

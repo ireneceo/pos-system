@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next';
 import { formatGap, gapColor } from '../../utils/reconcileGap';
 import { Modal, ModalButton, FormGroup, FormLabel, FormInput, FormSelect } from '../UI/Modal';
 import { getAuthToken } from '../../utils/auth';
+import { approverKey } from '../../utils/poApproverWord';
 
 // `direct_purchase` — 직접 사왔을 때(초안 한 줄을 보냄·받음·결제로 한 번에 닫는다).
 //   2026-09-18 Irene 「Receive + pay 버튼만 추가되면 되는 거지. 직접 사왔을 때 사용할 거.」
@@ -23,6 +24,8 @@ export type ReceivePayMode = 'receive_and_pay' | 'receive_only' | 'pay' | 'refun
 interface Props {
   open: boolean;
   mode: ReceivePayMode;
+  /** 구매자 종류 — 승인자를 부르는 말(오너 / 브랜드 제너럴)만 고른다 (2026-12-30) */
+  buyerType?: string | null;
   po: {
     id: number; po_number?: string | null; total_amount?: number | string | null; seller_name?: string | null;
     /** 서버가 정한 «실제로 낼 금액» — 규칙은 services/purchaseOrderPayment.js 가 단일 소스다.
@@ -80,7 +83,7 @@ const todayStr = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-export default function ReceivePayModal({ open, mode, po, buyerIsRestaurant = true, onDone, onClose, onGoReconcile, invoiceId, onApprovalRequired, prepaidEndpoint, allowReceived = true, needsOwnerApproval = false, externalSeller = false }: Props) {
+export default function ReceivePayModal({ open, mode, po, buyerIsRestaurant = true, onDone, onClose, onGoReconcile, invoiceId, onApprovalRequired, prepaidEndpoint, allowReceived = true, needsOwnerApproval = false, externalSeller = false, buyerType = null }: Props) {
   const { t } = useTranslation('purchaseOrders');
   const [method, setMethod] = useState(() => defaultMethodFor(mode));
   // 결제일 — 2026-09-14 (Irene): 「날짜도 넣게 해줘」. 기본은 오늘, 미래 날짜는 못 고르게 막는다.
@@ -254,7 +257,7 @@ export default function ReceivePayModal({ open, mode, po, buyerIsRestaurant = tr
       <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 8, padding: '10px 12px', marginBottom: 14, fontSize: 12.5, color: '#334155', lineHeight: 1.7 }}>
         <div style={{ fontWeight: 700, marginBottom: 4, color: '#0A2540' }}>{t('pay.effects.title', 'What this does')}</div>
         {prepaid && needsOwnerApproval && (
-          <div>· {t('pay.effects.prepaidApproval', 'This order needs Owner approval. The payment is recorded when the Owner approves.')}</div>
+          <div>· {t(approverKey('pay.effects.prepaidApproval', buyerType), 'This order needs Owner approval. The payment is recorded when the Owner approves.')}</div>
         )}
         {prepaid && <div>· {externalSeller
           ? t('pay.effects.prepaidSendExternal', 'The order is marked as sent. Send the order sheet to the supplier yourself.')

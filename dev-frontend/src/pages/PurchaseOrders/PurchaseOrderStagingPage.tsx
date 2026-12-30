@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../contexts/AuthContext';
 import RecurringOrderModal from '../../components/PurchaseOrders/RecurringOrderModal';
 import { isOwnerRole, getOwnerPoRestaurantId, withOwnerPoScope } from '../../utils/ownerPoScope';
+import { approverKey } from '../../utils/poApproverWord';
 import { sharePoViaWhatsApp, sharePoViaEmail, isRealSupplierSku, poShareText } from '../../utils/poShare';
 import { shareTextViaApps } from '../../utils/appShare';
 import { useNavigate } from 'react-router-dom';
@@ -101,6 +102,8 @@ interface POSeller { id: number; name: string; phone?: string | null; email?: st
 interface POStaging {
   id: number;
   po_number: string;
+  /** 구매자 종류 — 승인자를 부르는 말(오너 / 브랜드 제너럴)을 고른다 */
+  entity_type?: string;
   seller_type: string;
   seller_entity_id: number | null;
   seller?: POSeller | null;
@@ -196,7 +199,7 @@ const ApprovalPreviewLine: React.FC<{ po: POStaging; itemLabel: (it: POItem) => 
   if (!blocking.length || blocking.length === items.length) return null;   // 전부 막힘 = 평소 승인 — 아래 기존 안내로 충분
   return (
     <div style={{ fontSize: 12, color: '#92400E', margin: '0 0 8px' }}>
-      {t('approvalRules.previewBlocking', 'Needs Owner approval because of:')} {blocking.map(itemLabel).join(', ')}
+      {t(approverKey('approvalRules.previewBlocking', po.entity_type), 'Needs Owner approval because of:')} {blocking.map(itemLabel).join(', ')}
     </div>
   );
 };
@@ -439,7 +442,7 @@ const PurchaseOrderStagingPage: React.FC = () => {
         return;
       }
       fetchDrafts({ silent: true });
-      setAlertDlg({ title: t('staging.claim.title', 'Owner approval needed') as string, message: t('staging.claim.sent', 'Sent to the Owner — marked as already paid.') as string });
+      setAlertDlg({ title: t(approverKey('staging.claim.title', po.entity_type), 'Owner approval needed') as string, message: t(approverKey('staging.claim.sent', po.entity_type), 'Sent to the Owner — marked as already paid.') as string });
     } catch {
       setClaimAsk(null);
       setAlertDlg({ title: t('common:error.title', 'Error') as string, message: t('pay.error.network', 'Network error. Please try again.') as string });
@@ -926,7 +929,7 @@ const PurchaseOrderStagingPage: React.FC = () => {
         <>
           <InfoLine>
             {needsOwnerApproval
-              ? t('staging.externalHintApproval', 'This purchase order needs Owner approval before it can be sent to the supplier. Sharing is enabled once approved.')
+              ? t(approverKey('staging.externalHintApproval', po.entity_type), 'This purchase order needs Owner approval before it can be sent to the supplier. Sharing is enabled once approved.')
               : t('staging.externalHint', 'Send this PO to the supplier via PDF / WhatsApp / email. The system will not auto-send.')}
           </InfoLine>
           <Actions>
@@ -945,7 +948,7 @@ const PurchaseOrderStagingPage: React.FC = () => {
               size="small"
               onClick={() => shareViaWhatsApp(po)}
               disabled={needsOwnerApproval}
-              title={needsOwnerApproval ? (t('staging.sendAfterApproval', 'Available after Owner approval') as string) : undefined}
+              title={needsOwnerApproval ? (t(approverKey('staging.sendAfterApproval', po.entity_type), 'Available after Owner approval') as string) : undefined}
             >
               {t('staging.whatsapp', 'WhatsApp')}
             </ThemedButton>
@@ -954,7 +957,7 @@ const PurchaseOrderStagingPage: React.FC = () => {
               size="small"
               onClick={() => shareViaApps(po)}
               disabled={needsOwnerApproval}
-              title={needsOwnerApproval ? (t('staging.sendAfterApproval', 'Available after Owner approval') as string) : undefined}
+              title={needsOwnerApproval ? (t(approverKey('staging.sendAfterApproval', po.entity_type), 'Available after Owner approval') as string) : undefined}
             >
               {t('share.apps', 'KakaoTalk / other apps')}
             </ThemedButton>
@@ -963,7 +966,7 @@ const PurchaseOrderStagingPage: React.FC = () => {
               size="small"
               onClick={() => shareViaEmail(po)}
               disabled={needsOwnerApproval}
-              title={needsOwnerApproval ? (t('staging.sendAfterApproval', 'Available after Owner approval') as string) : undefined}
+              title={needsOwnerApproval ? (t(approverKey('staging.sendAfterApproval', po.entity_type), 'Available after Owner approval') as string) : undefined}
             >
               {t('staging.email', 'Email')}
             </ThemedButton>
@@ -1180,11 +1183,12 @@ const PurchaseOrderStagingPage: React.FC = () => {
         allowReceived={!isOwner}
         externalSeller={!!payModal && isExternalPo(payModal.po)}
         needsOwnerApproval={!isOwner && !!payModal?.po.approval_preview?.required}
+        buyerType={payModal?.po.entity_type}
         onDone={({ drawerSkipped, prepaid, approvalPending }) => {
           fetchDrafts({ silent: true });
           if (prepaid) {
             const lines = approvalPending
-              ? [t('staging.prepaid.sentForApproval', 'Sent to the Owner — marked as paid in advance.')]
+              ? [t(approverKey('staging.prepaid.sentForApproval', payModal?.po.entity_type), 'Sent to the Owner — marked as paid in advance.')]
               : [
                 t('staging.prepaid.done', 'Sent and recorded as paid in advance.'),
                 ...(payModal && isExternalPo(payModal.po) ? [t('staging.prepaid.nowSend', 'Send the order to the supplier from Order history.')] : []),
@@ -1206,8 +1210,8 @@ const PurchaseOrderStagingPage: React.FC = () => {
       {/* 승인 매장 — «이미 결제함» 으로 오너에게 승인 요청 (돈·재고는 오너 승인 순간에 기록) */}
       <ConfirmModal
         isOpen={!!claimAsk}
-        title={t('staging.claim.title', 'Owner approval needed') as string}
-        message={t('staging.claim.body', {
+        title={t(approverKey('staging.claim.title', claimAsk?.po.entity_type), 'Owner approval needed') as string}
+        message={t(approverKey('staging.claim.body', claimAsk?.po.entity_type), {
           method: claimAsk ? t(`pay.method.${claimAsk.method === 'bank_transfer' ? 'bank' : claimAsk.method}`, claimAsk.method) : '',
           defaultValue: 'Send this to the Owner marked as already paid ({{method}})? Stock and payment are recorded when the Owner approves.'
         }) as string}

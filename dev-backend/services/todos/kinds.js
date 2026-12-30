@@ -189,16 +189,16 @@ const KINDS = [
     },
   },
   {
-    kind: 'po_approvals', group: 'stock', roles: OWNER,
+    kind: 'po_approvals', group: 'stock', roles: [...OWNER, 'Brand General'],   // 브랜드 제너럴 = 매니저가 보낸 브랜드 발주(2026-12-30)
     applies: () => true,
     guard: (ctx) => passGuard([ownerScopeMw], ctx.user, { url: '/api/purchase-orders/pending-approval' }),
     async run(ctx, g, { preview }) {
       const ids = g.ownerRestaurantIds || [];
-      if (!ids.length) return { count: 0, urgent: 0, link: '/pos/owner/po-approvals', items: [] };
-      const where = C.poApprovalWhere(ids);                    // = 승인 화면 · 빨간 점
-      const swhere = { entity_type: 'restaurant', entity_id: { [Op.in]: ids }, status: 'pending_approval' };  // 정기 발주 승인 대기(같은 화면 두 번째 목록)
-      const [one, standing] = await Promise.all([models.PurchaseOrder.count({ where }), models.PurchaseOrderSchedule.count({ where: swhere })]);
-      const link = '/pos/owner/po-approvals';
+      const brandIds = g.approverBrandIds || [];
+      const link = ctx.user.role === 'Brand General' ? '/pos/purchase-orders/approvals' : '/pos/owner/po-approvals';
+      if (!ids.length && !brandIds.length) return { count: 0, urgent: 0, link, items: [] };
+      const where = C.poApprovalWhere(ids, brandIds);          // = 승인 화면 · 빨간 점 (정기 발주 틀도 같은 조건 — 같은 화면 두 번째 목록)
+      const [one, standing] = await Promise.all([models.PurchaseOrder.count({ where }), models.PurchaseOrderSchedule.count({ where })]);
       const items = preview && one ? await poPreview(where, PREVIEW_N, () => link) : [];
       return { count: one + standing, urgent: 0, link, items, extra: { standing } };
     },
@@ -419,12 +419,13 @@ const KINDS = [
 ];
 
 // 오너 범위 가드 — 승인 화면(routes/purchase-orders-approval.js requireOwnerScope)과 같은 함수로 범위를 푼다.
-//   (그 미들웨어는 라우트 파일 안에만 있고 내보내지 않아, 같은 판정 함수 resolveOwnerRestaurantIds 로 같은 모양을 만든다.)
+//   (그 미들웨어는 라우트 파일 안에만 있고 내보내지 않아, 같은 판정 함수 resolveApproverScope 로 같은 모양을 만든다.)
 async function ownerScopeMw(req, res, next) {
-  const { resolveOwnerRestaurantIds } = require('../../utils/poOwnerApproval');
-  const ids = await resolveOwnerRestaurantIds(req.user);
-  if (!ids.length) return res.status(403).json({ success: false });
-  req.ownerRestaurantIds = ids;
+  const { resolveApproverScope } = require('../../utils/poOwnerApproval');
+  const { restaurantIds, brandIds } = await resolveApproverScope(req.user);
+  if (!restaurantIds.length && !brandIds.length) return res.status(403).json({ success: false });
+  req.ownerRestaurantIds = restaurantIds;
+  req.approverBrandIds = brandIds;
   return next();
 }
 

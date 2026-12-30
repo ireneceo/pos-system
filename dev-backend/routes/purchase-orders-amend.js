@@ -31,7 +31,7 @@ const {
   mappingUsableBy, listAmendableProducts, buildAmendedLine, diffLines, buyerAmendBlock
 } = require('../utils/poAmend');
 const { carriedOptionsFor, resolveLineOptions, LineOptionError, lineOptionErrorBody } = require('../utils/poLineOptions');
-const { isApprovalRequiredForPo, applyBuyerAmendGate, isOwnerActorForPo } = require('../utils/poOwnerApproval');
+const { approverLabel, isApprovalRequiredForPo, applyBuyerAmendGate, isOwnerActorForPo } = require('../utils/poOwnerApproval');
 const { computeTotalsWithDelivery } = require('../utils/purchaseOrderTotals');
 const { assertLinesMeetMinOrder, minOrderRulesByMapping, MinOrderError, minOrderErrorBody } = require('../utils/poMinOrder');
 const { assertLinesSellerProductActive, InactiveSellerProductError, inactiveSellerProductErrorBody } = require('../utils/poSellerProductActive');
@@ -211,7 +211,7 @@ router.post('/purchase-orders/:id/amend', async (req, res) => {
     });
     res.json({
       success: true, data: updated,
-      message: result.needsApproval ? 'Order edited — awaiting Owner approval' : 'Order edited'
+      message: result.needsApproval ? `Order edited — awaiting ${approverLabel(updated.entity_type)} approval` : 'Order edited'
     });
   } catch (err) {
     if (err instanceof MinOrderError) return res.status(400).json(minOrderErrorBody(err));

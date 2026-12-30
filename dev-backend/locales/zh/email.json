@@ -126,7 +126,9 @@
       "subjectRevoked": "已撤销批准：{{poNumber}}",
       "headingRevoked": "批准已撤销",
       "bodyRevoked": "业主已撤销此采购单的批准，现重新等待批准。",
-      "bodyRevokedExternal": "业主已撤销此采购单的批准，现重新等待批准。如果您已通过 WhatsApp、PDF 或电子邮件发送给供应商，请通知对方。"
+      "bodyRevokedExternal": "业主已撤销此采购单的批准，现重新等待批准。如果您已通过 WhatsApp、PDF 或电子邮件发送给供应商，请通知对方。",
+      "bodyRevokedBrand": "品牌总管已撤销此采购单的批准，现重新等待批准。",
+      "bodyRevokedExternalBrand": "品牌总管已撤销此采购单的批准，现重新等待批准。如果您已通过 WhatsApp、PDF 或电子邮件发送给供应商，请通知对方。"
     },
     "buyerConfirm": {
       "subject": "已下单：{{poNumber}} · 发往 {{seller}}",
@@ -233,6 +235,11 @@
       "rejectedSubject": "定期采购被拒绝：{{schedule}}",
       "rejectedHeading": "定期采购被拒绝",
       "rejectedBody": "业主拒绝了 <strong>{{schedule}}</strong>。已暂停，不会下单。",
+      "pendingSubjectBrand": "定期采购等待品牌总管审批：{{poNumber}}",
+      "pendingHeadingBrand": "定期采购等待品牌总管审批",
+      "pendingBodyBrand": "<strong>{{schedule}}</strong> 本期订单需品牌总管审批后才会发出：{{reason}}",
+      "approvedBodyBrand": "品牌总管已批准 <strong>{{schedule}}</strong>。订单将自动下达（{{cadence}}）。",
+      "rejectedBodyBrand": "品牌总管拒绝了 <strong>{{schedule}}</strong>。已暂停，不会下单。",
       "textFallback": "{{heading}} — {{schedule}} · {{seller}}。",
       "weekly": "每周{{day}}",
       "biweekly": "每两周{{day}}",

@@ -5387,6 +5387,199 @@ function defineInventoryTests({ demoRestId, demoRaToken, demoBgUserId, demoBgTok
     }
   });
 
+  // ── 브랜드 발주 승인 (2026-12-30 Fable 설계 .claude/fable-design-20261230-brand-po-approval.md §4) ──
+  //   매니저가 보낸 브랜드 발주 = 그 브랜드 Brand General 이 승인. 데모 브랜드 10 · 시험 데이터 ZZ-HC-BPA-* · 스위치는 원래 값으로.
+  async function hcBrandPoFixture(run) {
+    const { sequelize } = require('../config/database');
+    const M = require('../models');
+    const Q = (s, r) => sequelize.query(s, { replacements: r, type: sequelize.QueryTypes.SELECT });
+    const X = (s, r) => sequelize.query(s, { replacements: r });
+    const fail = (m) => { console.log(c.gray(`      (${m})`)); return false; };
+    const [bm] = await Q("SELECT id, brand_id FROM users WHERE email = 'test-brand-manager@example.com' LIMIT 1");
+    const [brand] = await Q('SELECT id, owner_id, operation_settings FROM brands WHERE id = 10');
+    const [other] = brand ? await Q("SELECT u.id FROM users u JOIN brands b ON b.owner_id = u.id WHERE u.role = 'Brand General' AND u.is_active = 1 AND u.id <> :o LIMIT 1", { o: brand.owner_id }) : [];
+    const [owner] = await Q("SELECT id FROM users WHERE email = 'demo-owner@purplehere.com' LIMIT 1");
+    const [sup] = await Q("SELECT supplier_company_id s FROM supplier_contracts WHERE entity_type='brand' AND entity_id=10 AND status='active' AND deleted_at IS NULL ORDER BY id LIMIT 1");
+    if (!bm || Number(bm.brand_id) !== 10 || !brand || !other || !owner || !sup) return fail('시험 계정·브랜드 10·계약 업체 없음 — 검사 불가');
+    const SUP = Number(sup.s);
+    const tok = (id) => ({ Authorization: `Bearer ${jwt.sign({ userId: id }, process.env.JWT_SECRET, { expiresIn: '10m' })}` });
+    const tag = `ZZ-HC-BPA-${Date.now()}`;
+    const made = {};
+    const url = '?entity_type=brand&entity_id=10';
+    // 이 칸 하나만 바꾼다(다른 설정 무접촉). undefined = 지우기
+    const setSwitch = async (v) => {
+      const [r] = await Q('SELECT operation_settings o FROM brands WHERE id = 10');
+      const os = r.o ? JSON.parse(r.o) : {};
+      if (v === undefined) delete os.requirePoApproval; else os.requirePoApproval = v;
+      await X('UPDATE brands SET operation_settings = :v WHERE id = 10', { v: JSON.stringify(os) });
+    };
+    const readSwitch = async () => { const [r] = await Q('SELECT operation_settings o FROM brands WHERE id = 10'); return (r.o ? JSON.parse(r.o) : {}).requirePoApproval; };
+    try {
+      await setSwitch(undefined);
+      const sp = await M.SupplierProduct.create({ supplier_company_id: SUP, name: tag, unit: 'pack', base_quantity: 1, unit_price: 5, min_order_quantity: 1, is_active: true });
+      made.sp = sp.id;
+      const pi = await M.ProductIngredient.create({ owner_user_id: brand.owner_id, name: tag, unit: 'pack', base_quantity: 1, unit_cost: 5, current_stock: 0, min_stock: 0, is_active: true });
+      made.pi = pi.id;
+      const link = await M.IngredientSellerProduct.create({ product_ingredient_id: pi.id, seller_type: 'supplier', seller_entity_id: SUP, seller_product_id: sp.id,
+        unit_price: 5, unit_conversion: 1, min_order_quantity: 1, is_preferred: true, is_active: true });
+      made.map = link.id;
+      const f = {
+        fail, Q, X, M, url, setSwitch, readSwitch, SUP, pi, link, tag, brand,
+        bm: tok(bm.id), bg: tok(brand.owner_id), other: tok(other.id), owner: tok(owner.id), bgId: Number(brand.owner_id), bmId: Number(bm.id),
+        body: { seller_type: 'supplier', seller_entity_id: SUP, items: [{ product_ingredient_id: pi.id, ingredient_seller_product_id: link.id, quantity_ordered: 100, unit_price: 5 }] },
+        draft: async (auth) => { const r = await request('POST', `/purchase-orders${url}`, f.body, auth); if (r.status !== 201) throw new Error(`초안 ${r.status} ${JSON.stringify(r.body).slice(0, 160)}`); return r.body.data.id; },
+        send: (id, auth) => request('POST', `/purchase-orders/${id}/submit${url}`, {}, auth),
+        act: (id, a, auth, b = {}) => request('POST', `/purchase-orders/${id}/${a}`, b, auth),
+        po: (id) => M.PurchaseOrder.findByPk(id),
+        last: (p) => { let ti = p.tracking_info; if (typeof ti === 'string') ti = JSON.parse(ti); return ti.events[ti.events.length - 1]; },
+        amend: async (id, auth) => {
+          const [l] = await Q('SELECT id, quantity_ordered q FROM purchase_order_items WHERE purchase_order_id = :id', { id });
+          return request('POST', `/purchase-orders/${id}/amend${url}`, { items: [{ item_id: l.id, ingredient_seller_product_id: link.id, quantity_ordered: Number(l.q) + 1 }], reason: 'hc' }, auth);
+        },
+      };
+      return await run(f);
+    } catch (e) { return fail(`예외: ${e.message}`); }
+    finally {
+      try {
+        const orig = brand.operation_settings ? JSON.parse(brand.operation_settings).requirePoApproval : undefined;
+        await setSwitch(orig);
+        if (brand.operation_settings == null) await X('UPDATE brands SET operation_settings = NULL WHERE id = 10');
+        if (made.pi) {
+          await X("DELETE FROM purchase_order_schedules WHERE name LIKE 'ZZ-HC-BPA-%'");
+          const pos = await Q('SELECT DISTINCT purchase_order_id id FROM purchase_order_items WHERE product_ingredient_id = :i', { i: made.pi });
+          if (pos.length) await hcCleanupPurchaseOrders(pos.map(r => r.id), { waitMs: 300 });
+        }
+        if (made.map) await X('DELETE FROM ingredient_seller_products WHERE id = :i', { i: made.map });
+        if (made.sp) await X('DELETE FROM supplier_products WHERE id = :i', { i: made.sp });
+        if (made.pi) await X('DELETE FROM product_ingredients WHERE id = :i', { i: made.pi });
+      } catch (e) { console.log(c.gray(`      (정리 실패: ${e.message})`)); }
+    }
+  }
+
+  test('inventory', '브랜드 발주 승인 ① 매니저 보내기(3경로) = 승인 대기 · 제너럴 = 바로 · 스위치 끔 = 바로 · 미리보기 = 게이트', async () => hcBrandPoFixture(async (f) => {
+    const a = await f.draft(f.bm);
+    const seen = async (auth) => ((await request('GET', `/purchase-orders${f.url}&status=draft&limit=100`, null, auth)).body?.data || []).find(r => r.id === a)?.approval_preview;
+    const pvM = await seen(f.bm); const pvG = await seen(f.bg);
+    if (!pvM || pvM.required !== true || !pvG || pvG.required !== false) return f.fail(`미리보기 매니저 ${JSON.stringify(pvM)} 제너럴 ${JSON.stringify(pvG)}`);
+    const s1 = await f.send(a, f.bm); const p1 = await f.po(a);
+    if (s1.status !== 200 || p1.status !== 'pending_approval' || !p1.approval_required || p1.submitted_at || f.last(p1).note !== 'Awaiting Brand General approval') return f.fail(`매니저 submit ${s1.status} ${p1.status} «${f.last(p1).note}»`);
+    const x = await f.draft(f.bm);
+    const s2 = await request('POST', `/purchase-orders/${x}/mark-sent-external${f.url}`, {}, f.bm);
+    if (s2.status !== 200 || (await f.po(x)).status !== 'pending_approval') return f.fail(`매니저 mark-sent ${s2.status} ${(await f.po(x)).status}`);
+    const b = await request('POST', `/purchase-orders/bulk${f.url}`, { groups: [f.body], auto_submit: true }, f.bm);
+    const bid = b.body?.data?.orders?.[0]?.id;
+    if (b.status !== 201 || !bid || (await f.po(bid)).status !== 'pending_approval') return f.fail(`매니저 bulk ${b.status} ${bid && (await f.po(bid)).status}`);
+    const d = await f.draft(f.bm);
+    const dp = await request('POST', `/purchase-orders/${d}/direct-purchase${f.url}`, { method: 'bank_transfer', payment_method: 'bank_transfer' }, f.bm);
+    if (dp.status !== 400 || dp.body?.code !== 'APPROVAL_REQUIRED' || (await f.po(d)).status !== 'draft') return f.fail(`매니저 직접구매 ${dp.status} ${dp.body?.code}`);
+    await f.X('DELETE FROM purchase_order_items WHERE purchase_order_id = :d', { d }); await f.X('DELETE FROM purchase_orders WHERE id = :d', { d });
+    const g = await f.draft(f.bg);
+    const s3 = await f.send(g, f.bg); const p3 = await f.po(g);
+    if (s3.status !== 200 || p3.status !== 'submitted' || f.last(p3).owner_signed !== true) return f.fail(`제너럴 submit ${s3.status} ${p3.status}`);
+    await f.setSwitch(false);
+    const o = await f.draft(f.bm); const s4 = await f.send(o, f.bm);
+    if (s4.status !== 200 || (await f.po(o)).status !== 'submitted') return f.fail(`스위치 끔 ${s4.status} ${(await f.po(o)).status}`);
+    return true;
+  }));
+
+  test('inventory', '브랜드 발주 승인 ② 승인·반려·승인취소·수정 · 권한(매니저 403 · 매장 오너·다른 회사 404) · 대기 목록 = 빨간 점 = 할 일', async () => hcBrandPoFixture(async (f) => {
+    const a = await f.draft(f.bm); await f.send(a, f.bm);
+    for (const [who, auth, st] of [['매니저', f.bm, 403], ['매장 오너', f.owner, 404], ['다른 회사 제너럴', f.other, 404]]) {
+      for (const [act, body] of [['approve', {}], ['reject', { reason: 'x' }], ['revoke-approval', {}]]) {
+        const r = await f.act(a, act, auth, body);
+        if (r.status !== st) return f.fail(`${who} ${act} ${r.status} ≠ ${st}`);
+      }
+    }
+    if ((await f.po(a)).status !== 'pending_approval') return f.fail('권한 없는 요청이 상태를 바꿈');
+    const q = async (auth) => (await request('GET', '/purchase-orders/pending-approval', null, auth)).body?.data || [];
+    const mine = await q(f.bg); const own = await q(f.owner); const oth = await q(f.other);
+    const row = mine.find(r => r.id === a);
+    if (!row || row.buyer_name == null || row.created_by_name == null || mine.some(r => r.entity_type !== 'brand') || own.some(r => r.entity_type !== 'restaurant') || oth.some(r => r.id === a)) return f.fail(`대기 목록 범위 ${JSON.stringify(row && { b: row.buyer_name, c: row.created_by_name })}`);
+    if ((await request('GET', '/purchase-orders/pending-approval', null, f.bm)).status !== 403) return f.fail('매니저 대기 목록이 열림');
+    const badge = (await request('GET', '/badge-counts', null, f.bg)).body?.data?.poApprovals;
+    const kind = ((await request('GET', '/todos', null, f.bg)).body?.data?.kinds || []).find(k => k.kind === 'po_approvals');
+    const [{ n: tpl }] = await f.Q("SELECT COUNT(*) n FROM purchase_order_schedules WHERE entity_type='brand' AND entity_id IN (SELECT id FROM brands WHERE owner_id = :o) AND status='pending_approval'", { o: f.bgId });
+    if (badge !== mine.length || !kind || kind.count !== mine.length + Number(tpl) || kind.link !== '/pos/purchase-orders/approvals') return f.fail(`숫자 목록 ${mine.length} · 점 ${badge} · 할 일 ${kind?.count} ${kind?.link}`);
+    const ap = await f.act(a, 'approve', f.bg); let p = await f.po(a);
+    if (ap.status !== 200 || p.status !== 'submitted' || Number(p.approved_by_user_id) !== f.bgId || f.last(p).note !== 'Approved by Brand General' || f.last(p).owner_signed !== true) return f.fail(`승인 ${ap.status} ${p.status} «${f.last(p).note}»`);
+    const am1 = await f.amend(a, f.bm);
+    if (am1.status !== 400 || am1.body?.code !== 'OWNER_APPROVED') return f.fail(`승인 뒤 매니저 수정 ${am1.status} ${am1.body?.code}`);
+    // 브랜드 재고아이템 줄은 보낸 뒤 수정 자체가 아직 안 된다(UNSUPPORTED_STOCK_TARGET · 승인과 무관한 옛 제한) —
+    //   그래서 제너럴은 «승인자 잠금» 을 지나 그 제한에서 멈추는지, 승인 게이트는 아래에서 함수로 직접 본다.
+    const am2 = await f.amend(a, f.bg);
+    if (am2.status !== 400 || am2.body?.code !== 'UNSUPPORTED_STOCK_TARGET' || (await f.po(a)).status !== 'submitted') return f.fail(`제너럴 수정 ${am2.status} ${am2.body?.code}`);
+    // 옛 저장 길(PUT)로 승인된 발주의 품목을 바꾸지 못한다 (Fable 게이트 F1)
+    const [ing] = await f.Q('SELECT id FROM ingredients WHERE brand_id = 10 ORDER BY id LIMIT 1');
+    if (!ing) return f.fail('브랜드 10 재료가 없어 PUT 검사 못 함');
+    const tot = Number((await f.po(a)).total_amount);
+    const pu = await request('PUT', `/purchase-orders/${a}${f.url}`, { items: [{ ingredient_id: ing.id, quantity_ordered: 999, unit_price: 99 }] }, f.bm);
+    p = await f.po(a);
+    if (pu.status !== 400 || pu.body?.code !== 'ITEMS_LOCKED_AFTER_SEND' || Number(p.total_amount) !== tot || p.status !== 'submitted') return f.fail(`승인 뒤 매니저 PUT ${pu.status} ${pu.body?.code} 합계 ${tot} → ${p.total_amount}`);
+    const rv = await f.act(a, 'revoke-approval', f.bg, { reason: 'hc' });
+    if (rv.status !== 200 || (await f.po(a)).status !== 'pending_approval') return f.fail(`승인취소 ${rv.status}`);
+    const rj = await f.act(a, 'reject', f.bg, { reason: 'too many' }); p = await f.po(a);
+    if (rj.status !== 200 || p.status !== 'draft' || p.rejected_reason !== 'too many') return f.fail(`반려 ${rj.status} ${p.status}`);
+    // 승인을 안 거치고 나간 발주(스위치 끔)를 매니저가 고치면 승인 대기로
+    await f.setSwitch(false);
+    const b = await f.draft(f.bm); await f.send(b, f.bm);
+    await f.setSwitch(undefined);
+    const { sequelize } = require('../config/database'); const G = require('../utils/poOwnerApproval'); const { appendTrackingEvent } = require('../services/poRealtimeService');
+    const U = (id) => f.M.User.findByPk(id);
+    const gate = async (uid) => { const u = await U(uid); return sequelize.transaction(async (t) => G.applyBuyerAmendGate(await f.M.PurchaseOrder.findByPk(b, { transaction: t }), t, appendTrackingEvent, { actor: u, totalBefore: 1, totalAfter: 2 })); };
+    if (await gate(f.bgId) !== false || (await f.po(b)).status !== 'submitted') return f.fail('제너럴이 고쳤는데 다시 승인 대기로 감');
+    if (await gate(f.bmId) !== true) return f.fail('매니저가 고쳤는데 승인 게이트가 안 걸림');
+    p = await f.po(b);
+    if (p.status !== 'pending_approval' || f.last(p).edited_by_buyer !== true || !/^Awaiting Brand General approval — buyer edited/.test(f.last(p).note)) return f.fail(`매니저 수정 뒤 ${p.status} «${f.last(p).note}»`);
+    return true;
+  }));
+
+  test('inventory', '브랜드 발주 승인 ③ 스위치는 제너럴만(회사 정보 저장으로도 못 끔 · 다른 칸 보존) · 정기 발주 틀 · 승인자 판정 = brandIdsForUser · 매니저 없음/푸드코트', async () => hcBrandPoFixture(async (f) => {
+    const put = (auth, body) => request('PUT', '/purchase-orders/approval-master/brand', body, auth);
+    for (const [who, auth] of [['매니저', f.bm], ['다른 회사', f.other], ['매장 오너', f.owner]]) {
+      const r = await put(auth, { brand_id: 10, on: false });
+      if (r.status !== 403) return f.fail(`${who} 스위치 ${r.status}`);
+    }
+    for (const auth of [f.bm, f.bg]) {
+      const r = await request('PUT', '/brands/company-info', { operation_settings: { requirePoApproval: false } }, auth);
+      if (r.status !== 200) return f.fail(`회사 정보 저장이 안 돌아 검사 못 함 ${r.status}`);
+      if (await f.readSwitch() !== undefined) return f.fail('회사 정보 저장으로 승인이 꺼짐');
+    }
+    const keys = async () => { const [r] = await f.Q('SELECT operation_settings o FROM brands WHERE id = 10'); const o = JSON.parse(r.o || '{}'); delete o.requirePoApproval; return JSON.stringify(o); };
+    const k0 = await keys();
+    const off = await put(f.bg, { brand_id: 10, on: false });
+    const list = (await request('GET', '/purchase-orders/approval-master/brands', null, f.bg)).body?.data || [];
+    const me = list.find(b => b.brand_id === 10);
+    if (off.status !== 200 || await f.readSwitch() !== false || !me || me.on !== false || me.has_manager !== true || await keys() !== k0) return f.fail(`제너럴 끔 ${off.status} ${JSON.stringify(me)}`);
+    if ((await put(f.bg, { brand_id: 10, on: 'no' })).status !== 400) return f.fail('잘못된 값이 통과');
+    if ((await put(f.bg, { brand_id: 10, on: true })).status !== 200) return f.fail('다시 켜기 실패');
+    // 정기 발주 틀
+    const src = await f.draft(f.bm);
+    const mk = (auth, n) => request('POST', `/purchase-orders/schedules${f.url}`, { source_po_id: src, frequency: 'weekly', weekday: 1, name: `ZZ-HC-BPA-${n}` }, auth);
+    const t1 = await mk(f.bm, 'm'); const t2 = await mk(f.bg, 'g');
+    if (t1.status !== 201 || t1.body.data.status !== 'pending_approval' || t2.status !== 201 || t2.body.data.status !== 'active' || Number(t2.body.data.approved_by_user_id) !== f.bgId) return f.fail(`틀 매니저 ${t1.status} ${t1.body?.data?.status || t1.body?.message} · 제너럴 ${t2.status} ${t2.body?.data?.status}`);
+    const tid = t1.body.data.id;
+    const pend = (await request('GET', '/purchase-orders/schedules/pending-approval', null, f.bg)).body?.data || [];
+    const tr = pend.find(s => s.id === tid);
+    if (!tr || !tr.restaurant_name) return f.fail('틀 승인 목록에 없음');
+    const no = [(await f.act(`schedules/${tid}`, 'approve', f.bm)).status, (await f.act(`schedules/${tid}`, 'approve', f.owner)).status, (await f.act(`schedules/${tid}`, 'approve', f.other)).status].join();
+    if (no !== '403,404,404') return f.fail(`틀 승인 권한 ${no}`);
+    const ok = await f.act(`schedules/${tid}`, 'approve', f.bg);
+    if (ok.status !== 200 || ok.body.data.status !== 'active') return f.fail(`틀 승인 ${ok.status}`);
+    // 승인자 판정이 화면 범위(brandIdsForUser)와 같은 답
+    const A = require('../utils/poOwnerApproval'); const { brandIdsForUser } = require('../utils/managerBrandScope');
+    const users = await f.Q("SELECT id, role, brand_id FROM users WHERE role IN ('Brand General','Brand Manager')"); const brands = await f.Q('SELECT id FROM brands');
+    for (const u of users) {
+      const ids = u.role === 'Brand General' ? (await brandIdsForUser(u)).map(Number) : [];
+      for (const b of brands) if ((await A.isBrandApprover(u, b.id)) !== ids.includes(Number(b.id))) return f.fail(`판정 다름 user ${u.id} brand ${b.id}`);
+    }
+    const noMgr = []; for (const b of brands) if (!(await A.brandHasManager(b.id)) && (await A.brandApproverUserIds(b.id)).length) noMgr.push(b.id);
+    if (!noMgr.length) return f.fail('매니저 없는 브랜드가 없어 검사 못 함');
+    const v1 = await A.evaluateEntityApproval({ entity_type: 'brand', entity_id: noMgr[0], lines: [] });
+    const v2 = await A.evaluateEntityApproval({ entity_type: 'foodcourt', entity_id: 44, lines: [] });
+    if (v1.required || v1.reason !== 'no_manager' || v2.required || v2.reason !== 'not_applicable') return f.fail(`${v1.reason} · ${v2.reason}`);
+    return true;
+  }));
+
   // ── 재고 «미리 안내» 2단계 (2026-11-03 Fable 설계 .claude/fable-design-20261103-stock-foresight-phase2.md §7-2 ⑦~⑩) ──
   //   ⑦ 가용량 = 받은 주문 배지 = 매장 안내 = 1단계 약속한 양(같은 수) ⑧ 막기 설정(block 400 · warn 통과 · BM 403 · 남의 브랜드 404)
   //   ⑨ 아침 알림 하루 1번·꺼짐·이른 시각 ⑩ 설정 저장이 남의 칸을 안 지움. 시험 데이터 ZZ-HC-STOCK2-* · 설정·로그는 원래 값으로 되돌림.
@@ -13196,6 +13389,11 @@ function defineInventoryTests({ demoRestId, demoRaToken, demoBgUserId, demoBgTok
       if (a12.status !== 400 || a12.body?.code !== 'OWNER_APPROVED' || d12.body?.data?.amend_blocked !== 'OWNER_APPROVED'
           || g12.body?.data?.can_amend !== false || pp12.status !== 'submitted' || Number((await linesOf(p5.id))[0].quantity_ordered) !== 1)
         return fail(`B12 매장 수정 ${a12.status} ${a12.body?.code} · 상세 ${d12.body?.data?.amend_blocked} · 후보 ${g12.body?.data?.can_amend} · 상태 ${pp12.status}`);
+      // 옛 저장 길(PUT)로도 승인된 발주의 품목을 못 바꾼다 (2026-12-30 Fable 게이트 F1)
+      const [ing12] = await sequelize.query('SELECT ingredient_id i FROM purchase_order_items WHERE purchase_order_id = :p LIMIT 1', { replacements: { p: p5.id }, type: sequelize.QueryTypes.SELECT });
+      const put12 = await request('PUT', `/purchase-orders/${p5.id}`, { items: [{ ingredient_id: ing12.i, quantity_ordered: 50, unit_price: 99 }] }, raAuth);
+      const pq12 = await M.PurchaseOrder.findByPk(p5.id);
+      if (put12.status !== 400 || put12.body?.code !== 'ITEMS_LOCKED_AFTER_SEND' || Number(pq12.total_amount) !== Number(pp12.total_amount)) return fail(`B12 매장 PUT ${put12.status} ${put12.body?.code} 합계 ${pp12.total_amount} → ${pq12.total_amount}`);
       // B12' 오너가 직접 보낸 발주(승인 생략)도 매장은 못 고친다 — 옛 이력 문구만 있는 발주 포함
       const p12b = await mkPo(SID, 'submitted', [{ f: A, qty: 1, price: 10 }]);
       await p12b.update({ tracking_info: { events: [{ at: new Date().toISOString(), status: 'submitted', note: 'Submitted by Owner (approval skipped)' }] } });
@@ -21773,7 +21971,7 @@ function defineTodosTests() {
   const ALLOWED = {
     // 2026-12-22 Irene — 새 주문·예약은 실시간 대응이라 할 일이 아니다: 매장 설정 기본값이 숨긴다. 보이면 실패(데모 매장은 기본값).
     restaurant: ['team_tasks', 'reorder_needed', 'po_drafts', 'brand_menu_updates', 'invoices_to_pay', 'leave_requests', 'payroll_issues', 'staff_requests'],
-    brand: ['reorder_needed', 'po_drafts', 'incoming_orders', 'short_claims', 'orders_to_ship', 'stock_short', 'invoices_to_pay'],
+    brand: ['reorder_needed', 'po_drafts', 'po_approvals', 'incoming_orders', 'short_claims', 'orders_to_ship', 'stock_short', 'invoices_to_pay'],
     foodcourt: ['incoming_orders', 'short_claims', 'orders_to_ship', 'invoices_to_pay'],
     owner: ['po_approvals', 'invoices_to_pay'],
     supplier: ['incoming_orders', 'short_claims', 'orders_to_ship', 'supplier_low_stock', 'contract_requests', 'receivables_overdue'],

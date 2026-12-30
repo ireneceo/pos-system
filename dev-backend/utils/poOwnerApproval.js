@@ -4,6 +4,8 @@
  * 레스토랑 발주를 연결된 Owner(restaurant_managers.relationship_type='ownership')가
  * 승인/반려한다. 오너 연결 시 기본 ON, operation_settings.requirePoOwnerApproval === false 면 OFF.
  *
+ * 브랜드 발주(2026-12-30)는 매니저가 보내면 그 브랜드의 Brand General 이 승인한다 — 같은 게이트, 아래 «브랜드 발주 승인».
+ *
  * ⚠ **발주가 판매자에게 나가는 경로는 세 곳**이다 — submit / bulk auto_submit /
  *   mark-sent-external(외부업체 수동전송). 셋 다 이 파일의 `applySubmitGate` 를 타야 한다.
  *   게이트를 라우트에 복붙하면 새 경로가 생길 때 조용히 우회된다(실제로 bulk·external 두 경로가
@@ -32,8 +34,77 @@ async function resolveOwnerRestaurantIds(user, t) {
   return [...ids];
 }
 
+/* ───────────── 브랜드 발주 승인 (2026-12-30 Fable 설계 .claude/fable-design-20261230-brand-po-approval.md) ─────────────
+ * 브랜드 매니저가 보낸 발주는 그 브랜드의 Brand General 이 승인한다. 매장 오너 승인과 **같은 문**을 지난다.
+ * 승인 대상 = 승인자 있음 ∧ 매니저 있음 ∧ brands.operation_settings.requirePoApproval !== false.
+ */
+const APPROVER_LABEL = { restaurant: 'Owner', brand: 'Brand General' };
+const approverLabel = (entityType) => APPROVER_LABEL[entityType] || 'Owner';
+
+/** 브랜드 승인자 = 활성 Brand General 중 (주인 ∪ 배정 ∪ 브랜드 제너럴 모자). */
+async function brandApproverUserIds(brandId, t) {
+  const rows = await sequelize.query(
+    `SELECT u.id FROM users u JOIN brands b ON b.id = :bid
+      WHERE u.is_active = 1 AND u.role = 'Brand General' AND (u.id = b.owner_id OR u.brand_id = b.id)
+     UNION
+     SELECT uc.user_id AS id FROM user_contexts uc JOIN users u ON u.id = uc.user_id
+      WHERE uc.entity_type = 'brand' AND uc.entity_id = :bid AND uc.role = 'Brand General' AND u.is_active = 1`,
+    { replacements: { bid: Number(brandId) || 0 }, type: QueryTypes.SELECT, transaction: t });
+  return rows.map(r => Number(r.id));
+}
+
+/** 이 브랜드를 홈으로 둔 활성 매니저가 있는가(자체 계정 ∪ 매니저 모자). */
+async function brandHasManager(brandId, t) {
+  const rows = await sequelize.query(
+    `SELECT u.id FROM users u WHERE u.is_active = 1 AND u.role = 'Brand Manager' AND u.brand_id = :bid
+     UNION
+     SELECT uc.user_id AS id FROM user_contexts uc JOIN users u ON u.id = uc.user_id
+      WHERE uc.entity_type = 'brand' AND uc.entity_id = :bid AND uc.role = 'Brand Manager' AND u.is_active = 1
+     LIMIT 1`,
+    { replacements: { bid: Number(brandId) || 0 }, type: QueryTypes.SELECT, transaction: t });
+  return rows.length > 0;
+}
+
+/** 이 사람이 이 브랜드의 승인자인가 — managerBrandScope.brandIdsForUser 의 Brand General 갈래와 같은 답(소유 ∪ 배정).
+ *  트랜잭션 안에서는 그 함수(t 를 못 받는다) 대신 반드시 이것을 쓴다. */
+async function isBrandApprover(user, brandId, t) {
+  if (!user || user.role !== 'Brand General') return false;
+  const bid = Number(brandId);
+  if (!Number.isFinite(bid) || bid <= 0) return false;
+  const rows = await sequelize.query('SELECT owner_id FROM brands WHERE id = :bid',
+    { replacements: { bid }, type: QueryTypes.SELECT, transaction: t });
+  if (!rows.length) return false;
+  return Number(rows[0].owner_id) === Number(user.id) || Number(user.brand_id) === bid;
+}
+
+/** 이 사람이 이 구매자 자리(매장·브랜드) 발주의 승인자인가. */
+async function isApproverFor(user, entityType, entityId, t) {
+  if (!user) return false;
+  if (entityType === 'restaurant') return (await resolveOwnerRestaurantIds(user, t)).includes(parseInt(entityId, 10));
+  if (entityType === 'brand') return isBrandApprover(user, entityId, t);
+  return false;
+}
+
+/** 이 사람이 승인하는 자리 전부 — 승인 라우터·할 일·빨간 점이 같이 쓴다. */
+async function resolveApproverScope(user) {
+  const restaurantIds = await resolveOwnerRestaurantIds(user);
+  const brandIds = user && user.role === 'Brand General'
+    ? (await require('./managerBrandScope').brandIdsForUser(user)).map(Number)
+    : [];
+  return { restaurantIds, brandIds };
+}
+
+/** 승인 범위 → 발주·정기 발주 틀의 구매자 조건. 매장만이면 예전과 같은 모양, 둘 다 없으면 0건. */
+function approverEntityWhere(restaurantIds, brandIds = []) {
+  const { Op } = require('sequelize');
+  const store = { entity_type: 'restaurant', entity_id: { [Op.in]: restaurantIds || [] } };
+  if (!brandIds || !brandIds.length) return store;
+  const brand = { entity_type: 'brand', entity_id: { [Op.in]: brandIds } };
+  return restaurantIds && restaurantIds.length ? { [Op.or]: [store, brand] } : brand;
+}
+
 /**
- * 이 요청자가 이 발주 매장의 오너(또는 System Admin)인가 — 매장 수정 차단(poAmend.buyerAmendBlock actorIsOwner)과
+ * 이 요청자가 이 발주의 승인자(매장 오너 · 브랜드 제너럴 · System Admin)인가 — 구매자 수정 차단(poAmend.buyerAmendBlock actorIsOwner)과
  * 수정 승인 게이트(applyBuyerAmendGate)가 같은 판정을 쓴다. 오너 «소유 매장으로 행동»(req.buyerIsOwnerView)도 오너.
  */
 async function isOwnerActorForPo(po, req, t) {
@@ -41,9 +112,7 @@ async function isOwnerActorForPo(po, req, t) {
   if (!user || !po) return false;
   if (user.role === 'System Admin') return true;
   if (req.buyerIsOwnerView) return true;
-  if (po.entity_type !== 'restaurant') return false;
-  const owned = await resolveOwnerRestaurantIds(user, t);
-  return owned.includes(parseInt(po.entity_id, 10));
+  return isApproverFor(user, po.entity_type, po.entity_id, t);
 }
 
 /** 이 레스토랑에 연결된 오너(ownership)가 있는가. */
@@ -161,18 +230,40 @@ async function evaluateApproval({ restaurant, seller_type, seller_entity_id, lin
   return out(true, 'required', blocking);
 }
 
+/**
+ * 구매자 종류 공용 판정 — 저장된 발주(evaluatePoApproval)와 정기 발주 틀이 같이 부른다.
+ * 매장 = 위 evaluateApproval 그대로 · 브랜드 = 예외 규칙 없음(승인 대상이면 모든 줄) · 그 밖 = 승인 없음.
+ */
+async function evaluateEntityApproval({ entity_type, entity_id, seller_type, seller_entity_id, lines }, t) {
+  if (entity_type === 'restaurant') {
+    const Restaurant = require('../models/Restaurant');
+    const restaurant = await Restaurant.findByPk(entity_id, { attributes: ['id', 'operation_settings'], transaction: t });
+    return evaluateApproval({ restaurant, seller_type, seller_entity_id, lines }, t);
+  }
+  const no = (reason) => ({ required: false, reason, blocking_line_ids: [], blocking_lines: [] });
+  if (entity_type !== 'brand') return no('not_applicable');
+  if (!(await brandApproverUserIds(entity_id, t)).length) return no('no_approver');
+  if (!(await brandHasManager(entity_id, t))) return no('no_manager');
+  const Brand = require('../models/Brand');
+  const brand = await Brand.findByPk(entity_id, { attributes: ['id', 'operation_settings'], transaction: t });
+  if (brand && brand.operation_settings && brand.operation_settings.requirePoApproval === false) return no('master_off');
+  const blocking = (lines || []).map(l => ({ id: l.id ?? null, description: l.description || null }));
+  return { required: true, reason: 'required', blocking_line_ids: blocking.map(b => b.id).filter(x => x != null), blocking_lines: blocking };
+}
+
 /** 저장된 발주의 판정 — 줄을 **직접** 읽는다(호출부 중 po.items 를 안 싣는 곳이 있다 · §G-7-4 ①). */
 async function evaluatePoApproval(po, t) {
-  if (!po || po.entity_type !== 'restaurant') return { required: false, reason: 'not_restaurant', blocking_line_ids: [], blocking_lines: [] };
-  const Restaurant = require('../models/Restaurant');
+  if (!po) return { required: false, reason: 'not_applicable', blocking_line_ids: [], blocking_lines: [] };
   const PurchaseOrderItem = require('../models/PurchaseOrderItem');
-  const restaurant = await Restaurant.findByPk(po.entity_id, { attributes: ['id', 'operation_settings'], transaction: t });
   const lines = await PurchaseOrderItem.findAll({
     where: { purchase_order_id: po.id },
     attributes: ['id', 'description', ...TARGET_KEYS_FOR_RULE, 'ingredient_seller_product_id'],
     raw: true, transaction: t
   });
-  return evaluateApproval({ restaurant, seller_type: po.seller_type, seller_entity_id: po.seller_entity_id, lines }, t);
+  return evaluateEntityApproval({
+    entity_type: po.entity_type, entity_id: po.entity_id,
+    seller_type: po.seller_type, seller_entity_id: po.seller_entity_id, lines
+  }, t);
 }
 
 /**
@@ -193,7 +284,7 @@ async function evaluatePoApproval(po, t) {
 const { expectedDeliveryPatch } = require('./orderSchedule');
 
 async function applySubmitGate(po, t, appendTrackingEventRaw, actor, opts = {}) {
-  const Restaurant = require('../models/Restaurant');
+  const L = approverLabel(po.entity_type);
   // 보낸 사람 이름을 이 발주의 모든 기록에 붙인다(2026-12-15 · services/poRealtimeService.actorFields).
   //   정기 발주처럼 사람이 없으면(actor 없음) 아무것도 안 붙는다. 호출처가 넘긴 값이 있으면 그쪽이 이긴다.
   const { actorFields } = require('../services/poRealtimeService');
@@ -202,23 +293,20 @@ async function applySubmitGate(po, t, appendTrackingEventRaw, actor, opts = {}) 
   let needsApproval = false;
   let byOwner = false;
   let exemptKind = null;   // 'seller' | 'lines' — 예외 규칙으로 승인 생략(§G-7)
-  if (po.entity_type === 'restaurant') {
-    const verdict = await evaluatePoApproval(po, t);
-    needsApproval = verdict.required;
-    if (verdict.reason === 'exempt_seller') exemptKind = 'seller';
-    else if (verdict.reason === 'exempt_lines') exemptKind = 'lines';
-    if (needsApproval && actor) {
-      const owned = await resolveOwnerRestaurantIds(actor, t);
-      byOwner = owned.includes(parseInt(po.entity_id, 10));
-      if (byOwner) needsApproval = false;
-    }
+  const verdict = await evaluatePoApproval(po, t);
+  needsApproval = verdict.required;
+  if (verdict.reason === 'exempt_seller') exemptKind = 'seller';
+  else if (verdict.reason === 'exempt_lines') exemptKind = 'lines';
+  if (needsApproval && actor) {
+    byOwner = await isApproverFor(actor, po.entity_type, po.entity_id, t);
+    if (byOwner) needsApproval = false;
   }
 
   const pre = opts && opts.preApproved;
   if (needsApproval && pre && pre.approvedByUserId) {
     const when = pre.approvedAt ? new Date(pre.approvedAt).toISOString().slice(0, 10) : '';
     const tracking = appendTrackingEvent(po, 'submitted',
-      `Pre-approved by Owner via standing order #${pre.scheduleId}${when ? ` (approved ${when})` : ''}`,
+      `Pre-approved by ${L} via standing order #${pre.scheduleId}${when ? ` (approved ${when})` : ''}`,
       null, { owner_signed: true });
     await po.update({
       status: 'submitted',
@@ -234,7 +322,7 @@ async function applySubmitGate(po, t, appendTrackingEventRaw, actor, opts = {}) 
   }
 
   if (needsApproval) {
-    const tracking = appendTrackingEvent(po, 'pending_approval', 'Awaiting Owner approval');
+    const tracking = appendTrackingEvent(po, 'pending_approval', `Awaiting ${L} approval`);
     await po.update({
       status: 'pending_approval',
       approval_required: true,
@@ -242,7 +330,7 @@ async function applySubmitGate(po, t, appendTrackingEventRaw, actor, opts = {}) 
     }, { transaction: t });
   } else {
     const tracking = byOwner
-      ? appendTrackingEvent(po, 'submitted', 'Submitted by Owner (approval skipped)', null, { owner_signed: true })
+      ? appendTrackingEvent(po, 'submitted', `Submitted by ${L} (approval skipped)`, null, { owner_signed: true })
       : exemptKind
         ? appendTrackingEvent(po, 'submitted',
           `Submitted (Owner approval skipped — ${exemptKind === 'seller' ? 'exempt supplier' : 'all items exempt'})`,
@@ -260,8 +348,8 @@ async function applySubmitGate(po, t, appendTrackingEventRaw, actor, opts = {}) 
 
 /** 이 발주의 구매 매장이 오너 승인을 요구하는가 (판매자 화면 안내·인상 수정 게이트가 같은 판정을 본다). */
 async function isApprovalRequiredForPo(po, t) {
-  if (!po || po.entity_type !== 'restaurant') return false;
-  return (await evaluatePoApproval(po, t)).required;   // 예외 규칙 반영(§G-7-4 ①)
+  if (!po) return false;
+  return (await evaluatePoApproval(po, t)).required;  // 예외 규칙 반영(§G-7-4 ①)
 }
 
 /**
@@ -274,7 +362,7 @@ async function applyAmendRaiseGate(po, t, appendTrackingEvent, { totalBefore, to
   if (!(await isApprovalRequiredForPo(po, t))) return false;
   const tracking = appendTrackingEvent(
     po, 'pending_approval',
-    `Awaiting Owner approval — seller raised the total ${(+totalBefore || 0).toFixed(2)} → ${(+totalAfter || 0).toFixed(2)}`,
+    `Awaiting ${approverLabel(po.entity_type)} approval — seller raised the total ${(+totalBefore || 0).toFixed(2)} → ${(+totalAfter || 0).toFixed(2)}`,
     null,
     {
       raised_by_seller: true,
@@ -300,13 +388,10 @@ async function applyAmendRaiseGate(po, t, appendTrackingEvent, { totalBefore, to
  */
 async function applyBuyerAmendGate(po, t, appendTrackingEvent, { actor, totalBefore, totalAfter } = {}) {
   if (!(await isApprovalRequiredForPo(po, t))) return false;
-  if (actor) {
-    const owned = await resolveOwnerRestaurantIds(actor, t);
-    if (owned.includes(parseInt(po.entity_id, 10))) return false;
-  }
+  if (actor && await isApproverFor(actor, po.entity_type, po.entity_id, t)) return false;
   const tracking = appendTrackingEvent(
     po, 'pending_approval',
-    `Awaiting Owner approval — buyer edited the order ${(+totalBefore || 0).toFixed(2)} → ${(+totalAfter || 0).toFixed(2)}`,
+    `Awaiting ${approverLabel(po.entity_type)} approval — buyer edited the order ${(+totalBefore || 0).toFixed(2)} → ${(+totalAfter || 0).toFixed(2)}`,
     null,
     {
       edited_by_buyer: true,
@@ -379,7 +464,15 @@ module.exports = {
   keepPoMasterUnlessOwner,
   isPoMasterLocked,
   applyPoMasterKeep,
+  approverLabel,
+  brandApproverUserIds,
+  brandHasManager,
+  isBrandApprover,
+  isApproverFor,
+  resolveApproverScope,
+  approverEntityWhere,
   evaluateApproval,
+  evaluateEntityApproval,
   evaluatePoApproval,
   canRevokeApproval,
   applyBuyerAmendGate,

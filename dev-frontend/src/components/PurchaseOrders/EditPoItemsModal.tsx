@@ -15,6 +15,7 @@ import { Modal, ModalButton, FormGroup, FormLabel, FormInput, FormTextArea } fro
 import SearchableSelect from '../Common/SearchableSelect';
 import { getAuthToken } from '../../utils/auth';
 import { withOwnerPoScope } from '../../utils/ownerPoScope';
+import { approverKey } from '../../utils/poApproverWord';
 import { getCurrencySymbol } from '../../utils/currency';
 import { poItemName } from '../../utils/poShare';
 
@@ -42,6 +43,7 @@ interface Props {
   open: boolean;
   po: {
     id: number;
+    entity_type?: string;
     currency?: string;
     subtotal?: number | string;
     total_amount?: number | string;
@@ -66,6 +68,9 @@ const EditPoItemsModal: React.FC<Props> = ({ open, po, role, zIndex, onClose, on
   const [error, setError] = useState<string | null>(null);
   const [approvalNote, setApprovalNote] = useState(false);
   const [isExternal, setIsExternal] = useState(false);
+
+  // 승인자 잠금 문구만 구매자 종류에 따라 «오너 / 브랜드 제너럴»
+  const errKey = (code: string) => (code === 'OWNER_APPROVED' ? approverKey(`detail.editItems.error.${code}`, po?.entity_type) : `detail.editItems.error.${code}`);
 
   const money = (n: number | string | null | undefined) => {
     const v = Number(n);
@@ -105,7 +110,7 @@ const EditPoItemsModal: React.FC<Props> = ({ open, po, role, zIndex, onClose, on
         setApprovalNote(data.data?.approval_required_on_edit === true);
         setIsExternal(data.data?.is_external === true);
         if (data.data?.can_amend === false && data.data?.blocked) {
-          setError(t(`detail.editItems.error.${data.data.blocked}`, data.data.blocked) as string);
+          setError(t(errKey(data.data.blocked), data.data.blocked) as string);
         }
       } catch (e) {
         console.error('amendable-products failed:', e);
@@ -156,7 +161,7 @@ const EditPoItemsModal: React.FC<Props> = ({ open, po, role, zIndex, onClose, on
             detail: v ? ` — ${v.description || ''}: ${v.min ?? ''} ${v.unit || ''}`.trimEnd() : ''
           }) as string);
         } else if (code && ERROR_CODES.includes(code)) {
-          setError(t(`detail.editItems.error.${code}`, data?.message || code) as string);
+          setError(t(errKey(code), data?.message || code) as string);
         } else {
           setError(data?.message || (t('detail.editItems.saveFailed', 'Failed to save changes') as string));
         }
@@ -298,7 +303,7 @@ const EditPoItemsModal: React.FC<Props> = ({ open, po, role, zIndex, onClose, on
               background: '#FFFBEB', borderLeft: '4px solid #F59E0B', borderRadius: '0 8px 8px 0',
               color: '#92400E', fontSize: 13, padding: '10px 14px', margin: '0 0 16px', lineHeight: 1.6
             }}>
-              {t('detail.editItems.approvalNote', 'Saving sends this change to the Owner for approval. The supplier will not see it until it is approved.')}
+              {t(approverKey('detail.editItems.approvalNote', po?.entity_type), 'Saving sends this change to the Owner for approval. The supplier will not see it until it is approved.')}
             </div>
           )}
           {isExternal && (

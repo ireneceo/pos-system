@@ -1426,6 +1426,20 @@ health-check `pos`(또는 기존 오너 승인 계약이 있는 카테고리) �
 
 ---
 
+## §G-9. 브랜드 발주 승인 (2026-12-30 · Fable 설계 `.claude/fable-design-20261230-brand-po-approval.md`)
+
+> Irene «레스토랑 오너처럼 브랜드제너럴에서도 매니저가 발주하면 브랜드제너럴 총괄이 승인하게 … 역할 페이지를 아예 나눌 필요는 없을 것 같은데»
+
+- **판정(한 곳)**: `utils/poOwnerApproval.evaluateEntityApproval` — 브랜드 발주는 승인자 있음 ∧ 매니저 있음 ∧ `brands.operation_settings.requirePoApproval !== false`(기본 켬) 이면 승인 대기. 푸드코트는 해당 없음. 새 칸·새 표 없음.
+- **승인자** = 그 브랜드의 활성 Brand General 전원(주인 ∪ 배정 ∪ 브랜드 제너럴 모자). 승인자가 직접 보내면 승인 생략(`isApproverFor`).
+- **걸리는 길** = 매장과 같다: submit · mark-sent-external · bulk 제출 · direct-purchase(400 APPROVAL_REQUIRED → «이미 결제함» 신고) · 정기 발주 틀 · 보낸 뒤 수정. 이력 문구만 «Brand General».
+- **스위치**: `GET /purchase-orders/approval-master/brands` · `PUT /purchase-orders/approval-master/brand {brand_id,on}` — 그 브랜드 제너럴·SA 만. `PUT /brands/company-info` 는 이 칸을 버린다(매니저도 부르는 길이라).
+- **화면**: `/pos/purchase-orders/approvals` = 오너 승인 화면(`OwnerPoApprovalsPage`)과 같은 부품. 발주 내역·정기 발주 위 탭 띠(`OwnerPoTabs`)로 들어간다. 정기 발주 틀 승인은 오너와 같이 정기 발주 화면에서. 사이드바는 안 건드림(인쇄 보호 파일).
+- **알림·할 일**: `po_approval_pending` 받는 사람 = 승인자 전원(`poNotifications.approverAddressees`) · 할 일 `po_approvals` · badge `poApprovals`.
+- **없는 것**: 예외 규칙(공급업체·품목) · 금액 한도 · 매니저별 면제.
+- **알려진 제한(승인과 무관 · 전부터)**: 브랜드 재고아이템 줄은 보낸 뒤 수정이 안 된다(`UNSUPPORTED_STOCK_TARGET`) — 고치려면 취소하고 다시 발주. 이 제한이 풀리면 health-check «브랜드 발주 승인 ②» 의 «매니저 수정 → 승인 대기» 를 함수 호출이 아니라 API 케이스로 바꾼다.
+- **보낸 발주의 품목은 `POST /:id/amend` 로만** (매장·브랜드 공통 · Fable 게이트 F1): `PUT /purchase-orders/:id` 는 초안이 아니면 품목을 400 `ITEMS_LOCKED_AFTER_SEND` 로 거절한다 — 승인된 발주를 승인 없이 바꾸던 길.
+
 ## 장바구니 수량 병합 (2026-08-28 배포 v3.80)
 
 **같은 품목을 다시 담으면 줄이 늘지 않고 수량이 합쳐진다.**

@@ -834,7 +834,7 @@ function approvalResultAction({ approved, revoked, isExternal }, lang) {
 /**
  * PO Approval Result — sent to the PO creator when the Owner approves or rejects (2026-06-21).
  */
-function poApprovalResultEmail({ poNumber, approved, revoked, reason, total, currency, link, items, isExternal }, lang = 'en') {
+function poApprovalResultEmail({ poNumber, approved, revoked, reason, total, currency, link, items, isExternal, approverKind }, lang = 'en') {
   const { getEmailText } = require('./i18n');
   const t = (k, p) => getEmailText(lang, 'po.approvalResult.' + k, p);
   const ts = (k, p) => getEmailText(lang, 'po.sellerReceived.' + k, p);
@@ -850,7 +850,8 @@ function poApprovalResultEmail({ poNumber, approved, revoked, reason, total, cur
   const reasonRow = (!approved && reason)
     ? infoRow(t('reason'), (reason || '').toString().slice(0, 300))
     : '';
-  const bodyKey = revoked ? (isExternal ? 'bodyRevokedExternal' : 'bodyRevoked')
+  // 승인자가 브랜드 제너럴이면 «오너» 대신 그 이름을 쓰는 짝 문장(…Brand · 2026-12-30)
+  const bodyKey = revoked ? (isExternal ? 'bodyRevokedExternal' : 'bodyRevoked') + (approverKind === 'brand' ? 'Brand' : '')
     : approved ? (isExternal ? 'bodyApprovedExternal' : 'bodyApproved') : 'bodyRejected';
   const body = `
     <p style="color:#374151;font-size:16px;margin:0 0 16px;">
@@ -888,10 +889,12 @@ function poScheduleCadenceText({ frequency, weekday, day_of_month }, lang = 'en'
  *       · approval(오너에게 틀 승인 요청) · approved · rejected
  */
 function poScheduleEmail(kind, {
-  scheduleName, sellerName, buyerName, poNumber, total, currency, items, reason, cadence, tolerance, link
+  scheduleName, sellerName, buyerName, poNumber, total, currency, items, reason, cadence, tolerance, link, approverKind
 } = {}, lang = 'en') {
   const { getEmailText } = require('./i18n');
-  const t = (k, p) => getEmailText(lang, 'po.schedule.' + k, p);
+  // 승인자를 부르는 문장 5개만 브랜드 짝(…Brand)이 있다 (2026-12-30)
+  const OWNER_KEYS = ['pendingSubject', 'pendingHeading', 'pendingBody', 'approvedBody', 'rejectedBody'];
+  const t = (k, p) => getEmailText(lang, 'po.schedule.' + k + (approverKind === 'brand' && OWNER_KEYS.includes(k) ? 'Brand' : ''), p);
   const ts = (k, p) => getEmailText(lang, 'po.sellerReceived.' + k, p);
   const esc = (v, n) => String(v == null ? '' : v).slice(0, n).replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
   const p = {

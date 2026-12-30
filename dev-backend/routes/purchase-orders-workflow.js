@@ -39,7 +39,7 @@ const { authenticateToken } = require('../middleware/auth');
 const { requireBuyerRole } = require('../middleware/buyerScope');
 const { sanitizeString } = require('../middleware/validation');
 const { appendTrackingEvent, actorFields, emitPoEvent } = require('../services/poRealtimeService');
-const { isApprovalRequiredForRestaurant, applySubmitGate } = require('../utils/poOwnerApproval');
+const { approverLabel, isApprovalRequiredForRestaurant, applySubmitGate } = require('../utils/poOwnerApproval');
 const { MinOrderError, minOrderErrorBody } = require('../utils/poMinOrder');
 const { assertLinesSellerProductActive, InactiveSellerProductError, inactiveSellerProductErrorBody } = require('../utils/poSellerProductActive');
 const { assertLinesWithinBrandStock, BrandStockShortError, brandStockShortErrorBody } = require('../utils/sellerStockPool');
@@ -793,7 +793,7 @@ router.post('/purchase-orders/:id/receive-and-pay', async (req, res) => {
       if (!checkPOOwnership(po, req)) { const e = new Error('NOT_FOUND'); e.code = 'NOT_FOUND'; throw e; }
       if (!RECEIVABLE_STATUSES.includes(po.status)) {
         const e = new Error(po.status === 'pending_approval'
-          ? 'Purchase order is awaiting Owner approval'
+          ? `Purchase order is awaiting ${approverLabel(po.entity_type)} approval`
           : `Cannot receive a ${po.status} purchase order`);
         e.code = 'BAD_STATUS'; throw e;
       }
@@ -883,7 +883,9 @@ router.post('/purchase-orders/:id/direct-purchase', async (req, res) => {
       ), req.user);
       if (needsApproval) {
         if (!sendForApproval) {
-          const e = new Error('이 매장은 발주에 오너 승인이 필요합니다. Mark as Sent → 승인 후 이력에서 Receive & pay 하세요.');
+          const e = new Error(po.entity_type === 'brand'
+            ? 'This order needs Brand General approval. Mark as Sent → after approval use Receive & pay.'
+            : '이 매장은 발주에 오너 승인이 필요합니다. Mark as Sent → 승인 후 이력에서 Receive & pay 하세요.');
           e.code = 'APPROVAL_REQUIRED'; throw e;
         }
         // 신고만 적는다 — 받음·결제(재고·금고·payment_status)는 오너 승인 순간에(approve 라우트가 같은 함수로) 기록한다.
@@ -959,7 +961,7 @@ router.post('/purchase-orders/:id/mark-received', async (req, res) => {
       return res.status(400).json({
         success: false,
         message: po.status === 'pending_approval'
-          ? 'Purchase order is awaiting Owner approval'
+          ? `Purchase order is awaiting ${approverLabel(po.entity_type)} approval`
           : `Cannot receive a ${po.status} purchase order`
       });
     }
@@ -1111,7 +1113,7 @@ router.post('/purchase-orders/:id/receive', async (req, res) => {
       return res.status(400).json({
         success: false,
         message: po.status === 'pending_approval'
-          ? 'Purchase order is awaiting Owner approval'
+          ? `Purchase order is awaiting ${approverLabel(po.entity_type)} approval`
           : `Cannot receive a ${po.status} purchase order`
       });
     }

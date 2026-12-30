@@ -4,7 +4,7 @@
  *
  * 받는 사람
  *  - 발주됨/실패/정지(po_schedule_placed · po_schedule_failed): 틀 작성자 + 그 구매자 자리 관리자(작성자가 빠졌을 수 있다)
- *  - 틀 승인 요청(po_approval_pending): 그 매장 오너 전원
+ *  - 틀 승인 요청(po_approval_pending): 그 매장 오너 전원 · 브랜드 틀이면 그 브랜드 제너럴 전원
  *  - 틀 승인 결과(po_approval_result): 틀 작성자
  */
 const {
@@ -69,6 +69,7 @@ async function fireSchedulePlacedNotification(schedule, po, kind, extra = {}) {
       return poScheduleEmail(kind, {
         scheduleName: displayName(schedule, sellerName), sellerName, poNumber: po.po_number,
         total: po.total_amount, currency: po.currency || 'MYR', items,
+        approverKind: schedule.entity_type === 'brand' ? 'brand' : 'owner',
         reason: extra.reason, cadence: cadenceOf(schedule, lang),
         link: goLink(a, 'po_detail', { poId: po.id })
       }, lang);
@@ -100,8 +101,7 @@ async function fireScheduleFailedNotification(schedule, { reason, paused = false
 /** 오너에게 틀 승인 요청. preview = { lines(메일 품목 꼴), total, currency } */
 async function fireScheduleApprovalPendingNotification(schedule, preview = {}) {
   try {
-    if (schedule.entity_type !== 'restaurant') return;
-    const list = (await getRestaurantAddressees(schedule.entity_id)).filter(r => r.addressee.kind === 'owner');
+    const list = await require('./poNotifications').approverAddressees(schedule.entity_type, schedule.entity_id);
     if (!list.length) return;
     const { poScheduleEmail } = require('../utils/notificationTemplates');
     const sellerName = await sellerNameOf(schedule);
@@ -132,6 +132,7 @@ async function fireScheduleApprovalResultNotification(schedule, { approved, reas
       const lang = user.preferred_language || 'en';
       return poScheduleEmail(approved ? 'approved' : 'rejected', {
         scheduleName: displayName(schedule, sellerName), sellerName, reason,
+        approverKind: schedule.entity_type === 'brand' ? 'brand' : 'owner',
         cadence: cadenceOf(schedule, lang), link: goLink(ad, 'po_schedules')
       }, lang);
     }));

@@ -412,12 +412,11 @@ router.get('/purchase-orders', async (req, res) => {
     // 보내기 전 발주(draft)마다 오너 승인 판정 — 제출 게이트(applySubmitGate)와 **같은 함수**(§G-7-4 ④).
     //   화면이 «오너 있음 ∧ 마스터 ON» 을 추측하던 것을 대신한다(예외 규칙이 생기면 추측이 틀린다).
     if (req.query.status === 'draft') {
-      const { evaluatePoApproval, resolveOwnerRestaurantIds } = require('../utils/poOwnerApproval');
-      const ownedIds = enriched.some(p => p.entity_type === 'restaurant') ? await resolveOwnerRestaurantIds(req.user) : [];
+      const { evaluatePoApproval, isApproverFor } = require('../utils/poOwnerApproval');
       for (const plain of enriched) {
-        if (plain.status !== 'draft' || plain.entity_type !== 'restaurant') continue;
+        if (plain.status !== 'draft' || !['restaurant', 'brand'].includes(plain.entity_type)) continue;
         const v = await evaluatePoApproval(plain);
-        const byOwner = v.required && ownedIds.includes(parseInt(plain.entity_id, 10));
+        const byOwner = v.required && await isApproverFor(req.user, plain.entity_type, plain.entity_id);
         plain.approval_preview = {
           required: v.required && !byOwner,
           reason: byOwner ? 'owner_submitter' : v.reason,
@@ -1643,6 +1642,12 @@ router.put('/purchase-orders/:id', async (req, res) => {
     if (notes !== undefined) updates.notes = notes ? sanitizeString(String(notes)) : null;
 
     if (Array.isArray(items)) {
+      // 보낸 발주의 품목은 여기서 못 바꾼다 — 이 길은 승인 게이트를 안 거쳐, 승인된 발주 금액을 승인 없이 바꿀 수 있었다
+      //   (2026-12-30 Fable 게이트 F1). 보낸 뒤 수정은 POST /:id/amend 하나(다시 승인 · 승인자 잠금).
+      if (po.status !== 'draft') {
+        await t.rollback();
+        return res.status(400).json({ success: false, code: 'ITEMS_LOCKED_AFTER_SEND', message: 'Items of a sent order can only be changed with Edit order' });
+      }
       if (items.length === 0) {
         await t.rollback();
         return res.status(400).json({ success: false, message: 'At least one item is required' });

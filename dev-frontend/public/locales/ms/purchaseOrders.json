@@ -362,9 +362,12 @@
         "ALREADY_SHIPPED": "Pembekal telah menghantar item, jadi pesanan ini tidak boleh diedit.",
         "OWNER_APPROVED": "Pemilik telah meluluskan atau membuat pesanan ini, jadi kedai tidak boleh mengeditnya. Minta Pemilik mengeditnya, atau membatalkan kelulusan dahulu.",
         "EMPTY_ITEMS": "Sekurang-kurangnya satu item mesti kekal. Untuk membuang semua, batalkan pesanan.",
-        "BELOW_MIN_ORDER": "Di bawah kuantiti pesanan minimum{{detail}}"
+        "BELOW_MIN_ORDER": "Di bawah kuantiti pesanan minimum{{detail}}",
+        "OWNER_APPROVEDBrand": "Ketua Jenama telah meluluskan atau membuat pesanan ini, jadi ia tidak boleh diedit di sini. Minta Ketua Jenama mengeditnya, atau membatalkan kelulusan dahulu."
       },
-      "minQty": "min {{n}}"
+      "minQty": "min {{n}}",
+      "approvalNoteBrand": "Menyimpan akan menghantar perubahan ini kepada Ketua Jenama untuk kelulusan. Pembekal tidak akan melihatnya sehingga diluluskan.",
+      "savedPendingApprovalBrand": "Perubahan sedang menunggu kelulusan Ketua Jenama. Pembekal akan melihatnya selepas diluluskan."
     },
     "closedWithReceived": "Pesanan ini ditutup dengan kuantiti sebenar yang diterima",
     "correctedBySeller": "Penjual membetulkan kuantiti yang dihantar",
@@ -397,7 +400,10 @@
         "cashDrawer": "Tunai (ke dalam laci)",
         "other": "Lain-lain"
       }
-    }
+    },
+    "awaitingApprovalBrand": "Pesanan belian ini menunggu kelulusan Ketua Jenama sebelum dihantar kepada pembekal.",
+    "rejectedByOwnerBrand": "Ditolak oleh Ketua Jenama",
+    "amendedByOwnerBrand": "Ketua Jenama telah mengedit pesanan ini"
   },
   "receive": {
     "modalTitle": "Sahkan kuantiti diterima",
@@ -765,7 +771,10 @@
       "title": "Kelulusan Pemilik diperlukan",
       "body": "Hantar kepada Pemilik dengan tanda sudah dibayar ({{method}})? Stok dan bayaran direkodkan selepas diluluskan.",
       "confirm": "Hantar untuk kelulusan",
-      "sent": "Dihantar kepada Pemilik — ditanda sudah dibayar."
+      "sent": "Dihantar kepada Pemilik — ditanda sudah dibayar.",
+      "titleBrand": "Kelulusan Ketua Jenama diperlukan",
+      "bodyBrand": "Hantar kepada Ketua Jenama dengan tanda sudah dibayar ({{method}})? Stok dan bayaran direkodkan selepas diluluskan.",
+      "sentBrand": "Dihantar kepada Ketua Jenama — ditanda sudah dibayar."
     },
     "freeMinMet": "Penghantaran percuma — minimum {{min}} dicapai",
     "inclDelivery": "termasuk yuran penghantaran RM {{fee}}",
@@ -800,8 +809,11 @@
     "prepaid": {
       "done": "Dihantar dan direkod sebagai bayaran pendahuluan.",
       "nowSend": "Hantar pesanan kepada pembekal dari Sejarah pesanan.",
-      "sentForApproval": "Dihantar kepada Pemilik — ditanda bayar dahulu."
-    }
+      "sentForApproval": "Dihantar kepada Pemilik — ditanda bayar dahulu.",
+      "sentForApprovalBrand": "Dihantar kepada Ketua Jenama — ditanda bayar dahulu."
+    },
+    "externalHintApprovalBrand": "Pesanan belian ini perlu kelulusan Ketua Jenama sebelum boleh dihantar. Selepas diluluskan, hantar melalui WhatsApp, PDF atau e-mel dari butiran pesanan.",
+    "sendAfterApprovalBrand": "Tersedia selepas kelulusan Ketua Jenama"
   },
   "unitCompat": {
     "diff": "{{a}} ↔ {{b}}: unit tidak sepadan — kemasukan manual diperlukan",
@@ -818,7 +830,8 @@
       "items": "Item",
       "total": "Jumlah",
       "createdAt": "Dicipta",
-      "actions": "Tindakan"
+      "actions": "Tindakan",
+      "brand": "Jenama"
     },
     "approve": "Luluskan",
     "reject": "Tolak",
@@ -830,7 +843,8 @@
     "rejectSubmit": "Tolak Pesanan",
     "empty": {
       "title": "Tiada pesanan menunggu kelulusan",
-      "hint": "Pesanan belian daripada restoran anda akan dipaparkan di sini apabila memerlukan kelulusan anda."
+      "hint": "Pesanan belian daripada restoran anda akan dipaparkan di sini apabila memerlukan kelulusan anda.",
+      "hintBrand": "Pesanan belian daripada pengurus jenama anda akan dipaparkan di sini apabila memerlukan kelulusan anda."
     },
     "loading": "Memuatkan kelulusan...",
     "loadFailed": "Gagal memuat kelulusan.",
@@ -879,7 +893,10 @@
       "undone": "Kelulusan dan bayaran dibatalkan."
     },
     "notReceivedYet": "Belum diterima",
-    "approveConfirmPrepaid": "Luluskan {{po}}? Staf sudah bayar dahulu ({{method}}, {{name}}). Kelulusan merekod bayaran dan menghantar pesanan kepada pembekal. Barang diterima kemudian."
+    "approveConfirmPrepaid": "Luluskan {{po}}? Staf sudah bayar dahulu ({{method}}, {{name}}). Kelulusan merekod bayaran dan menghantar pesanan kepada pembekal. Barang diterima kemudian.",
+    "subtitleBrand": "Semak dan luluskan pesanan belian daripada pengurus jenama anda sebelum dihantar kepada pembekal.",
+    "rejectReasonPlaceholderBrand": "Beritahu pengurus sebab pesanan ini ditolak",
+    "changedSinceOpenedBrand": "Pengurus telah mengubah pesanan ini selepas anda membukanya. Senarai telah dimuat semula — sila semak item terkini sebelum meluluskan."
   },
   "newPo.viewMode": "Mod paparan",
   "newPo.viewCard": "Kad",
@@ -917,7 +934,8 @@
       "prepaidSend": "Pesanan dihantar kepada pembekal seperti biasa.",
       "prepaidStock": "Stok tidak berubah sekarang — bertambah apabila barang diterima.",
       "prepaidApproval": "Pesanan ini perlu kelulusan Pemilik. Bayaran direkod apabila Pemilik meluluskan.",
-      "prepaidSendExternal": "Pesanan ditanda sebagai dihantar. Hantar sendiri pesanan kepada pembekal."
+      "prepaidSendExternal": "Pesanan ditanda sebagai dihantar. Hantar sendiri pesanan kepada pembekal.",
+      "prepaidApprovalBrand": "Pesanan ini perlu kelulusan Ketua Jenama. Bayaran direkod apabila Ketua Jenama meluluskan."
     },
     "error": {
       "multipleShifts": "Lebih daripada satu syif dibuka — tutup satu sebelum merekod pembayaran tunai.",
@@ -1205,7 +1223,8 @@
       "pending_approval": "Menunggu kelulusan Pemilik",
       "active": "Aktif",
       "paused": "Dijeda",
-      "ended": "Tamat"
+      "ended": "Tamat",
+      "pending_approvalBrand": "Menunggu kelulusan Ketua Jenama"
     },
     "act": {
       "edit": "Edit",
@@ -1251,7 +1270,9 @@
       "biweekly": "Setiap dua minggu, {{day}}",
       "monthly": "Bulanan pada hari {{day}}"
     },
-    "externalNote": "Pembekal ini menghantar dan mengebil mengikut langganannya sendiri — tiada apa-apa dihantar kepada mereka. Setiap tempoh satu pesanan direkodkan di sini supaya anda boleh menerimanya dan memadankan invois."
+    "externalNote": "Pembekal ini menghantar dan mengebil mengikut langganannya sendiri — tiada apa-apa dihantar kepada mereka. Setiap tempoh satu pesanan direkodkan di sini supaya anda boleh menerimanya dan memadankan invois.",
+    "approvalNoteBrand": "Bermula selepas Ketua Jenama meluluskannya sekali. Selepas itu, setiap pesanan dihantar secara automatik — kecuali jumlah berubah lebih daripada 10%.",
+    "reapproveNoteBrand": "Menukar kuantiti atau jadual memerlukan kelulusan Ketua Jenama semula."
   },
   "orderCutoff": {
     "title": "Had masa pesanan",
@@ -1353,7 +1374,8 @@
     "masterTurnOn": "Hidupkan kelulusan",
     "masterOnConfirm": "Pesanan belian restoran ini akan memerlukan kelulusan anda semula (kecuali peraturan di bawah).",
     "masterOffConfirm": "Setiap pesanan belian restoran ini akan dihantar kepada pembekal tanpa kelulusan anda. Peraturan anda dikekalkan.",
-    "masterSaveFailed": "Tidak dapat menukar tetapan kelulusan Pemilik."
+    "masterSaveFailed": "Tidak dapat menukar tetapan kelulusan Pemilik.",
+    "previewBlockingBrand": "Perlu kelulusan Ketua Jenama kerana:"
   },
   "brandStockShort": {
     "error": "Jenama tidak boleh menerima lebih daripada stoknya sekarang: {{items}}. Kurangkan kuantiti untuk teruskan.",
@@ -1363,7 +1385,9 @@
     "chip": "Sudah dibayar · {{method}}",
     "byLine": "{{name}} · {{date}}",
     "banner": "Staf menanda pesanan ini sudah dibeli dan dibayar ({{method}} · {{name}}). Ia direkodkan apabila Pemilik meluluskan.",
-    "bannerPrepaid": "Staf menanda pesanan ini sebagai bayar dahulu ({{method}}, {{name}}). Bayaran direkod apabila Pemilik meluluskan."
+    "bannerPrepaid": "Staf menanda pesanan ini sebagai bayar dahulu ({{method}}, {{name}}). Bayaran direkod apabila Pemilik meluluskan.",
+    "bannerBrand": "Staf menanda pesanan ini sudah dibeli dan dibayar ({{method}} · {{name}}). Ia direkodkan apabila Ketua Jenama meluluskan.",
+    "bannerPrepaidBrand": "Staf menanda pesanan ini sebagai bayar dahulu ({{method}}, {{name}}). Bayaran direkod apabila Ketua Jenama meluluskan."
   },
   "evidence": {
     "link": "Resit & invois",
@@ -1475,5 +1499,15 @@
     "lowered": "{{amount}} telah ditolak daripada pesanan",
     "refundDue": "{{amount}} akan dipulangkan kepada anda. Invois kekal seperti sedia ada.",
     "declined": "Penjual mengekalkan jumlah asal"
+  },
+  "brandApproval": {
+    "tab": "Tetapan kelulusan",
+    "subtitle": "Pilih sama ada pesanan belian daripada pengurus jenama memerlukan kelulusan anda.",
+    "on": "Pesanan belian yang dihantar oleh pengurus jenama menunggu kelulusan anda.",
+    "off": "Pesanan belian yang dihantar oleh pengurus jenama terus kepada pembekal.",
+    "noManager": "Jenama ini tiada pengurus, jadi tetapan ini tidak berkesan buat masa ini.",
+    "toggle": "Kelulusan pesanan belian — {{name}}",
+    "loadFailed": "Tidak dapat memuatkan tetapan kelulusan.",
+    "saveFailed": "Tidak dapat menukar tetapan kelulusan."
   }
 }

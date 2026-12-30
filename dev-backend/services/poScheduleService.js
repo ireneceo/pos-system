@@ -251,7 +251,7 @@ async function runOneSchedule(scheduleId, { now = new Date(), io = null } = {}) 
     let pendingReason = null;
     if (submitted.needsApproval) {
       pendingReason = !schedule.approved_at
-        ? 'This standing order has not been approved by an Owner yet'
+        ? `This standing order has not been approved by ${schedule.entity_type === 'brand' ? 'a Brand General' : 'an Owner'} yet`
         : `Total ${drift > 0 ? '+' : ''}${drift}% vs approved ${parseFloat(schedule.approved_total).toFixed(2)} (allowed ${tol}%)`;
       po.tracking_info = appendTrackingEvent(po, 'pending_approval', `Standing order #${schedule.id}: ${pendingReason}`);
       await po.save({ transaction: t });

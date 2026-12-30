@@ -160,6 +160,9 @@ router.put('/company-info', authenticateToken, async (req, res) => {
           error: { message: 'operation_settings must be an object', code: 'INVALID_OPERATION_SETTINGS' }
         });
       }
+      // 발주 승인 스위치는 여기서 못 바꾼다 — 이 라우트는 매니저도 부르므로 받으면 매니저가 자기 승인을 끈다(2026-12-30).
+      //   바꾸는 곳은 PUT /api/purchase-orders/approval-master/brand 하나(Brand General·SA).
+      delete incoming.requirePoApproval;
       if (incoming.shop_display_name !== undefined) {
         const v = incoming.shop_display_name;
         if (v !== null && typeof v !== 'string') {

@@ -16,11 +16,11 @@
 const express = require('express');
 const router = express.Router();
 const { Op } = require('sequelize');
-const { PurchaseOrder, PurchaseOrderItem, PurchaseOrderSchedule, PurchaseOrderScheduleRun, Restaurant } = require('../models');
+const { PurchaseOrder, PurchaseOrderItem, PurchaseOrderSchedule, PurchaseOrderScheduleRun } = require('../models');
 const { authenticateToken } = require('../middleware/auth');
 const { requireBuyerRole } = require('../middleware/buyerScope');
 const { sanitizeString } = require('../middleware/validation');
-const { evaluateApproval, resolveOwnerRestaurantIds } = require('../utils/poOwnerApproval');
+const { evaluateEntityApproval, isApproverFor } = require('../utils/poOwnerApproval');
 const { resolveSellers, getSellerName, isExternalSeller } = require('../utils/sellerNames');
 const D = require('../utils/poScheduleDates');
 const svc = require('../services/poScheduleService');
@@ -40,15 +40,12 @@ function cadenceFrom(body, fallback = {}) {
   return out;
 }
 
-/** 틀 승인 상태 — 승인 필요 매장이고 작성자가 그 매장 오너가 아니면 pending_approval.
- *  틀의 판매자+줄로 발주와 같은 판정(utils/poOwnerApproval.evaluateApproval · 예외 규칙 반영 §G-7-4 ③). */
+/** 틀 승인 상태 — 승인이 필요한 매장·브랜드이고 작성자가 승인자(오너·브랜드 제너럴)가 아니면 pending_approval.
+ *  틀의 판매자+줄로 발주와 같은 판정(utils/poOwnerApproval.evaluateEntityApproval · 예외 규칙 반영 §G-7-4 ③). */
 async function approvalStateFor(entityType, entityId, user, { seller_type, seller_entity_id, lines } = {}) {
-  if (entityType !== 'restaurant') return { required: false, byOwner: false };
-  const restaurant = await Restaurant.findByPk(entityId, { attributes: ['id', 'operation_settings'] });
-  const { required } = await evaluateApproval({ restaurant, seller_type, seller_entity_id, lines: svc.parseLines(lines) });
+  const { required } = await evaluateEntityApproval({ entity_type: entityType, entity_id: entityId, seller_type, seller_entity_id, lines: svc.parseLines(lines) });
   if (!required) return { required: false, byOwner: false };
-  const owned = await resolveOwnerRestaurantIds(user);
-  return { required: true, byOwner: owned.includes(Number(entityId)) };
+  return { required: true, byOwner: await isApproverFor(user, entityType, entityId) };
 }
 
 async function decorate(rows) {

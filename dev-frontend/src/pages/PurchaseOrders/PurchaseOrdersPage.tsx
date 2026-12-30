@@ -345,6 +345,8 @@ const PurchaseOrdersPage: React.FC = () => {
   const { user } = useAuth();
   const role = user?.role;
   const isOwner = isOwnerRole(role);
+  // 브랜드 발주 승인자 — 승인 탭·«승인 완료만»·승인취소만 더 보인다. isOwner(수령 숨김 등 오너 전용)와 섞지 않는다(2026-12-30 §3-4)
+  const isBrandApprover = role === 'Brand General';
   const [ownerRestaurants, setOwnerRestaurants] = useState<Array<{ id: number; name: string }>>([]);
   // 0(OWNER_PO_ALL) = 소유 매장 전체 한 표(§2-B), 그 밖은 한 매장
   const [ownerRid, setOwnerRid] = useState<number | null>(() => getOwnerPoListView());
@@ -402,6 +404,7 @@ const PurchaseOrdersPage: React.FC = () => {
       if (dateRange?.start) params.set('from', dateRange.start);
       if (dateRange?.end) params.set('to', dateRange.end);
       params.set('limit', '100');
+      if (isBrandApprover && approvedOnly) params.set('approved', '1');
       if (isOwner) {
         if (ownerRid == null) { setRows([]); return; }
         if (approvedOnly) params.set('approved', '1');
@@ -425,7 +428,7 @@ const PurchaseOrdersPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, paymentFilter, dateRange, isOwner, ownerRid, approvedOnly]);
+  }, [statusFilter, paymentFilter, dateRange, isOwner, isBrandApprover, ownerRid, approvedOnly]);
 
   // 오너 — 소유 매장 목록을 받아 고른 매장이 없거나 목록에 없으면 첫 매장으로
   useEffect(() => {
@@ -729,6 +732,7 @@ const PurchaseOrdersPage: React.FC = () => {
 
       <Content>
         {isOwner && <OwnerPoTabs active="approved" refreshKey={tabsKey} />}
+        {isBrandApprover && <OwnerPoTabs active={approvedOnly ? 'approved' : 'none'} refreshKey={tabsKey} />}
         <StatsGrid>
           <StatCard color="#4B5563">
             <StatValue>{stats.draft}</StatValue>
@@ -829,7 +833,7 @@ const PurchaseOrdersPage: React.FC = () => {
           >
             {t('list.filter.owed', '개인금액 미정산')}{owedCount > 0 ? ` (${owedCount})` : ''}
           </Button>
-          {isOwner && (
+          {(isOwner || isBrandApprover) && (
             <Button
               type="button"
               size="small"
@@ -1118,7 +1122,7 @@ const PurchaseOrdersPage: React.FC = () => {
                         )}
                         {/* 결제·되돌리기 (2026-09-10 Fable B1) — 상세·staging 이 쓰는 모달을 그대로 목록에 붙인다.
                             취소·초안은 낼 돈이 없고, 승인 대기는 아직 판매자에게 나가지도 않았다. */}
-                        {isOwner && row.approval_revocable === true && (
+                        {(isOwner || isBrandApprover) && row.approval_revocable === true && (
                           <ThemedButton size="small" variant="danger-outline" onClick={() => askRevokeApproval(row)}>
                             {t('ownerApprovals.revoke')}
                           </ThemedButton>

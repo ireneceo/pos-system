@@ -27,6 +27,7 @@ import SplitOrderTag, { SplitOrderRef } from '../../components/PurchaseOrders/Sp
 import { renderIframeToPdf } from '../../utils/invoicePdf';
 import { useAuth } from '../../contexts/AuthContext';
 import { isOwnerRole, withOwnerPoScope } from '../../utils/ownerPoScope';
+import { approverKey } from '../../utils/poApproverWord';
 import RecurringOrderModal from '../../components/PurchaseOrders/RecurringOrderModal';
 import AlertDialog from '../../components/Common/AlertDialog';
 import ConfirmDialog from '../../components/Common/ConfirmDialog';
@@ -1016,6 +1017,12 @@ const PurchaseOrderDetailPage: React.FC<PurchaseOrderDetailPageProps> = ({ embed
             {t('detail.actions.returns', 'Request Return')}
           </ThemedButton>
         )}
+        {/* 브랜드 발주 승인취소 — 승인자(브랜드 제너럴)만. 매니저가 눌러도 서버가 403 (2026-12-30) */}
+        {poRole === 'Brand General' && (detail as any).entity_type === 'brand' && detail.approval_revocable === true && (
+          <ThemedButton variant="danger-outline" onClick={() => setRevokeOpen(true)}>
+            {t('ownerApprovals.revoke')}
+          </ThemedButton>
+        )}
         </>)}
         {/* 오너 — 초안 제출 + 보내기(공유) + 취소. 수령·결제·대조는 매장 몫이라 계속 숨긴다(2026-10-04 Fable ①·§5·§6).
             오너가 제출하면 승인 생략(서버 applySubmitGate). «삭제» 가 아니라 취소다: 행은 cancelled 로 남는다. 조건은 서버 cancel 과 같다(초안·발주됨·승인 대기). */}
@@ -1158,11 +1165,11 @@ const PurchaseOrderDetailPage: React.FC<PurchaseOrderDetailPageProps> = ({ embed
                 {(detail as any).direct_claim_method
                   // 직원이 «이미 사 와서 결제함» 으로 신고한 발주 — 승인하면 입고·결제가 기록된다(2026-11-30 po-approval-paid-flag §3-2)
                   // 선금 신고(결제만 · 아직 안 받음)면 문구가 다르다 (2026-12-26 po-prepaid §2-4)
-                  ? t((detail as any).direct_claim_kind === 'prepaid' ? 'claim.bannerPrepaid' : 'claim.banner', {
+                  ? t(approverKey((detail as any).direct_claim_kind === 'prepaid' ? 'claim.bannerPrepaid' : 'claim.banner', (detail as any).entity_type), {
                     method: t(`pay.method.${(detail as any).direct_claim_method === 'bank_transfer' ? 'bank' : (detail as any).direct_claim_method}`, (detail as any).direct_claim_method),
                     name: (detail as any).direct_claim_by_name || '-'
                   })
-                  : t('detail.awaitingApproval', 'This purchase order is awaiting Owner approval before it is sent to the supplier.')}
+                  : t(approverKey('detail.awaitingApproval', (detail as any).entity_type), 'This purchase order is awaiting Owner approval before it is sent to the supplier.')}
               </div>
             )}
             {detail.status === 'draft' && detail.rejected_reason && (
@@ -1170,7 +1177,7 @@ const PurchaseOrderDetailPage: React.FC<PurchaseOrderDetailPageProps> = ({ embed
                 background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: 8,
                 padding: '12px 16px', marginBottom: 16, color: '#991B1B', fontSize: 14
               }}>
-                <strong>{t('detail.rejectedByOwner', 'Rejected by Owner')}:</strong> {detail.rejected_reason}
+                <strong>{t(approverKey('detail.rejectedByOwner', (detail as any).entity_type), 'Rejected by Owner')}:</strong> {detail.rejected_reason}
               </div>
             )}
             {/* 판매처가 대신 넣은 주문 — 내가 만들지 않았는데 목록에 있는 이유를 첫 화면에서 밝힌다. */}
@@ -1256,7 +1263,7 @@ const PurchaseOrderDetailPage: React.FC<PurchaseOrderDetailPageProps> = ({ embed
                       : last.status === 'corrected'
                       ? t('detail.correctedBySeller', 'The seller corrected the delivered quantities')
                       : last.by_owner
-                      ? t('detail.amendedByOwner', 'The Owner edited this order')
+                      ? t(approverKey('detail.amendedByOwner', (detail as any).entity_type), 'The Owner edited this order')
                       : last.by_buyer
                         ? t('detail.amendedByBuyer', 'This order was edited by the store')
                         : t('detail.amendedBySeller', 'The seller amended this order')}
@@ -1605,7 +1612,7 @@ const PurchaseOrderDetailPage: React.FC<PurchaseOrderDetailPageProps> = ({ embed
           if (saved?.status === 'pending_approval') {
             setAlertDlg({
               title: t('detail.editItems.savedTitle', 'Changes saved') as string,
-              message: t('detail.editItems.savedPendingApproval', 'The change is waiting for Owner approval. The supplier will see it after approval.') as string
+              message: t(approverKey('detail.editItems.savedPendingApproval', (detail as any)?.entity_type), 'The change is waiting for Owner approval. The supplier will see it after approval.') as string
             });
           } else if (detail?.is_external) {
             setAlertDlg({

@@ -27,6 +27,13 @@ export function setOwnerPoRestaurantId(id: number): void {
 
 /** 오너면 발주 조회 URL 에 고른 소유 매장을 붙인다. 오너가 아니거나 아직 안 골랐으면 그대로. */
 export function withOwnerPoScope(url: string, role?: string | null): string {
+  // 브랜드 제너럴이 승인 화면에서 «상세» 로 온 경우 — 주소에 실린 브랜드로 연다(브랜드가 여럿이면 기본 브랜드가 아닐 수 있다).
+  //   저장하지 않는다(그 주소에서만). 소유 확인은 서버(buyerScope)가 한다. (2026-12-30)
+  if (role === 'Brand General') {
+    const q = new URLSearchParams(window.location.search);
+    const bid = q.get('entity_type') === 'brand' ? parseInt(q.get('entity_id') || '', 10) : NaN;
+    return Number.isFinite(bid) ? `${url}${url.includes('?') ? '&' : '?'}entity_type=brand&entity_id=${bid}` : url;
+  }
   if (!isOwnerRole(role)) return url;
   const rid = getOwnerPoRestaurantId();
   if (!rid) return url;

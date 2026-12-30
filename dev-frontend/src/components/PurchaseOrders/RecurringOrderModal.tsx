@@ -7,6 +7,7 @@ import {
 } from '../UI';
 import { Button } from '../UI/Button';
 import { getAuthToken } from '../../utils/auth';
+import { approverKey, buyerTypeOfRole } from '../../utils/poApproverWord';
 import { formatCurrency } from '../../utils/currency';
 import { withOwnerPoScope } from '../../utils/ownerPoScope';
 
@@ -285,7 +286,7 @@ const RecurringOrderModal: React.FC<Props> = ({ isOpen, onClose, sourcePoId, sch
               ))}
             </tbody>
           </DataTable>
-          {schedule?.status !== 'ended' && <Note tone="warn" style={{ marginTop: 12 }}>{t('recurring.reapproveNote')}</Note>}
+          {schedule?.status !== 'ended' && <Note tone="warn" style={{ marginTop: 12 }}>{t(approverKey('recurring.reapproveNote', buyerTypeOfRole(role)))}</Note>}
         </>
       ) : (
         <>
@@ -321,7 +322,7 @@ const RecurringOrderModal: React.FC<Props> = ({ isOpen, onClose, sourcePoId, sch
                 <Summary><span>{t('recurring.firstRun')}</span><strong>{t('recurring.atTime', { date: preview.first_run_date })}</strong></Summary>
               )}
               <Note>{t('recurring.priceNote')}</Note>
-              {preview.approval_required && <Note tone="warn">{t('recurring.approvalNote')}</Note>}
+              {preview.approval_required && <Note tone="warn">{t(approverKey('recurring.approvalNote', buyerTypeOfRole(role)))}</Note>}
             </>
           )}
         </>

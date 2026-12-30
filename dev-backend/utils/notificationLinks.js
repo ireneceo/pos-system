@@ -42,7 +42,7 @@ const TARGETS = {
     store: PO_HISTORY, store_staff: PO_HISTORY, owner: PO_HISTORY, brand: PO_HISTORY, brand_manager: PO_HISTORY,
     foodcourt: PO_HISTORY, foodcourt_manager: PO_HISTORY, admin: PO_HISTORY
   },
-  po_approvals: { owner: '/pos/owner/po-approvals' },
+  po_approvals: { owner: '/pos/owner/po-approvals', brand: '/pos/purchase-orders/approvals' },
   po_schedules: {
     store: PO_SCHEDULES, store_staff: PO_SCHEDULES, owner: PO_SCHEDULES, brand: PO_SCHEDULES, brand_manager: PO_SCHEDULES,
     foodcourt: PO_SCHEDULES, foodcourt_manager: PO_SCHEDULES

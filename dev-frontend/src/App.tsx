@@ -1693,6 +1693,12 @@ function App() {
                           <RecurringOrdersPage />
                         </ProtectedRoute>
                       } />
+                      {/* 브랜드 발주 승인 — 매니저가 보낸 발주를 제너럴이 승인. 화면은 오너 승인과 같은 것 하나(2026-12-30 Fable 설계 brand-po-approval §3-1). :id 보다 앞 */}
+                      <Route path="/pos/purchase-orders/approvals" element={
+                        <ProtectedRoute requiredRole={['Brand General']}>
+                          <OwnerPoApprovalsPage />
+                        </ProtectedRoute>
+                      } />
                       <Route path="/pos/purchase-orders/new" element={
                         <ProtectedRoute requiredRole={['Restaurant Admin','Staff','Brand General','Brand Manager','Foodcourt General','Foodcourt Manager','System Admin']}>
                           <NewPurchaseOrderPage />

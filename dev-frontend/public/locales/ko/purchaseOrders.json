@@ -362,9 +362,12 @@
         "ALREADY_SHIPPED": "공급업체가 이미 보낸 품목이 있어 수정할 수 없습니다.",
         "OWNER_APPROVED": "오너가 이미 승인했거나 직접 보낸 발주라 매장에서는 고칠 수 없습니다. 오너에게 수정을 부탁하거나 먼저 승인 취소를 요청해 주세요.",
         "EMPTY_ITEMS": "품목이 하나는 남아야 합니다. 전부 빼려면 발주를 취소하세요.",
-        "BELOW_MIN_ORDER": "최소 주문 수량보다 적습니다{{detail}}"
+        "BELOW_MIN_ORDER": "최소 주문 수량보다 적습니다{{detail}}",
+        "OWNER_APPROVEDBrand": "브랜드 총괄이 이미 승인했거나 직접 보낸 발주라 고칠 수 없습니다. 브랜드 총괄에게 수정을 부탁하거나 먼저 승인 취소를 요청해 주세요."
       },
-      "minQty": "최소 {{n}}"
+      "minQty": "최소 {{n}}",
+      "approvalNoteBrand": "저장하면 이 수정이 브랜드 총괄 승인 대기로 넘어갑니다. 승인 전에는 공급업체에 보이지 않습니다.",
+      "savedPendingApprovalBrand": "수정이 브랜드 총괄 승인을 기다리고 있습니다. 승인되면 공급업체에 보입니다."
     },
     "closedWithReceived": "받은 수량만큼으로 주문을 끝냈습니다",
     "correctedBySeller": "판매처에서 실제 보낸 수량으로 정정했습니다",
@@ -397,7 +400,10 @@
         "cashDrawer": "현금 (돈통에 넣음)",
         "other": "기타"
       }
-    }
+    },
+    "awaitingApprovalBrand": "이 발주는 브랜드 총괄 승인을 기다리고 있습니다. 승인되면 공급업체에 발주됩니다.",
+    "rejectedByOwnerBrand": "브랜드 총괄이 반려함",
+    "amendedByOwnerBrand": "브랜드 총괄이 이 발주를 수정했습니다"
   },
   "receive": {
     "modalTitle": "받은 수량 확인",
@@ -765,7 +771,10 @@
       "title": "오너 승인이 필요합니다",
       "body": "«이미 결제함({{method}})» 으로 표시해 오너에게 승인 요청할까요? 재고와 결제는 오너가 승인하면 기록됩니다.",
       "confirm": "승인 요청",
-      "sent": "오너에게 보냈습니다 — 이미 결제함으로 표시됨."
+      "sent": "오너에게 보냈습니다 — 이미 결제함으로 표시됨.",
+      "titleBrand": "브랜드 총괄 승인이 필요합니다",
+      "bodyBrand": "«이미 결제함({{method}})» 으로 표시해 브랜드 총괄에게 승인 요청할까요? 재고와 결제는 브랜드 총괄이 승인하면 기록됩니다.",
+      "sentBrand": "브랜드 총괄에게 보냈습니다 — 이미 결제함으로 표시됨."
     },
     "freeMinMet": "무료배송 — 최소주문 {{min}} 넘음",
     "inclDelivery": "배송비 RM {{fee}} 포함",
@@ -800,8 +809,11 @@
     "prepaid": {
       "done": "발주를 보내고 선금으로 기록했습니다.",
       "nowSend": "발주서는 발주 이력에서 공급업체에 보내세요.",
-      "sentForApproval": "오너에게 보냈습니다 — 선금으로 표시됨."
-    }
+      "sentForApproval": "오너에게 보냈습니다 — 선금으로 표시됨.",
+      "sentForApprovalBrand": "브랜드 총괄에게 보냈습니다 — 선금으로 표시됨."
+    },
+    "externalHintApprovalBrand": "브랜드 총괄 승인을 받아야 보낼 수 있습니다. 승인되면 발주 상세 화면에서 WhatsApp·PDF·이메일로 보냅니다.",
+    "sendAfterApprovalBrand": "브랜드 총괄 승인 후 발주 가능"
   },
   "unitCompat": {
     "diff": "{{a}} ↔ {{b}}: 수량 단위 차이 — 수동 입력 필요",
@@ -818,7 +830,8 @@
       "items": "품목",
       "total": "합계",
       "createdAt": "생성일",
-      "actions": "작업"
+      "actions": "작업",
+      "brand": "브랜드"
     },
     "approve": "승인",
     "reject": "반려",
@@ -830,7 +843,8 @@
     "rejectSubmit": "반려하기",
     "empty": {
       "title": "승인 대기 중인 발주가 없습니다",
-      "hint": "매장의 발주가 승인이 필요할 때 여기에 표시됩니다."
+      "hint": "매장의 발주가 승인이 필요할 때 여기에 표시됩니다.",
+      "hintBrand": "브랜드 매니저가 보낸 발주가 승인이 필요할 때 여기에 표시됩니다."
     },
     "loading": "승인 목록을 불러오는 중...",
     "loadFailed": "승인 목록을 불러오지 못했습니다.",
@@ -879,7 +893,10 @@
       "undone": "승인과 결제를 되돌렸습니다."
     },
     "notReceivedYet": "아직 안 받음",
-    "approveConfirmPrepaid": "{{po}} 을 승인할까요? 직원이 선금으로 이미 결제했습니다({{method}} · {{name}}). 승인하면 결제가 기록되고 발주가 공급업체로 나갑니다. 물건은 나중에 받습니다."
+    "approveConfirmPrepaid": "{{po}} 을 승인할까요? 직원이 선금으로 이미 결제했습니다({{method}} · {{name}}). 승인하면 결제가 기록되고 발주가 공급업체로 나갑니다. 물건은 나중에 받습니다.",
+    "subtitleBrand": "공급업체로 보내기 전, 브랜드 매니저의 발주를 검토하고 승인합니다.",
+    "rejectReasonPlaceholderBrand": "매니저에게 반려 사유를 알려주세요",
+    "changedSinceOpenedBrand": "이 화면을 연 뒤 매니저가 발주를 고쳤습니다. 목록을 새로 불러왔으니 바뀐 품목을 확인한 뒤 승인해 주세요."
   },
   "newPo.viewMode": "보기 방식",
   "newPo.viewCard": "카드",
@@ -917,7 +934,8 @@
       "prepaidSend": "발주는 평소처럼 공급업체로 나갑니다.",
       "prepaidStock": "재고는 지금 그대로 — 물건을 받을 때 늘어납니다.",
       "prepaidApproval": "오너 승인이 필요한 발주입니다. 결제는 오너가 승인하면 기록됩니다.",
-      "prepaidSendExternal": "발주가 «보냄» 으로 표시됩니다. 발주서는 공급업체에 직접 보내세요."
+      "prepaidSendExternal": "발주가 «보냄» 으로 표시됩니다. 발주서는 공급업체에 직접 보내세요.",
+      "prepaidApprovalBrand": "브랜드 총괄 승인이 필요한 발주입니다. 결제는 브랜드 총괄이 승인하면 기록됩니다."
     },
     "error": {
       "multipleShifts": "열려 있는 시프트가 둘 이상입니다 — 하나를 마감한 뒤 현금 결제를 기록하세요.",
@@ -1205,7 +1223,8 @@
       "pending_approval": "오너 승인 대기",
       "active": "진행 중",
       "paused": "일시정지",
-      "ended": "종료"
+      "ended": "종료",
+      "pending_approvalBrand": "브랜드 총괄 승인 대기"
     },
     "act": {
       "edit": "수정",
@@ -1251,7 +1270,9 @@
       "biweekly": "격주 {{day}}",
       "monthly": "매월 {{day}}일"
     },
-    "externalNote": "이 업체는 구독대로 알아서 배송·인보이스합니다 — 업체에는 아무것도 보내지 않습니다. 주기마다 발주가 기록되어, 받으면 수령 처리하고 인보이스를 맞춰 보면 됩니다."
+    "externalNote": "이 업체는 구독대로 알아서 배송·인보이스합니다 — 업체에는 아무것도 보내지 않습니다. 주기마다 발주가 기록되어, 받으면 수령 처리하고 인보이스를 맞춰 보면 됩니다.",
+    "approvalNoteBrand": "브랜드 총괄이 한 번 승인하면 시작됩니다. 그 뒤로는 자동으로 나가고, 총액이 10% 넘게 달라질 때만 다시 승인 요청이 갑니다.",
+    "reapproveNoteBrand": "수량이나 주기를 바꾸면 브랜드 총괄 승인을 다시 받습니다."
   },
   "orderCutoff": {
     "title": "발주 마감",
@@ -1353,7 +1374,8 @@
     "masterTurnOn": "승인 켜기",
     "masterOnConfirm": "이 매장 발주에 다시 내 승인이 필요합니다(아래 규칙은 예외).",
     "masterOffConfirm": "이 매장의 모든 발주가 내 승인 없이 공급업체로 나갑니다. 규칙은 그대로 남습니다.",
-    "masterSaveFailed": "오너 승인 설정을 바꾸지 못했습니다."
+    "masterSaveFailed": "오너 승인 설정을 바꾸지 못했습니다.",
+    "previewBlockingBrand": "브랜드 총괄 승인이 필요한 품목:"
   },
   "brandStockShort": {
     "error": "브랜드가 지금 재고보다 많이 받을 수 없습니다: {{items}}. 수량을 줄여 주세요.",
@@ -1363,7 +1385,9 @@
     "chip": "이미 결제함 · {{method}}",
     "byLine": "{{name}} · {{date}}",
     "banner": "직원이 이미 사 와서 결제했다고 표시한 발주입니다({{method}} · {{name}}). 오너가 승인하면 기록됩니다.",
-    "bannerPrepaid": "직원이 선금으로 이미 결제했다고 표시한 발주입니다({{method}} · {{name}}). 오너가 승인하면 결제가 기록됩니다."
+    "bannerPrepaid": "직원이 선금으로 이미 결제했다고 표시한 발주입니다({{method}} · {{name}}). 오너가 승인하면 결제가 기록됩니다.",
+    "bannerBrand": "직원이 이미 사 와서 결제했다고 표시한 발주입니다({{method}} · {{name}}). 브랜드 총괄이 승인하면 기록됩니다.",
+    "bannerPrepaidBrand": "직원이 선금으로 이미 결제했다고 표시한 발주입니다({{method}} · {{name}}). 브랜드 총괄이 승인하면 결제가 기록됩니다."
   },
   "evidence": {
     "link": "증빙 자료",
@@ -1475,5 +1499,15 @@
     "lowered": "주문 금액에서 {{amount}} 을 뺐습니다",
     "refundDue": "돌려받을 돈 {{amount}}. 청구서는 그대로입니다.",
     "declined": "판매자가 금액을 그대로 두었습니다"
+  },
+  "brandApproval": {
+    "tab": "승인 설정",
+    "subtitle": "브랜드 매니저의 발주를 승인받게 할지 정합니다.",
+    "on": "매니저가 보낸 발주는 내 승인을 기다립니다.",
+    "off": "매니저가 보낸 발주는 바로 공급업체로 나갑니다.",
+    "noManager": "매니저가 없어 지금은 적용되지 않습니다.",
+    "toggle": "발주 승인 — {{name}}",
+    "loadFailed": "승인 설정을 불러오지 못했습니다.",
+    "saveFailed": "승인 설정을 바꾸지 못했습니다."
   }
 }

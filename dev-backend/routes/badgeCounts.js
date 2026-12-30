@@ -111,6 +111,12 @@ async function computeBadgeCounts(user) {
         status: { [Op.in]: ['open', 'in-progress'] }
       }
     });
+    if (role === 'Brand General') {
+      // 매니저가 보낸 브랜드 발주 승인 대기 (2026-12-30) — 발주 화면 위 탭 띠가 읽는다. 승인 화면·할 일과 같은 범위
+      const appr = await require('../utils/poOwnerApproval').resolveApproverScope(user);
+      counts.poApprovals = appr.brandIds.length || appr.restaurantIds.length
+        ? await PurchaseOrder.count({ where: C.poApprovalWhere(appr.restaurantIds, appr.brandIds) }) : 0;
+    }
   } else if (role === 'Restaurant Owner') {
     const owned = await RestaurantManager.findAll({
       where: { manager_id: userId, relationship_type: 'ownership' },

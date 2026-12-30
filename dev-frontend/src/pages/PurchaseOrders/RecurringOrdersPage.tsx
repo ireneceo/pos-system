@@ -17,6 +17,7 @@ import { formatCurrency } from '../../utils/currency';
 import { useAuth } from '../../contexts/AuthContext';
 import { isOwnerRole, withOwnerPoScope, setOwnerPoRestaurantId } from '../../utils/ownerPoScope';
 import OwnerPoTabs from '../../components/PurchaseOrders/OwnerPoTabs';
+import { approverKey, buyerTypeOfRole } from '../../utils/poApproverWord';
 import RecurringOrderModal, { StandingOrder } from '../../components/PurchaseOrders/RecurringOrderModal';
 
 /**
@@ -50,14 +51,19 @@ const ReasonTextarea = styled.textarea`
   &:focus { outline: none; border-color: #635BFF; }
 `;
 
+/** 제너럴의 다른 브랜드 틀 — 승인·종료만 여기서 하고, 고치기·이력은 그 브랜드 화면 몫 */
+type Row = StandingOrder & { other_brand?: boolean };
+
 const RecurringOrdersPage: React.FC = () => {
   const { t, i18n } = useTranslation('purchaseOrders');
   const navigate = useNavigate();
   const { user } = useAuth() as any;
   const role = user?.role;
   const owner = isOwnerRole(role);
+  // 브랜드 제너럴 = 자기 틀을 관리하면서(구매자) 매니저 틀도 승인한다 — 오너처럼 이 화면에서(2026-12-30)
+  const brandApprover = role === 'Brand General';
 
-  const [rows, setRows] = useState<StandingOrder[]>([]);
+  const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [editTarget, setEditTarget] = useState<StandingOrder | null>(null);
@@ -83,12 +89,21 @@ const RecurringOrdersPage: React.FC = () => {
         setRows(list);
       } else {
         const j = await fetch(withOwnerPoScope('/api/purchase-orders/schedules', role), { headers: auth() }).then(r => r.json()).catch(() => null);
-        setRows(j?.success && Array.isArray(j.data) ? j.data : []);
+        let list: Row[] = j?.success && Array.isArray(j.data) ? j.data : [];
+        if (brandApprover) {
+          // 승인 대기 틀에 지금 가격 미리보기를 붙이고, 다른 브랜드 것도 같이 보인다(빨간 점·할 일과 같은 범위)
+          const pend = await fetch('/api/purchase-orders/schedules/pending-approval', { headers: auth() }).then(r => r.json()).catch(() => null);
+          const waiting: StandingOrder[] = Array.isArray(pend?.data) ? pend.data : [];
+          const byId = new Map(waiting.map(p => [p.id, p]));
+          const mine = new Set(list.map(s => s.id));
+          list = [...waiting.filter(p => !mine.has(p.id)).map(p => ({ ...p, other_brand: true })), ...list.map(s => ({ ...s, ...(byId.get(s.id) || {}) }))];
+        }
+        setRows(list);
       }
     } finally {
       setLoading(false);
     }
-  }, [owner, role]);
+  }, [owner, brandApprover, role]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -154,7 +169,7 @@ const RecurringOrdersPage: React.FC = () => {
         )}
       </Header>
       <Content>
-        {owner && <OwnerPoTabs active="standing" />}
+        {(owner || brandApprover) && <OwnerPoTabs active="standing" />}
         <DataTableContainer>
           <DataTable>
             <DataTableHead>
@@ -183,7 +198,7 @@ const RecurringOrdersPage: React.FC = () => {
                 <DataTableRow key={s.id}>
                   <DataTableCell data-label={t('recurring.col.name') as string}>
                     <div style={{ fontWeight: 600, color: '#1F2937' }}>{nameOf(s)}</div>
-                    <Sub>{s.seller_name}</Sub>
+                    <Sub>{s.seller_name}{s.other_brand && s.restaurant_name ? ` · ${s.restaurant_name}` : ''}</Sub>
                   </DataTableCell>
                   {owner && <DataTableCell data-label={t('recurring.col.restaurant') as string}>{s.restaurant_name || '-'}</DataTableCell>}
                   <DataTableCell data-label={t('recurring.col.items') as string} align="center">{s.line_items?.length || 0}</DataTableCell>
@@ -200,7 +215,7 @@ const RecurringOrdersPage: React.FC = () => {
                     {s.pending_po && <Sub>{t('recurring.pendingPo', { po: s.pending_po.po_number })}</Sub>}
                   </DataTableCell>
                   <DataTableCell data-label={t('recurring.col.status') as string} align="center">
-                    <DataTableStatus variant={STATUS_VARIANT[s.status] || 'default'}>{t(`recurring.st.${s.status}`)}</DataTableStatus>
+                    <DataTableStatus variant={STATUS_VARIANT[s.status] || 'default'}>{t(s.status === 'pending_approval' ? approverKey('recurring.st.pending_approval', buyerTypeOfRole(role)) : `recurring.st.${s.status}`)}</DataTableStatus>
                     {s.status === 'paused' && s.paused_reason && <Sub>{s.paused_reason}</Sub>}
                   </DataTableCell>
                   <DataTableCell data-label="" align="right" mobileFullWidth>
@@ -225,13 +240,18 @@ const RecurringOrdersPage: React.FC = () => {
                         </>
                       ) : (
                         <>
-                          {s.status !== 'ended' && (
+                          {brandApprover && s.status === 'pending_approval' && (
+                            <ThemedButton size="small" variant="primary" disabled={busyId === s.id} onClick={() => setReviewTarget(s)}>
+                              {t('recurring.act.view')}
+                            </ThemedButton>
+                          )}
+                          {s.status !== 'ended' && !s.other_brand && (
                             <ThemedButton size="small" variant="outline" disabled={busyId === s.id} onClick={() => setEditTarget(s)}>
                               {t('recurring.act.edit')}
                             </ThemedButton>
                           )}
                           {(s.status === 'active' || s.status === 'pending_approval') && (
-                            <ThemedButton size="small" variant="outline" disabled={busyId === s.id} onClick={() => act(s, 'pause')}>
+                            <ThemedButton size="small" variant="outline" disabled={busyId === s.id} onClick={() => act(s, s.other_brand ? 'owner-pause' : 'pause')}>
                               {t('recurring.act.pause')}
                             </ThemedButton>
                           )}
@@ -240,9 +260,11 @@ const RecurringOrdersPage: React.FC = () => {
                               {t('recurring.act.resume')}
                             </ThemedButton>
                           )}
-                          <ThemedButton size="small" variant="outline" onClick={() => openRuns(s)}>
-                            {t('recurring.act.runs')}
-                          </ThemedButton>
+                          {!s.other_brand && (
+                            <ThemedButton size="small" variant="outline" onClick={() => openRuns(s)}>
+                              {t('recurring.act.runs')}
+                            </ThemedButton>
+                          )}
                           {s.status !== 'ended' && (
                             <ThemedButton size="small" variant="danger-outline" disabled={busyId === s.id} onClick={() => setEndTarget(s)}>
                               {t('recurring.act.end')}
@@ -270,7 +292,7 @@ const RecurringOrdersPage: React.FC = () => {
       <ConfirmDialog
         isOpen={!!endTarget}
         onClose={() => setEndTarget(null)}
-        onConfirm={async () => { const s = endTarget!; setEndTarget(null); await act(s, owner ? 'owner-end' : 'end'); }}
+        onConfirm={async () => { const s: Row = endTarget!; setEndTarget(null); await act(s, owner || s.other_brand ? 'owner-end' : 'end'); }}
         title={t('recurring.endTitle') as string}
         message={t('recurring.endConfirm', { name: endTarget ? nameOf(endTarget) : '' }) as string}
         confirmText={t('recurring.act.end') as string}

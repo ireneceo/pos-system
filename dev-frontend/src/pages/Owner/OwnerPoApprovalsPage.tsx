@@ -26,6 +26,9 @@ import { shareTextViaApps } from '../../utils/appShare';
 import { setOwnerPoRestaurantId } from '../../utils/ownerPoScope';
 import OwnerPoTabs from '../../components/PurchaseOrders/OwnerPoTabs';
 import OwnerApprovalRulesPanel from '../../components/PurchaseOrders/OwnerApprovalRulesPanel';
+import BrandApprovalSwitchPanel from '../../components/PurchaseOrders/BrandApprovalSwitchPanel';
+import { approverKey } from '../../utils/poApproverWord';
+import { useAuth } from '../../contexts/AuthContext';
 import OrderCutoffBadge, { useMinuteNow } from '../../components/PurchaseOrders/OrderCutoffBadge';
 import type { OrderWindows } from '../../utils/orderCutoff';
 import { useStore } from '../../contexts/StoreContext';
@@ -34,6 +37,10 @@ interface PendingPO {
   id: number;
   po_number: string;
   restaurant_name: string | null;
+  /** 구매자 종류 · 이름(매장 또는 브랜드) · 올린 사람 — 브랜드 발주 승인(2026-12-30) */
+  entity_type?: string;
+  buyer_name?: string | null;
+  created_by_name?: string | null;
   seller_name?: string | null;
   seller_type?: string;
   seller_entity_id?: number | null;
@@ -99,7 +106,7 @@ function scheduleReason(row: PendingPO): string | null {
  *  - 방금 승인한 행은 화면 상태로만 남는다(새 DB 칸 0) — 떠나면 사라지고 이후는 «승인 완료» 목록의 공유 단추·상세 화면에서 보낸다(2026-12-26).
  */
 const scopedUrl = (url: string, row: PendingPO) =>
-  `${url}${url.includes('?') ? '&' : '?'}entity_type=restaurant&entity_id=${row.entity_id}`;
+  `${url}${url.includes('?') ? '&' : '?'}entity_type=${row.entity_type || 'restaurant'}&entity_id=${row.entity_id}`;
 
 // 발주서 문서 미리보기 — 발주 확정(Staging) 화면과 같은 틀(A4 비율, 서버 인쇄용 HTML 그대로)
 const PdfFrame = styled.iframe`
@@ -149,6 +156,9 @@ const OwnerPoApprovalsPage: React.FC = () => {
   const { operationSettings } = useStore();
   const storeTimeZone = operationSettings?.timeZone || 'Asia/Kuala_Lumpur';
   const navigate = useNavigate();
+  // 브랜드 제너럴 = 매니저가 보낸 브랜드 발주를 같은 화면에서 승인(2026-12-30 Fable 설계 brand-po-approval §3-2)
+  const { user } = useAuth();
+  const brandMode = user?.role === 'Brand General';
   const [rows, setRows] = useState<PendingPO[]>([]);
   // 방금 승인한 발주 — id → 공유용 상세(판매자 연락처·품목명). 상세를 미리 받아 두어야
   // WhatsApp 클릭이 동기 호출이 되어 팝업 차단에 안 걸린다.
@@ -249,7 +259,7 @@ const OwnerPoApprovalsPage: React.FC = () => {
       });
       if (res.status === 409) {
         // 화면을 연 뒤 매장이 고친 발주 — 바뀐 판을 다시 보여 주고 오너가 다시 고르게 한다
-        setAlert({ title: t('ownerApprovals.approve'), message: t('ownerApprovals.changedSinceOpened') });
+        setAlert({ title: t('ownerApprovals.approve'), message: t(approverKey('ownerApprovals.changedSinceOpened', target.entity_type)) });
         await load();
         return;
       }
@@ -340,6 +350,10 @@ const OwnerPoApprovalsPage: React.FC = () => {
   };
 
   const openDetail = (row: PendingPO) => {
+    if (row.entity_type === 'brand') {
+      navigate(scopedUrl(`/pos/purchase-orders/${row.id}`, row));
+      return;
+    }
     setOwnerPoRestaurantId(Number(row.entity_id));
     navigate(`/pos/purchase-orders/${row.id}`);
   };
@@ -434,13 +448,13 @@ const OwnerPoApprovalsPage: React.FC = () => {
           <div>
             <Title>{t('ownerApprovals.title')}</Title>
             <div style={{ fontSize: 13, color: '#6B7280', marginTop: 4 }}>
-              {t('approvalRules.subtitle', 'Choose which suppliers, categories or items can be ordered without your approval.')}
+              {brandMode ? t('brandApproval.subtitle') : t('approvalRules.subtitle', 'Choose which suppliers, categories or items can be ordered without your approval.')}
             </div>
           </div>
         </Header>
         <Content>
           <OwnerPoTabs active="rules" pendingCount={pendingCount} />
-          <OwnerApprovalRulesPanel timeZone={storeTimeZone} />
+          {brandMode ? <BrandApprovalSwitchPanel /> : <OwnerApprovalRulesPanel timeZone={storeTimeZone} />}
         </Content>
       </Container>
     );
@@ -452,7 +466,7 @@ const OwnerPoApprovalsPage: React.FC = () => {
         <div>
           <Title>{t('ownerApprovals.title')}</Title>
           <div style={{ fontSize: 13, color: '#6B7280', marginTop: 4 }}>
-            {t('ownerApprovals.subtitle')}
+            {t(brandMode ? 'ownerApprovals.subtitleBrand' : 'ownerApprovals.subtitle')}
           </div>
         </div>
       </Header>
@@ -471,7 +485,7 @@ const OwnerPoApprovalsPage: React.FC = () => {
             <DataTableHead>
               <tr>
                 <DataTableHeaderCell>{t('ownerApprovals.table.poNumber')}</DataTableHeaderCell>
-                <DataTableHeaderCell>{t('ownerApprovals.table.restaurant')}</DataTableHeaderCell>
+                <DataTableHeaderCell>{t(brandMode ? 'ownerApprovals.table.brand' : 'ownerApprovals.table.restaurant')}</DataTableHeaderCell>
                 <DataTableHeaderCell>{t('ownerApprovals.table.seller')}</DataTableHeaderCell>
                 <DataTableHeaderCell align="center">{t('ownerApprovals.table.items')}</DataTableHeaderCell>
                 <DataTableHeaderCell align="right">{t('ownerApprovals.table.total')}</DataTableHeaderCell>
@@ -491,7 +505,7 @@ const OwnerPoApprovalsPage: React.FC = () => {
                         {t('ownerApprovals.empty.title')}
                       </div>
                       <div style={{ fontSize: 13, color: '#4B5563' }}>
-                        {t('ownerApprovals.empty.hint')}
+                        {t(brandMode ? 'ownerApprovals.empty.hintBrand' : 'ownerApprovals.empty.hint')}
                       </div>
                     </DataTableEmpty>
                   </td>
@@ -517,8 +531,11 @@ const OwnerPoApprovalsPage: React.FC = () => {
                         <div style={{ fontSize: 12, color: '#92400E', marginTop: 2 }}>{scheduleReason(row)}</div>
                       )}
                     </DataTableCell>
-                    <DataTableCell data-label={t('ownerApprovals.table.restaurant') as string}>
-                      {row.restaurant_name || '-'}
+                    <DataTableCell data-label={t(brandMode ? 'ownerApprovals.table.brand' : 'ownerApprovals.table.restaurant') as string}>
+                      {(brandMode ? row.buyer_name : row.restaurant_name) || '-'}
+                      {brandMode && row.created_by_name && (
+                        <div style={{ fontSize: 12, color: '#6B7280', marginTop: 2 }}>{row.created_by_name}</div>
+                      )}
                     </DataTableCell>
                     <DataTableCell data-label={t('ownerApprovals.table.seller') as string}>
                       {row.seller_name || '-'}
@@ -713,7 +730,8 @@ const OwnerPoApprovalsPage: React.FC = () => {
             ? t('ownerApprovals.approveConfirmExternal', { po: approveTarget?.po_number || '' })
             : t('ownerApprovals.approveConfirm', { po: approveTarget?.po_number || '' })) as string}
         </div>
-        {approveTarget && (
+        {/* 예외 규칙은 매장 전용 — 브랜드 발주에는 없다 */}
+        {approveTarget && approveTarget.entity_type !== 'brand' && !brandMode && (
           <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginTop: 16, fontSize: 13, color: '#4B5563', cursor: 'pointer' }}>
             <input type="checkbox" checked={skipSellerNext} onChange={(e) => setSkipSellerNext(e.target.checked)} style={{ marginTop: 2 }} />
             <span>
@@ -790,14 +808,14 @@ const OwnerPoApprovalsPage: React.FC = () => {
             </ModalHeader>
             <ModalBody>
               <div style={{ fontSize: 13, color: '#6B7280', marginBottom: 12 }}>
-                {rejectTarget.po_number} · {rejectTarget.restaurant_name || ''}
+                {rejectTarget.po_number} · {rejectTarget.buyer_name || rejectTarget.restaurant_name || ''}
               </div>
               <FormGroup>
                 <FormLabel>{t('ownerApprovals.rejectReasonLabel')} *</FormLabel>
                 <ReasonTextarea
                   value={rejectReason}
                   autoFocus
-                  placeholder={t('ownerApprovals.rejectReasonPlaceholder') as string}
+                  placeholder={t(approverKey('ownerApprovals.rejectReasonPlaceholder', rejectTarget.entity_type)) as string}
                   onChange={(e) => setRejectReason(e.target.value)}
                 />
               </FormGroup>

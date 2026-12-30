@@ -126,7 +126,9 @@
       "subjectRevoked": "Kelulusan ditarik balik: {{poNumber}}",
       "headingRevoked": "Kelulusan Dibatalkan",
       "bodyRevoked": "Pemilik telah membatalkan kelulusan pesanan belian ini. Ia menunggu kelulusan semula.",
-      "bodyRevokedExternal": "Pemilik telah membatalkan kelulusan pesanan belian ini. Ia menunggu kelulusan semula. Jika anda sudah menghantarnya kepada pembekal melalui WhatsApp, PDF atau e-mel, sila maklumkan mereka."
+      "bodyRevokedExternal": "Pemilik telah membatalkan kelulusan pesanan belian ini. Ia menunggu kelulusan semula. Jika anda sudah menghantarnya kepada pembekal melalui WhatsApp, PDF atau e-mel, sila maklumkan mereka.",
+      "bodyRevokedBrand": "Ketua Jenama telah membatalkan kelulusan pesanan belian ini. Ia menunggu kelulusan semula.",
+      "bodyRevokedExternalBrand": "Ketua Jenama telah membatalkan kelulusan pesanan belian ini. Ia menunggu kelulusan semula. Jika anda sudah menghantarnya kepada pembekal melalui WhatsApp, PDF atau e-mel, sila maklumkan mereka."
     },
     "buyerConfirm": {
       "subject": "Pesanan dibuat: {{poNumber}} · kepada {{seller}}",
@@ -233,6 +235,11 @@
       "rejectedSubject": "Pesanan tetap ditolak: {{schedule}}",
       "rejectedHeading": "Pesanan Tetap Ditolak",
       "rejectedBody": "Pemilik menolak <strong>{{schedule}}</strong>. Ia dijeda dan tiada pesanan akan dibuat.",
+      "pendingSubjectBrand": "Pesanan tetap menunggu kelulusan Ketua Jenama: {{poNumber}}",
+      "pendingHeadingBrand": "Pesanan Tetap Menunggu Kelulusan Ketua Jenama",
+      "pendingBodyBrand": "Pesanan daripada <strong>{{schedule}}</strong> memerlukan kelulusan Ketua Jenama sebelum dihantar: {{reason}}",
+      "approvedBodyBrand": "Ketua Jenama meluluskan <strong>{{schedule}}</strong>. Pesanan akan dibuat secara automatik ({{cadence}}).",
+      "rejectedBodyBrand": "Ketua Jenama menolak <strong>{{schedule}}</strong>. Ia dijeda dan tiada pesanan akan dibuat.",
       "textFallback": "{{heading}} — {{schedule}} · {{seller}}.",
       "weekly": "setiap {{day}}",
       "biweekly": "setiap dua minggu, {{day}}",

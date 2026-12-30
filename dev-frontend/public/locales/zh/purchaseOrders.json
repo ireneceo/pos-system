@@ -362,9 +362,12 @@
         "ALREADY_SHIPPED": "供应商已发出部分品项，无法修改。",
         "OWNER_APPROVED": "业主已批准或亲自下达此采购单，门店无法修改。请联系业主修改，或请其先撤销批准。",
         "EMPTY_ITEMS": "至少要保留一个品项。如需全部删除，请取消该采购单。",
-        "BELOW_MIN_ORDER": "低于最低订购量{{detail}}"
+        "BELOW_MIN_ORDER": "低于最低订购量{{detail}}",
+        "OWNER_APPROVEDBrand": "品牌总管已批准或亲自下达此采购单，无法在此修改。请联系品牌总管修改，或请其先撤销批准。"
       },
-      "minQty": "最少 {{n}}"
+      "minQty": "最少 {{n}}",
+      "approvalNoteBrand": "保存后此修改将提交品牌总管审批。审批前供应商看不到。",
+      "savedPendingApprovalBrand": "修改正在等待品牌总管审批，审批后供应商才能看到。"
     },
     "closedWithReceived": "订单已按实收数量结束",
     "correctedBySeller": "卖方已按实际发货数量更正",
@@ -397,7 +400,10 @@
         "cashDrawer": "现金（放入钱箱）",
         "other": "其他"
       }
-    }
+    },
+    "awaitingApprovalBrand": "此采购单正在等待品牌总管批准，批准后才会发送给供应商。",
+    "rejectedByOwnerBrand": "品牌总管已拒绝",
+    "amendedByOwnerBrand": "品牌总管修改了此采购单"
   },
   "receive": {
     "modalTitle": "确认实收数量",
@@ -765,7 +771,10 @@
       "title": "需要老板批准",
       "body": "以“已付款（{{method}}）”提交给老板批准？库存和付款将在批准后记录。",
       "confirm": "提交审批",
-      "sent": "已提交给老板 — 标记为已付款。"
+      "sent": "已提交给老板 — 标记为已付款。",
+      "titleBrand": "需要品牌总管批准",
+      "bodyBrand": "以“已付款（{{method}}）”提交给品牌总管批准？库存和付款将在批准后记录。",
+      "sentBrand": "已提交给品牌总管 — 标记为已付款。"
     },
     "freeMinMet": "免配送费 — 已达最低 {{min}}",
     "inclDelivery": "含配送费 RM {{fee}}",
@@ -800,8 +809,11 @@
     "prepaid": {
       "done": "已发送并记录为预付款。",
       "nowSend": "请在订单记录中把订单发给供应商。",
-      "sentForApproval": "已发送给老板 — 标记为预付款。"
-    }
+      "sentForApproval": "已发送给老板 — 标记为预付款。",
+      "sentForApprovalBrand": "已发送给品牌总管 — 标记为预付款。"
+    },
+    "externalHintApprovalBrand": "该采购单需经品牌总管批准后才能发送。批准后，请在采购单详情通过 WhatsApp、PDF 或电子邮件发送。",
+    "sendAfterApprovalBrand": "品牌总管批准后可发送"
   },
   "unitCompat": {
     "diff": "{{a}} ↔ {{b}}：数量单位不一致 — 需手动输入",
@@ -818,7 +830,8 @@
       "items": "项目",
       "total": "合计",
       "createdAt": "创建时间",
-      "actions": "操作"
+      "actions": "操作",
+      "brand": "品牌"
     },
     "approve": "批准",
     "reject": "拒绝",
@@ -830,7 +843,8 @@
     "rejectSubmit": "拒绝订单",
     "empty": {
       "title": "没有等待批准的订单",
-      "hint": "当您餐厅的采购订单需要批准时，将显示在此处。"
+      "hint": "当您餐厅的采购订单需要批准时，将显示在此处。",
+      "hintBrand": "品牌经理提交的采购订单需要您批准时，将显示在此处。"
     },
     "loading": "正在加载审批...",
     "loadFailed": "加载审批失败。",
@@ -879,7 +893,10 @@
       "undone": "已撤销批准和付款。"
     },
     "notReceivedYet": "尚未收货",
-    "approveConfirmPrepaid": "批准 {{po}}？员工已预付款（{{method}} · {{name}}）。批准后记录付款并把订单发给供应商，货物稍后收货。"
+    "approveConfirmPrepaid": "批准 {{po}}？员工已预付款（{{method}} · {{name}}）。批准后记录付款并把订单发给供应商，货物稍后收货。",
+    "subtitleBrand": "在采购订单发送给供应商之前，审核并批准品牌经理提交的订单。",
+    "rejectReasonPlaceholderBrand": "让经理知道此订单被拒绝的原因",
+    "changedSinceOpenedBrand": "您打开后经理修改了此采购单。列表已刷新——请先查看最新品项再批准。"
   },
   "newPo.viewMode": "显示方式",
   "newPo.viewCard": "卡片",
@@ -917,7 +934,8 @@
       "prepaidSend": "订单照常发送给供应商。",
       "prepaidStock": "库存现在不变 — 收货时才增加。",
       "prepaidApproval": "此订单需要老板批准。老板批准后才记录付款。",
-      "prepaidSendExternal": "订单标记为已发送。请自行把订单发给供应商。"
+      "prepaidSendExternal": "订单标记为已发送。请自行把订单发给供应商。",
+      "prepaidApprovalBrand": "此订单需要品牌总管批准。品牌总管批准后才记录付款。"
     },
     "error": {
       "multipleShifts": "有多个班次处于开启状态——请先结束其中一个，再记录现金付款。",
@@ -1205,7 +1223,8 @@
       "pending_approval": "等待业主审批",
       "active": "进行中",
       "paused": "已暂停",
-      "ended": "已结束"
+      "ended": "已结束",
+      "pending_approvalBrand": "等待品牌总管审批"
     },
     "act": {
       "edit": "编辑",
@@ -1251,7 +1270,9 @@
       "biweekly": "每两周{{day}}",
       "monthly": "每月{{day}}日"
     },
-    "externalNote": "该供应商按订阅自行送货并开票 — 不会向其发送任何内容。每期会在此记录一张订单，到货后确认收货并核对发票即可。"
+    "externalNote": "该供应商按订阅自行送货并开票 — 不会向其发送任何内容。每期会在此记录一张订单，到货后确认收货并核对发票即可。",
+    "approvalNoteBrand": "品牌总管审批一次后开始。之后自动下单 — 仅当总额变化超过10%时需再次审批。",
+    "reapproveNoteBrand": "修改数量或周期需要品牌总管再次审批。"
   },
   "orderCutoff": {
     "title": "下单截止",
@@ -1353,7 +1374,8 @@
     "masterTurnOn": "开启审批",
     "masterOnConfirm": "此餐厅的采购订单将重新需要您审批（以下规则除外）。",
     "masterOffConfirm": "此餐厅的所有采购订单将无需您审批直接发送给供应商。您的规则会保留。",
-    "masterSaveFailed": "无法更改业主审批设置。"
+    "masterSaveFailed": "无法更改业主审批设置。",
+    "previewBlockingBrand": "需要品牌总管批准的品项："
   },
   "brandStockShort": {
     "error": "品牌目前无法接受超过库存的数量：{{items}}。请减少数量后继续。",
@@ -1363,7 +1385,9 @@
     "chip": "已付款 · {{method}}",
     "byLine": "{{name}} · {{date}}",
     "banner": "员工已标记此订单为已自购并付款（{{method}} · {{name}}）。老板批准后才会记账。",
-    "bannerPrepaid": "员工将此订单标记为已预付款（{{method}} · {{name}}）。老板批准后记录付款。"
+    "bannerPrepaid": "员工将此订单标记为已预付款（{{method}} · {{name}}）。老板批准后记录付款。",
+    "bannerBrand": "员工已标记此订单为已自购并付款（{{method}} · {{name}}）。品牌总管批准后才会记账。",
+    "bannerPrepaidBrand": "员工将此订单标记为已预付款（{{method}} · {{name}}）。品牌总管批准后记录付款。"
   },
   "evidence": {
     "link": "凭证资料",
@@ -1475,5 +1499,15 @@
     "lowered": "订单金额已减少 {{amount}}",
     "refundDue": "将退还您 {{amount}}。账单保持不变。",
     "declined": "卖家保持金额不变"
+  },
+  "brandApproval": {
+    "tab": "审批设置",
+    "subtitle": "选择品牌经理的采购订单是否需要您批准。",
+    "on": "品牌经理提交的采购订单将等待您批准。",
+    "off": "品牌经理提交的采购订单直接发送给供应商。",
+    "noManager": "此品牌没有经理，目前此设置不起作用。",
+    "toggle": "采购订单审批 — {{name}}",
+    "loadFailed": "无法加载审批设置。",
+    "saveFailed": "无法更改审批设置。"
   }
 }

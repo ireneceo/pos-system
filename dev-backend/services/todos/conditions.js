@@ -35,9 +35,9 @@ function pendingOrdersWhere(restaurantId) {
   };
 }
 
-/** 오너 승인 대기 발주(일회) — 소유 매장들 */
-function poApprovalWhere(restaurantIds) {
-  return { entity_type: 'restaurant', entity_id: { [Op.in]: restaurantIds }, status: 'pending_approval' };
+/** 승인 대기 발주(일회) — 소유 매장들 · 브랜드 제너럴이면 그 브랜드들(2026-12-30). 정기 발주 틀도 같은 조건. */
+function poApprovalWhere(restaurantIds, brandIds = []) {
+  return { ...require('../../utils/poOwnerApproval').approverEntityWhere(restaurantIds, brandIds), status: 'pending_approval' };
 }
 
 /**

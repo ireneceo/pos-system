@@ -362,9 +362,12 @@
         "ALREADY_SHIPPED": "The supplier has already dispatched items, so this order cannot be edited.",
         "OWNER_APPROVED": "The Owner has already approved or placed this order, so the store cannot edit it. Ask the Owner to edit it, or to revoke the approval first.",
         "EMPTY_ITEMS": "At least one item must remain. To remove everything, cancel the order instead.",
-        "BELOW_MIN_ORDER": "Below the minimum order quantity{{detail}}"
+        "BELOW_MIN_ORDER": "Below the minimum order quantity{{detail}}",
+        "OWNER_APPROVEDBrand": "The Brand General has already approved or placed this order, so it cannot be edited here. Ask the Brand General to edit it, or to revoke the approval first."
       },
-      "minQty": "min {{n}}"
+      "minQty": "min {{n}}",
+      "approvalNoteBrand": "Saving sends this change to the Brand General for approval. The supplier will not see it until it is approved.",
+      "savedPendingApprovalBrand": "The change is waiting for Brand General approval. The supplier will see it after approval."
     },
     "closedWithReceived": "This order was closed with the quantities actually received",
     "correctedBySeller": "The seller corrected the delivered quantities",
@@ -397,7 +400,10 @@
         "cashDrawer": "Cash (into the drawer)",
         "other": "Other"
       }
-    }
+    },
+    "awaitingApprovalBrand": "This purchase order is awaiting Brand General approval before it is sent to the supplier.",
+    "rejectedByOwnerBrand": "Rejected by Brand General",
+    "amendedByOwnerBrand": "The Brand General edited this order"
   },
   "receive": {
     "modalTitle": "Confirm received quantities",
@@ -765,7 +771,10 @@
       "title": "Owner approval needed",
       "body": "Send this to the Owner marked as already paid ({{method}})? Stock and payment are recorded when the Owner approves.",
       "confirm": "Send for approval",
-      "sent": "Sent to the Owner — marked as already paid."
+      "sent": "Sent to the Owner — marked as already paid.",
+      "titleBrand": "Brand General approval needed",
+      "bodyBrand": "Send this to the Brand General marked as already paid ({{method}})? Stock and payment are recorded when the Brand General approves.",
+      "sentBrand": "Sent to the Brand General — marked as already paid."
     },
     "freeMinMet": "Free delivery — minimum {{min}} reached",
     "inclDelivery": "incl. delivery fees RM {{fee}}",
@@ -800,8 +809,11 @@
     "prepaid": {
       "done": "Sent and recorded as paid in advance.",
       "nowSend": "Send the order to the supplier from Order history.",
-      "sentForApproval": "Sent to the Owner — marked as paid in advance."
-    }
+      "sentForApproval": "Sent to the Owner — marked as paid in advance.",
+      "sentForApprovalBrand": "Sent to the Brand General — marked as paid in advance."
+    },
+    "externalHintApprovalBrand": "This purchase order needs Brand General approval before it can be sent. Once approved, send it via WhatsApp, PDF or email from the order details.",
+    "sendAfterApprovalBrand": "Available after Brand General approval"
   },
   "unitCompat": {
     "diff": "{{a}} ↔ {{b}}: unit mismatch — manual entry required",
@@ -818,7 +830,8 @@
       "items": "Items",
       "total": "Total",
       "createdAt": "Created",
-      "actions": "Actions"
+      "actions": "Actions",
+      "brand": "Brand"
     },
     "approve": "Approve",
     "reject": "Reject",
@@ -830,7 +843,8 @@
     "rejectSubmit": "Reject Order",
     "empty": {
       "title": "No orders awaiting approval",
-      "hint": "Purchase orders from your restaurants appear here when they need your approval."
+      "hint": "Purchase orders from your restaurants appear here when they need your approval.",
+      "hintBrand": "Purchase orders sent by your brand managers appear here when they need your approval."
     },
     "loading": "Loading approvals...",
     "loadFailed": "Failed to load approvals.",
@@ -879,7 +893,10 @@
       "undone": "Approval and payment undone."
     },
     "notReceivedYet": "Not received yet",
-    "approveConfirmPrepaid": "Approve {{po}}? Staff already paid for this in advance ({{method}}, {{name}}). Approving records the payment and sends the order to the supplier. The goods are received later."
+    "approveConfirmPrepaid": "Approve {{po}}? Staff already paid for this in advance ({{method}}, {{name}}). Approving records the payment and sends the order to the supplier. The goods are received later.",
+    "subtitleBrand": "Review and approve purchase orders from your brand managers before they are sent to suppliers.",
+    "rejectReasonPlaceholderBrand": "Let the manager know why this order is rejected",
+    "changedSinceOpenedBrand": "The manager changed this order after you opened it. The list has been refreshed — please check the latest items before approving."
   },
   "newPo.viewMode": "View mode",
   "newPo.viewCard": "Card",
@@ -917,7 +934,8 @@
       "prepaidSend": "The order is sent to the supplier as usual.",
       "prepaidStock": "Stock does not change now — it goes up when you receive the goods.",
       "prepaidApproval": "This order needs Owner approval. The payment is recorded when the Owner approves.",
-      "prepaidSendExternal": "The order is marked as sent. Send the order sheet to the supplier yourself."
+      "prepaidSendExternal": "The order is marked as sent. Send the order sheet to the supplier yourself.",
+      "prepaidApprovalBrand": "This order needs Brand General approval. The payment is recorded when the Brand General approves."
     },
     "error": {
       "multipleShifts": "More than one shift is open — close one before recording a cash payment.",
@@ -1205,7 +1223,8 @@
       "pending_approval": "Awaiting Owner approval",
       "active": "Active",
       "paused": "Paused",
-      "ended": "Ended"
+      "ended": "Ended",
+      "pending_approvalBrand": "Awaiting Brand General approval"
     },
     "act": {
       "edit": "Edit",
@@ -1251,7 +1270,9 @@
       "biweekly": "Every other {{day}}",
       "monthly": "Monthly on day {{day}}"
     },
-    "externalNote": "This supplier delivers and invoices on its own subscription — nothing is sent to them. Each period an order is recorded here so you can receive it and match the invoice."
+    "externalNote": "This supplier delivers and invoices on its own subscription — nothing is sent to them. Each period an order is recorded here so you can receive it and match the invoice.",
+    "approvalNoteBrand": "Starts after the Brand General approves it once. After that, each order goes out automatically — unless the total changes by more than 10%.",
+    "reapproveNoteBrand": "Changing quantities or the schedule needs the Brand General's approval again."
   },
   "orderCutoff": {
     "title": "Order cutoffs",
@@ -1353,7 +1374,8 @@
     "masterTurnOn": "Turn on approval",
     "masterOnConfirm": "Purchase orders of this restaurant will need your approval again (except the rules below).",
     "masterOffConfirm": "Every purchase order of this restaurant will be sent to the supplier without your approval. Your rules are kept.",
-    "masterSaveFailed": "Could not change the Owner approval setting."
+    "masterSaveFailed": "Could not change the Owner approval setting.",
+    "previewBlockingBrand": "Needs Brand General approval because of:"
   },
   "brandStockShort": {
     "error": "The brand can't accept more than its stock right now: {{items}}. Reduce the quantity to continue.",
@@ -1363,7 +1385,9 @@
     "chip": "Already paid · {{method}}",
     "byLine": "{{name}} · {{date}}",
     "banner": "Staff marked this order as already bought and paid ({{method}}, {{name}}). It is recorded when the Owner approves.",
-    "bannerPrepaid": "Staff marked this order as paid in advance ({{method}}, {{name}}). The payment is recorded when the Owner approves."
+    "bannerPrepaid": "Staff marked this order as paid in advance ({{method}}, {{name}}). The payment is recorded when the Owner approves.",
+    "bannerBrand": "Staff marked this order as already bought and paid ({{method}}, {{name}}). It is recorded when the Brand General approves.",
+    "bannerPrepaidBrand": "Staff marked this order as paid in advance ({{method}}, {{name}}). The payment is recorded when the Brand General approves."
   },
   "evidence": {
     "link": "Receipts & invoices",
@@ -1475,5 +1499,15 @@
     "lowered": "{{amount}} was taken off the order",
     "refundDue": "{{amount}} to be refunded to you. The invoice stays as it is.",
     "declined": "The seller kept the amount as it is"
+  },
+  "brandApproval": {
+    "tab": "Approval setting",
+    "subtitle": "Choose whether purchase orders from brand managers need your approval.",
+    "on": "Purchase orders sent by a brand manager wait for your approval.",
+    "off": "Purchase orders sent by a brand manager go straight to the supplier.",
+    "noManager": "This brand has no manager, so this setting has no effect right now.",
+    "toggle": "Purchase order approval — {{name}}",
+    "loadFailed": "Could not load the approval setting.",
+    "saveFailed": "Could not change the approval setting."
   }
 }
