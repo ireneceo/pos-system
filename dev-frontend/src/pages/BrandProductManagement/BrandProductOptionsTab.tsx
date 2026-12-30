@@ -8,6 +8,7 @@ import SortDropdown, { SortKey, sortItems } from '../../components/Common/SortDr
 import { Modal } from '../../components/UI/Modal';
 
 import { getAuthToken } from '../../utils/auth';
+import { pickableStock } from '../../utils/activeStock';
 const Button = styled.button<{ variant?: 'primary' | 'secondary' | 'danger' }>`
   padding: 10px 20px;
   border-radius: 8px;
@@ -274,7 +275,7 @@ const BrandProductOptionsTab: React.FC<Props> = ({ onCountChange }) => {
     options: [] as Option[]
   });
   const [newOption, setNewOption] = useState<{ name: string; price_adjustment: number; ingredient_id?: number | null; ingredient_quantity?: number }>({ name: '', price_adjustment: 0, ingredient_id: null, ingredient_quantity: 1 });
-  const [productIngredients, setProductIngredients] = useState<{id: number; name: string; unit: string; unit_cost: number}[]>([]);
+  const [productIngredients, setProductIngredients] = useState<{id: number; name: string; unit: string; unit_cost: number; is_active?: boolean}[]>([]);
 
   const fetchOptionGroups = useCallback(async () => {
     try {
@@ -303,7 +304,7 @@ const BrandProductOptionsTab: React.FC<Props> = ({ onCountChange }) => {
     const token = getAuthToken();
     fetch('/api/product-ingredients', { headers: { 'Authorization': `Bearer ${token}` } })
       .then(r => r.json())
-      .then(data => setProductIngredients((Array.isArray(data.data) ? data.data : Array.isArray(data) ? data : []).map((pi: any) => ({ id: pi.id, name: pi.name, unit: pi.unit, unit_cost: Number(pi.unit_cost || 0) }))))
+      .then(data => setProductIngredients((Array.isArray(data.data) ? data.data : Array.isArray(data) ? data : []).map((pi: any) => ({ id: pi.id, name: pi.name, unit: pi.unit, unit_cost: Number(pi.unit_cost || 0), is_active: pi.is_active }))))
       .catch(() => {});
   }, [fetchOptionGroups]);
 
@@ -561,7 +562,7 @@ const BrandProductOptionsTab: React.FC<Props> = ({ onCountChange }) => {
               style={{ flex: 2, padding: '8px 12px', border: '1px solid #C7CED6', borderRadius: '6px', fontSize: '13px', color: newOption.ingredient_id ? '#0A2540' : '#6B7280' }}
             >
               <option value="">{'Linked ingredient (optional)'}</option>
-              {productIngredients.map(ing => (
+              {pickableStock(productIngredients).map(ing => (
                 <option key={ing.id} value={ing.id}>{ing.name} ({ing.unit})</option>
               ))}
             </select>

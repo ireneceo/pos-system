@@ -31,6 +31,7 @@ import { formatCurrency } from '../../utils/currency';
 import { useTranslation } from 'react-i18next';
 
 import { getAuthToken } from '../../utils/auth';
+import { pickableStock } from '../../utils/activeStock';
 import SetMenuBuilder from '../../components/MenuManagement/SetMenuBuilder';
 import { resolveSetGroups, validateSetGroups, SetGroup } from '../../utils/setMenu';
 // Styled Components
@@ -2200,7 +2201,7 @@ const MenuManagementPage: React.FC = () => {
             <UIFormGroup>
               <FormLabel>{t('common:link.stockItemDirect', { defaultValue: 'Stock Item (direct)' })}</FormLabel>
               <SearchableSelect
-                options={ingredients.map(ing => ({
+                options={pickableStock(ingredients, (formData as any).ingredient_id).map(ing => ({
                   value: ing.id,
                   label: ing.name,
                   subLabel: `${ing.unit} / RM ${Number(ing.unit_cost || 0).toFixed(2)}`
@@ -2587,7 +2588,7 @@ const MenuManagementPage: React.FC = () => {
             <UIFormGroup>
               <FormLabel>{t('common:link.stockItemDirect', { defaultValue: 'Stock Item (direct)' })}</FormLabel>
               <SearchableSelect
-                options={ingredients.map(ing => ({
+                options={pickableStock(ingredients, (formData as any).ingredient_id).map(ing => ({
                   value: ing.id,
                   label: ing.name,
                   subLabel: `${ing.unit} / RM ${Number(ing.unit_cost || 0).toFixed(2)}`

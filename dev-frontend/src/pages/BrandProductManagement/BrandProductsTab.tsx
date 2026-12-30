@@ -30,6 +30,7 @@ import OverflowMenu from '../../components/UI/OverflowMenu';
 import FilterSheetButton from '../../components/UI/FilterSheetButton';
 
 import { getAuthToken } from '../../utils/auth';
+import { pickableStock } from '../../utils/activeStock';
 
 // DB 칸 길이(brand_products.name·sku) — 서버도 같은 수로 막는다(utils/fieldLimits.js, 400 FIELD_TOO_LONG)
 const NAME_MAX = 255;
@@ -491,7 +492,7 @@ const BrandProductsTab: React.FC<BrandProductsTabProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   // 판매가 빠진 것만 걸러 보기(요약 줄의 숫자 클릭). 건수는 거르기 전 기준으로 유지된다.
   const [showMissingPriceOnly, setShowMissingPriceOnly] = useState(false);
-  const [productIngredientsList, setProductIngredientsList] = useState<{id: number; name: string; unit: string; base_quantity?: number; package_unit?: string | null; package_quantity?: number | null; unit_cost: number; current_stock: number}[]>([]);
+  const [productIngredientsList, setProductIngredientsList] = useState<{id: number; name: string; unit: string; base_quantity?: number; package_unit?: string | null; package_quantity?: number | null; unit_cost: number; current_stock: number; is_active?: boolean}[]>([]);
   // 재고아이템 목록 — 상품 창이 그 원가·재고를 보여 주고 고친다(저장 뒤 다시 읽어 수정 창이 새 값을 본다).
   const fetchStockItems = useCallback(async () => {
     try {
@@ -503,7 +504,7 @@ const BrandProductsTab: React.FC<BrandProductsTabProps> = ({
           id: pi.id, name: pi.name, unit: pi.unit,
           base_quantity: Number(pi.base_quantity) || 1, package_unit: pi.package_unit || null,
           package_quantity: pi.package_quantity != null ? Number(pi.package_quantity) : null,
-          unit_cost: Number(pi.unit_cost || 0), current_stock: Number(pi.current_stock || 0)
+          unit_cost: Number(pi.unit_cost || 0), current_stock: Number(pi.current_stock || 0), is_active: pi.is_active
         })));
       }
     } catch (e) { console.error('Failed to fetch product ingredients:', e); }
@@ -2079,7 +2080,7 @@ const BrandProductsTab: React.FC<BrandProductsTabProps> = ({
               <UIFormGroup>
                 <FormLabel>{t('common:link.stockItemDirect', { defaultValue: 'Stock Item (direct)' })}</FormLabel>
                 <SearchableSelect
-                  options={productIngredientsList.map(ing => ({
+                  options={pickableStock(productIngredientsList, formData.product_ingredient_id).map(ing => ({
                     value: ing.id,
                     label: ing.name,
                     subLabel: `${ing.unit} / RM ${Number(ing.unit_cost || 0).toFixed(2)}`

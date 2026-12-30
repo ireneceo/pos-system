@@ -75,6 +75,7 @@
 | D70 | 2026-12-27 | Fable 설계 | 카드단말기(GHL) 신청은 **전용 화면 `/card-terminal` + 매장 설정 안 창** 두 곳, 폼 부품·서버 길은 하나. 신청은 매장 책임자(Restaurant Admin)만 · 매장당 열린 신청 1건. «인증 완료·공식 파트너·수수료 숫자·기간» 은 GHL 인증 시험 통과 전까지 쓰지 않음 | Irene «GHL을 연결해서 … 바로 사용 가능하다는 걸 안내하고 신청하게 하는 루트» — 일반 문의 폼에서는 매장·계산대 수를 다시 물어야 했음 | `services/cardTerminalRequest.js` · `check-seo-pipeline.js` | 살아 있음 | docs/CARD_TERMINAL_ECR_DESIGN.md §4-5 |
 | D73 | 2026-12-29 | Fable | 메뉴 1개 원가·재고 차감 = 레시피 합계 ÷ 산출량(인분·컵·개처럼 **세는 단위일 때만**) · 무게·부피 산출(kg·g·L·ml)은 레시피 전체 그대로 · 재고·장부 수량은 소수 4자리(돈은 2자리) | 10인분 레시피를 메뉴에 걸면 한 접시에 10인분이 빠지고 원가도 10배였음 · 0.002 pack 차감이 0 으로 반올림됐음(유료 고객 받기 전 점검) | `dev-backend/utils/recipeYield.js`+프론트 `.ts` · `utils/stockQty.js` · health-check «유료 점검 ①» | 살아 있음 | `.claude/fable-verdict-20261229-paid-launch-stock-recipe-po.md` M5~M7 |
 | D74 | 2026-12-29 | Fable | 주문 1건은 재고를 한 번만 뺀다(다시 완료·동시 완료 포함) · **완료 뒤 취소는 재고를 되돌리지 않는다** — 이미 만든 음식, 틀렸으면 재고 조정으로 | 되돌렸다 다시 완료하면 두 번 빠졌음 | `dev-backend/services/inventoryDeductionService.js` · health-check «유료 점검 ①» | 살아 있음 | 같은 판정 M1·§2 |
+| D75 | 2026-12-30 | Irene | 꺼진(비활성) 재고아이템은 **검색·고르기 목록에 나오지 않는다**(발주·재고 검색·메뉴/상품/옵션/레시피의 재고아이템 고르기). 예외 = 다시 켜는 곳인 «재고아이템(Stock Items)» 화면, 이미 붙어 있는 그 품목 | «검색에서는 비활성화된 것들 다 안나와야 해» | `dev-frontend/src/utils/activeStock.ts` | 살아 있음 | docs/INVENTORY_MANAGEMENT_SYSTEM.md |
 
 ## 매출 · 메뉴 · POS
 

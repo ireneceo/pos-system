@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { pickableStock } from '../../utils/activeStock';
 import ConfirmModal from '../../components/ConfirmModal';
 import { useParams } from 'react-router-dom';
 import styled from 'styled-components';
@@ -622,7 +623,7 @@ const ProductRecipePage: React.FC = () => {
                 }}
               >
                 <option value="">{t('recipes:productRecipePage.selectIngredient')}</option>
-                {ingredients.map(ing => {
+                {pickableStock(ingredients).map(ing => {
                   const costPerUnit = ing.unit_cost / (ing.base_quantity || 1);
                   return (
                     <option key={ing.id} value={ing.id}>

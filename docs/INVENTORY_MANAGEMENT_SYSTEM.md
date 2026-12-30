@@ -848,3 +848,9 @@ async function updateAvgDailyUsage(ingredientId) {
 - 화면 `pages/RecipeManagement/IngredientsTab.tsx` (RA 자기 아이템만): 카드 «Deactivate/Activate» · 꺼진 카드 «Inactive» 표시(흐리게 남아 다시 켤 수 있음) · 막히면 안내 창.
 - 끄면 빠지는 곳: 재고 목록(`/inventory` — 원래 `is_active: true`) · 발주 화면 «My items»(`NewPurchaseOrderPage` 매장만 거름).
 - 시험: health-check «매장 재고아이템 끄기·켜기» · `e2e/stock-item-toggle.spec.js`.
+- **2026-12-30 (D75 · 작업방 e0775316)**: 브랜드·푸드코트 발주 화면도 거르고, 재고 화면은 검색어가 있으면 꺼진 품목을 빼며(검색어 없는 «전체» 에서만 «꺼짐»), 메뉴·상품·옵션·레시피·공급업체 상품 «기존 품목에 연결» 의 고르기 목록에서도 뺀다. 판정 한 곳 `utils/activeStock.ts`(`isStockActive`·`pickableStock` — 이미 붙은 품목은 남김). 시험 `e2e/inactive-stock-search.spec.js`.
+
+## 브랜드 매니저 발주 = 브랜드 소유자의 재고아이템 (2026-12-30 · [Claude Code] · 작업방 e0775316)
+- 증상: 운영 브랜드 매니저가 발주하면 «Stock item 181 not accessible to this buyer». 목록은 회사(소유자) 것을 보여 주는데(2026-10-11 규칙), 발주 저장(`createPurchaseOrderCore`)만 «만든 사람 = 주인» 으로 검사했다.
+- 고침: 허용 주인 = 만든 사람 ∪ 구매 브랜드의 `brands.owner_id`. 재고아이템·브랜드 상품 줄 둘 다 · 정기 발주도 같은 함수. 남의 것은 그대로 400.
+- 시험: health-check «브랜드 매니저 발주».

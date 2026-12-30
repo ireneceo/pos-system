@@ -8,6 +8,7 @@ import { Modal, ModalButton } from '../../components/UI/Modal';
 import { useTranslation } from 'react-i18next';
 
 import { getAuthToken } from '../../utils/auth';
+import { pickableStock } from '../../utils/activeStock';
 const Container = styled.div`
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   background-color: #F9FAFB;
@@ -681,7 +682,7 @@ const OptionManagementPage: React.FC = () => {
                 style={{ flex: 2, padding: '8px 12px', border: '1px solid #C7CED6', borderRadius: '6px', fontSize: '13px', color: newOption.ingredient_id ? '#0A2540' : '#6B7280' }}
               >
                 <option value="">{t('menu:optionManagementPage.linkedIngredientOptional')}</option>
-                {ingredients.map(ing => (
+                {pickableStock(ingredients).map(ing => (
                   <option key={ing.id} value={ing.id}>{ing.name} ({ing.unit})</option>
                 ))}
               </select>

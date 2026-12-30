@@ -29,6 +29,7 @@ import DateField from '../../components/Common/DateField';
 import { useAuth } from '../../contexts/AuthContext';
 import { isOwnerRole, getOwnerPoRestaurantId, setOwnerPoRestaurantId, withOwnerPoScope } from '../../utils/ownerPoScope';
 import { getAuthToken } from '../../utils/auth';
+import { isStockActive } from '../../utils/activeStock';
 import useIsPhone from '../../hooks/useIsPhone';
 import FilterSheetButton from '../../components/UI/FilterSheetButton';
 import OverflowMenu, { type OverflowMenuItem } from '../../components/UI/OverflowMenu';
@@ -1451,9 +1452,7 @@ const NewPurchaseOrderPage: React.FC = () => {
         ingredientRows = res.ok && j.success && Array.isArray(j.data) ? j.data : [];
         // 매장이 끈(비활성) 재고아이템은 발주 목록에서 뺀다 — 재고 목록(inventory-core)·브랜드 재료(brand-ingredients)와 같은 규칙
         //   (2026-12-20 Irene «레스토랑에서 재고아이템 비활성화 기능이 없어»). 다시 켜는 곳 = 재고아이템 화면.
-        if (buyerEntity?.type === 'restaurants') {
-          ingredientRows = ingredientRows.filter((r: any) => r.is_active !== false);
-        }
+        ingredientRows = (ingredientRows as any[]).filter(isStockActive);
       }
 
       // 매장은 부모 브랜드의 표준 재료도 발주한다 — 브랜드가 정의하고 공급처를 붙여둔 것을
@@ -1525,7 +1524,9 @@ const NewPurchaseOrderPage: React.FC = () => {
           // supplier" prompt for sellers.length === 0). Previously this filtered to linked-only,
           // which hid every stock item until it already had a supplier — a chicken-and-egg that
           // made "My Items" look empty. (Irene 2026-07-05)
+          // 꺼진(비활성) 재고아이템은 발주 목록·검색에서 뺀다 — 매장 쪽과 같은 규칙 (2026-12-30 Irene «검색에서는 비활성화된 것들 다 안나와야 해»)
           productIngredientRows = piData
+            .filter(isStockActive)
             .map((item): MyIngredientRow => ({
               id: 0,
               name: item.name,

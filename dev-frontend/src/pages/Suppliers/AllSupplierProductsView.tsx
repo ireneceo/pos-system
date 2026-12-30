@@ -19,6 +19,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { withOwnerSupplierScope } from '../../utils/ownerPoScope';
 import { getAuthToken } from '../../utils/auth';
+import { isStockActive, pickableStock } from '../../utils/activeStock';
 import { formatCurrency } from '../../utils/currency';
 import { formatQuantity, sellerOrderUnitOf, sellerSpecLabel, defaultLinkConversion } from '../../utils/unitConversion';
 import { FilterBar, SearchInput, FilterSelect } from '../../components/Common/FilterComponents';
@@ -41,7 +42,7 @@ interface CatalogRow {
   supplier: { id: number; name: string; seller_type?: SellerType } | null;
   already_mapped?: boolean;
 }
-interface MyItem { id: number; name: string; unit: string | null; sellers: Array<{ seller_type: string; seller_product_id: number }> }
+interface MyItem { id: number; name: string; unit: string | null; is_active: boolean; sellers: Array<{ seller_type: string; seller_product_id: number }> }
 type Buyer = { kind: 'restaurants' | 'brands' | 'foodcourts'; id: number } | null;
 
 const ERR_BOX: React.CSSProperties = { background: '#FEF2F2', border: '1px solid #FCA5A5', color: '#DC2626', borderRadius: 8, padding: '10px 14px', marginBottom: 12, fontSize: 13 };
@@ -134,7 +135,7 @@ export default function AllSupplierProductsView() {
   const fetchMyItems = useCallback(async () => {
     if (!buyer || !buyerApiBase) { setMyItems([]); return; }
     const h = { headers: { Authorization: `Bearer ${getAuthToken()}` } };
-    const pick = (x: any, sellers: any[]): MyItem => ({ id: x.id, name: x.name, unit: x.unit ?? null,
+    const pick = (x: any, sellers: any[]): MyItem => ({ id: x.id, name: x.name, unit: x.unit ?? null, is_active: isStockActive(x),
       sellers: (sellers || []).map((s: any) => ({ seller_type: s.seller_type, seller_product_id: Number(s.seller_product_id) })) });
     try {
       if (buyer.kind === 'brands') {
@@ -474,7 +475,7 @@ export default function AllSupplierProductsView() {
                 <span>{t('allProducts.modeNew', { defaultValue: 'As a new item' })}</span>
               </label>
               <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', cursor: 'pointer' }}>
-                <input type="radio" name="stock-mode" checked={stockMode === 'link'} onChange={() => setStockMode('link')} disabled={myItems.length === 0} />
+                <input type="radio" name="stock-mode" checked={stockMode === 'link'} onChange={() => setStockMode('link')} disabled={pickableStock(myItems).length === 0} />
                 <span>{t('allProducts.modeLink', { defaultValue: 'Link to an item I already have (same thing — avoid a second line)' })}</span>
               </label>
             </div>
@@ -494,7 +495,7 @@ export default function AllSupplierProductsView() {
               <FormGroup>
                 <FormLabel>{t('allProducts.myItem', { defaultValue: 'My item' })} *</FormLabel>
                 <SearchableSelect
-                  options={myItems.map(i => ({ value: i.id, label: i.name, subLabel: i.unit || undefined }))}
+                  options={pickableStock(myItems).map(i => ({ value: i.id, label: i.name, subLabel: i.unit || undefined }))}
                   value={linkTarget}
                   onChange={(v) => { setLinkTarget(v == null ? null : Number(v)); setLinkConv({ value: '', touched: false }); }}
                   placeholder={t('allProducts.pickItem', { defaultValue: 'Choose one of your items.' }) as string}

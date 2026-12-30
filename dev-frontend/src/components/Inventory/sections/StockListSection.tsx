@@ -246,7 +246,10 @@ const StockListSection: React.FC<Props> = ({
 
   const filteredInventory = inventory.filter(item => {
     const matchesSearch = item.name.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesStatus = matchesVerdict(verdictOfIngredient(item));
+    const verdict = verdictOfIngredient(item);
+    // 꺼진 품목은 검색 결과에 넣지 않는다 (2026-12-30 Irene) — 검색어 없는 «전체» 에서만 «꺼짐» 으로 보인다
+    if (verdict === 'off' && searchTerm.trim()) return false;
+    const matchesStatus = matchesVerdict(verdict);
     const matchesCategory = categoryFilter === 'all' || item.category === categoryFilter;
     return matchesSearch && matchesStatus && matchesCategory && matchesSupplier(item);
   });
