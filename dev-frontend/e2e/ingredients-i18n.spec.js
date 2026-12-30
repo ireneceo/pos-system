@@ -15,7 +15,7 @@ const EXPECT = {
   ms: { tab: 'Item Stok', cat: 'Kategori', all: 'Semua Kategori', del: 'Padam', title: 'Padam Item Stok', body: 'Adakah anda pasti mahu memadam', cancel: 'Batal', connect: /klik untuk pautkan|Tambah pembekal lain/, ext: 'Daftar pada pembekal luar' },
 };
 // 화면에 남으면 안 되는 영어(매장 자료·단위는 빼고 화면이 쓰던 글만)
-const LEFTOVER = /All Categories|\bSellers\b|No seller|Add another|Register on|Delete Ingredient|Are you sure|cannot be undone|No ingredients found|Try adjusting|Edit Stock Item|New Stock Item|Create Stock|Update Stock|Stock Item Name|Base Quantity|Base Qty|Unit Cost|Minimum Stock|Min Stock|Current Stock|Select (category|unit)|Supplier source|Connect supplier|Drag & drop|PNG, JPG, GIF up|Change Image|Remove Image|Used In|Not linked|Loading\.\.\.|\bCancel\b|\bSave\b|\bDelete\b/;
+const LEFTOVER = /\b(BRAND|FC|SUP) ·|Pick a catalog|Loading catalog|Unit conversion|All Categories|\bSellers\b|No seller|Add another|Register on|Delete Ingredient|Are you sure|cannot be undone|No ingredients found|Try adjusting|Edit Stock Item|New Stock Item|Create Stock|Update Stock|Stock Item Name|Base Quantity|Base Qty|Unit Cost|Minimum Stock|Min Stock|Current Stock|Select (category|unit)|Supplier source|Connect supplier|Drag & drop|PNG, JPG, GIF up|Change Image|Remove Image|Used In|Not linked|Loading\.\.\.|\bCancel\b|\bSave\b|\bDelete\b/;
 
 let token;
 test.beforeAll(async ({}, info) => {
@@ -32,10 +32,11 @@ test('번역이 늦어도 날것 키가 안 보임', async ({ browser, baseURL }
   const page = await ctx.newPage();
   let held = 0;
   await page.route('**/locales/*/ingredients.json*', async (r) => { held++; await new Promise((f) => setTimeout(f, 6000)); await r.continue(); });
+  await page.route('**/locales/*/purchaseOrders.json*', async (r) => { await new Promise((f) => setTimeout(f, 8000)); await r.continue(); });
   await page.addInitScript(() => {
     localStorage.setItem('i18nextLng', 'ko');
     window.__raw = [];
-    new MutationObserver(() => { const m = document.body?.innerText.match(/\b(item|stock)\.[a-z][A-Za-z]+/); if (m) window.__raw.push(m[0]); }).observe(document, { childList: true, subtree: true, characterData: true });
+    new MutationObserver(() => { const m = document.body?.innerText.match(/\b(item|stock|connect)\.[a-z][A-Za-z]+/); if (m) window.__raw.push(m[0]); }).observe(document, { childList: true, subtree: true, characterData: true });
   });
   await page.goto('/restaurant/38/ingredients', { waitUntil: 'domcontentloaded' });
   await expect(page.getByText('외부 공급업체로 등록').first()).toBeVisible({ timeout: 40000 });
@@ -119,6 +120,73 @@ for (const [lang, x] of Object.entries(EXPECT)) {
       await page.waitForTimeout(300);
       await clean('빈 화면');
       await shot('empty');
+
+      expect(errors).toEqual([]);
+      await ctx.close();
+    });
+  }
+}
+
+// 공급업체 종류 표시(브랜드·푸드코트·공급업체)와 «공급업체 상품 연결» 창 — 예전엔 BRAND·FC·SUP 와 영어 창 (2026-12-30)
+const SELLER = {
+  en: { brand: 'BRAND', foodcourt: 'FC', supplier: 'SUP', title: 'Connect supplier product', go: 'Connect' },
+  ko: { brand: '브랜드', foodcourt: '푸드코트', supplier: '공급업체', title: '공급업체 상품 연결', go: '연결' },
+  zh: { brand: '品牌', foodcourt: '美食广场', supplier: '供应商', title: '关联供应商商品', go: '关联' },
+  ms: { brand: 'Jenama', foodcourt: 'Medan Selera', supplier: 'Pembekal', title: 'Pautkan produk pembekal', go: 'Pautkan' },
+};
+for (const [lang, x] of Object.entries(SELLER)) {
+  for (const [width, height] of [[1280, 900], [390, 844]]) {
+    test(`공급업체 종류·연결 창 ${lang} ${width}`, async ({ browser, baseURL }) => {
+      const ctx = await browser.newContext({ storageState: storageStateFor(baseURL, token, 'Restaurant Admin'), viewport: { width, height }, ignoreHTTPSErrors: true, serviceWorkers: 'block' });
+      const page = await ctx.newPage();
+      const errors = [];
+      page.on('pageerror', (e) => errors.push(e.message));
+      // 읽기만 — 목록 응답의 Gochujang 에만 세 종류 연결을 끼워 넣는다(DB 는 그대로)
+      let injected = 0;
+      await page.route(/\/api\/restaurants\/38\/ingredients(\?|$)/, async (r) => {
+        if (r.request().method() !== 'GET') return r.abort();
+        const res = await r.fetch(); const j = await res.json();
+        const list = Array.isArray(j.data) ? j.data : j.data?.ingredients || [];
+        for (const i of list) if (/^Gochujang/.test(i.name)) { injected++; i.sellers = ['brand', 'foodcourt', 'supplier'].map((k, n) => ({ id: 900001 + n, seller_type: k, seller_name: `Seller-${k}`, seller_product_name: 'P', seller_product_id: 900001 + n, seller_unit: 'kg', unit_price: 5, unit_conversion: 1 })); }
+        return r.fulfill({ response: res, json: j });
+      });
+      await page.addInitScript((l) => { localStorage.setItem('i18nextLng', l); localStorage.setItem('pos.pwa-install.dismissed_until', String(Date.now() + 86400000)); }, lang);
+      await page.goto('/restaurant/38/ingredients', { waitUntil: 'domcontentloaded' });
+      const shot = async (n) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${lang}-${width}-${n}.png` }); };
+      const labels = async (root, where) => { for (const k of ['brand', 'foodcourt', 'supplier']) await expect(root.getByText(`${x[k]} · Seller-${k}`).first(), where).toBeVisible(); };
+      const clean = async (where) => {
+        const txt = await page.locator('body').innerText();
+        expect(txt, `${where}: 날것 키`).not.toMatch(/\b(connect|sellerType)\.[a-z][A-Za-z]+/);
+        if (lang !== 'en') expect(txt.match(LEFTOVER)?.[0], `${where}: 영어 남음`).toBeUndefined();
+      };
+
+      await page.locator('input[type="text"]').first().fill('Gochujang', { timeout: 40000 });
+      await labels(page, '카드');
+      expect(injected).toBeGreaterThan(0);
+      await clean('카드');
+      await shot('seller-card');
+
+      // 연결 창 — 고르기만 하고 연결은 누르지 않는다
+      await page.getByRole('button', { name: EXPECT[lang].connect }).first().click();
+      await expect(page.getByRole('heading', { name: x.title, exact: true })).toBeVisible();
+      const go = page.getByRole('button', { name: x.go, exact: true });
+      await expect(go).toBeVisible();
+      const item = page.locator('button').filter({ hasText: /SKU:/ }).first();
+      await expect(item).toBeVisible({ timeout: 20000 });
+      await expect(item.locator('span').first()).toHaveText(new RegExp(`^(${x.brand}|${x.foodcourt}|${x.supplier})$`));
+      await item.click();
+      await clean('연결 창');
+      await shot('seller-connect');
+      await page.getByRole('button', { name: EXPECT[lang].cancel, exact: true }).click();
+      await expect(page.getByRole('heading', { name: x.title, exact: true })).toHaveCount(0);
+
+      // 수정 창
+      await page.getByRole('button', { name: EXPECT[lang].del, exact: true }).first().locator('xpath=../button[1]').click();
+      const form = page.locator('#ingredient-form');
+      await form.getByText(/Seller-supplier/).first().scrollIntoViewIfNeeded();
+      await labels(form, '수정 창');
+      await clean('수정 창');
+      await shot('seller-edit');
 
       expect(errors).toEqual([]);
       await ctx.close();

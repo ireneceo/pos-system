@@ -1402,7 +1402,7 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
                                 background: s.seller_type === 'brand' ? '#EDE9FE' : s.seller_type === 'foodcourt' ? '#FCE7F3' : '#DCFCE7',
                                 color: s.seller_type === 'brand' ? '#6D28D9' : s.seller_type === 'foodcourt' ? '#9D174D' : '#166534'
                               }}>
-                                {s.seller_type === 'brand' ? 'BRAND' : s.seller_type === 'foodcourt' ? 'FC' : 'SUP'}
+                                {t(`purchaseOrders:connect.sellerType.${s.seller_type || 'supplier'}`)}
                                 {s.seller_name ? ` · ${s.seller_name}` : ''}
                                 {s.seller_product_name ? ` · ${s.seller_product_name}` : ''}
                                 {s.seller_product_sku ? ` · SKU: ${s.seller_product_sku}` : ''}
@@ -1739,7 +1739,7 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
                         background: s.seller_type === 'brand' ? '#EDE9FE' : s.seller_type === 'foodcourt' ? '#FCE7F3' : '#DCFCE7',
                         color: s.seller_type === 'brand' ? '#6D28D9' : s.seller_type === 'foodcourt' ? '#9D174D' : '#166534'
                       }}>
-                        {s.seller_type === 'brand' ? 'BRAND' : s.seller_type === 'foodcourt' ? 'FC' : 'SUP'}
+                        {t(`purchaseOrders:connect.sellerType.${s.seller_type || 'supplier'}`)}
                         {s.seller_name ? ` · ${s.seller_name}` : ''}
                         {s.seller_product_name ? ` · ${s.seller_product_name}` : ''}
                         {s.seller_product_sku ? ` · SKU: ${s.seller_product_sku}` : ''}

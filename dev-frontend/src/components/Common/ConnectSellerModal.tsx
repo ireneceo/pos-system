@@ -235,7 +235,7 @@ export default function ConnectSellerModal({ open, ingredient, targetKind = 'ing
         body[targetBodyKey] = ingredient.id;
         const conv = parseFloat(conversion);
         if (!Number.isFinite(conv) || conv <= 0) {
-          setError(t('newPo.conversion.invalid', 'Enter a valid conversion ratio (> 0).') as string);
+          setError(t('connect.invalidConversion') as string);
           setBusy(false); return;
         }
         body.unit_conversion = conv;
@@ -251,13 +251,13 @@ export default function ConnectSellerModal({ open, ingredient, targetKind = 'ing
       });
       const j = await res.json();
       if (!res.ok || !j.success) {
-        setError(j?.message || 'Failed');
+        setError(j?.message || (t('connect.failed') as string));
         setBusy(false); return;
       }
       onConnected();
       onClose();
     } catch (e: any) {
-      setError(e?.message || 'Network error');
+      setError(t('connect.failed') as string);
     } finally {
       setBusy(false);
     }
@@ -305,7 +305,7 @@ export default function ConnectSellerModal({ open, ingredient, targetKind = 'ing
                 <Item key={`${stype}-${it.id}`} type="button" $selected={isSel} onClick={() => setSelected(it)}>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
                     <div style={{ fontSize: 14, fontWeight: 600, color: '#0A2540' }}>
-                      <Badge $type={stype}>{stype === 'brand' ? 'BRAND' : stype === 'foodcourt' ? 'FC' : 'SUP'}</Badge>
+                      <Badge $type={stype}>{t(`connect.sellerType.${stype}`)}</Badge>
                       {it.name}
                     </div>
                     <div style={{ fontSize: 12, color: '#4B5563' }}>

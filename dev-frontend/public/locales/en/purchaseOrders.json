@@ -973,6 +973,23 @@
     }
   },
   "connect": {
+    "title": "Connect supplier product",
+    "help": "Pick a catalog item to link as a seller for this stock item.",
+    "searchPlaceholder": "Search catalog by name, supplier, category...",
+    "loading": "Loading catalog…",
+    "allMapped": "All matching items are already linked.",
+    "noResults": "No catalog items found.",
+    "conversion": "Unit conversion",
+    "asSeparate": "+ Add as separate stock item",
+    "connecting": "Connecting…",
+    "connect": "Connect",
+    "invalidConversion": "Enter a valid conversion ratio (more than 0).",
+    "failed": "Could not connect. Please try again.",
+    "sellerType": {
+      "brand": "BRAND",
+      "foodcourt": "FC",
+      "supplier": "SUP"
+    },
     "priceNotSet": "No price set — cost will be 0",
     "conversionIncompatible": "{{a}} ↔ {{b}}: cannot convert automatically — enter it (1 {{a}} = ? {{b}})"
   },

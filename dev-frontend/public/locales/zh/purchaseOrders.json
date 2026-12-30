@@ -973,6 +973,23 @@
     }
   },
   "connect": {
+    "title": "关联供应商商品",
+    "help": "选择要关联到此库存品项的供应商商品。",
+    "searchPlaceholder": "按商品名、供应商、分类搜索...",
+    "loading": "正在加载商品…",
+    "allMapped": "符合条件的商品均已关联。",
+    "noResults": "没有找到商品。",
+    "conversion": "单位换算",
+    "asSeparate": "+ 添加为单独的库存品项",
+    "connecting": "关联中…",
+    "connect": "关联",
+    "invalidConversion": "请输入大于 0 的换算值。",
+    "failed": "关联失败，请重试。",
+    "sellerType": {
+      "brand": "品牌",
+      "foodcourt": "美食广场",
+      "supplier": "供应商"
+    },
     "priceNotSet": "未填价格——成本将记为 0",
     "conversionIncompatible": "{{a}} ↔ {{b}}：无法自动换算 — 请手动输入（1 {{a}} = ? {{b}}）"
   },

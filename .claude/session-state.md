@@ -1,5 +1,13 @@
 ## 현재 작업 상태
 
+### ✅ 완료(개발서버): 재고품목 공급업체 칸 «BRAND·FC·SUP» 와 «공급업체 상품 연결» 창 → 보는 사람 언어 (작업방 a9baf80c · 2026-12-30) [Claude Code]
+- AI 테스트(0a46cddd)가 찾은 것. 종류 이름 = `purchaseOrders:connect.sellerType.*` 한 곳(카드·수정 창·연결 창 같이 씀) · 영어는 예전 그대로 BRAND/FC/SUP
+- `ConnectSellerModal` 은 번역 키가 아예 없어 창 전체가 영어였음 → `connect.*` 키 추가(발주·재고·브랜드 화면에서 여는 같은 창도 같이 바뀜)
+- 앞 시험이 못 잡은 까닭: 시험 품목(Gochujang)에 연결된 공급업체가 없었음 → 응답에 세 종류를 끼워 넣는 시험 추가
+- 확인: e2e `ingredients-i18n` 17/17(한국어는 고치기 전 실패) · health-check 689/689 · 타입 신규 0 · 인쇄 보호 8/8 · 화면 버전 6.49. 전 화면 열기(sweep)는 안 돌림 · Fable 안 씀 — 글자 연결
+- 아직 영어: «외부 공급업체로 등록» 창(`extProduct.*` 키 없음 · 다른 방 미커밋 파일) · 브랜드 재고품목 카드의 BRAND/FC/SUP(`ProductIngredientsTab`)
+- 운영 반영: 다음 배포 때
+
 ### ✅ 완료(개발서버): 재고품목 화면 영어 글 → 보는 사람 언어 (작업방 f0eb3c1b · 2026-12-29) [Claude Code]
 - 고침: `IngredientsTab.tsx`·`IngredientsPage.tsx` 의 박힌 영어를 번역에 연결(삭제·수정·새 품목·상세·연결 끊기 창, 탭, 필터, 카드 단추, 빈 화면, 오류 안내). 새 키 = `ingredients.json` 의 `item.*` · zh·ms `recipes.json` 의 섞인 값 13개
 - `ingredients` 번역 묶음은 앱이 미리 받지 않음 → 화면이 `ready` 를 기다림(안 그러면 «item.sellers» 같은 키 이름이 비침). 이 묶음을 새로 쓰는 화면은 같은 처리 필요

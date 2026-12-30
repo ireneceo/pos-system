@@ -973,6 +973,23 @@
     }
   },
   "connect": {
+    "title": "공급업체 상품 연결",
+    "help": "이 재고 품목에 연결할 공급업체 상품을 고르세요.",
+    "searchPlaceholder": "상품 이름·공급업체·카테고리로 검색...",
+    "loading": "상품을 불러오는 중…",
+    "allMapped": "검색된 상품은 모두 이미 연결되어 있습니다.",
+    "noResults": "상품이 없습니다.",
+    "conversion": "단위 환산",
+    "asSeparate": "+ 다른 재고 품목으로 추가",
+    "connecting": "연결 중…",
+    "connect": "연결",
+    "invalidConversion": "환산 값은 0보다 큰 수로 넣어 주세요.",
+    "failed": "연결하지 못했습니다. 다시 시도해 주세요.",
+    "sellerType": {
+      "brand": "브랜드",
+      "foodcourt": "푸드코트",
+      "supplier": "공급업체"
+    },
     "priceNotSet": "가격 미입력 — 원가가 0 으로 들어갑니다",
     "conversionIncompatible": "{{a}} ↔ {{b}}: 자동으로 바꿀 수 없습니다 — 직접 입력하세요 (1 {{a}} = ? {{b}})"
   },

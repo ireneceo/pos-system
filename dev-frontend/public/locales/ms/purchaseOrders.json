@@ -973,6 +973,23 @@
     }
   },
   "connect": {
+    "title": "Pautkan produk pembekal",
+    "help": "Pilih produk pembekal untuk dipautkan kepada item stok ini.",
+    "searchPlaceholder": "Cari mengikut nama, pembekal, kategori...",
+    "loading": "Memuatkan produk…",
+    "allMapped": "Semua produk yang sepadan sudah dipautkan.",
+    "noResults": "Tiada produk ditemui.",
+    "conversion": "Penukaran unit",
+    "asSeparate": "+ Tambah sebagai item stok berasingan",
+    "connecting": "Memautkan…",
+    "connect": "Pautkan",
+    "invalidConversion": "Masukkan nilai penukaran lebih daripada 0.",
+    "failed": "Gagal dipautkan. Sila cuba lagi.",
+    "sellerType": {
+      "brand": "Jenama",
+      "foodcourt": "Medan Selera",
+      "supplier": "Pembekal"
+    },
     "priceNotSet": "Harga belum diisi — kos akan menjadi 0",
     "conversionIncompatible": "{{a}} ↔ {{b}}: tidak boleh ditukar secara automatik — masukkan sendiri (1 {{a}} = ? {{b}})"
   },

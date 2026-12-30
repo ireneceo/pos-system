@@ -46,7 +46,7 @@ type TabType = 'ingredients' | 'ingredient-categories';
 
 const IngredientsPage: React.FC = () => {
   // 'ingredients' 묶음은 앱이 미리 받지 않는다 — 다 받기 전(ready=false)엔 «불러오는 중» 을 보인다(안 그러면 키 이름이 비침)
-  const { t, ready } = useTranslation(['recipes', 'common', 'ingredients']);
+  const { t, ready } = useTranslation(['recipes', 'common', 'ingredients', 'purchaseOrders']);
   const { user } = useAuth();
   const { restaurantId: urlRestaurantId } = useParams<{ restaurantId: string }>();
   const [searchParams, setSearchParams] = useSearchParams();

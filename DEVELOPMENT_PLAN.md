@@ -2,7 +2,9 @@
 
 > **옛 완료 기록(2026-10-31 이전):** [docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md](docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md) — 정리 점검 amxwo1g419f-15 (2026-12-21) 로 옮김. 새 기록은 이 파일에 계속 쓴다.
 
-> **최종 업데이트:** 2026-12-29 — [Claude Code] /개발완료(작업방 f0eb3c1b): 재고품목 화면 영어 글 4개 언어로 (개발서버만)
+> **최종 업데이트:** 2026-12-30 — [Claude Code] /개발완료(작업방 a9baf80c): 재고품목 공급업체 종류·연결 창 4개 언어로 (개발서버만)
+>
+> **이전:** 2026-12-29 — [Claude Code] /개발완료(작업방 f0eb3c1b): 재고품목 화면 영어 글 4개 언어로 (개발서버만)
 >
 > **이전:** 2026-12-29 — [Claude Code] /개발완료(작업방 fb25c2ba): 재고품목 카드 단추를 설치 안내가 덮던 것 (개발서버만)
 >
@@ -3471,6 +3473,18 @@ Irene «모바일에서 배송관리가 너무 어려워 … 재고관리, 상�
 
 ### 수정된 파일
 - `dev-frontend/src/pages/RecipeManagement/IngredientsTab.tsx` · `IngredientsPage.tsx` · `components/Common/ImageUploadDropzone.tsx` · 번역 파일 6개 · `e2e/ingredients-i18n.spec.js` · `e2e/stock-item-toggle.spec.js`
+
+---
+
+## ✅ 완료: 재고품목 공급업체 종류·연결 창 4개 언어로 (2026-12-30) [Claude Code]
+
+| 작업 | 설명 | 상태 |
+|------|------|:----:|
+| 종류 표시 | 카드·수정 창의 BRAND·FC·SUP → 보는 사람 언어 | ✅ 완료 |
+| 연결 창 | «공급업체 상품 연결» 창 전체 번역 (`purchaseOrders:connect.*`) | ✅ 완료 |
+
+### 수정된 파일
+- `IngredientsTab.tsx` · `IngredientsPage.tsx` · `ConnectSellerModal.tsx` · `purchaseOrders.json` 4개 · `e2e/ingredients-i18n.spec.js`
 
 ---
 
