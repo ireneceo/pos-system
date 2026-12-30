@@ -196,7 +196,7 @@ async function sendNotification(recipientUserId, category, mailOptions) {
     const user = await User.findByPk(recipientUserId);
     if (!user || !user.email) {
       console.log(`[Notification] Skip: user ${recipientUserId} not found or no email`);
-      return;
+      return { sent: false, reason: 'no_user' };
     }
 
     // 1-a0. Reject deactivated accounts. 수신자 해석 함수 5개와 자체 배열을 만드는
@@ -206,14 +206,14 @@ async function sendNotification(recipientUserId, category, mailOptions) {
     //       null 을 비활성으로 읽으면 그 이전 계정들의 알림이 통째로 침묵한다.
     if (user.is_active === false || user.is_active === 0) {
       console.log(`[Notification] Skip: user ${recipientUserId} inactive (${user.email})`);
-      return;
+      return { sent: false, reason: 'inactive' };
     }
 
     // 1-a. Reject unverified emails. Marketing / system notifications shouldn't
     //      hit addresses the user never confirmed they own.
     if (user.email_verified === false || user.email_verified === 0) {
       console.log(`[Notification] Skip: user ${recipientUserId} email not verified (${user.email})`);
-      return;
+      return { sent: false, reason: 'email_unverified' };
     }
 
     // 1-a2. Reject test / demo seed accounts. Their synthetic @purplehere.com
@@ -224,28 +224,28 @@ async function sendNotification(recipientUserId, category, mailOptions) {
     //       flag is the reliable signal. Mirrors emailService.screenRecipients.
     if (user.is_test === true || user.is_test === 1) {
       console.log(`[Notification] Skip: user ${recipientUserId} is_test account (${user.email})`);
-      return;
+      return { sent: false, reason: 'test_account' };
     }
 
     // 1-b. Reject syntactically bogus / placeholder-domain emails. Gmail will
     //      bounce these and we end up flooding the admin with retry warnings.
     if (!_emailLooksValid(user.email)) {
       console.log(`[Notification] Skip: user ${recipientUserId} email invalid/placeholder (${user.email})`);
-      return;
+      return { sent: false, reason: 'invalid_email' };
     }
 
     // 1-c. Reject demo / test restaurant recipients. These accounts exist for
     //      QA only and their addresses are typically synthetic.
     if (user.restaurant_id && await _restaurantIsDemoOrTest(user.restaurant_id)) {
       console.log(`[Notification] Skip: user ${recipientUserId} belongs to demo/test restaurant ${user.restaurant_id}`);
-      return;
+      return { sent: false, reason: 'demo_restaurant' };
     }
 
     // 2. Check preference
     const prefs = user.notification_preferences; // null = all enabled
     if (prefs && prefs[category] === false) {
       console.log(`[Notification] Skip: user ${recipientUserId} disabled '${category}'`);
-      return;
+      return { sent: false, reason: 'preference_off' };
     }
 
     // 2-b. 수신자별 렌더 (팩토리 전달 시).
@@ -256,11 +256,11 @@ async function sendNotification(recipientUserId, category, mailOptions) {
         mailOptions = await mailOptions(user);
       } catch (e) {
         console.log(`[Notification] Skip: user ${recipientUserId} render failed (${e.message})`);
-        return;
+        return { sent: false, reason: 'render_failed' };
       }
       if (!mailOptions) {
         console.log(`[Notification] Skip: user ${recipientUserId} render returned empty`);
-        return;
+        return { sent: false, reason: 'render_empty' };
       }
     }
 
@@ -268,7 +268,7 @@ async function sendNotification(recipientUserId, category, mailOptions) {
     const smtp = await resolveReceiverSmtp(user);
     if (!smtp) {
       console.log(`[Notification] Skip: no SMTP available for user ${recipientUserId}`);
-      return;
+      return { sent: false, reason: 'no_smtp' };
     }
 
     // 4. Resolve recipient branding & re-render if template metadata available
@@ -349,7 +349,7 @@ async function sendNotification(recipientUserId, category, mailOptions) {
     // 이 함수만 그 규칙 밖이라 [DEV] 표시도 없이 운영 메일처럼 나갔다. 운영(NODE_ENV=production) 무변경.
     if (process.env.NODE_ENV !== 'production' && process.env.DEV_SEND_PLATFORM_EMAILS !== 'true') {
       console.log(`[dev-email-blocked] Notification '${category}' skipped: subject="${finalOptions.subject || ''}" to="${user.email}". Set DEV_SEND_PLATFORM_EMAILS=true to enable.`);
-      return;
+      return { sent: false, reason: 'dev_blocked' };
     }
     if (process.env.NODE_ENV !== 'production' && finalOptions.subject) {
       finalOptions.subject = `[DEV] ${finalOptions.subject}`;
@@ -357,9 +357,11 @@ async function sendNotification(recipientUserId, category, mailOptions) {
 
     const info = await transporter.sendMail(finalOptions);
     console.log(`[Notification] Sent '${category}' to ${user.email} via ${smtp.source} SMTP, branding=${branding ? branding.name : 'PurpleHere'} (${info.messageId})`);
+    return { sent: true };
   } catch (error) {
     console.error(`[Notification] Error sending '${category}' to user ${recipientUserId}:`, error.message);
     // Never throw - notifications should not break the main flow
+    return { sent: false, reason: 'error' };
   }
 }
 

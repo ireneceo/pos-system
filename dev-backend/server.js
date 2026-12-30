@@ -457,6 +457,13 @@ app.use('/api/upload', uploadRouter);
 app.use('/api/public/card-terminal-request', require('./routes/card-terminal-requests').publicRouter);
 app.use('/api/restaurants', require('./routes/card-terminal-requests').storeRouter);
 app.use('/api/public', publicRouter);
+// 문의 자동 처리 — 전용 열쇠가 있을 때만 주소가 생긴다(없으면 404 · 2026-12-15 · .claude/fable-design-20261215-inquiry-reply-path.md)
+if (String(process.env.INQUIRY_AUTOMATION_KEY || '').length >= 40) {
+  app.use('/api/inquiry-automation', require('./routes/inquiry-automation'));
+} else {
+  // 열쇠가 없으면 주소가 없다 — 뒤쪽 라우터의 로그인 검사(401)로 새지 않게 여기서 404 로 끝낸다
+  app.use('/api/inquiry-automation', (req, res) => res.status(404).json({ success: false, code: 'endpoint_absent', message: 'Not found' }));
+}
 app.use('/api/contents', contentsRouter);
 // 방문 집계 — 공개 POST + System Admin 요약(가드는 라우트마다). 로그인 가드가 걸린 '/api' 묶음보다 앞에 둔다
 app.use('/api/landing-visits', require('./routes/landing-visits'));

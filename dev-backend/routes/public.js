@@ -12,6 +12,7 @@ const { Op } = require('sequelize');
 const { sendPlatformEmail } = require('../utils/emailService');
 const { sendNotificationBatch, getSystemAdminIds } = require('../utils/notificationService');
 const { emailLayout, getLogoAttachment } = require('../utils/emailTemplates');
+const inquiryReply = require('../services/inquiryReply');
 
 // 어디서 온 문의인지 한 줄 — 실패해도 문의는 성공이다(설계 fable-design-20261228 §5)
 async function recordLeadSource(subjectType, id, req) {
@@ -296,16 +297,8 @@ router.patch('/admin/inquiries/:id', authenticateToken, async (req, res) => {
 
     const { status, notes, assigned_to } = req.body;
 
-    const updateData = {};
-    if (status) updateData.status = status;
-    if (notes !== undefined) updateData.notes = notes;
-    if (assigned_to !== undefined) updateData.assigned_to = assigned_to;
-
-    if (status === 'resolved' || status === 'closed') {
-      updateData.resolved_at = new Date();
-    }
-
-    await inquiry.update(updateData);
+    // 문의 자동 처리와 같은 함수(2026-12-15 · services/inquiryReply.js)
+    await inquiryReply.setLandingInquiryStatus(inquiry, { status, notes, assigned_to });
 
     res.json(inquiry);
 
@@ -334,50 +327,14 @@ router.post('/admin/inquiries/:id/reply', authenticateToken, async (req, res) =>
       return res.status(400).json({ success: false, error: { message: 'Reply message is required', code: 'VALIDATION_ERROR' } });
     }
 
-    // 답변 저장
-    await inquiry.update({
-      reply_message,
-      replied_by: req.user.id,
-      replied_by_name: req.user.full_name || req.user.email,
-      replied_at: new Date(),
-      status: 'resolved'
-    });
+    // 답변 저장 + 메일 — 문의 자동 처리와 같은 함수(2026-12-15 · services/inquiryReply.js). 관리자 답변은 예전처럼 resolved.
+    await inquiryReply.replyToLandingInquiry(inquiry,
+      { id: req.user.id, name: req.user.full_name || req.user.email, role: req.user.role },
+      { message: reply_message, statusTo: 'resolved' });
 
-    // 이메일 발송 (Admin의 notification_settings SMTP 사용)
+    // 이메일 발송 (Admin의 notification_settings SMTP 사용) — 실패해도 답변은 저장됨
     if (send_email) {
-      try {
-        const CompanySettings = require('../models/CompanySettings');
-        const company = await CompanySettings.findOne({ where: { id: 1 } });
-        const companyName = company?.company_name || 'PurpleHere';
-
-        const bodyContent = `
-    <h2 style="color:#0A2540;font-size:20px;font-weight:600;margin:0 0 16px;">Response to Your Inquiry</h2>
-    <p style="color:#374151;font-size:14px;line-height:1.6;margin:0 0 12px;">Dear ${inquiry.name},</p>
-    <p style="color:#374151;font-size:14px;line-height:1.6;margin:0 0 16px;">Thank you for your inquiry. Here is our response:</p>
-    <div style="background:#F8FAFC;padding:16px 20px;border-left:4px solid #635BFF;border-radius:0 8px 8px 0;margin:20px 0;">
-      <p style="color:#374151;font-size:14px;margin:0;line-height:1.6;">${reply_message.replace(/\n/g, '<br>')}</p>
-    </div>
-    <div style="margin:20px 0;padding-top:16px;border-top:1px solid #E6EBF1;">
-      <p style="color:#6B7280;font-size:13px;margin:0 0 8px;"><strong>Your original message:</strong></p>
-      <p style="color:#9CA3AF;font-size:13px;margin:0;line-height:1.5;">${inquiry.message.replace(/\n/g, '<br>')}</p>
-    </div>`;
-
-        await sendPlatformEmail({
-          to: inquiry.email,
-          subject: `Re: Your inquiry to ${companyName}`,
-          html: emailLayout(bodyContent)
-        });
-
-        await inquiry.update({
-          email_sent: true,
-          email_sent_at: new Date()
-        });
-
-        console.log(`📧 Reply email sent to ${inquiry.email}`);
-      } catch (emailError) {
-        console.error('Failed to send reply email:', emailError);
-        // 이메일 실패해도 답변은 저장됨
-      }
+      await inquiryReply.sendLandingReplyEmail(inquiry, reply_message);
     }
 
     res.json({

@@ -14,6 +14,7 @@ const { authenticateToken } = require('../middleware/auth');
 const { sendNotification, sendNotificationBatch, getSystemAdminIds } = require('../utils/notificationService');
 const { inquiryReceivedEmail, ticketStatusChangedEmail, inquiryAcknowledgedEmail } = require('../utils/notificationTemplates');
 const { shouldAcknowledgeTicket, isAutoReport } = require('../utils/inquiryAck');
+const inquiryReply = require('../services/inquiryReply');
 
 // 이 시스템 문의를 볼 수 있는 사람 — 시스템 관리자 또는 올린 본인. 단건 조회·수정·삭제와 문의 댓글이 같이 쓴다.
 const canAccessSupportTicket = (user, ticket) => user.role === 'System Admin' || ticket.customerId === String(user.id);
@@ -171,22 +172,19 @@ router.put('/:id', authenticateToken, async (req, res) => {
       return res.status(400).json({ success: false, error: { message: 'Invalid status', code: 'VALIDATION_ERROR' } });
     }
 
-    const updateData = {};
+    // 상태 저장·알림은 문의 자동 처리와 같은 함수로(2026-12-15 · services/inquiryReply.js)
     if (req.body.status) {
-      updateData.status = req.body.status;
+      await inquiryReply.setSupportTicketStatus(ticket, req.body.status);
+    } else {
+      await ticket.update({});
     }
-
-    await ticket.update(updateData);
 
     // Email notification on status change (non-blocking)
     // 자동 오류 신고는 메일 안 보냄 — 신고 계정은 글을 쓴 적이 없다(2026-11-15 Irene «권고대로» · Fable 권고 ①)
-    if (req.body.status && ticket.customerId && !isAutoReport(ticket)) {
+    if (req.body.status) {
       (async () => {
         try {
-          await require('../utils/notificationService').sendWithNativeAddressee(parseInt(ticket.customerId), 'ticket_status_changed', (link) => ticketStatusChangedEmail(
-            { title: ticket.subject, subject: ticket.subject },
-            req.body.status, link
-          ));
+          await inquiryReply.notifySupportTicketStatus(ticket, req.body.status);
         } catch (e) {
           console.error('[SupportTicket status notification error]', e.message);
         }

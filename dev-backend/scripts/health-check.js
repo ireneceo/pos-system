@@ -923,6 +923,19 @@ function defineSecurityTests({ customerToken, member, restId, adminToken }) {
 
   // 익명 차단
   test('security', '익명 customers/:rid → 401', async () => (await request('GET', '/customers/1')).status === 401);
+  // 2026-12-15 문의 자동 처리 주소 — 전용 열쇠만(로그인 토큰 무시). 열쇠가 없는 서버는 404. 전체 매트릭스 = scripts/test-inquiry-automation.js
+  test('security', '문의 자동 처리 주소 — 열쇠 없음·틀림·관리자 토큰만 → 401 · 맞는 열쇠 ping 200', async () => {
+    const key = process.env.INQUIRY_AUTOMATION_KEY || '';
+    // 실행마다 다른 시험 주소 — 틀린 열쇠 잠금(주소당 15분 10번)을 127.0.0.1 하나에 쌓지 않게
+    const n = () => 1 + Math.floor(Math.random() * 250);
+    const ip = { 'X-Real-IP': `10.${n()}.${n()}.${n()}` };
+    const none = await request('POST', '/inquiry-automation/act', { ref: 'x' }, ip);
+    if (key.length < 40) return none.status === 404;
+    const wrong = await request('POST', '/inquiry-automation/act', { ref: 'x' }, { ...ip, 'X-Inquiry-Key': 'y'.repeat(64) });
+    const adminOnly = await request('POST', '/inquiry-automation/act', { ref: 'x' }, { ...ip, Authorization: `Bearer ${adminToken}` });
+    const ping = await request('GET', '/inquiry-automation/ping', null, { ...ip, 'X-Inquiry-Key': key });
+    return none.status === 401 && wrong.status === 401 && adminOnly.status === 401 && ping.status === 200;
+  });
   // 2026-09-24 ⑥ 브랜드 공급업체 «매장에 공유» = 복사본 · 상속 종료 (utils/supplierShare.js).
   //   데모 브랜드 17 · 매장 38 에 임시 브랜드 업체를 만들어: 매장이 원본을 못 봄 → 공유 created → 매장 목록에 사본 → 재공유 already_shared
   //   → 다른 브랜드 매장 forbidden. finally 로 사본까지 지운다(실매장 무접촉).
@@ -1163,6 +1176,47 @@ function defineSecurityTests({ customerToken, member, restId, adminToken }) {
       if (scs.length) {
         await sequelize.query(`DELETE FROM supplier_contracts WHERE supplier_company_id IN (?)`, { replacements: [scs] });
         await sequelize.query(`DELETE FROM supplier_products WHERE supplier_company_id IN (?)`, { replacements: [scs] });
+        await sequelize.query(`DELETE FROM supplier_companies WHERE id IN (?)`, { replacements: [scs] });
+      }
+      await sequelize.query(`DELETE FROM restaurant_managers WHERE manager_id = ?`, { replacements: [uid] });
+      await sequelize.query(`DELETE FROM users WHERE id = ?`, { replacements: [uid] });
+    }
+  });
+  // 2026-12-26 Fable owner-supplier-merge §4 G1·G4 — 같은 이름을 두 번 공유하면 409(모든 매장에 두 장 보이던 것) · 매장 목록에 주인 매장 수.
+  //   공통 업체가 꺼져 있으면 막지 않는다. 데모 매장 2곳에 임시 오너 · finally 로 전부 지운다.
+  test('security', '오너 공통으로 올리기 — 같은 이름(공백·대소문자 무시) 409 · 원본 그대로 · 꺼진 것은 막지 않음 · 다른 이름 200 · 주인 매장 수 2', async () => {
+    const { sequelize } = require('../config/database');
+    const M = require('../models');
+    const jwt = require('jsonwebtoken');
+    const tag = 'zzhcsame' + Date.now().toString(36);
+    const [[other]] = await sequelize.query(`SELECT id FROM restaurants WHERE is_demo = 1 AND id <> 38 ORDER BY id LIMIT 1`);
+    if (!other) return false;
+    const [uid] = await sequelize.query(`INSERT INTO users (username, email, password, role, is_active, email_verified, createdAt, updatedAt) VALUES (?, ?, 'x', 'Restaurant Owner', 1, 1, NOW(), NOW())`, { replacements: [tag, `${tag}@example.com`] });
+    const scs = [];
+    try {
+      const auth = { Authorization: `Bearer ${jwt.sign({ userId: uid }, process.env.JWT_SECRET, { expiresIn: '5m' })}` };
+      const make = async (rid, name) => {
+        const c = await M.SupplierCompany.create({ name, status: 'active', is_system_registered: false, registered_by_entity_type: 'restaurant', registered_by_entity_id: rid }); scs.push(c.id);
+        await M.SupplierContract.create({ entity_type: 'restaurant', entity_id: rid, supplier_company_id: c.id, status: 'active', requested_by_user_id: uid });
+        return c.id;
+      };
+      for (const rid of [38, other.id]) await sequelize.query(`INSERT INTO restaurant_managers (restaurant_id, manager_id, is_primary, relationship_type, assigned_at, createdAt, updatedAt) VALUES (?, ?, 0, 'ownership', NOW(), NOW(), NOW())`, { replacements: [rid, uid] });
+      const a = await make(38, `${tag} Fresh Mart`), b = await make(other.id, ` ${tag.toUpperCase()}  fresh mart `), c = await make(other.id, `${tag} Other`);
+      const up = (id, rid) => request('POST', `/external-suppliers/${id}/promote-to-owner?entity_type=restaurant&entity_id=${rid}`, {}, auth);
+      const r1 = await up(a, 38), r2 = await up(b, other.id);
+      const still = await M.SupplierCompany.findByPk(b);
+      const bRows = await M.SupplierContract.count({ where: { supplier_company_id: b, entity_type: 'restaurant', status: 'active' } });
+      const r3 = await up(c, other.id);
+      const list = await request('GET', `/external-suppliers?entity_type=restaurant&entity_id=${other.id}`, null, auth);
+      const row = (list.body?.data || []).find(x => x.id === b);
+      const off = await request('PUT', `/external-suppliers/${a}/active`, { is_active: false }, auth);
+      const r4 = await up(b, other.id);
+      return r1.status === 200 && r2.status === 409 && r2.body?.code === 'SAME_NAME_ALREADY_SHARED'
+        && still.registered_by_entity_type === 'restaurant' && bRows === 1 && r3.status === 200
+        && row?.owner_restaurant_count >= 2 && off.status === 200 && r4.status === 200;
+    } finally {
+      if (scs.length) {
+        await sequelize.query(`DELETE FROM supplier_contracts WHERE supplier_company_id IN (?)`, { replacements: [scs] });
         await sequelize.query(`DELETE FROM supplier_companies WHERE id IN (?)`, { replacements: [scs] });
       }
       await sequelize.query(`DELETE FROM restaurant_managers WHERE manager_id = ?`, { replacements: [uid] });
@@ -1542,10 +1596,12 @@ function defineSecurityTests({ customerToken, member, restId, adminToken }) {
       await sequelize.query(`DELETE FROM users WHERE id = ?`, { replacements: [uid] });
     }
   });
+  // 2026-12-26 오너 공급업체 합치기 · 가격은 앞으로의 발주에만 · 30% 재확인 · 기록 · 되돌리기 — 부품 파일
+  require('./hc-owner-supplier-merge')({ test, request, cleanupOrders: hcCleanupPurchaseOrders });
   // 2026-10-29 오너 다매장 점검 — 오너 공통 업체 상품을 매장이 «내 아이템에 추가»(from-catalog) 하면 상속 계약으로 통과(예전 403 NO_ACTIVE_CONTRACT)
-  //   · 오너가 가격을 고치면 소유 매장 재고아이템 원가가 따라감(예전 그대로) · 오너가 매장 주소로 연결 403(연결은 매장 관리자 몫).
+  //   · 오너가 가격을 고치면 소유 매장의 다음 발주 가격(연결)만 바뀌고 이미 있는 원가는 그대로(2026-12-26 — 원가는 입고 때 바뀐다) · 오너가 매장 주소로 연결 403(연결은 매장 관리자 몫).
   //   임시 오너(데모 매장 38 소유) · 임시 업체·상품 · RA38 이 만든 재고아이템을 finally 로 전부 지운다.
-  test('security', '오너 공통 업체 — 매장 내 아이템에 추가 201 · 오너 가격 수정 → 매장 원가 반영 · 오너 매장 주소 연결 403', async () => {
+  test('security', '오너 공통 업체 — 매장 내 아이템에 추가 201 · 오너 가격 수정 → 다음 발주 가격만·원가 그대로 · 오너 매장 주소 연결 403', async () => {
     const { sequelize } = require('../config/database');
     const jwt = require('jsonwebtoken');
     const tag = 'zzhcolink' + Date.now().toString(36);
@@ -1564,12 +1620,12 @@ function defineSecurityTests({ customerToken, member, restId, adminToken }) {
       const link = await request('POST', '/restaurants/38/ingredients/from-catalog', { supplier_product_id: pid }, auth(ra38.id));
       const ingId = link.body && link.body.data && link.body.data.ingredient && link.body.data.ingredient.id;
       if (ingId) ings.push(ingId);
-      const up = await request('PUT', `/external-suppliers/${sid}/products/${pid}`, { name: `${tag}-flour`, unit: 'kg', base_quantity: 1, unit_price: 20 }, auth(uid));
-      const [[ing]] = ingId ? await sequelize.query(`SELECT unit_cost FROM ingredients WHERE id = ?`, { replacements: [ingId] }) : [[null]];
+      const up = await request('PUT', `/external-suppliers/${sid}/products/${pid}`, { name: `${tag}-flour`, unit: 'kg', base_quantity: 1, unit_price: 20, confirm_price_change: true }, auth(uid));
+      const [[ing]] = ingId ? await sequelize.query(`SELECT i.unit_cost, l.unit_price FROM ingredients i JOIN ingredient_seller_products l ON l.ingredient_id = i.id WHERE i.id = ?`, { replacements: [ingId] }) : [[null]];
       const ownerLink = await request('POST', '/restaurants/38/ingredients/from-catalog', { supplier_product_id: pid }, auth(uid));
       const oid = ownerLink.body && ownerLink.body.data && ownerLink.body.data.ingredient && ownerLink.body.data.ingredient.id;
       if (oid) ings.push(oid);
-      return link.status === 201 && !!ingId && up.status === 200 && ing && Number(ing.unit_cost) === 20 && ownerLink.status === 403;
+      return link.status === 201 && !!ingId && up.status === 200 && ing && Number(ing.unit_cost) === 10 && Number(ing.unit_price) === 20 && ownerLink.status === 403;
     } finally {
       if (ings.length) {
         await sequelize.query(`DELETE FROM ingredient_seller_products WHERE ingredient_id IN (?)`, { replacements: [ings] });
@@ -5011,6 +5067,125 @@ function defineMobileTests({ customerToken, member, restId }) {
       return posOnly === true && both === false && legacy === false;
     } finally {
       await setAv(null);
+    }
+  });
+
+  // 메뉴 할인·이벤트 가격 (2026-12-15 Fable 설계 .claude/fable-design-20261215-menu-discount.md §12)
+  // 화면(모바일 메뉴) = 청구(손님 주문 서버 재계산) — 줄 price=할인가 · original_price=정가 · 소계=서버 계산. 시험 주문 지우고 칸 원복.
+  test('mobile', '메뉴 할인: 모바일 메뉴 할인가 = 손님 주문 청구가 · 정가 기록 (데모 38)', async () => {
+    const { sequelize } = require('../config/database');
+    const [[prod]] = await sequelize.query(
+      "SELECT id, name, price, price_rule FROM products WHERE restaurant_id = 38 AND is_active = 1 AND COALESCE(set_only,0) = 0 AND brand_scope_active = 1 " +
+      "AND COALESCE(is_set_menu,0) = 0 AND availability IS NULL AND price > 0 AND brand_menu_id IS NULL ORDER BY id LIMIT 1");
+    if (!prod) return false;
+    const full = Number(prod.price);
+    const disc = Math.round(Math.round(full * 100) * 80 / 100) / 100;
+    const setRule = (v) => sequelize.query('UPDATE products SET price_rule = ? WHERE id = ?', { replacements: [v ? JSON.stringify(v) : null, prod.id] });
+    let orderId = null;
+    try {
+      await setRule({ mode: 'percent', value: 20, when: null, apply_to: 'both' });
+      const shown = await request('GET', `/mobile/menu/item/${prod.id}`);
+      if (shown.body?.data?.price !== disc || shown.body?.data?.original_price !== full) return false;
+      const line = { name: prod.name, quantity: 2, price: full, basePrice: full, menu_item_id: prod.id, option_ids: [], options: [], original_price: 999 };
+      const r = await request('POST', '/orders', { restaurant_id: 38, order_type: 'takeaway', customer_name: 'hc discount', notes: 'hc menu discount', order_items: [line], total_amount: full * 2, payment_status: 'pending' });
+      orderId = r.body?.data?.id || null;
+      if (!orderId) return false;
+      const [[row]] = await sequelize.query('SELECT order_items, subtotal FROM orders WHERE id = ?', { replacements: [orderId] });
+      const it = (typeof row.order_items === 'string' ? JSON.parse(row.order_items) : row.order_items)[0];
+      return Number(it.price) === disc && Number(it.original_price) === full
+        && it.price_rule_applied?.value === 20 && Math.abs(Number(row.subtotal) - disc * 2) < 0.005;
+    } finally {
+      await setRule(prod.price_rule == null ? null : (typeof prod.price_rule === 'string' ? JSON.parse(prod.price_rule) : prod.price_rule));
+      if (orderId) {
+        for (const tbl of ['order_actions', 'order_payments', 'point_transactions']) {
+          try { await sequelize.query(`DELETE FROM ${tbl} WHERE order_id = ?`, { replacements: [orderId] }); } catch { /* table may not exist */ }
+        }
+        await sequelize.query('DELETE FROM orders WHERE id = ? AND restaurant_id = 38', { replacements: [orderId] });
+      }
+    }
+  });
+
+  test('mobile', '메뉴 할인: 잘못된 할인 400 · 카테고리는 할인율만 · 거절 값 안 써짐 (데모 38)', async () => {
+    const { sequelize } = require('../config/database');
+    const jwt = require('jsonwebtoken');
+    const [[u]] = await sequelize.query("SELECT id FROM users WHERE email = 'demo-restaurant@purplehere.com'");
+    if (!u) return false;
+    const H = { Authorization: `Bearer ${jwt.sign({ userId: u.id }, process.env.JWT_SECRET, { expiresIn: '5m' })}` };
+    const [[prod]] = await sequelize.query("SELECT id, price_rule, brand_menu_id, brand_menu_locks_snapshot FROM products WHERE restaurant_id = 38 AND is_active = 1 AND brand_menu_id IS NULL ORDER BY id LIMIT 1");
+    if (!prod) return false;
+    const bad1 = await request('PUT', `/menu/product/${prod.id}?restaurantId=38`, { price_rule: { mode: 'percent', value: 150 } }, H);
+    const bad2 = await request('PUT', `/menu/product/${prod.id}?restaurantId=38`, { price_rule: { mode: 'fixed', value: -1 } }, H);
+    const [[cat]] = await sequelize.query('SELECT id FROM categories WHERE restaurant_id = 38 ORDER BY id LIMIT 1');
+    const bad3 = await request('PUT', '/restaurants/38', { mobile_settings: { category_price_rules: [{ category_id: cat.id, mode: 'fixed', value: 5 }] } }, H);
+    // 브랜드 가격 잠금 거절은 개발 DB 에 브랜드 메뉴가 없어 실호출 불가 → jest tests/menu-pricing.test.js priceRuleLockedByBrand 가 맡음
+    const [[after]] = await sequelize.query('SELECT price_rule FROM products WHERE id = ?', { replacements: [prod.id] });
+    return bad1.status === 400 && bad2.status === 400 && bad3.status === 400
+      && JSON.stringify(after.price_rule ?? null) === JSON.stringify(prod.price_rule ?? null); // 거절된 값은 안 써졌다
+  });
+
+  // Fable §13: 직원 주문(POS)·추가 주문(Floor Plan·Live Orders)이 줄의 «원래 값·규칙» 두 키를 그대로 저장한다.
+  test('mobile', '메뉴 할인: 직원 주문·merge-items 가 줄의 original_price·price_rule_applied 보존 (데모 38)', async () => {
+    const { sequelize } = require('../config/database');
+    const jwt = require('jsonwebtoken');
+    const [[u]] = await sequelize.query("SELECT id FROM users WHERE email = 'demo-restaurant@purplehere.com'");
+    if (!u) return false;
+    const H = { Authorization: `Bearer ${jwt.sign({ userId: u.id }, process.env.JWT_SECRET, { expiresIn: '5m' })}` };
+    const applied = { mode: 'percent', value: 20, source: 'item' };
+    let orderId = null;
+    try {
+      const r = await request('POST', '/orders', {
+        restaurant_id: 38, customer_name: 'hc staff discount', order_type: 'takeaway', source: 'pos', payment_method: 'cash',
+        status: 'outstanding', printed_offline: true,
+        order_items: [{ name: 'HC Disc', quantity: 1, price: 8, original_price: 10, price_rule_applied: applied }],
+      }, H);
+      orderId = r.body?.data?.id || null;
+      if (!orderId) return false;
+      const m = await request('POST', `/orders/${orderId}/merge-items`, {
+        items: [{ name: 'HC Disc 2', menu_item_name: 'HC Disc 2', quantity: 1, price: 4, unitPrice: 4, options: [], original_price: 5, price_rule_applied: applied }],
+        source: 'floor_plan',
+      }, H);
+      if (m.status !== 200) return false;
+      const [rows] = await sequelize.query('SELECT order_items FROM orders WHERE id = ? OR order_group_id = (SELECT order_group_id FROM orders WHERE id = ?)', { replacements: [orderId, orderId] }).catch(() => [[]]);
+      const lines = (rows.length ? rows : (await sequelize.query('SELECT order_items FROM orders WHERE id = ?', { replacements: [orderId] }))[0])
+        .flatMap(x => (typeof x.order_items === 'string' ? JSON.parse(x.order_items) : x.order_items) || []);
+      const a = lines.find(l => l.name === 'HC Disc');
+      const b = lines.find(l => (l.name || l.menu_item_name) === 'HC Disc 2');
+      return !!a && !!b && Number(a.original_price) === 10 && a.price_rule_applied?.value === 20
+        && Number(b.original_price) === 5 && b.price_rule_applied?.value === 20;
+    } finally {
+      if (orderId) {
+        const [ids] = await sequelize.query("SELECT id FROM orders WHERE restaurant_id = 38 AND customer_name = 'hc staff discount'");
+        for (const { id } of ids) {
+          for (const tbl of ['order_actions', 'order_payments', 'point_transactions']) {
+            try { await sequelize.query(`DELETE FROM ${tbl} WHERE order_id = ?`, { replacements: [id] }); } catch { /* table may not exist */ }
+          }
+          await sequelize.query('DELETE FROM orders WHERE id = ? AND restaurant_id = 38', { replacements: [id] });
+        }
+      }
+    }
+  });
+
+  // Fable §13 R1·R2: 반쪽 시간은 400 · 카테고리 할인 키 없이 저장하면 목록 그대로 · 다른 모바일 설정 저장은 200.
+  test('mobile', '메뉴 할인: 반쪽 시간 400 · 키 없는 모바일 설정 저장은 할인 목록 보존 (데모 38)', async () => {
+    const { sequelize } = require('../config/database');
+    const jwt = require('jsonwebtoken');
+    const [[u]] = await sequelize.query("SELECT id FROM users WHERE email = 'demo-restaurant@purplehere.com'");
+    if (!u) return false;
+    const H = { Authorization: `Bearer ${jwt.sign({ userId: u.id }, process.env.JWT_SECRET, { expiresIn: '5m' })}` };
+    const [[prod]] = await sequelize.query('SELECT id FROM products WHERE restaurant_id = 38 AND is_active = 1 AND brand_menu_id IS NULL ORDER BY id LIMIT 1');
+    const [[cat]] = await sequelize.query('SELECT id FROM categories WHERE restaurant_id = 38 ORDER BY id LIMIT 1');
+    const [[rest]] = await sequelize.query('SELECT mobile_settings FROM restaurants WHERE id = 38');
+    const orig = rest.mobile_settings;
+    try {
+      const half = await request('PUT', `/menu/product/${prod.id}?restaurantId=38`, { price_rule: { mode: 'percent', value: 20, when: { start_time: '11:00', end_time: '' } } }, H);
+      const set = await request('PUT', '/restaurants/38', { mobile_settings: { category_price_rules: [{ category_id: cat.id, mode: 'percent', value: 10 }] } }, H);
+      const other = await request('PUT', '/restaurants/38', { mobile_settings: { hc_probe_key: 'x' } }, H);
+      const [[after]] = await sequelize.query('SELECT mobile_settings FROM restaurants WHERE id = 38');
+      const ms = typeof after.mobile_settings === 'string' ? JSON.parse(after.mobile_settings) : after.mobile_settings;
+      return half.status === 400 && set.status === 200 && other.status === 200
+        && Array.isArray(ms.category_price_rules) && ms.category_price_rules.length === 1 && ms.category_price_rules[0].value === 10;
+    } finally {
+      await sequelize.query('UPDATE restaurants SET mobile_settings = ? WHERE id = 38', { replacements: [orig == null ? null : (typeof orig === 'string' ? orig : JSON.stringify(orig))] });
     }
   });
   test('mobile', '익명 customers/auth (잘못된 자격) → 404 (계정없음)', async () => {
@@ -8840,29 +9015,38 @@ function defineInventoryTests({ demoRestId, demoRaToken, demoBgUserId, demoBgTok
   });
 
   // §8-4 D-3 의 두 번째 문 (2026-09-11 Fable): 매장이 자기 외부 공급업체 **가격을 고칠 때**도 브랜드 층 원가를 건드리면 안 된다.
-  //   «전부 건너뛰기»가 아님도 함께 증명한다 — 같은 상품에 매핑된 **매장 자기 재료**의 원가는 따라가야 한다.
-  //   고장주입: supplier-directory.js 외부 공급업체 상품 PUT 의 ctx.actor 제거 → 브랜드 재료 원가가 25 로 바뀌어 실패
-  test('inventory', '§8-4 매장이 외부 공급업체 가격을 고치면 매장 재료만 따라가고 브랜드 공유 재료 원가는 그대로', async () => {
+  //   2026-12-26 Irene: 가격 수정은 **앞으로의 발주에만** — 이미 있는 매장 재료 원가도 그대로고 다음 발주 가격(연결)만 바뀐다. 원가 0 인 재료만 채운다.
+  //   고장주입: services/supplierPriceEdit.js applyToFutureOrders 의 onlyIfZero 제거 → 매장 재료 원가가 25 로 바뀌어 실패 · actor 제거 → 0 인 브랜드 재료가 채워져 실패
+  test('inventory', '§8-4 매장이 외부 공급업체 가격을 고치면 다음 발주 가격만 바뀜 — 매장·브랜드 재료 원가 그대로 · 원가 0 인 매장 재료만 채움', async () => {
     let made = null;
     const { sequelize } = require('../config/database');
     const M = require('../models');
-    let ownIng = null, ownMap = null;
+    let ownIng = null, ownMap = null, zeroIng = null, zeroMap = null;
     try {
       made = await hcOverlayFixture();
       if (!made) { console.log(c.gray('      (건너뜀: 브랜드 소속 데모 매장/관리자 없음)')); return true; }
       ownIng = await M.Ingredient.create({ owner_type: 'restaurant', restaurant_id: made.store.id, name: made.tag + '-OWN', unit: 'kg', base_quantity: 1, unit_cost: 15, is_active: true });
       ownMap = await M.IngredientSellerProduct.create({ ingredient_id: ownIng.id, seller_type: 'supplier', seller_entity_id: made.sc.id, seller_product_id: made.sp.id, unit_price: 20, unit_conversion: 1, is_active: true, is_preferred: true });
+      zeroIng = await M.Ingredient.create({ owner_type: 'restaurant', restaurant_id: made.store.id, name: made.tag + '-ZERO', unit: 'kg', base_quantity: 1, unit_cost: 0, is_active: true });
+      zeroMap = await M.IngredientSellerProduct.create({ ingredient_id: zeroIng.id, seller_type: 'supplier', seller_entity_id: made.sc.id, seller_product_id: made.sp.id, unit_price: 20, unit_conversion: 1, is_active: true, is_preferred: true });
       const r = await request('PUT', `/external-suppliers/${made.sc.id}/products/${made.sp.id}`,
         { name: made.tag + ' SP', unit_price: 25, unit: 'kg', base_quantity: 1 }, made.auth);
       if (r.status !== 200) { console.log(c.gray(`      (가격 수정 실패 ${r.status} ${JSON.stringify(r.body).slice(0, 160)})`)); return false; }
       const [brandRow] = await made.Q('SELECT unit_cost FROM ingredients WHERE id = :i', { i: made.ing.id });
       const [ownRow] = await made.Q('SELECT unit_cost FROM ingredients WHERE id = :i', { i: ownIng.id });
-      const ok = Math.abs(Number(brandRow.unit_cost) - 15) < 0.0001 && Math.abs(Number(ownRow.unit_cost) - 25) < 0.0001;
-      if (!ok) console.log(c.gray(`      (브랜드 재료 ${brandRow.unit_cost}(15 여야 함) · 매장 재료 ${ownRow.unit_cost}(25 여야 함))`));
+      const [zeroRow] = await made.Q('SELECT unit_cost FROM ingredients WHERE id = :i', { i: zeroIng.id });
+      const [link] = await made.Q('SELECT unit_price FROM ingredient_seller_products WHERE id = :i', { i: ownMap.id });
+      const ok = Math.abs(Number(brandRow.unit_cost) - 15) < 0.0001 && Math.abs(Number(ownRow.unit_cost) - 15) < 0.0001 && Number(link.unit_price) === 25 && Math.abs(Number(zeroRow.unit_cost) - 25) < 0.0001;
+      if (!ok) console.log(c.gray(`      (브랜드 재료 ${brandRow.unit_cost}(15 여야 함) · 매장 재료 ${ownRow.unit_cost}(15 여야 함) · 연결 가격 ${link.unit_price}(25) · 원가 0 재료 ${zeroRow.unit_cost}(25))`));
       return ok;
     } catch (e) { console.log(c.gray(`      (예외: ${e.message})`)); return false; }
     finally {
       const X = async (sql, rep) => { try { await sequelize.query(sql, { replacements: rep }); } catch {} };
+      if (zeroMap) await X('DELETE FROM ingredient_seller_products WHERE id = :i', { i: zeroMap.id });
+      if (zeroIng) {
+        await X("DELETE FROM cost_change_logs WHERE subject_type = 'ingredient' AND subject_id = :i", { i: zeroIng.id });
+        await X('DELETE FROM ingredients WHERE id = :i', { i: zeroIng.id });
+      }
       if (ownMap) await X('DELETE FROM ingredient_seller_products WHERE id = :i', { i: ownMap.id });
       if (ownIng) {
         await X("DELETE FROM cost_change_logs WHERE subject_type = 'ingredient' AND subject_id = :i", { i: ownIng.id });
@@ -16806,7 +16990,10 @@ function defineSettingsTests() {
     if (isAutoReport({ subject: '[auto] /pos/x — e' }) !== true || isAutoReport({ subject: 'Printer [auto]' }) !== false) { console.log('    ↳ isAutoReport 판정 틀림'); return false; }
     const fs = require('fs'); const path = require('path');
     const rt = fs.readFileSync(path.join(__dirname, '../routes/support-tickets.js'), 'utf8');
-    if (!/req\.body\.status && ticket\.customerId && !isAutoReport\(ticket\)/.test(rt)) { console.log('    ↳ 상태 변경 메일에 자동 신고 제외 없음'); return false; }
+    // 2026-12-15 상태 메일은 services/inquiryReply.notifySupportTicketStatus 한 곳(관리자 PUT·문의 자동 처리 같이 씀)
+    const svc = fs.readFileSync(path.join(__dirname, '../services/inquiryReply.js'), 'utf8');
+    if (!/inquiryReply\.notifySupportTicketStatus\(ticket, req\.body\.status\)/.test(rt)
+      || !/async function notifySupportTicketStatus[\s\S]{0,200}if \(isAutoReport\(ticket\)\) return \{ sent: false/.test(svc)) { console.log('    ↳ 상태 변경 메일에 자동 신고 제외 없음'); return false; }
     const sc = fs.readFileSync(path.join(__dirname, 'close-auto-reports.js'), 'utf8');
     if (!/SET status='resolved'[^"]*subject LIKE '\[auto\]%'/.test(sc)) { console.log('    ↳ 닫기 스크립트가 [auto]·resolved 조건을 잃음'); return false; }
     return true;

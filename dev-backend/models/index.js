@@ -48,6 +48,7 @@ const SupportTicket = require('./SupportTicket');
 const LandingVisit = require('./LandingVisit');
 const LandingVisitor = require('./LandingVisitor');
 const AcquisitionSource = require('./AcquisitionSource');
+const InquiryAutomationAction = require('./InquiryAutomationAction');
 const RestaurantManager = require('./RestaurantManager');
 const Customer = require('./Customer');
 const RestaurantCustomer = require('./RestaurantCustomer');
@@ -1136,6 +1137,7 @@ module.exports = {
   PlanTemplate,
   OperationTicket,
   SupportTicket,
+  InquiryAutomationAction,
   RestaurantManager,
   Customer,
   RestaurantCustomer,

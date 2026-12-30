@@ -10,6 +10,7 @@ const Notice = require('../models/Notice');
 const { OperationTicket, SupportTicket } = require('../models');
 const { sendNotification } = require('../utils/notificationService');
 const { commentReceivedEmail, inquiryRepliedEmail } = require('../utils/notificationTemplates');
+const inquiryReply = require('../services/inquiryReply');
 const { ENTITY_TYPES, visibleEntityIds, visibleEntityId } = require('../services/commentAccess');
 const { visibleComments } = require('../utils/commentVisibility');
 
@@ -74,7 +75,9 @@ router.get('/unread-counts', authenticateToken, async (req, res) => {
         c.entity_id,
         COUNT(*) as total_comments,
         SUM(CASE
-          WHEN c.author_id != :userId
+          WHEN (c.author_id != :userId
+                -- 문의 자동 처리 답글은 작성자 번호가 없다(2026-12-15) — 공개 글이면 안 읽은 글로 센다
+                OR (c.author_id IS NULL AND (c.is_internal = 0 OR c.is_internal IS NULL)))
             AND c.createdAt > COALESCE(cr.last_read_at, '1970-01-01')
           THEN 1 ELSE 0
         END) as unread_count
@@ -143,24 +146,31 @@ router.post('/', authenticateToken, async (req, res) => {
     const entity_id = await visibleEntityId(req.user, entity_type, req.body.entity_id);
     if (!entity_id) return notFound(res);
 
-    const comment = await Comment.create({
-      entity_type,
-      entity_id,
-      author_id: req.user.id,
-      author_name: req.user.full_name || req.user.email || 'User',
-      author_role: req.user.role,
-      content: content || '',
-      attachments: attachments || null,
-      is_internal: is_internal || false
-    });
+    // 시스템 문의 글은 문의 자동 처리와 같은 함수로(2026-12-15 · services/inquiryReply.js)
+    const actor = { id: req.user.id, name: req.user.full_name || req.user.email || 'User', role: req.user.role };
+    let comment;
+    if (entity_type === 'support_ticket') {
+      comment = await inquiryReply.replyToSupportTicket({ id: entity_id }, actor, { content, isInternal: is_internal, attachments });
+    } else {
+      comment = await Comment.create({
+        entity_type,
+        entity_id,
+        author_id: req.user.id,
+        author_name: actor.name,
+        author_role: req.user.role,
+        content: content || '',
+        attachments: attachments || null,
+        is_internal: is_internal || false
+      });
 
-    // Auto mark-read for the comment author (so your own comment doesn't show as unread)
-    await CommentRead.upsert({
-      user_id: req.user.id,
-      entity_type,
-      entity_id,
-      last_read_at: new Date()
-    });
+      // Auto mark-read for the comment author (so your own comment doesn't show as unread)
+      await CommentRead.upsert({
+        user_id: req.user.id,
+        entity_type,
+        entity_id,
+        last_read_at: new Date()
+      });
+    }
 
     const commentWithAuthor = await Comment.findByPk(comment.id, {
       include: [{ model: User, as: 'author', attributes: ['id', 'full_name', 'role'] }]
@@ -190,15 +200,8 @@ router.post('/', authenticateToken, async (req, res) => {
         } else if (entity_type === 'support_ticket') {
           const ticket = await SupportTicket.findByPk(entity_id);
           if (ticket) {
-            entityTitle = ticket.subject || `Ticket ${ticket.ticketNumber}`;
-            entityOwnerId = String(ticket.customerId) === String(req.user.id) ? null : parseInt(ticket.customerId);
-            // System Admin responding → notify customer
-            if (!entityOwnerId && req.user.role === 'System Admin') {
-              entityOwnerId = parseInt(ticket.customerId);
-            }
-            if (entityOwnerId && entityOwnerId !== req.user.id) {
-              await require('../utils/notificationService').sendWithNativeAddressee(entityOwnerId, 'inquiry_replied', (link) => inquiryRepliedEmail({ title: entityTitle, subject: entityTitle }, comment, req.user.full_name, link));
-            }
+            // 내부 메모는 고객에게 안 감(2026-12-15 — 예전엔 내부 메모도 메일로 나갔다)
+            await inquiryReply.notifySupportTicketReply(ticket, comment, { id: req.user.id, name: req.user.full_name, role: req.user.role });
             return;
           }
         }

@@ -551,6 +551,10 @@ date.toLocaleTimeString('en-MY', { hour: '2-digit', minute: '2-digit', timeZone:
 
 ---
 
+## 개발 명령 설정 — 문의 (상황판 계약 · 2026-12-15)
+- 운영 문의 읽기(읽기 전용): `cd /var/www/dev-backend && node scripts/prod-query.js "<SELECT …>"` (번호·시각만: `node dev-backend/scripts/inquiry-probe.js`)
+- 답글 길: `cd /var/www/dev-backend && node scripts/inquiry-act.js <동작.json>` (시험 실행 · 적용은 `--apply` · 끝 코드 3 = 길 없음) — 규칙 `.claude/commands/개발시작.md` 0-B
+
 ## 🧪 시험 역할 (Test roles) — 상황판 «시험 계정으로 열기» (2026-10-11)
 
 보고 «확인할 곳» 줄 끝에 `[as=<역할키>]` 또는 `[as=<역할키> store=<매장 번호>]` 를 붙이면 상황판이 그 시험 계정으로 로그인된 채 같은 주소를 연다(개발서버만, 규격 `~/dev-server/kit/DEV-LOGIN.md`).

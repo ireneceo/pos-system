@@ -30,7 +30,9 @@ async function countUnreadComments(userId, entityType, entityIds) {
       AND cr.entity_id = c.entity_id
     WHERE c.entity_type = :entityType
       AND c.entity_id IN (:entityIds)
-      AND c.author_id != :userId
+      AND (c.author_id != :userId
+           -- 문의 자동 처리 답글은 작성자 번호가 없다(2026-12-15) — 공개 글일 때만 센다(«AI 판단» 내부 메모 제외)
+           OR (c.author_id IS NULL AND (c.is_internal = 0 OR c.is_internal IS NULL)))
       AND c.createdAt > COALESCE(cr.last_read_at, '1970-01-01')
   `, {
     replacements: { userId, entityType, entityIds: entityIds.map(String) }

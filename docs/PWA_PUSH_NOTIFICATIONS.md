@@ -100,7 +100,7 @@ sendPushToSupplier(supplierCompanyId, payload)
 
 | key | label | 기본 | 역할 |
 |---|---|---|---|
-| order_new | New Order (스탭밀 주문은 제목 «Staff meal · 매장» — 2026-12-16 · `orderNotificationService` · `hasStaffMeal`) | ON | RA / Staff |
+| order_new | New Order (스탭밀 주문은 보내지 않음 — 2026-12-26 D65 · `orderNotificationService` · `hasStaffMeal`) | ON | RA / Staff |
 | order_status | Order Status Changes | ON | RA / Staff |
 | kitchen_alert | Kitchen Time Alert | ON | RA / Staff |
 | inventory_low | Low Stock Alert | ON | RA / BG / FG |

@@ -979,5 +979,33 @@ Irene 원문: 「레스토랑 오너가 공급업체랑 공급업체 가격도 �
   - 오너가 공통 업체 상품 가격을 고치면 **소유 매장(restaurant_managers ownership) 재고아이템 원가까지 따라간다** — `services/costSync.isOwnedByActor` 의 `owner` 분기(§8-4 D-3 의 «구매자 소유 행» 을 오너 = 소유 매장 재료로 해석). 브랜드 공유 재료·BG 재고아이템은 밖. 전에는 오너 실체가 어떤 행과도 안 맞아 **원가가 그대로**였다.
   - 같은 매장 라우트에 오너 403(«연결은 매장 관리자» Irene ②) — 전에는 `checkRestaurantAccess` 만 있어 오너가 매장 주소로 연결할 수 있었다(10-22 게이트 §5-1 «새 사안»). 예외는 `buyerScope.resolveBuyerFromUser` 와 같은 규칙 하나: 소속 매장(`users.restaurant_id`)이 있는 오너는 **그 매장에서만** 매장 구매자(seller-sources 가 이미 그렇게 통과) — 두 문이 어긋나지 않게.
   - 검증: health-check security «오너 공통 업체 — 매장 내 아이템에 추가 201 · 오너 가격 수정 → 매장 원가 반영 · 오너 매장 주소 연결 403»(고장주입 3 → 각 ✗).
-  - 자동 병합 없음(§H-3 §1-C)·매장별 가격 불가·월결제 불가·되돌림 없음(10-22 컨펌 ①⑥)은 그대로. 매장들이 각자 넣어 둔 같은 업체를 한 매장 것만 공통으로 올리면 다른 매장엔 자기 사본 + 공통 둘이 보이고, 그 매장 재고아이템은 자기 사본에 묶인 채다 — «바꾸고 삭제» 는 같은 업체 안에서만 옮기므로 그 매장 RA 가 하나씩 다시 연결한다(알려진 한계 · 요청 오면 설계).
+  - 자동 병합 없음(§H-3 §1-C)·매장별 가격 불가·월결제 불가·되돌림 없음(10-22 컨펌 ①⑥)은 그대로. 매장들이 각자 넣어 둔 같은 업체를 한 매장 것만 공통으로 올리면 다른 매장엔 자기 사본 + 공통 둘이 보이고, 그 매장 재고아이템은 자기 사본에 묶인 채다 — «바꾸고 삭제» 는 같은 업체 안에서만 옮기므로 그 매장 RA 가 하나씩 다시 연결한다(알려진 한계 · 요청 오면 설계). **→ 2026-12-26 §H-5 «하나로 합치기» 로 해결.**
+
+
+### §H-5. 따로 있는 같은 업체 «하나로 합치기» · 매장도 상품 추가·가격 수정 · 가격은 앞으로의 발주에만 (2026-12-26 · Irene · 개발)
+
+설계: `.claude/fable-design-20261226-owner-supplier-merge.md` — 단 아래 Irene 재검토 5가지가 앞선다. 새 표·새 사본 없음.
+
+- **합치기** `POST /api/external-suppliers/merge-to-owner {keeper_id, dup_ids, details, dry_run(기본 true)}` · 후보 `GET …/merge-candidates`. 오너 자기 실체만(매장 관리자·매장으로 전환한 오너 403). 본체 = `services/ownerSupplierMerge.js` 한 곳, 한 트랜잭션.
+  - 남길 쪽(keeper) 한 줄로 모은다. 연결 줄(ISP)은 **행 id 유지**, 가리키는 업체·상품 번호만 바뀜 → 발주 줄이 안 깨진다. 발주·정기 발주·청구서/크레딧 노트 발행자·원가 이력·승인 예외·옛 suppliers 이동. 매장·금액·날짜·재고 수량·로트·원가 무접촉.
+  - `inventory_batches.supplier_id` 는 supplier_companies 가 아니라 **옛 `suppliers`** 를 가리킨다(FK) — 로트는 안 건드리고, 옛 suppliers 줄의 `supplier_company_id` 만 남는 업체로 옮긴다.
+  - **상품 짝 = 이름(공백·대소문자 무시) + 단위(내용물 단위·양·포장·주문방식) 모두 같을 때만.** 단위가 다르면 따로 둔다. 가격만 다르면 합치고 최근 입고가(대조했으면 청구가)를 다음 발주 가격으로 — 입고가 없으면 남는 쪽 값.
+  - 연락처·배송·결제 정보가 서로 다르면 오너가 고른다(안 고르면 400 `CHOOSE_DETAILS`). 한쪽만 적혀 있으면 그것을 쓴다.
+  - **전부 성공 아니면 전부 취소.** 막힘: 한 재고아이템이 두 업체에 다 연결 `DOUBLE_LINK` · 월결제 · 같은 매장 두 업체 · 가입 업체. 미리보기 = 똑같이 해 보고 롤백. 두 번 실행 = `already_merged`.
+  - 지난 것은 지우지 않는다: 닫힌 업체·상품은 숨김(소프트 삭제 + `operation_settings.merged_into`), 계약 행은 terminated. 되돌림 자료는 `activity_logs`(entity_type `supplier_merge`).
+  - **실행 직전 DB 백업** `services/supplierMergeBackup.js` — 건드리는 표 15개 mysqldump → `/var/www/backups/supplier-merge/*.sql.gz`(0600 · 최근 20개). 백업이 안 되면 합치지 않는다(503 `BACKUP_FAILED`).
+- **매장이 할 수 있는 것**(그 오너 소유 매장 · 그 매장이 끄지 않았을 때): 상품 추가 · 가격 수정 · 되돌리기. **오너만**: 업체 이름·삭제·전체 끄기·상품 삭제, 그리고 다른 매장이 쓰는 상품의 이름·SKU·단위(403 `SPEC_OWNER_ONLY`).
+- **가격 수정은 앞으로의 발주에만** — `services/supplierPriceEdit.js` 한 곳(외부 공급업체 전부). 상품값과 연결 줄 `unit_price`(새 발주가 읽는 값)만 바뀌고 이미 있는 `unit_cost`·재고 금액은 그대로다. 원가는 **입고 때** 실제 매입가로 바뀐다. 원가가 0 인 재료만 채운다. (그전엔 가격표를 고치면 재고 금액이 바로 움직였다.)
+- **기록** = `cost_change_logs` 의 `seller_product` 줄(누가·어느 매장·이전→새 · note added/revert/merge), 가격과 **같은 트랜잭션**. 가격 말고 다른 칸은 `activity_logs`. 보기 `GET …/:id/price-changes` · 되돌리기 `POST …/price-changes/:changeId/revert`(그 상품의 가장 최근 변경만, 아니면 409).
+- **30% 이상** 오르내리면 409 `PRICE_CONFIRM_REQUIRED {from,to,percent}` → 화면이 «이전 → 새 가격» 을 보이고 `confirm_price_change: true` 로 다시 저장(공통 업체만). 저장마다 뜨는 경고는 없고 화면에 한 줄 안내.
+- **오너 알림** `shared_price_changed` — 매장 쪽 사람이 바꿨고 다른 매장이 그 상품을 쓸 때만. 알림 설정에서 끌 수 있음.
+- **화면**: 오너 `/pos/suppliers`(내 공통 업체) 위 «매장마다 따로 있는 같은 공급업체» 절(`MergeSuppliersSection`) · 업체 화면 «가격 변경 기록»(`SharedPriceHistory`).
+- **검증**: health-check `po` — `scripts/hc-owner-supplier-merge.js` 3건(Irene 시험 ①~⑧) · 인스펙션 `S-SUP-005`(닫힌 업체를 가리키는 켜진 연결 0).
+- **운영에서 합치기**: 배포 뒤 오너가 화면에서 한 업체씩. 방·스크립트로 하지 않는다.
+- **알려진 한계**(Fable gate §5 · 배포를 막지 않음):
+  - 가격표와 원가가 일부러 벌어진다. 가격을 3배 넘게 고치고 입고 전이면 인스펙션 `ING-UNI-025` 가 걸려 배포가 설 수 있다 — 그 재료를 입고하거나 원가를 맞추면 풀린다.
+  - 가격표 값을 원가로 끌어오는 옛 길 두 군데(상품 «바꾸고 삭제» · 브랜드 재료 거울 합치기)는 그대로다.
+  - 오너 공통 업체 가격표는 업체 화면에서만 고친다(인보이스 대조 화면에서는 전부터 못 고침).
+
+
 
