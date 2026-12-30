@@ -5,6 +5,7 @@ const { WorkManual, WorkManualCategory, User, Restaurant, Brand, Foodcourt, Rest
 const { Op } = require('sequelize');
 const { sequelize } = require('../config/database');
 const { visibleComments } = require('../utils/commentVisibility');
+const { managerBrandIds } = require('../utils/managerBrandScope');
 
 // Helper: Get scope filter based on user role
 async function getScopeFilter(user, requestedRestaurantId) {
@@ -14,22 +15,21 @@ async function getScopeFilter(user, requestedRestaurantId) {
     return { filter: { brand_id: null, foodcourt_id: null, restaurant_id: null }, categoryScope: { owner_type: 'system', owner_id: null } };
   }
 
-  if (role === 'Brand General' || role === 'Brand Manager') {
-    const brands = await Brand.findAll({ where: { owner_id: role === 'Brand Manager' ? undefined : user.id }, attributes: ['id'] });
-    // Brand Manager: find brands via RestaurantManager
-    let brandId;
-    if (role === 'Brand Manager') {
-      const links = await RestaurantManager.findAll({ where: { manager_id: user.id }, attributes: ['restaurant_id'] });
-      if (links.length > 0) {
-        const rest = await Restaurant.findOne({ where: { id: links[0].restaurant_id }, attributes: ['brand_id'] });
-        brandId = rest?.brand_id;
-      }
-    } else {
-      const brand = await Brand.findOne({ where: { owner_id: user.id }, attributes: ['id'] });
-      brandId = brand?.id;
-    }
-    if (!brandId) return null;
-    return { filter: { brand_id: brandId }, categoryScope: { owner_type: 'brand', owner_id: brandId } };
+  if (role === 'Brand General') {
+    const brand = await Brand.findOne({ where: { owner_id: user.id }, attributes: ['id'] });
+    if (!brand) return null;
+    return { filter: { brand_id: brand.id }, categoryScope: { owner_type: 'brand', owner_id: brand.id } };
+  }
+
+  if (role === 'Brand Manager') {
+    // Reads cover every brand this manager is in charge of; new manuals/categories go to the home brand.
+    const brandIds = await managerBrandIds(user);
+    if (!brandIds.length) return null;
+    return {
+      filter: { brand_id: { [Op.in]: brandIds } },
+      categoryScope: { owner_type: 'brand', owner_id: Number(user.brand_id) },
+      managedBrandIds: brandIds
+    };
   }
 
   if (role === 'Foodcourt General' || role === 'Foodcourt Manager') {
@@ -106,6 +106,8 @@ router.get('/categories', authenticateToken, async (req, res) => {
     if (scope.ownedRestaurantIds) {
       // Owner without specific restaurant: get categories for all owned restaurants
       where = { owner_type: 'restaurant', owner_id: { [Op.in]: scope.ownedRestaurantIds } };
+    } else if (scope.managedBrandIds) {
+      where = { owner_type: 'brand', owner_id: { [Op.in]: scope.managedBrandIds } };
     } else {
       where = scope.categoryScope;
     }
@@ -316,7 +318,7 @@ router.post('/', authenticateToken, async (req, res) => {
 
     // Build scope fields
     const scopeFields = {};
-    if (scope.filter.brand_id) scopeFields.brand_id = scope.filter.brand_id;
+    if (scope.categoryScope?.owner_type === 'brand') scopeFields.brand_id = scope.categoryScope.owner_id;
     if (scope.filter.foodcourt_id) scopeFields.foodcourt_id = scope.filter.foodcourt_id;
     if (scope.filter.restaurant_id && !scope.filter.restaurant_id[Op.in]) {
       scopeFields.restaurant_id = scope.filter.restaurant_id;
@@ -414,7 +416,7 @@ router.post('/copy/:id', authenticateToken, async (req, res) => {
     }
 
     const scopeFields = {};
-    if (scope.filter.brand_id) scopeFields.brand_id = scope.filter.brand_id;
+    if (scope.categoryScope?.owner_type === 'brand') scopeFields.brand_id = scope.categoryScope.owner_id;
     if (scope.filter.foodcourt_id) scopeFields.foodcourt_id = scope.filter.foodcourt_id;
     if (scope.filter.restaurant_id && !scope.filter.restaurant_id[Op.in]) {
       scopeFields.restaurant_id = scope.filter.restaurant_id;
@@ -464,7 +466,7 @@ router.post('/from-notice/:noticeId', authenticateToken, async (req, res) => {
     }
 
     const scopeFields = {};
-    if (scope.filter.brand_id) scopeFields.brand_id = scope.filter.brand_id;
+    if (scope.categoryScope?.owner_type === 'brand') scopeFields.brand_id = scope.categoryScope.owner_id;
     if (scope.filter.foodcourt_id) scopeFields.foodcourt_id = scope.filter.foodcourt_id;
     if (scope.filter.restaurant_id && !scope.filter.restaurant_id[Op.in]) {
       scopeFields.restaurant_id = scope.filter.restaurant_id;

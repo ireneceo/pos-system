@@ -2271,6 +2271,65 @@ function defineSecurityTests({ customerToken, member, restId, adminToken }) {
     }
   });
 
+  test('security', '브랜드 매니저 업무 매뉴얼 — 담당 브랜드 것은 목록·상세·댓글 200, 남의 브랜드 것은 목록에 없고 404', async () => {
+    const { sequelize } = require('../config/database');
+    const { WorkManual } = require('../models');
+    const [[bm]] = await sequelize.query("SELECT u.id, u.brand_id, b.owner_id FROM users u JOIN brands b ON b.id = u.brand_id WHERE u.email = 'test-brand-manager@example.com' AND u.role = 'Brand Manager' AND u.is_active = 1");
+    const [[other]] = bm ? await sequelize.query('SELECT id FROM brands WHERE owner_id IS NOT NULL AND owner_id <> :o LIMIT 1', { replacements: { o: bm.owner_id } }) : [[]];
+    if (!bm || !other) { console.log(c.gray('      (건너뜀: test-brand-manager 픽스처 없음)')); return true; }
+    const fail = (m) => { console.log(c.gray(`      (${m})`)); return false; };
+    const auth = { Authorization: `Bearer ${require('jsonwebtoken').sign({ userId: bm.id }, process.env.JWT_SECRET, { expiresIn: '5m' })}` };
+    const made = [];
+    try {
+      const mk = async (brandId) => { const m = await WorkManual.create({ title: 'health-check', content: 'health-check', author_id: bm.owner_id, author_name: 'hc', author_role: 'Brand General', brand_id: brandId, status: 'published' }); made.push(m.id); return m.id; };
+      const mine = await mk(bm.brand_id), foreign = await mk(other.id);
+      const l = await request('GET', '/work-manuals', null, auth);
+      if (l.status !== 200) return fail(`목록 ${l.status} (200 이어야)`);
+      const ids = (l.body?.data || []).map(m => m.id);
+      if (!ids.includes(mine)) return fail('담당 브랜드 매뉴얼이 목록에 없음');
+      if (ids.includes(foreign)) return fail('남의 브랜드 매뉴얼이 목록에 보임');
+      for (const [p, want] of [['/work-manuals/categories', 200], [`/work-manuals/${mine}`, 200], [`/comments/work_manual/${mine}`, 200], [`/work-manuals/${foreign}`, 404], [`/comments/work_manual/${foreign}`, 404]]) {
+        const g = await request('GET', p, null, auth); if (g.status !== want) return fail(`${p} ${g.status} (${want} 이어야)`);
+      }
+      return true;
+    } catch (e) { return fail(`예외: ${e.message}`); }
+    finally { if (made.length) await sequelize.query('DELETE FROM work_manuals WHERE id IN (:made)', { replacements: { made } }).catch(() => {}); }
+  });
+
+  test('security', '계약 검색 — 댓글 내용으로 찾아도 푸드코트 매니저는 자기 지점 계약만 · 단계 필터도 그대로', async () => {
+    const { sequelize } = require('../config/database');
+    const { Contract, Comment } = require('../models');
+    const [[fm]] = await sequelize.query("SELECT id, foodcourt_id, branch_id FROM users WHERE email = 'test-foodcourt-manager@example.com' AND role = 'Foodcourt Manager' AND is_active = 1");
+    const [[fg]] = await sequelize.query("SELECT id FROM users WHERE email = 'demo-foodcourt@purplehere.com' AND is_active = 1");
+    const [units] = fm ? await sequelize.query('SELECT u.id, u.branch_id FROM foodcourt_units u JOIN foodcourt_branches b ON b.id = u.branch_id WHERE b.foodcourt_id = :f', { replacements: { f: fm.foodcourt_id } }) : [[]];
+    const own = units.find(u => u.branch_id === fm.branch_id), far = units.find(u => u.branch_id !== fm.branch_id);
+    if (!fm || !fg || !own || !far) { console.log(c.gray('      (건너뜀: test-foodcourt-manager·지점 자리 픽스처 없음)')); return true; }
+    const fail = (m) => { console.log(c.gray(`      (${m})`)); return false; };
+    const tag = `hc-ctsearch-${Date.now()}`;
+    const made = [];
+    try {
+      const mk = async (unitId) => {
+        const k = await Contract.create({ entity_type: 'foodcourt', entity_id: fm.foodcourt_id, unit_id: unitId, stage: 'proposal' }); made.push(k.id);
+        await Comment.create({ entity_type: 'contract', entity_id: String(k.id), author_id: fg.id, author_name: 'hc', author_role: 'Foodcourt General', content: tag });
+        return k.id;
+      };
+      const a = await mk(own.id), b = await mk(far.id), n = await mk(null);
+      for (const [who, id, qs, want] of [['매니저', fm.id, '', [a]], ['제너럴', fg.id, '', [a, b, n]], ['매니저 다른 단계', fm.id, '&stage=active', []], ['제너럴 다른 단계', fg.id, '&stage=active', []]]) {
+        const auth = { Authorization: `Bearer ${require('jsonwebtoken').sign({ userId: id }, process.env.JWT_SECRET, { expiresIn: '5m' })}` };
+        const g = await request('GET', `/contracts?search=${tag}${qs}`, null, auth);
+        const got = (g.body?.data || []).map(x => x.id).sort((x, y) => x - y);
+        if (g.status !== 200 || got.join() !== want.join()) return fail(`${who} ${g.status} [${got}] (200 [${want}] 이어야)`);
+      }
+      return true;
+    } catch (e) { return fail(`예외: ${e.message}`); }
+    finally {
+      if (made.length) {
+        await sequelize.query("DELETE FROM comments WHERE entity_type = 'contract' AND entity_id IN (:s)", { replacements: { s: made.map(String) } }).catch(() => {});
+        await sequelize.query('DELETE FROM contracts WHERE id IN (:made)', { replacements: { made } }).catch(() => {});
+      }
+    }
+  });
+
   test('security', '손님 로그인·비밀번호 찾기 시도 제한 — 주소당 실패 20번·계정당 10번·찾기 메일 5번 뒤 429 (점검 amxwpssvd69-12)', async () => {
     if (!/localhost|127\.0\.0\.1/.test(opts.host)) { console.log(c.gray('      (건너뜀: 서버 직접 호출 때만 — 주소를 꾸며 보내야 함)')); return true; }
     const fail = (m) => { console.log(c.gray(`      (${m})`)); return false; };

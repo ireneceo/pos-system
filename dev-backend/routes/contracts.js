@@ -168,6 +168,7 @@ router.get('/', authenticateToken, async (req, res, next) => {
 
     // Search: name, contract_number, restaurant name, location, comments
     const searchTerm = req.query.search;
+    const baseWhere = { ...where }; // access scope + filters, without the text match
     if (searchTerm) {
       const like = `%${searchTerm}%`;
       where[Op.or] = [
@@ -214,13 +215,8 @@ router.get('/', authenticateToken, async (req, res, next) => {
       const existingIds = new Set(contracts.map(c => c.id));
       const missingIds = commentContractIds.filter(id => !existingIds.has(id));
       if (missingIds.length > 0) {
-        const additionalWhere = { id: missingIds };
-        if (entity.entity_type) {
-          additionalWhere.entity_type = entity.entity_type;
-          additionalWhere.entity_id = entity.entity_id;
-        }
         const additional = await Contract.findAll({
-          where: additionalWhere,
+          where: { ...baseWhere, id: missingIds },
           include: [
             { model: Restaurant, as: 'restaurant', attributes: ['id', 'name'] },
             { model: User, as: 'creator', attributes: ['id', 'full_name'] },
