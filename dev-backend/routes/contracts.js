@@ -66,6 +66,17 @@ async function isCurrencyLocked(contractId) {
   return cnt > 0;
 }
 
+// Helper: may this user see this contract? (contract must be loaded with its `unit`)
+// Contract sub-routes and contract comments (services/commentAccess.js) share this rule.
+const canAccessContract = (user, contract) => {
+  const entity = getUserEntity(user);
+  if (!entity) return false;
+  if (entity.entity_type && (contract.entity_type !== entity.entity_type || contract.entity_id !== entity.entity_id)) return false;
+  // Foodcourt Manager with branch scope: contract must belong to their branch
+  const scope = getManagerScope(user);
+  return !(scope.scoped && scope.branch_id) || (!!contract.unit && contract.unit.branch_id === scope.branch_id);
+};
+
 // Helper: check contract access
 const checkContractAccess = async (req, res) => {
   const entity = getUserEntity(req.user);
@@ -80,17 +91,9 @@ const checkContractAccess = async (req, res) => {
     res.status(404).json({ success: false, message: 'Contract not found' });
     return null;
   }
-  if (entity.entity_type && (contract.entity_type !== entity.entity_type || contract.entity_id !== entity.entity_id)) {
+  if (!canAccessContract(req.user, contract)) {
     res.status(403).json({ success: false, message: 'No access to this contract' });
     return null;
-  }
-  // Foodcourt Manager with branch scope: contract must belong to their branch
-  const scope = getManagerScope(req.user);
-  if (scope.scoped && scope.branch_id) {
-    if (!contract.unit || contract.unit.branch_id !== scope.branch_id) {
-      res.status(403).json({ success: false, message: 'No access to this contract' });
-      return null;
-    }
   }
   return contract;
 };
@@ -1450,3 +1453,4 @@ router.get('/unlinked/:entityType/:entityId', authenticateToken, async (req, res
 });
 
 module.exports = router;
+module.exports.canAccessContract = canAccessContract;

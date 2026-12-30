@@ -2193,6 +2193,84 @@ function defineSecurityTests({ customerToken, member, restId, adminToken }) {
     finally { if (made.length) await sequelize.query('DELETE FROM work_manuals WHERE id IN (:ids)', { replacements: { ids: made } }).catch(() => {}); }
   });
 
+  test('security', '댓글 — 그 글을 볼 수 없는 계정은 읽기·쓰기·읽음 표시 404 · 안 읽은 수 0건 (점검 amxwpssvd69-8 후속)', async () => {
+    const { sequelize } = require('../config/database');
+    const { Notice, NoticeRecipient, OperationTicket, SupportTicket, Contract, WorkManual, HardwareQuote, Comment } = require('../models');
+    const [[r]] = await sequelize.query('SELECT id, brand_id, is_demo FROM restaurants WHERE id = 38');
+    const [[sa]] = await sequelize.query("SELECT id FROM users WHERE role = 'System Admin' AND is_active = 1 LIMIT 1");
+    const [demo] = await sequelize.query("SELECT id, email, brand_id FROM users WHERE email LIKE 'demo-%@purplehere.com' AND is_active = 1");
+    const idOf = (n) => demo.find(u => u.email === `demo-${n}@purplehere.com`)?.id;
+    const ra = idOf('restaurant'), bg = idOf('brand'), ow = idOf('owner'), sup = idOf('supplier'), fc = idOf('foodcourt');
+    const bgBrand = demo.find(u => u.id === bg)?.brand_id;
+    if (!r || !r.is_demo || Number(r.brand_id) !== 17 || !sa || !ra || !bg || !ow || !sup || !fc || !bgBrand) { console.log(c.gray('      (건너뜀: 데모 매장 38·데모 계정 픽스처 없음)')); return true; }
+    const sign = (id) => ({ Authorization: `Bearer ${require('jsonwebtoken').sign({ userId: id }, process.env.JWT_SECRET, { expiresIn: '5m' })}` });
+    const fail = (m) => { console.log(c.gray(`      (${m})`)); return false; };
+    const NAMES = { [ra]: '매장 관리자', [bg]: '브랜드', [ow]: '다른 매장 오너', [sup]: '공급업체', [fc]: '푸드코트', [sa.id]: '시스템 관리자' };
+    const tag = Date.now();
+    const made = []; // [표, 번호, 댓글 종류]
+    try {
+      const mk = async (Model, table, type, data) => { const row = await Model.create(data); made.push([table, row.id, type]); return row; };
+      const notice = await mk(Notice, 'notices', 'notice', { title: 'health-check', content: 'health-check', author_id: bg, author_name: 'hc', author_role: 'Brand General', target_type: 'select_restaurants', status: 'published' });
+      await NoticeRecipient.create({ notice_id: notice.id, restaurant_id: 38 });
+      const draft = await mk(Notice, 'notices', 'notice', { title: 'health-check', content: 'health-check', author_id: bg, author_name: 'hc', author_role: 'Brand General', target_type: 'select_restaurants', status: 'draft' });
+      await NoticeRecipient.create({ notice_id: draft.id, restaurant_id: 38 });
+      const op = await mk(OperationTicket, 'operation_tickets', 'operation_ticket', { ticketNumber: `HC-CMT-${tag}`, managerId: ra, managerName: 'hc', requesterId: ra, requesterName: 'hc',
+        requesterEmail: 'hc-probe@example.com', requesterRole: 'Restaurant Admin', restaurantId: 38, restaurantName: 'hc', subject: 'health-check', description: 'health-check', inquiryType: 'brand' });
+      const st = await mk(SupportTicket, 'support_tickets', 'support_ticket', { id: `ticket-hc-${tag}`, ticketNumber: `HC-CMT-${tag}`, customerId: String(ra), customerName: 'hc', customerEmail: 'hc-probe@example.com', customerRole: 'Restaurant Admin', subject: 'health-check', description: 'health-check' });
+      const ct = await mk(Contract, 'contracts', 'contract', { entity_type: 'brand', entity_id: bgBrand });
+      const wm = await mk(WorkManual, 'work_manuals', 'work_manual', { title: 'health-check', content: 'health-check', author_id: ra, author_name: 'hc', author_role: 'Restaurant Admin', restaurant_id: 38, status: 'published' });
+      const hq = await mk(HardwareQuote, 'hardware_quotes', 'hardware_quote', { quote_number: `HC-CMT-${tag}`, contact_name: 'hc', contact_email: 'hc-probe@example.com' });
+
+      // writer 는 알림 메일이 나가지 않는 사람(글 주인 본인)
+      const cases = [
+        { type: 'notice', id: notice.id, writer: bg, yes: [ra, bg, sa.id], no: [ow, sup] },
+        { type: 'notice', id: draft.id, writer: bg, yes: [bg, sa.id], no: [ra, ow, sup] },
+        { type: 'operation_ticket', id: op.id, writer: ra, yes: [ra, bg, sa.id], no: [ow, sup, fc] },
+        { type: 'support_ticket', id: st.id, writer: ra, yes: [ra, sa.id], no: [bg, ow, sup, fc] },
+        { type: 'contract', id: ct.id, writer: bg, yes: [bg, sa.id], no: [ra, ow, sup, fc] },
+        { type: 'work_manual', id: wm.id, writer: ra, yes: [ra, sa.id], no: [bg, ow, sup, fc] },
+        { type: 'hardware_quote', id: hq.id, writer: sa.id, yes: [sa.id], no: [ra, bg, ow, sup, fc] },
+      ];
+      for (const k of cases) {
+        const w = await request('POST', '/comments', { entity_type: k.type, entity_id: String(k.id), content: 'hc' }, sign(k.writer));
+        if (w.status !== 201) return fail(`${k.type} ${NAMES[k.writer]} 쓰기 ${w.status} (201 이어야)`);
+        const url = `/comments/${k.type}/${k.id}`, unread = `/comments/unread-counts?entity_type=${k.type}&entity_ids=${k.id}`;
+        for (const id of k.no) {
+          const who = `${k.type} ${NAMES[id]}`;
+          const g = await request('GET', url, null, sign(id)); if (g.status !== 404) return fail(`${who} 읽기 ${g.status} (404 이어야)`);
+          const p = await request('POST', '/comments', { entity_type: k.type, entity_id: String(k.id), content: 'hc-남의 글' }, sign(id)); if (p.status !== 404) return fail(`${who} 쓰기 ${p.status} (404 이어야)`);
+          const m = await request('POST', '/comments/mark-read', { entity_type: k.type, entity_id: String(k.id) }, sign(id)); if (m.status !== 404) return fail(`${who} 읽음 표시 ${m.status} (404 이어야)`);
+          const u = await request('GET', unread, null, sign(id)); if (u.status !== 200 || u.body?.data?.length !== 0) return fail(`${who} 안 읽은 수 ${u.status} ${JSON.stringify(u.body?.data)} (빈 목록이어야)`);
+        }
+        for (const id of k.yes) {
+          const who = `${k.type} ${NAMES[id]}`;
+          const g = await request('GET', url, null, sign(id)); if (g.status !== 200 || g.body?.data?.length !== 1) return fail(`${who} 읽기 ${g.status} ${g.body?.data?.length}건 (200 · 1건이어야)`);
+          const u = await request('GET', unread, null, sign(id)); if (Number(u.body?.data?.[0]?.total_comments) !== 1) return fail(`${who} 안 읽은 수 ${JSON.stringify(u.body?.data)}`);
+          const m = await request('POST', '/comments/mark-read', { entity_type: k.type, entity_id: String(k.id) }, sign(id)); if (m.status !== 200) return fail(`${who} 읽음 표시 ${m.status} (200 이어야)`);
+        }
+        if (await Comment.count({ where: { entity_type: k.type, entity_id: String(k.id) } }) !== 1) return fail(`${k.type} 막힌 쓰기가 저장됨`);
+        const odd = await request('GET', `${url}abc`, null, sign(sa.id)); if (odd.status !== 404) return fail(`${k.type} 이상한 번호 ${odd.status} (404 이어야)`);
+      }
+      // 공지 상세도 같은 판정 · 상세에 실리는 댓글에서 남의 내부 메모는 빠진다
+      await Comment.create({ entity_type: 'notice', entity_id: String(notice.id), author_id: bg, author_name: 'hc', author_role: 'Brand General', content: 'hc-memo', is_internal: true });
+      for (const id of [ow, sup]) { const g = await request('GET', `/notices/${notice.id}`, null, sign(id)); if (g.status !== 404) return fail(`공지 상세 ${NAMES[id]} ${g.status} (404 이어야)`); }
+      for (const [id, n] of [[ra, 1], [bg, 2]]) { const g = await request('GET', `/notices/${notice.id}`, null, sign(id)); if (g.status !== 200 || g.body?.data?.comments?.length !== n) return fail(`공지 상세 ${NAMES[id]} ${g.status} 댓글 ${g.body?.data?.comments?.length} (${n} 이어야)`); }
+      // 업무 매뉴얼 상세도 같다 — 브랜드가 쓴 내부 메모는 매장 관리자에게 안 실린다
+      await Comment.create({ entity_type: 'work_manual', entity_id: String(wm.id), author_id: bg, author_name: 'hc', author_role: 'Brand General', content: 'hc-memo', is_internal: true });
+      for (const [id, n] of [[ra, 1], [sa.id, 2]]) { const g = await request('GET', `/work-manuals/${wm.id}`, null, sign(id)); if (g.status !== 200 || g.body?.data?.comments?.length !== n) return fail(`매뉴얼 상세 ${NAMES[id]} ${g.status} 댓글 ${g.body?.data?.comments?.length} (${n} 이어야)`); }
+      return true;
+    } catch (e) { return fail(`예외: ${e.message}`); }
+    finally {
+      for (const [table, id, type] of made) {
+        const q = (sql) => sequelize.query(sql, { replacements: { id, sid: String(id), type } }).catch(() => {});
+        await q('DELETE FROM comments WHERE entity_type = :type AND entity_id = :sid');
+        await q('DELETE FROM comment_reads WHERE entity_type = :type AND entity_id = :sid');
+        if (table === 'notices') await q('DELETE FROM notice_recipients WHERE notice_id = :id');
+        await q(`DELETE FROM ${table} WHERE id = :id`);
+      }
+    }
+  });
+
   test('security', '손님 로그인·비밀번호 찾기 시도 제한 — 주소당 실패 20번·계정당 10번·찾기 메일 5번 뒤 429 (점검 amxwpssvd69-12)', async () => {
     if (!/localhost|127\.0\.0\.1/.test(opts.host)) { console.log(c.gray('      (건너뜀: 서버 직접 호출 때만 — 주소를 꾸며 보내야 함)')); return true; }
     const fail = (m) => { console.log(c.gray(`      (${m})`)); return false; };

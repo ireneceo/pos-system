@@ -10,25 +10,32 @@ const Notice = require('../models/Notice');
 const { OperationTicket, SupportTicket } = require('../models');
 const { sendNotification } = require('../utils/notificationService');
 const { commentReceivedEmail, inquiryRepliedEmail } = require('../utils/notificationTemplates');
+const { ENTITY_TYPES, visibleEntityIds, visibleEntityId } = require('../services/commentAccess');
+const { visibleComments } = require('../utils/commentVisibility');
+
+// 글이 없거나 볼 수 없는 사람 — 둘을 구별해 주지 않는다
+const notFound = (res) => res.status(404).json({ success: false, message: 'Not found' });
 
 // POST /api/comments/mark-read - Mark comments as read for an entity
 // MUST be before /:entityType/:entityId to avoid route collision
 router.post('/mark-read', authenticateToken, async (req, res) => {
   try {
-    const { entity_type, entity_id } = req.body;
-    if (!entity_type || !entity_id) {
+    const { entity_type } = req.body;
+    if (!entity_type || !req.body.entity_id) {
       return res.status(400).json({ success: false, message: 'entity_type and entity_id are required' });
     }
 
-    const validTypes = ['notice', 'operation_ticket', 'support_ticket', 'hardware_quote', 'contract', 'work_manual'];
-    if (!validTypes.includes(entity_type)) {
+    if (!ENTITY_TYPES.includes(entity_type)) {
       return res.status(400).json({ success: false, message: 'Invalid entity type' });
     }
+
+    const entity_id = await visibleEntityId(req.user, entity_type, req.body.entity_id);
+    if (!entity_id) return notFound(res);
 
     await CommentRead.upsert({
       user_id: req.user.id,
       entity_type,
-      entity_id: entity_id.toString(),
+      entity_id,
       last_read_at: new Date()
     });
 
@@ -48,12 +55,11 @@ router.get('/unread-counts', authenticateToken, async (req, res) => {
       return res.json({ success: true, data: [] });
     }
 
-    const validTypes = ['notice', 'operation_ticket', 'support_ticket', 'hardware_quote', 'contract', 'work_manual'];
-    if (!validTypes.includes(entity_type)) {
+    if (!ENTITY_TYPES.includes(entity_type)) {
       return res.status(400).json({ success: false, message: 'Invalid entity type' });
     }
 
-    const ids = entity_ids.split(',').filter(id => id.trim());
+    const ids = await visibleEntityIds(req.user, entity_type, String(entity_ids).split(','));
     if (ids.length === 0) {
       return res.json({ success: true, data: [] });
     }
@@ -96,37 +102,16 @@ router.get('/unread-counts', authenticateToken, async (req, res) => {
   }
 });
 
-// Helper: Check if user can see internal comments from a specific role
-function canSeeInternal(viewerRole, commentAuthorRole) {
-  // System Admin sees all internal notes
-  if (viewerRole === 'System Admin') return true;
-
-  // Same role can always see each other's internal notes
-  if (viewerRole === commentAuthorRole) return true;
-
-  // Role group mapping: General <-> Manager of same type
-  const roleGroups = {
-    'Brand General': ['Brand General', 'Brand Manager'],
-    'Brand Manager': ['Brand General', 'Brand Manager'],
-    'Foodcourt General': ['Foodcourt General', 'Foodcourt Manager'],
-    'Foodcourt Manager': ['Foodcourt General', 'Foodcourt Manager'],
-    'Restaurant Admin': ['Restaurant Admin', 'Staff'],
-    'Staff': ['Restaurant Admin', 'Staff'],
-    'Restaurant Owner': ['Restaurant Owner']
-  };
-
-  const group = roleGroups[viewerRole] || [viewerRole];
-  return group.includes(commentAuthorRole);
-}
-
 // GET /api/comments/:entityType/:entityId - Get comments for an entity
 router.get('/:entityType/:entityId', authenticateToken, async (req, res) => {
   try {
-    const { entityType, entityId } = req.params;
-    const validTypes = ['notice', 'operation_ticket', 'support_ticket', 'hardware_quote', 'contract', 'work_manual'];
-    if (!validTypes.includes(entityType)) {
+    const { entityType } = req.params;
+    if (!ENTITY_TYPES.includes(entityType)) {
       return res.status(400).json({ success: false, message: 'Invalid entity type' });
     }
+
+    const entityId = await visibleEntityId(req.user, entityType, req.params.entityId);
+    if (!entityId) return notFound(res);
 
     const comments = await Comment.findAll({
       where: { entity_type: entityType, entity_id: entityId },
@@ -135,13 +120,7 @@ router.get('/:entityType/:entityId', authenticateToken, async (req, res) => {
     });
 
     // Filter internal comments based on viewer's role
-    const viewerRole = req.user.role;
-    const filtered = comments.filter(c => {
-      if (!c.is_internal) return true;
-      return canSeeInternal(viewerRole, c.author_role);
-    });
-
-    res.json({ success: true, data: filtered });
+    res.json({ success: true, data: visibleComments(req.user, comments) });
   } catch (error) {
     console.error('Error fetching comments:', error);
     res.status(500).json({ success: false, message: 'Failed to fetch comments' });
@@ -151,16 +130,18 @@ router.get('/:entityType/:entityId', authenticateToken, async (req, res) => {
 // POST /api/comments - Create a new comment
 router.post('/', authenticateToken, async (req, res) => {
   try {
-    const { entity_type, entity_id, content, attachments, is_internal } = req.body;
+    const { entity_type, content, attachments, is_internal } = req.body;
 
-    if (!entity_type || !entity_id || (!content && (!attachments || attachments.length === 0))) {
+    if (!entity_type || !req.body.entity_id || (!content && (!attachments || attachments.length === 0))) {
       return res.status(400).json({ success: false, message: 'entity_type, entity_id, and content (or attachments) are required' });
     }
 
-    const validTypes = ['notice', 'operation_ticket', 'support_ticket', 'hardware_quote', 'contract', 'work_manual'];
-    if (!validTypes.includes(entity_type)) {
+    if (!ENTITY_TYPES.includes(entity_type)) {
       return res.status(400).json({ success: false, message: 'Invalid entity type' });
     }
+
+    const entity_id = await visibleEntityId(req.user, entity_type, req.body.entity_id);
+    if (!entity_id) return notFound(res);
 
     const comment = await Comment.create({
       entity_type,
@@ -177,7 +158,7 @@ router.post('/', authenticateToken, async (req, res) => {
     await CommentRead.upsert({
       user_id: req.user.id,
       entity_type,
-      entity_id: entity_id.toString(),
+      entity_id,
       last_read_at: new Date()
     });
 

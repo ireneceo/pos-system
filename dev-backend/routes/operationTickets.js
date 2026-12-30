@@ -266,3 +266,4 @@ router.get('/stats/summary', async (req, res) => {
 });
 
 module.exports = router;
+module.exports.ticketScopeWhere = ticketScopeWhere; // 문의 댓글(services/commentAccess.js)이 같은 판정을 쓴다

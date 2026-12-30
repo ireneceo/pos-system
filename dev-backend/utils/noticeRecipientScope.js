@@ -7,7 +7,7 @@
  * 매장 범위를 넣지 않고 있었다(주석은 «공지 화면과 같은 범위» 라고 적혀 있었다).
  */
 const { Op } = require('sequelize');
-const { RestaurantManager, Brand, Restaurant, Foodcourt } = require('../models');
+const { RestaurantManager, Brand, Restaurant, Foodcourt, Notice, NoticeRecipient } = require('../models');
 
 async function receivedRecipientConditions(user) {
   const recipientConditions = [];
@@ -59,4 +59,21 @@ async function receivedRecipientConditions(user) {
   return recipientConditions;
 }
 
-module.exports = { receivedRecipientConditions };
+/**
+ * 이 중 이 사람이 볼 수 있는 공지 번호 — 공지 상세(GET /api/notices/:id)와 공지 댓글이 같이 쓴다.
+ *   시스템 관리자 = 전체 · 그 밖 = 내가 쓴 것 + 받은 것(게시된 것만 — «받은 공지» 목록과 같은 조건).
+ */
+async function visibleNoticeIds(user, ids) {
+  const rows = await Notice.findAll({ where: { id: { [Op.in]: ids } }, attributes: ['id', 'author_id', 'status'] });
+  if (user.role === 'System Admin') return rows.map(n => n.id);
+  const mine = rows.filter(n => Number(n.author_id) === Number(user.id)).map(n => n.id);
+  const rest = rows.filter(n => n.status === 'published' && !mine.includes(n.id)).map(n => n.id);
+  if (!rest.length) return mine;
+  const received = await NoticeRecipient.findAll({
+    where: { notice_id: { [Op.in]: rest }, [Op.or]: await receivedRecipientConditions(user) },
+    attributes: ['notice_id'], group: ['notice_id']
+  });
+  return [...mine, ...received.map(r => r.notice_id)];
+}
+
+module.exports = { receivedRecipientConditions, visibleNoticeIds };

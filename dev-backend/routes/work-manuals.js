@@ -4,6 +4,7 @@ const { authenticateToken } = require('../middleware/auth');
 const { WorkManual, WorkManualCategory, User, Restaurant, Brand, Foodcourt, RestaurantManager, Comment, Notice } = require('../models');
 const { Op } = require('sequelize');
 const { sequelize } = require('../config/database');
+const { visibleComments } = require('../utils/commentVisibility');
 
 // Helper: Get scope filter based on user role
 async function getScopeFilter(user, requestedRestaurantId) {
@@ -292,7 +293,7 @@ router.get('/:id', authenticateToken, async (req, res) => {
       order: [['createdAt', 'ASC']]
     });
 
-    res.json({ success: true, data: { ...manual.toJSON(), comments } });
+    res.json({ success: true, data: { ...manual.toJSON(), comments: visibleComments(req.user, comments) } });
   } catch (error) {
     console.error('Error fetching work manual:', error);
     res.status(500).json({ success: false, message: 'Failed to fetch work manual' });
@@ -505,3 +506,4 @@ router.post('/from-notice/:noticeId', authenticateToken, async (req, res) => {
 });
 
 module.exports = router;
+module.exports.canViewManual = canViewManual; // 매뉴얼 댓글(services/commentAccess.js)이 같은 판정을 쓴다

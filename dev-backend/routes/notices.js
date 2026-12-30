@@ -163,7 +163,8 @@ router.get('/sent', authenticateToken, async (req, res) => {
 
 // GET /api/notices/received - Get notices received by the current user
 // 받은 공지의 수신 조건 — 단일 소스는 utils/noticeRecipientScope.js (목록 · 모두 읽음 · 알림함이 같은 범위를 쓴다).
-const { receivedRecipientConditions } = require('../utils/noticeRecipientScope');
+const { receivedRecipientConditions, visibleNoticeIds } = require('../utils/noticeRecipientScope');
+const { visibleComments } = require('../utils/commentVisibility');
 
 router.get('/received', authenticateToken, async (req, res) => {
   try {
@@ -271,7 +272,7 @@ router.get('/:id', authenticateToken, async (req, res) => {
       ]
     });
 
-    if (!notice) {
+    if (!notice || !(await visibleNoticeIds(req.user, [notice.id])).length) {
       return res.status(404).json({ success: false, message: 'Notice not found' });
     }
 
@@ -329,7 +330,7 @@ router.get('/:id', authenticateToken, async (req, res) => {
       order: [['createdAt', 'ASC']]
     });
 
-    res.json({ success: true, data: { ...notice.toJSON(), comments } });
+    res.json({ success: true, data: { ...notice.toJSON(), comments: visibleComments(user, comments) } });
   } catch (error) {
     console.error('Error fetching notice:', error);
     res.status(500).json({ success: false, message: 'Failed to fetch notice' });

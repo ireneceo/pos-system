@@ -15,6 +15,9 @@ const { sendNotification, sendNotificationBatch, getSystemAdminIds } = require('
 const { inquiryReceivedEmail, ticketStatusChangedEmail, inquiryAcknowledgedEmail } = require('../utils/notificationTemplates');
 const { shouldAcknowledgeTicket, isAutoReport } = require('../utils/inquiryAck');
 
+// 이 시스템 문의를 볼 수 있는 사람 — 시스템 관리자 또는 올린 본인. 단건 조회·수정·삭제와 문의 댓글이 같이 쓴다.
+const canAccessSupportTicket = (user, ticket) => user.role === 'System Admin' || ticket.customerId === String(user.id);
+
 // Get all support tickets (filtered by role)
 router.get('/', authenticateToken, async (req, res) => {
   try {
@@ -65,7 +68,7 @@ router.get('/:id', authenticateToken, async (req, res) => {
     }
 
     // Non-admin can only view their own tickets
-    if (req.user.role !== 'System Admin' && ticket.customerId !== String(req.user.id)) {
+    if (!canAccessSupportTicket(req.user, ticket)) {
       return res.status(403).json({ success: false, error: { message: 'Access denied', code: 'FORBIDDEN' } });
     }
 
@@ -160,7 +163,7 @@ router.put('/:id', authenticateToken, async (req, res) => {
 
     // 2026-11-15: 예전엔 로그인만 하면 아무 문의나 상태를 바꿀 수 있었다(+ 문의 주인에게 메일).
     // 삭제와 같은 기준 — System Admin 또는 문의를 올린 본인만.
-    if (req.user.role !== 'System Admin' && ticket.customerId !== String(req.user.id)) {
+    if (!canAccessSupportTicket(req.user, ticket)) {
       return res.status(403).json({ success: false, error: { message: 'Access denied', code: 'FORBIDDEN' } });
     }
     const ALLOWED_STATUS = ['open', 'in-progress', 'resolved', 'closed'];
@@ -206,7 +209,7 @@ router.delete('/:id', authenticateToken, async (req, res) => {
     }
 
     // Only System Admin or ticket creator can delete
-    if (req.user.role !== 'System Admin' && ticket.customerId !== String(req.user.id)) {
+    if (!canAccessSupportTicket(req.user, ticket)) {
       return res.status(403).json({ success: false, error: { message: 'Access denied', code: 'FORBIDDEN' } });
     }
 
@@ -219,3 +222,4 @@ router.delete('/:id', authenticateToken, async (req, res) => {
 });
 
 module.exports = router;
+module.exports.canAccessSupportTicket = canAccessSupportTicket;
