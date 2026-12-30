@@ -93,8 +93,15 @@ function classifyConversion(row) {
   const stockCont = isContinuous(row.stock_unit);
   const mode = row.order_mode === 'measure' ? 'measure' : 'pack';
 
-  // 단위가 같은 뜻이면 볼 것이 없다.
   if (sameUnit(row.stock_unit, row.seller_unit)) {
+    // 단위는 같아도 «1상자 = 14 kg» 처럼 여러 개들이면 1상자 입고 = 재고 +14 여야 한다. 다르면 «확인 필요»
+    //   (2026-12-30 Fable 설계 · Irene «띄우기» — 표시만). 종류는 늘 **H**: D 로 두면 정리 스크립트가 값을 고친다.
+    //   사람이 화면에서 저장하면(1 그대로여도) 위 confirmed 에서 끝난다.
+    const base = Math.round(Number(row.seller_base) * 10000) / 10000;
+    if (mode === 'pack' && base > 0 && base !== 1 && base < 100000 && Math.abs(conv - base) >= 1e-6) {
+      return { kind: 'H', want: base, rule: 'same-unit-pack-size', humanSet: conv !== 1,
+        why: `판매자 1 주문단위 = ${base}${row.seller_unit} 인데 지금 값은 ${conv}` };
+    }
     return { kind: 'N', want: null, rule: 'same-unit', why: '판매자 단위와 재고 단위가 같은 뜻' };
   }
 

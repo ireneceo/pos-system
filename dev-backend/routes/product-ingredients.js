@@ -70,6 +70,7 @@ router.get('/', async (req, res) => {
       const { resolveSellers, getSellerName } = require('../utils/sellerNames');
       const sellerMap = await resolveSellers(maps.map(m => ({ seller_type: m.seller_type, seller_entity_id: m.seller_entity_id })));
       const byIng = {};
+      const stockById = Object.fromEntries(ingredients.map(i => [i.id, i]));
       for (const m of maps) {
         const name = getSellerName(sellerMap, m.seller_type, m.seller_entity_id)
           || (m.seller_type === 'supplier' ? 'Supplier'
@@ -86,7 +87,17 @@ router.get('/', async (req, res) => {
           base_quantity: sp?.base_quantity != null ? parseFloat(sp.base_quantity) : 1,
           seller_package_unit: sp?.package_unit ?? null,
           order_mode: sp?.order_mode || 'pack',
-          unit_price: m.unit_price, unit_conversion: m.unit_conversion, is_preferred: m.is_preferred
+          unit_price: m.unit_price, unit_conversion: m.unit_conversion, is_preferred: m.is_preferred,
+          // «확인 필요» — 판정은 서버 한 곳(services/sellerLinkConversion), 매장 목록과 같은 칸
+          conversion_confirmed_at: m.conversion_confirmed_at,
+          ...conversionStatusFor({
+            unit_conversion: parseFloat(m.unit_conversion),
+            seller_unit: sp?.unit ?? null,
+            base_quantity: sp?.base_quantity != null ? parseFloat(sp.base_quantity) : 1,
+            order_mode: sp?.order_mode || 'pack',
+            conversion_confirmed_at: m.conversion_confirmed_at,
+            conversion_confirmed_pair: m.conversion_confirmed_pair
+          }, stockById[m.product_ingredient_id])
         });
       }
       data = ingredients.map(i => ({ ...i.toJSON(), sellers: byIng[i.id] || [] }));

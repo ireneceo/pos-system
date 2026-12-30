@@ -12301,6 +12301,20 @@ function defineInventoryTests({ demoRestId, demoRaToken, demoBgUserId, demoBgTok
       const st = conversionStatusFor({ unit_conversion: mapT.unit_conversion, seller_unit: 'tray', base_quantity: 1, order_mode: 'pack' }, { unit: 'kg' });
       if (st.conversion_status !== 'needs_confirm') return fail(`M1 tray↔kg 상태 ${st.conversion_status} (기대 needs_confirm)`);
 
+      // M1-d 같은 단위인데 여러 개들이(14 kg/box) — 표시만(H), 기계가 고치는 D 가 아니어야 한다 (2026-12-30 Irene «띄우기»)
+      const { classifyConversion } = require('../utils/unitConversionRule');
+      const { linkConversionOf } = require('../services/sellerLinkConversion');
+      const box = (o) => conversionStatusFor({ unit_conversion: 1, seller_unit: 'kg', base_quantity: 14, order_mode: 'pack', ...o }, { unit: 'kg' });
+      const row = { conv: 1, seller_unit: 'kg', seller_base: 14, order_mode: 'pack', stock_unit: 'kg' };
+      if (box().conversion_status !== 'needs_confirm' || box().conversion_suggested !== 14) return fail(`M1-d 14 kg/box ↔ kg · 1 → ${JSON.stringify(box())}`);
+      if (box({ unit_conversion: 250 }).conversion_status !== 'needs_confirm') return fail('M1-d 규격과 다른 값(250)이 안 떴다');
+      if (classifyConversion(row).kind !== 'H') return fail(`M1-d 종류 ${classifyConversion(row).kind} (기대 H — D 면 정리 스크립트가 값을 고친다)`);
+      for (const [why, o] of [['이미 14', { unit_conversion: 14 }], ['낱개(기준양 1)', { base_quantity: 1 }], ['무게 주문', { order_mode: 'measure' }],
+        ['1 로 확인 저장', { conversion_confirmed_at: new Date(), conversion_confirmed_pair: 'kg>kg' }]]) {
+        if (box(o).conversion_status !== 'ok') return fail(`M1-d ${why} 인데 «확인 필요»`);
+      }
+      if (linkConversionOf({ stock: { unit: 'kg' }, sellerProduct: { unit: 'kg', base_quantity: 14 } }).conv !== 14) return fail('M1-d 새 연결 기본값이 14 가 아니다');
+
       // M2 구매자 경로 — 미달은 400, 하한 = 통과
       const line = (qty) => ({ ingredient_id: ingG.id, ingredient_seller_product_id: mapG.id, quantity_ordered: qty });
       const grp = (qty) => ({ seller_type: 'brand', seller_entity_id: fx.bid, items: [line(qty)] });

@@ -6,6 +6,7 @@ import { EmptyState, IconButton } from '../../components/UI/TableComponents';
 import SellerPackSizeModal, { SellerPackSizeTarget } from '../../components/Common/SellerPackSizeModal';
 import { ThemedButton } from '../../components/Theme/ThemedButton';
 import { SearchInput, FilterSelect } from '../../components/Common/FilterComponents';
+import { DataTableStatus } from '../../components/UI/DataTable';
 import ListControlsBar from '../../components/Common/ListControlsBar';
 import SortDropdown, { SortKey, sortItems } from '../../components/Common/SortDropdown';
 import { Modal, ModalButton, FormGroup as UIFormGroup, FormLabel, FormInput, FormSelect, FormRow as UIFormRow } from '../../components/UI/Modal';
@@ -19,7 +20,7 @@ import { fetchAPI } from '../../utils/api';
 import ImageUploadDropzone from '../../components/Common/ImageUploadDropzone';
 import { useBrandCurrency } from '../../hooks/useBrandCurrency';
 import { formatCurrency, getCurrencySymbol } from '../../utils/currency';
-import { sellerSpecLabel, stockSpecLabel, PACKAGE_UNIT_SUGGESTIONS, withCurrentUnit, buyBasisOf, buyBasisSpecText } from '../../utils/unitConversion';
+import { sellerSpecLabel, stockSpecLabel, PACKAGE_UNIT_SUGGESTIONS, withCurrentUnit, buyBasisOf, buyBasisSpecText, linkSizeCheckText, sellerOrderUnitOf } from '../../utils/unitConversion';
 
 import { getAuthToken } from '../../utils/auth';
 import { useStore } from '../../contexts/StoreContext';
@@ -73,6 +74,8 @@ interface Ingredient {
     order_mode?: string | null;
     unit_price?: number;
     unit_conversion?: number | string | null;
+    conversion_status?: 'ok' | 'needs_confirm';
+    conversion_suggested?: number | null;
     is_preferred?: boolean;
   }>;
 }
@@ -1027,6 +1030,14 @@ const ProductIngredientsTab: React.FC<ProductIngredientsTabProps> = ({ brandId, 
                             {s.unit_price != null ? ` · ${formatCurrency(Number(s.unit_price), selectedCurrency)}` : ''}
                           </span>
                         ))}
+                        {sellers.map(s => {
+                          const check = linkSizeCheckText(s, ingredient.unit);
+                          return check ? (
+                            <DataTableStatus key={`size-${s.id}`} variant="warning" data-testid={`link-size-check-${s.id}`}>
+                              {check} · {t('brand:productIngredientsTab.packSizeNeedsConfirm', '확인 필요')}
+                            </DataTableStatus>
+                          ) : null;
+                        })}
                       </InfoValue>
                     </InfoRow>
                   );
@@ -1355,7 +1366,7 @@ const ProductIngredientsTab: React.FC<ProductIngredientsTabProps> = ({ brandId, 
                             {' · '}{formatCurrency(Number(src.unit_price), selectedCurrency)}
                             {/* 「×24」 대신 「1 box → 24 piece」 — 읽으면 뜻이 바로 보인다(2026-09-17) */}
                             {src.seller_unit && editingIngredient?.unit
-                              ? ` · 1 ${src.seller_unit} → ${Number(src.unit_conversion ?? 1)} ${editingIngredient.unit}`
+                              ? ` · 1 ${sellerOrderUnitOf(src, editingIngredient.unit)} → ${Number(src.unit_conversion ?? 1)} ${editingIngredient.unit}`
                               : ''}
                             {src.conversion_status === 'needs_confirm' && (
                               <span style={{ color: '#B45309', fontWeight: 700 }}>
@@ -1372,7 +1383,7 @@ const ProductIngredientsTab: React.FC<ProductIngredientsTabProps> = ({ brandId, 
                               id: src.id,
                               sellerName,
                               sellerProductName: src.seller_product_name,
-                              sellerUnit: src.seller_unit,
+                              sellerUnit: sellerOrderUnitOf(src, editingIngredient.unit),
                               stockUnit: editingIngredient.unit,
                               value: Number(src.unit_conversion ?? 1),
                               suggested: src.conversion_suggested ?? null,

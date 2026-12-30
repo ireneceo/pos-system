@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { parseMinOrderQty, sellerSpecLabel, stockSpecLabel, PACKAGE_UNIT_SUGGESTIONS, withCurrentUnit, buyBasisOf, buyBasisSpecText, buyBasisStockText } from '../../utils/unitConversion';
+import { parseMinOrderQty, sellerSpecLabel, stockSpecLabel, PACKAGE_UNIT_SUGGESTIONS, withCurrentUnit, buyBasisOf, buyBasisSpecText, buyBasisStockText, linkSizeCheckText, sellerOrderUnitOf } from '../../utils/unitConversion';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import styled from 'styled-components';
 import { EmptyState } from '../../components/UI/TableComponents';
@@ -1417,6 +1417,15 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
                             ))}
                           </div>
                         )}
+                        {/* 받는 양이 규격과 어긋난 연결 — 고칠 수 있는 재료에만(읽기 전용이면 고칠 길이 없다) */}
+                        {!isItemReadOnly(ingredient) && sellers.map(s => {
+                          const check = linkSizeCheckText(s, ingredient.unit);
+                          return check ? (
+                            <DataTableStatus key={`size-${s.id}`} variant="warning" data-testid={`link-size-check-${s.id}`}>
+                              {check} · {t('ingredients.packSizeNeedsConfirm', '확인 필요')}
+                            </DataTableStatus>
+                          ) : null;
+                        })}
                         {/* 공급처 연결 — 매장은 브랜드 재료에도 자기 거래처를 붙인다(그 매장만 보임, 2026-10-04).
                             브랜드 화면의 거울 행은 연결 버튼을 숨긴다(공급처는 출처가 정함). */}
                         {!canLinkSeller(ingredient) ? null : (
@@ -1758,7 +1767,7 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
                         {/* 「1 박스 → 50 개」 — 값이 1 이어도 항상 보여야 Irene 이 «아직 1 인 것» 을 찾는다 */}
                         {s.seller_unit && selectedIngredient.unit ? (
                           <span style={{ marginLeft: 4 }}>
-                            {` · 1 ${s.seller_unit} → ${Number(s.unit_conversion ?? 1)} ${selectedIngredient.unit}`}
+                            {` · 1 ${sellerOrderUnitOf(s, selectedIngredient.unit)} → ${Number(s.unit_conversion ?? 1)} ${selectedIngredient.unit}`}
                             {s.conversion_status === 'needs_confirm' && (
                               <span style={{ color: '#B45309', fontWeight: 700 }}>
                                 {` · ${t('ingredients.packSizeNeedsConfirm', '확인 필요')}`}
@@ -1775,7 +1784,7 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
                               id: s.id,
                               sellerName: s.seller_name,
                               sellerProductName: s.seller_product_name,
-                              sellerUnit: s.seller_unit,
+                              sellerUnit: sellerOrderUnitOf(s, selectedIngredient.unit),
                               stockUnit: selectedIngredient.unit,
                               value: Number(s.unit_conversion ?? 1),
                               suggested: s.conversion_suggested ?? null,

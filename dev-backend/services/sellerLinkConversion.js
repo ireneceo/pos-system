@@ -186,8 +186,7 @@ function conversionStatusFor(link, stock) {
  * 순서
  *   ① 사람이 넣은 값(raw > 0)이 있으면 그 값 — 사람 입력이 우선이다.
  *   ② pack 주문 + 판매자 단위와 재고 단위가 같은 뜻 → **판매자 기준양**(1팩 = 45 g → 45).
- *      ⚠ `classifyConversion` 은 같은 단위를 «볼 것 없음(N)» 으로 접는다(기존 링크 검사용 판정이라 1 을
- *        틀렸다고 보지 않는다). 새 연결의 기본값은 화면 `defaultLinkConversion`(같은 단위면 기준양)과
+ *      ⚠ `classifyConversion` 은 같은 단위를 기계가 고치지 않는다(N, 또는 기준양과 다르면 H «확인 필요»). 새 연결의 기본값은 화면 `defaultLinkConversion`(같은 단위면 기준양)과
  *        같아야 하므로 이 한 갈래만 여기서 정한다. 계수는 1 이라 아래 pack-measure 식(기준양 × 단위비)과 같은 값이다.
  *   ③ 그 밖은 `classifyConversion` — D(데이터로 값이 정해짐)면 그 값, N·H 면 1
  *      (H 는 지금처럼 목록에 «확인 필요» 가 뜬다 — 기계가 추측하지 않는다).

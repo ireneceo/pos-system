@@ -420,6 +420,18 @@ export const buyBasisOf = (
   return { unit, contains: conv, usageUnit: item.unit, needsConfirm: s.conversion_status === 'needs_confirm' };
 };
 
+/**
+ * 목록 카드의 «확인 필요» 한 줄 «1 box → 1 kg» (2026-12-30 Irene «재료 화면에 «확인 필요» 로 띄워 줘»).
+ * 적어 둔 규격과 지금 값이 어긋난 연결만(서버가 맞는 값을 계산해 준 것) — 몇 대 몇인지 데이터로 모르는
+ * 연결(can ↔ piece 등)은 수정 창에서만 알린다. 해당 없으면 빈 문자열.
+ */
+export const linkSizeCheckText = (
+  s: SellerUnitFields & { unit_conversion?: number | string | null; conversion_status?: string | null; conversion_suggested?: number | null },
+  stockUnit?: string | null,
+): string => (s.conversion_status === 'needs_confirm' && s.conversion_suggested != null && stockUnit
+  ? `1 ${sellerOrderUnitOf(s, stockUnit)} → ${formatQuantity(Number(s.unit_conversion ?? 1))} ${stockUnit}`
+  : '');
+
 /** «1 kg = 1,000 g» — 구매 기준 규격 한 줄 */
 export const buyBasisSpecText = (b?: BuyBasis | null): string =>
   b ? `1 ${b.unit} = ${groupThousands(b.contains)} ${b.usageUnit}` : '';
