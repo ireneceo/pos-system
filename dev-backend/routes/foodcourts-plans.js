@@ -1024,7 +1024,7 @@ router.get('/:id/sales-trend', authenticateToken, requireRole('Foodcourt General
       where: {
         restaurant_id: restaurantIds,
         order_date: { [Op.between]: [startDate, now] },
-        status: { [Op.notIn]: ['cancelled', 'refunded'] }
+        ...revenueOrderWhere() // 매출 = 완료·서빙 주문 (2026-12-30 — 전엔 진행 중·삭제 주문도 셌다)
       },
       attributes: [
         [sequelize.literal(`SUM(${require('../utils/staffMealAllowance').REVENUE_SQL})`), 'sales'], // 스탭밀 몫 뺌 (2026-12-15)

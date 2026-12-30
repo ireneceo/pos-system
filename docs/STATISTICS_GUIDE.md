@@ -478,7 +478,18 @@ import DateRangeFilter, { PeriodType, calculateDateRange } from '../../component
 - 이전 기간 매출이 0 이하이거나 결과가 **+1000%(`GROWTH_CAP_PCT`) 초과**면 `null` → 화면 «—» · «이전 기간 매출 없음·거의 없음 (새 매출)». 이전 매출이 거의 없을 때의 +3000% 같은 값은 의미가 없어서(Irene 실제 테스트).
 - 시험: `src/utils/brandPerformanceMath.test.ts`.
 
-## 브랜드 실적 «주문 금액» · «최대 처리 시간» (2026-11-18)
-- **주문 금액(Order Value)** = 매장 «주문 관리»(Live Orders) 위 Total Sales 와 **같은 계산** — 서버 `routes/orders-views.js` `/restaurant/:id/counts` `statistics.totalSales`: 취소·삭제 아닌 모든 주문의 `total_amount` 합(완료 전 포함 · 2026-12-12부터 스탭밀 회사 부담 몫 제외), 기간은 `order_date`(없으면 `createdAt`)의 매장 시간대 날짜. **매출(Revenue = completed·served)과 다른 값**이다.
-- **최대 처리 시간(Max Fulfillment)** = 매출 주문의 createdAt→served_at 분 최댓값(평균과 같은 주문들 · 음수 0).
-- 계산 한 곳: `brandPerformanceMath.ts` `orderValue`·`maxServiceTime` / `summarize` `totalOrderValue`·`overallMaxServiceTime`. 시험: `src/utils/__tests__/brandPerformanceMath.test.ts`.
+## 매장 실적(브랜드·오너 Performance) — 매출 · 전체 매출 (2026-12-30 Irene · 결정 D77)
+«매출(완료된거), 전체매출(진행중까지, 주문 받은 거 모두) 이거 아니야? revenue가 높을 수가 없는건데.»
+
+| 이름 | 세는 주문 | 빼는 것 |
+|---|---|---|
+| **매출(완료)** Revenue (completed) | completed · served | 취소 · 삭제 · 스탭밀 회사 부담 |
+| **전체 매출(진행 중 포함)** Total Sales (incl. in progress) — 옛 이름 «Order Value» | 받은 주문 모두 | 취소 · 삭제 · 스탭밀 회사 부담 |
+
+- 둘 다 같은 날짜(createdAt · 매장 시간대) · 같은 스탭밀 규칙 → **매출 ≤ 전체 매출이 늘 성립**. 날짜 기준을 따로 두지 않는다.
+- 계산 한 곳 `brandPerformanceMath.ts`(`sales` · `orderValue`). 화면도 한 벌: `BrandPerformance.tsx` 를 오너는 `scope="owner"` 로 부른다.
+- 매장 «주문 관리»(Live Orders) 위 Total Sales = 전체 매출과 같은 뜻.
+- 서버의 오너 대시보드 오늘·이달 매출, 매장 비교, 브랜드·푸드코트 매출 추이도 매출(완료) = `revenueOrderWhere()`(전엔 진행 중·삭제 주문도 셌다).
+- Max Fulfillment = 매출 주문의 createdAt→served_at 최댓값.
+- 시험: `src/utils/__tests__/brandPerformanceMath.test.ts` · `e2e/owner-performance.spec.js`
+

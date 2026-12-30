@@ -144,15 +144,15 @@
 | `/sales-chart`·`/daily-stats` 오늘분 · `services/dailyStatsScheduler.js`(저장 일별 통계) · `scripts/backfill-daily-stats.js` | `summarizeRevenue` 한 곳(백필은 스케줄러 함수를 부름) |
 | `routes/manager-sales.js` `/sales-summary`·`/reports-summary` | 전부 스탭밀 주문은 통째로 건너뜀 · 품목 매출 × f · 품목 수량 그대로 |
 | 화면 `pages/FloorPlan/FloorPlanStatsBar.tsx` — 플로어플랜 숫자줄 Sales/Avg/Max | 라이브오더와 같은 서버 값(counts `data.data.statistics`)을 그대로 씀. 건수·«≥RM n %»·서빙 시간은 주문 목록 그대로 |
-| 화면 `utils/brandPerformanceMath.ts` — 브랜드 Performance «Order Value» | `staffMealExcludedAmount`(서버 `revenueShare` 와 같은 식 · 주문 피드에 두 칸 있음). 건수 `orderValueCount` 는 주문 수 그대로(라이브오더 `orderCount` 와 같음) |
+| 화면 `utils/brandPerformanceMath.ts` — 브랜드·오너 Performance «Total Sales»(옛 Order Value) | `orderRevenueAmount` · 전부 스탭밀 주문은 건수(`orderValueCount`)에서도 빠짐 (2026-12-30) |
 | `routes/brands-core.js` `/franchise-map` · `routes/foodcourts-core.js` `/tenancy-map` — 지도 «Sales (30d)»·색 세기 (2026-12-15 추가 · 12-12 목록에서 빠졌던 곳) | `REVENUE_SQL` 합 · 건수는 `FULL_STAFF_MEAL_SQL` 빼고 |
 | 저장된 일별 통계 과거분 | `scripts/migrate-daily-stats-exclude-staff-meal.js`(registry deploy · 스탭밀 있던 날의 **이미 있는 행만**, 값이 다를 때만 고침 · 멱등) |
 | **화면 공용 `utils/orderRevenue.ts`** (2026-12-15 Irene «모든 역할 모든 통계 체크») | `orderRevenueShare`·`orderRevenueAmount`(서버 `revenuePart` 와 같은 식 — jest `utils/__tests__/orderRevenue.test.ts` 가 서버 함수와 대조) · `isSalesOrder` = `isRevenueOrder` + 전부 스탭밀 아님. 돈 세는 화면은 이것만 쓴다 |
-| 브랜드 Performance Revenue·Avg·Max·Growth·Orders·Customers·Fulfillment (`brandPerformanceMath.ts`) | 매출 주문 = `isSalesOrder` · 금액 = `orderRevenueAmount` (`staffMealExcludedAmount` 는 이제 그 별칭) |
+| 브랜드 Performance Revenue·Avg·Max·Growth·Orders·Customers·Fulfillment (`brandPerformanceMath.ts`) | 매출 주문 = `isSalesOrder` · 금액 = `orderRevenueAmount` |
 | `BrandReportsPage`·`FoodcourtReportsPage`·`OwnerReportsPage` | `revenueOrders` = `isSalesOrder` · 총매출/평균 = `orderRevenueAmount` 정확한 합 ÷ 매출 주문 수(푸드코트·오너는 예전에 차트 반올림 합 ÷ 전체 주문 수였음) · 품목·분류 매출 × f · 품목 수량 그대로 · 시간대표 매출 칸도 매출 주문만. 총 주문 수·이행률·시간대 건수는 활동 지표라 그대로 |
 | `OwnerPerformance.tsx` | 같은 정의(예전 `completed` 만 → 완료+서빙) · 주문을 이전 기간부터·전부(`limit=0`) 받음 — 예전엔 기본 50건만 받고 이전 기간을 안 받아 Growth 가 늘 0 기준 |
 | `BrandManagerDashboard`·`FoodcourtManagerDashboard` 오늘·이달 매출 | `isSalesOrder ? orderRevenueAmount : 0` · 주문을 이달 범위로 전부 받음(예전 기본 50건 · 취소 포함 합) |
-| `routes/restaurants-crud.js` GET `/`·`/manager/:id` «오늘 매출» · `routes/owner.js` `/dashboard`·`/statistics/compare`·`/restaurants/:id/stats` · `brands-plans.js`/`foodcourts-plans.js` `/sales-trend` | SQL 은 `REVENUE_SQL` 합 · 건수 `CASE WHEN FULL_STAFF_MEAL_SQL THEN 0 ELSE 1` · JS 는 `revenuePart`(두 칸 attributes 에 넣음). owner·sales-trend 의 상태 기준(취소·환불만 뺌)은 그대로 |
+| `routes/restaurants-crud.js` GET `/`·`/manager/:id` «오늘 매출» · `routes/owner.js` `/dashboard`·`/statistics/compare`·`/restaurants/:id/stats` · `brands-plans.js`/`foodcourts-plans.js` `/sales-trend` | SQL 은 `REVENUE_SQL` 합 · 건수 `CASE WHEN FULL_STAFF_MEAL_SQL THEN 0 ELSE 1` · JS 는 `revenuePart`(두 칸 attributes 에 넣음). owner·sales-trend 의 상태 기준은 2026-12-30 부터 `revenueOrderWhere()`(완료+서빙 · 삭제 제외) |
 
 **화면에서 안 쓰는 곳(안 고침 · 2026-12-15 확인):** `routes/admin-analytics.js`(프론트 호출 없음) · `routes/orders-views.js` `/analytics/sales`(호출 없음) · `pages/Dashboard/DashboardContent.tsx`(어디서도 안 불림). 쓰게 되면 같은 함수로.
 

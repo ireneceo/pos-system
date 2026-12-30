@@ -344,7 +344,13 @@ interface Order {
 
 
 
-const BrandPerformance: React.FC = () => {
+/**
+ * 매장 실적 — 브랜드(기본)와 레스토랑 오너가 같은 화면·같은 계산을 쓴다 (2026-12-30 Irene
+ * «레스토랑 오너도 … 브랜드제너럴이 퍼포먼스에서 보듯이 오늘, 어제 실시간 매출도»). 오너는 /pages/Owner/OwnerPerformance 가 scope="owner" 로 부른다.
+ *   오너와 다른 것: 매장 목록 = 소유 매장(/api/owner/restaurants) · 브랜드 고르기 칸 없음.
+ */
+const BrandPerformance: React.FC<{ scope?: 'brand' | 'owner' }> = ({ scope = 'brand' }) => {
+  const isOwner = scope === 'owner';
   const { t } = useTranslation('brand');
   const { operationSettings } = useStore();
   const storeTimeZone = operationSettings?.timeZone;
@@ -404,17 +410,17 @@ const BrandPerformance: React.FC = () => {
 
       // Fetch brands and restaurants in parallel
       const [brandsResponse, restaurantsResponse] = await Promise.all([
-        fetch('/api/brands', {
+        isOwner ? Promise.resolve(null) : fetch('/api/brands', {
           headers: { 'Authorization': `Bearer ${token}` }
         }),
-        fetch('/api/restaurants', {
+        fetch(isOwner ? '/api/owner/restaurants' : '/api/restaurants', {
           headers: { 'Authorization': `Bearer ${token}` }
         })
       ]);
 
       // Process brands
       let brandsData: Brand[] = [];
-      if (brandsResponse.ok) {
+      if (brandsResponse?.ok) {
         brandsData = await brandsResponse.json();
         setBrands(brandsData);
       }
@@ -427,7 +433,8 @@ const BrandPerformance: React.FC = () => {
 
       // Process restaurants - get ALL restaurants user has access to
       if (restaurantsResponse.ok) {
-        const restaurantsData = await restaurantsResponse.json();
+        const body = await restaurantsResponse.json();
+        const restaurantsData: any[] = Array.isArray(body) ? body : (body?.data || []);
         const allRestaurants: Restaurant[] = restaurantsData.map((r: any) => {
           const brand = r.brand_id ? brandMap.get(r.brand_id) : null;
           return {
@@ -437,7 +444,7 @@ const BrandPerformance: React.FC = () => {
             timeZone: restaurantTimeZone(r),
             brandId: r.brand_id || 0,
             brandName: brand?.name || 'No Brand',
-            brandCode: brand?.code || '-',
+            brandCode: brand?.code || (isOwner ? '' : '-'),
             currency: brand?.currency || r.currency || 'MYR'
           };
         });
@@ -634,7 +641,7 @@ const BrandPerformance: React.FC = () => {
   const stats = useMemo(() => summarize(filteredRestaurants), [filteredRestaurants]);
 
   const formatCurrency = (amount: number, currency?: string) => {
-    const currencyCode = currency || selectedCurrency;
+    const currencyCode = currency || (isOwner && restaurants[0]?.currency) || selectedCurrency;
     return formatCurrencyUtil(amount, currencyCode);
   };
 
@@ -651,7 +658,7 @@ const BrandPerformance: React.FC = () => {
 
   const handleExportReport = () => {
     const esc = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const header = ['Restaurant', 'Brand', 'Total Orders', 'Completed/Served', 'Sales', 'Order Value', 'Growth %', 'Avg Order', 'Max Order', 'Unique Customers', 'Avg Service (min)', 'Max Service (min)'];
+    const header = ['Restaurant', 'Brand', 'Total Orders', 'Completed/Served', 'Revenue (completed)', 'Total Sales (incl. in progress)', 'Growth %', 'Avg Order', 'Max Order', 'Unique Customers', 'Avg Service (min)', 'Max Service (min)'];
     const rows = sortedRestaurants.map(r => [r.branch_name ? `${r.name} (${r.branch_name})` : r.name, r.brandName, r.totalOrders, r.completedOrders, r.sales, r.orderValue, r.growth ?? '', r.avgOrder, r.maxOrder, r.uniqueCustomers, r.avgServiceTime, r.maxServiceTime].map(esc).join(','));
     const csv = [header.map(esc).join(','), ...rows].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -678,6 +685,7 @@ const BrandPerformance: React.FC = () => {
         <Content>
           {/* Brand & Restaurant Filter */}
           <FilterControlsWrapper>
+            {!isOwner && (
             <DropdownContainer>
               <DropdownInput
                 type="text"
@@ -706,6 +714,7 @@ const BrandPerformance: React.FC = () => {
                 ))}
               </DropdownMenu>
             </DropdownContainer>
+            )}
 
             <DropdownContainer>
               <DropdownInput
@@ -734,7 +743,7 @@ const BrandPerformance: React.FC = () => {
                 {filteredRestaurantsList.map(restaurant => (
                   <DropdownItem key={restaurant.id} onClick={() => handleRestaurantSelect(restaurant)}>
                     <ItemName>{getRestaurantDisplayName(restaurant)}</ItemName>
-                    <ItemDetails>{restaurant.brandName || 'Independent'}</ItemDetails>
+                    {!isOwner && <ItemDetails>{restaurant.brandName || 'Independent'}</ItemDetails>}
                   </DropdownItem>
                 ))}
               </DropdownMenu>
@@ -754,12 +763,12 @@ const BrandPerformance: React.FC = () => {
               />
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
-              <SortLabel>Sort by:</SortLabel>
+              <SortLabel>{t('brand:brandPerformance.sortBy')}</SortLabel>
               <SortSelect
                 value={selectedMetric}
                 onChange={(e) => setSelectedMetric(e.target.value)}
               >
-                <option value="sales">{t('brand:brandPerformance.revenue')}</option>
+                <option value="sales">{t('brand:brandPerformance.revenueCompleted')}</option>
                 <option value="growth">{t('brand:brandPerformance.growth')}</option>
                 <option value="orders">{t('brand:brandPerformance.orders')}</option>
                 <option value="customers">{t('brand:brandPerformance.customers')}</option>
@@ -767,12 +776,17 @@ const BrandPerformance: React.FC = () => {
             </div>
           </div>
 
-          {/* Stats Grid - Row 1 */}
+          {/* 매출(완료) ↔ 전체 매출(진행 중 포함)을 나란히 — 2026-12-30 Irene. 둘 다 취소·스탭밀 제외라 매출이 더 클 수 없다 */}
           <StatsGrid>
             <StatCard color="#635BFF">
               <StatValue>{formatCurrency(stats.totalSales)}</StatValue>
-              <StatLabel>{t('brand:brandPerformance.totalRevenue')}</StatLabel>
-              <StatDescription>{periodLabel}</StatDescription>
+              <StatLabel>{t('brand:brandPerformance.revenueCompleted')}</StatLabel>
+              <StatDescription>{periodLabel} · {t('brand:brandPerformance.revenueDesc')}</StatDescription>
+            </StatCard>
+            <StatCard color="#6366F1">
+              <StatValue>{formatCurrency(stats.totalOrderValue)}</StatValue>
+              <StatLabel>{t('brand:brandPerformance.totalSalesAll')}</StatLabel>
+              <StatDescription>{t('brand:brandPerformance.totalSalesDesc', { n: stats.totalOrderValueCount.toLocaleString() })}</StatDescription>
             </StatCard>
             <StatCard color="#10B981">
               <StatValue>{stats.totalOrders.toLocaleString()}</StatValue>
@@ -784,15 +798,14 @@ const BrandPerformance: React.FC = () => {
               <StatLabel>{t('brand:brandPerformance.customers')}</StatLabel>
               <StatDescription>{t('brand:brandPerformance.uniqueCustomers')}</StatDescription>
             </StatCard>
+          </StatsGrid>
+
+          <StatsGrid style={{ marginTop: '-16px' }}>
             <StatCard color="#8B5CF6">
               <StatValue>{formatCurrency(stats.overallAvgOrder)}</StatValue>
               <StatLabel>{t('brand:brandPerformance.avgOrder')}</StatLabel>
               <StatDescription>{t('brand:brandPerformance.perOrderValue')}</StatDescription>
             </StatCard>
-          </StatsGrid>
-
-          {/* Stats Grid - Row 2 */}
-          <StatsGrid style={{ marginTop: '-16px' }}>
             <StatCard color="#EC4899">
               <StatValue>{formatCurrency(stats.maxOrderValue)}</StatValue>
               <StatLabel>{t('brand:brandPerformance.maxOrder')}</StatLabel>
@@ -803,6 +816,14 @@ const BrandPerformance: React.FC = () => {
               <StatLabel>{t('brand:brandPerformance.avgFulfillmentTime')}</StatLabel>
               <StatDescription>{t('brand:brandPerformance.orderToServed')}</StatDescription>
             </StatCard>
+            <StatCard color="#0891B2">
+              <StatValue>{stats.overallMaxServiceTime > 0 ? `${stats.overallMaxServiceTime} min` : 'N/A'}</StatValue>
+              <StatLabel>{t('brand:brandPerformance.maxFulfillmentTime')}</StatLabel>
+              <StatDescription>{t('brand:brandPerformance.longestOrderToServed')}</StatDescription>
+            </StatCard>
+          </StatsGrid>
+
+          <StatsGrid style={{ marginTop: '-16px' }}>
             <StatCard color="#F97316">
               <StatValue>{stats.overallGrowth === null ? '—' : `${stats.overallGrowth > 0 ? '+' : ''}${stats.overallGrowth}%`}</StatValue>
               <StatLabel>{t('brand:brandPerformance.growth')}</StatLabel>
@@ -811,21 +832,7 @@ const BrandPerformance: React.FC = () => {
             <StatCard color="#14B8A6">
               <StatValue>{stats.totalRestaurants}</StatValue>
               <StatLabel>{t('brand:brandPerformance.restaurants')}</StatLabel>
-              <StatDescription>{selectedBrandId === 'all' ? t('brand:brandPerformance.allBrands') : t('brand:ui.brandPerformance.selectedBrand')}</StatDescription>
-            </StatCard>
-          </StatsGrid>
-
-          {/* Stats Grid - Row 3 (2026-11-18): 주문 금액(주문 관리 Total Sales 와 같은 계산) · Max Fulfillment(Avg 아래) */}
-          <StatsGrid style={{ marginTop: '-16px' }}>
-            <StatCard color="#6366F1">
-              <StatValue>{formatCurrency(stats.totalOrderValue)}</StatValue>
-              <StatLabel>{t('brand:brandPerformance.orderValue', 'Order Value')}</StatLabel>
-              <StatDescription>{t('brand:brandPerformance.orderValueDesc', 'All orders incl. not completed · excl. cancelled')} ({stats.totalOrderValueCount.toLocaleString()})</StatDescription>
-            </StatCard>
-            <StatCard color="#0891B2">
-              <StatValue>{stats.overallMaxServiceTime > 0 ? `${stats.overallMaxServiceTime} min` : 'N/A'}</StatValue>
-              <StatLabel>{t('brand:brandPerformance.maxFulfillmentTime', 'Max Fulfillment Time')}</StatLabel>
-              <StatDescription>{t('brand:brandPerformance.longestOrderToServed', 'Longest order to served')}</StatDescription>
+              <StatDescription>{isOwner ? t('brand:brandPerformance.yourRestaurants') : selectedBrandId === 'all' ? t('brand:brandPerformance.allBrands') : t('brand:ui.brandPerformance.selectedBrand')}</StatDescription>
             </StatCard>
           </StatsGrid>
 
@@ -845,10 +852,10 @@ const BrandPerformance: React.FC = () => {
                   <RestaurantCard key={restaurant.id}>
                     <RestaurantHeader>
                       <RestaurantName>{restaurant.name}{restaurant.branch_name && <span style={{ fontSize: '12px', fontWeight: 500, color: '#4B5563', marginLeft: '6px' }}>({restaurant.branch_name})</span>}</RestaurantName>
-                      <BrandBadge>{restaurant.brandCode}</BrandBadge>
+                      {restaurant.brandCode && <BrandBadge>{restaurant.brandCode}</BrandBadge>}
                     </RestaurantHeader>
                     <MetricRow>
-                      <MetricLabel>{t('brand:brandPerformance.revenue')}</MetricLabel>
+                      <MetricLabel>{t('brand:brandPerformance.revenueCompleted')}</MetricLabel>
                       <MetricValue>
                         {formatCurrency(restaurant.sales, restaurant.currency)}
                         {restaurant.growth !== null && restaurant.growth !== 0 && (
@@ -859,16 +866,16 @@ const BrandPerformance: React.FC = () => {
                       </MetricValue>
                     </MetricRow>
                     <MetricRow>
-                      <MetricLabel>{t('brand:brandPerformance.orderValue', 'Order Value')}</MetricLabel>
+                      <MetricLabel>{t('brand:brandPerformance.totalSalesAll')}</MetricLabel>
                       <MetricValue>{formatCurrency(restaurant.orderValue, restaurant.currency)}</MetricValue>
                     </MetricRow>
                     <MetricRow>
                       <MetricLabel>{t('brand:brandPerformance.orders')}</MetricLabel>
-                      <MetricValue>{restaurant.completedOrders.toLocaleString()} completed</MetricValue>
+                      <MetricValue>{t('brand:brandPerformance.completedCount', { n: restaurant.completedOrders.toLocaleString() })}</MetricValue>
                     </MetricRow>
                     <MetricRow>
                       <MetricLabel>{t('brand:brandPerformance.customers')}</MetricLabel>
-                      <MetricValue>{restaurant.uniqueCustomers.toLocaleString()} unique</MetricValue>
+                      <MetricValue>{t('brand:brandPerformance.uniqueCount', { n: restaurant.uniqueCustomers.toLocaleString() })}</MetricValue>
                     </MetricRow>
                     <MetricRow>
                       <MetricLabel>{t('brand:brandPerformance.avgOrder')}</MetricLabel>
@@ -899,17 +906,17 @@ const BrandPerformance: React.FC = () => {
               </PerformanceGrid>
 
               <RankingSection>
-                <SectionTitle>Restaurant Ranking ({periodLabel})</SectionTitle>
+                <SectionTitle>{t('brand:brandPerformance.ranking', { period: periodLabel })}</SectionTitle>
                 {sortedRestaurants.slice(0, 10).map((restaurant, index) => (
                   <RankingItem key={restaurant.id}>
                     <RankNumber rank={index + 1}>{index + 1}</RankNumber>
                     <RankInfo>
                       <RankRestaurant>{restaurant.name}{restaurant.branch_name ? ` (${restaurant.branch_name})` : ''}</RankRestaurant>
                       <RankStats>
-                        <RankStat>Revenue: {formatCurrency(restaurant.sales, restaurant.currency)}</RankStat>
-                        <RankStat>Orders: {restaurant.completedOrders}</RankStat>
-                        <RankStat>Customers: {restaurant.uniqueCustomers}</RankStat>
-                        <RankStat>Growth: {restaurant.growth === null ? '—' : `${restaurant.growth > 0 ? '+' : ''}${restaurant.growth}%`}</RankStat>
+                        <RankStat>{t('brand:brandPerformance.revenueCompleted')}: {formatCurrency(restaurant.sales, restaurant.currency)}</RankStat>
+                        <RankStat>{t('brand:brandPerformance.orders')}: {restaurant.completedOrders}</RankStat>
+                        <RankStat>{t('brand:brandPerformance.customers')}: {restaurant.uniqueCustomers}</RankStat>
+                        <RankStat>{t('brand:brandPerformance.growth')}: {restaurant.growth === null ? '—' : `${restaurant.growth > 0 ? '+' : ''}${restaurant.growth}%`}</RankStat>
                       </RankStats>
                     </RankInfo>
                   </RankingItem>

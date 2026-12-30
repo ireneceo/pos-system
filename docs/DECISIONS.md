@@ -83,6 +83,7 @@
 | # | 날짜 | 정한 사람 | 결정 | 까닭 | 지키는 곳 | 상태 | 출처 |
 |---|---|---|---|---|---|---|---|
 | D35 | 2026-12-15 | Irene(«권고대로») | 매출에서 스탭밀을 뺀다 — 모든 역할 통계·비율 요금·급여 Shop Sales · 식재료비 % 분모·IOI 몰 매출 보고는 일부러 포함 | «모든 역할 모든 통계 체크» · 몰 보고는 임대 계약 정의 | `dev-backend/utils/staffMealAllowance.js revenuePart/REVENUE_SQL` · `dev-frontend/src/utils/orderRevenue.ts` | 살아 있음 | 메모리 reference_staff_meal_revenue_rule · session-state 작업방 9d9a0723 |
+| D77 | 2026-12-30 | Irene | 통계의 «매출» = 완료·서빙된 주문 · «전체 매출» = 받은 주문 모두(진행 중 포함) — 둘 다 취소·삭제·스탭밀 제외라 매출이 더 클 수 없다. «Order Value» 이름은 쓰지 않는다 | «매출(완료된거), 전체매출(진행중까지, 주문 받은 거 모두) … revenue가 높을 수가 없는건데» | `dev-frontend/src/utils/brandPerformanceMath.ts` · `dev-backend/utils/revenueOrders.js` | 살아 있음 | docs/STATISTICS_GUIDE.md · 작업방 a9f7bf8e |
 | D36 | 2026-12-16 | Irene → Opus 의견 | 스탭밀 주문 푸시는 끄지 않고 제목을 «Staff meal · 매장» 으로 | «알림 안오게 하던가 스탭밀이라고 표시해줘야지» — 주방은 만들어야 하고 한도 넘은 금액은 실제 받는 돈 | `services/orderNotificationService.js` | 바뀜→D65 | session-state 작업방 dfeff8d2 · 커밋 8ab3236a4 |
 | D65 | 2026-12-26 | Irene | 스탭밀 주문은 새 주문 푸시를 보내지 않는다 (매장 화면 소리·주방 화면은 그대로) | «스탭밀은 알림 보내지마» | `services/orderNotificationService.js` · `tests/order-notification-staff-meal.test.js` | 살아 있음 | session-state 작업방 d8497a47 |
 | D37 | 2026-12-14 | Irene(Fable 설계) | 메뉴 시간 스케줄은 «모바일/계산대/둘 다» 고르기 · 칸 없음 = 모바일만(백필 금지) · 서버 주문 차단·매니저 PIN 예외는 일부러 없음 | 배포해도 POS 변화 0 · 담긴 줄·오프라인 주문 유실 위험 | `dev-backend/utils/availabilitySchedule.js` + 프론트 같은 이름 `.ts`(같은 사례표) | 살아 있음 | 메모리 reference_menu_schedule_channel |

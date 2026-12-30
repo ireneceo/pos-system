@@ -11,6 +11,7 @@ const InvoiceItem = require('../models/InvoiceItem');
 const { getIssuerCompanyInfo, getPayerCompanyInfo } = require('./invoices');
 const { newRestaurantPaymentSettings } = require('../utils/newRestaurantPaymentSettings');
 const { getTodayBounds, getStartOfMonth, getEndOfMonth, getSiteTimezone } = require('../utils/dateTimeHelper');
+const { revenueOrderWhere } = require('../utils/revenueOrders');
 const { revenuePart } = require('../utils/staffMealAllowance'); // 매출에서 스탭밀 몫 빼기 — 한 곳 (2026-12-15)
 
 // All routes require authentication
@@ -109,7 +110,7 @@ router.get('/dashboard', requireRole('Restaurant Owner'), async (req, res) => {
       where: {
         restaurant_id: { [Op.in]: restaurantIds },
         createdAt: { [Op.gte]: today, [Op.lte]: tomorrow },
-        status: { [Op.notIn]: ['cancelled', 'refunded'] }
+        ...revenueOrderWhere() // 매출 = 완료·서빙 주문 (2026-12-30 — 전엔 진행 중·삭제 주문도 셌다)
       },
       attributes: ['restaurant_id', 'total_amount', 'staff_meal_amount', 'payment_method']
     });
@@ -119,7 +120,7 @@ router.get('/dashboard', requireRole('Restaurant Owner'), async (req, res) => {
       where: {
         restaurant_id: { [Op.in]: restaurantIds },
         createdAt: { [Op.gte]: monthStart, [Op.lte]: monthEnd },
-        status: { [Op.notIn]: ['cancelled', 'refunded'] }
+        ...revenueOrderWhere() // 매출 = 완료·서빙 주문 (2026-12-30 — 전엔 진행 중·삭제 주문도 셌다)
       },
       attributes: ['restaurant_id', 'total_amount', 'staff_meal_amount', 'payment_method']
     });
@@ -168,7 +169,7 @@ router.get('/dashboard', requireRole('Restaurant Owner'), async (req, res) => {
         totalRestaurants: restaurantIds.length,
         todayRevenue: totalTodayRevenue,
         monthRevenue: totalMonthRevenue,
-        totalOrders: monthOrders.length,
+        totalOrders: monthOrders.filter(o => revenuePart(o).counts).length,
         pendingInvoices,
         restaurants: restaurantData
       }
@@ -224,7 +225,7 @@ router.get('/restaurants/:restaurantId/stats', requireRole('Restaurant Owner'), 
       where: {
         restaurant_id: restaurantId,
         createdAt: { [Op.gte]: startDate },
-        status: { [Op.notIn]: ['cancelled', 'refunded'] }
+        ...revenueOrderWhere() // 매출 = 완료·서빙 주문 (2026-12-30 — 전엔 진행 중·삭제 주문도 셌다)
       },
       attributes: ['id', 'total_amount', 'staff_meal_amount', 'order_type', 'payment_method', 'createdAt', 'status']
     });
@@ -312,7 +313,7 @@ router.get('/statistics/compare', requireRole('Restaurant Owner'), async (req, r
       where: {
         restaurant_id: { [Op.in]: restaurantIds },
         createdAt: { [Op.gte]: startDate },
-        status: { [Op.notIn]: ['cancelled', 'refunded'] }
+        ...revenueOrderWhere() // 매출 = 완료·서빙 주문 (2026-12-30 — 전엔 진행 중·삭제 주문도 셌다)
       },
       attributes: ['restaurant_id', 'total_amount', 'staff_meal_amount', 'payment_method', 'createdAt']
     });

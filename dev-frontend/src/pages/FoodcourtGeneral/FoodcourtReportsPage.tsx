@@ -733,7 +733,7 @@ const FoodcourtReportsPage: React.FC = () => {
 
     const menuStats: Record<string, { category: string; price: number; orders: number; revenue: number }> = {};
 
-    filteredOrders.forEach(order => {
+    revenueOrders.forEach(order => { // 취소된 주문은 품목 매출이 아니다 (2026-12-30 · 브랜드 리포트와 같음)
       if (order.order_items && Array.isArray(order.order_items)) {
         order.order_items.forEach((item: any) => {
           const menuName = item.menu_name || item.name || 'Unknown';
@@ -760,7 +760,7 @@ const FoodcourtReportsPage: React.FC = () => {
     menuArray.forEach(menu => { menu.performance = Math.round((menu.orders / maxOrders) * 100); });
 
     return menuArray;
-  }, [filteredOrders, menuItems, categories]);
+  }, [revenueOrders, menuItems, categories]);
 
   // Calculate hourly data
   const hourlyData = useMemo(() => {
@@ -853,27 +853,14 @@ const FoodcourtReportsPage: React.FC = () => {
 
   // Calculate brand/restaurant rankings
   const rankingData = useMemo(() => {
-    if (orders.length === 0) return { brands: [], restaurants: [] };
+    if (revenueOrders.length === 0) return { brands: [], restaurants: [] };
 
     const getOrderAmount = (order: any) => (isSalesOrder(order) ? orderRevenueAmount(order) : 0); // 스탭밀 몫 뺌 · 매출 주문만
-
-    // Filter by date range
-    const startDate = new Date(dateRange.start);
-    startDate.setHours(0, 0, 0, 0);
-    const endDate = new Date(dateRange.end);
-    endDate.setHours(23, 59, 59, 999);
-
-    const dateFilteredOrders = orders.filter(order => {
-      const orderDateValue = order.order_date || order.createdAt;
-      if (!orderDateValue) return false;
-      const orderDate = new Date(orderDateValue);
-      return orderDate >= startDate && orderDate <= endDate && order.status === 'completed';
-    });
 
     // Restaurant rankings
     const restaurantStats: Record<string, { name: string; brandName: string; orders: number; revenue: number }> = {};
 
-    dateFilteredOrders.forEach(order => {
+    revenueOrders.forEach(order => {
       const restaurantId = order.restaurant_id?.toString();
       if (!restaurantId) return;
 
@@ -916,7 +903,7 @@ const FoodcourtReportsPage: React.FC = () => {
     });
 
     // Aggregate orders by brand
-    dateFilteredOrders.forEach(order => {
+    revenueOrders.forEach(order => {
       const restaurantId = order.restaurant_id?.toString();
       const restaurant = restaurants.find(r => r.id === restaurantId);
       const brandId = restaurant?.brand_id?.toString() || 'independent';
