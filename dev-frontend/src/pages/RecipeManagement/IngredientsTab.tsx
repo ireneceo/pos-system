@@ -932,7 +932,7 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
           title: t('ingredients:stock.toggleFailedTitle', 'Could not change') as string,
           message: j?.error?.code === 'IN_USE_BY_RECIPES'
             ? t('ingredients:stock.inUseByRecipes', { count: lines }) as string
-            : (j?.message || j?.error?.message || t('ingredients:item.toggleFailedBody'))
+            : (res.status >= 500 ? t('ingredients:item.toggleFailedBody') : stockErrorText(j, t, t('ingredients:item.toggleFailedBody')))
         });
       }
     } catch (error: any) {
@@ -1121,7 +1121,9 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
         setBrandSimilar({ open: true, candidates: candidatesFrom409(data) });
         setIsSubmitting(false);
       } else {
-        const msg = data?.message || data?.error?.message || (typeof data?.error === 'string' ? data.error : '') || t('ingredients:item.saveFailedBody', { status: response.status });
+        // 서버 오류(500대)의 영어 문장은 까닭이 아니라서 보여 주지 않는다
+        const fallback = t('ingredients:item.saveFailedBody', { status: response.status });
+        const msg = response.status >= 500 ? fallback : stockErrorText(data, t, fallback);
         console.error('Ingredient save failed:', response.status, text.slice(0, 300));
         setInfoModal({ open: true, title: t('ingredients:item.saveFailedTitle'), message: msg });
         setIsSubmitting(false);

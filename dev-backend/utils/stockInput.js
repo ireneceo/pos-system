@@ -7,6 +7,8 @@ const { STOCK_UNIT_ENUM } = require('./stockUnits');
 const { convertQuantity } = require('./recipeCost');
 
 const MAX_STOCK_QTY = 99999999;          // 재고 수량 칸 DECIMAL(12,4) 상한
+const MAX_UNIT_COST = 999999.9999;       // 단가 칸 DECIMAL(10,4) 상한 — 넘으면 DB 가 거절해 까닭 없는 500 이 났다
+const MAX_NAME_LENGTH = 100;             // 이름 칸 VARCHAR(100)
 const MAX_PO_QTY = 1000000;
 const MAX_PO_PRICE = 10000000;
 
@@ -31,7 +33,7 @@ function nonNegativeFieldError(body, fields) {
     if (blank(body[key])) continue;
     const n = strictNumber(body[key]);
     if (!Number.isFinite(n) || n < 0) return `${label} must be 0 or more`;
-    if (n > MAX_STOCK_QTY) return `${label} is too large`;
+    if (n > (key === 'unit_cost' ? MAX_UNIT_COST : MAX_STOCK_QTY)) return `${label} is too large`;
   }
   return null;
 }
@@ -39,8 +41,13 @@ function nonNegativeFieldError(body, fields) {
 /** 재료 저장 — creating=true 면 이름·단위 필수, 아니면 보낸 칸만 */
 function ingredientFieldError(body, { creating }) {
   if ((creating || body.name !== undefined) && (typeof body.name !== 'string' || !body.name.trim())) return 'Name is required';
+  if (typeof body.name === 'string' && [...body.name.trim()].length > MAX_NAME_LENGTH) return `Name cannot be longer than ${MAX_NAME_LENGTH} characters`;
   if (creating || body.unit !== undefined) {
     if (!STOCK_UNIT_ENUM.includes(body.unit)) return `Unit must be one of: ${STOCK_UNIT_ENUM.join(', ')}`;
+  }
+  // 0·음수는 저장 경로가 따로 막는다 — 여기는 DB 칸을 넘는 값만
+  for (const key of ['base_quantity', 'package_quantity']) {
+    if (strictNumber(body[key]) > MAX_STOCK_QTY) return `${key} is too large`;
   }
   return nonNegativeFieldError(body, { unit_cost: 'Cost', min_stock: 'Minimum stock' });
 }

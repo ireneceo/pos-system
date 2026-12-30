@@ -7913,6 +7913,7 @@ function defineInventoryTests({ demoRestId, demoRaToken, demoBgUserId, demoBgTok
         recipeBlank: await h.recipe([{ ingredient_id: ing.id, quantity: '', unit: 'kg' }]),
         recipeUnit: await h.recipe([{ ingredient_id: ing.id, quantity: 1, unit: 'pack' }]),
         ingBlank: await h.ing({ name: '   ' }), ingCost: await h.ing({ unit_cost: -4 }), ingUnit: await h.ing({ unit: undefined }),
+        ingLong: await h.ing({ name: 'x'.repeat(101) }), ingCostBig: await h.ing({ unit_cost: 1000000 }), ingLongEdit: await request('PUT', `${h.base}/ingredients/${ing.id}`, { name: 'x'.repeat(300) }, h.auth),
         poPrice: await request('POST', '/purchase-orders', { seller_type: 'supplier', seller_entity_id: 1, items: [{ ingredient_id: ing.id, quantity_ordered: 1, unit_price: -5 }] }, h.auth),
       };
       const bad = Object.entries(cases).filter(([, r]) => r.status !== 400).map(([k, r]) => `${k}=${r.status}`);

@@ -1,5 +1,13 @@
 ## 현재 작업 상태
 
+### ✅ 완료(개발서버): 재고품목 저장 거절 안내 4개 언어 · 화면 열 때 내부 이름 비침 (작업방 1b68e943 · 2026-12-30) [Claude Code]
+- AI 테스트(16c3cfd6)가 찾은 것. 저장·수정·켜고 끄기 거절 글을 `utils/stockErrorText.ts` 로 — 새 키 `inventory:stockError.*` 14개(같은 이름·음수·너무 큰 값·이름 길이·브랜드/레시피가 정하는 품목)
+- 서버 `utils/stockInput.js`: 이름 100자 초과·단가 999999.9999 초과·기준숫자/기준양이 칸을 넘는 값은 500 이 아니라 400(매장·브랜드 재료·재고아이템 저장이 같이 씀)
+- 비침 원인: «불러오는 중» 화면이 아직 안 온 `recipes` 번역을 부름 + 안쪽 탭이 쓰는 `brand`·`inventory` 묶음을 안 기다림 → 다 올 때까지 «…» 만
+- 확인: e2e `ingredients-i18n` 34/34(묶음 5개를 하나씩 늦춤 × PC·폰, 거절 4가지 × 새로/수정 × 4언어 × PC·폰 — 고치기 전 7개 실패) · `stock-item-toggle` 2/2 · health-check 689/689 · 타입 신규 0 · 인쇄 보호 8/8 · 화면 버전 6.50. 전 화면 열기(sweep)는 안 돌림 · Fable 안 씀 — 글자 연결·입력 길이 검사
+- 아직 영어: 브랜드 재고품목 화면(`ProductIngredientsTab`)의 거절 글 — `stockErrorText` 를 그대로 쓸 수 있음
+- 운영 반영: 다음 배포 때
+
 ### ✅ 완료(개발서버): 재고품목 공급업체 칸 «BRAND·FC·SUP» 와 «공급업체 상품 연결» 창 → 보는 사람 언어 (작업방 a9baf80c · 2026-12-30) [Claude Code]
 - AI 테스트(0a46cddd)가 찾은 것. 종류 이름 = `purchaseOrders:connect.sellerType.*` 한 곳(카드·수정 창·연결 창 같이 씀) · 영어는 예전 그대로 BRAND/FC/SUP
 - `ConnectSellerModal` 은 번역 키가 아예 없어 창 전체가 영어였음 → `connect.*` 키 추가(발주·재고·브랜드 화면에서 여는 같은 창도 같이 바뀜)

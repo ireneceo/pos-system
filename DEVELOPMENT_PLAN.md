@@ -2,7 +2,9 @@
 
 > **옛 완료 기록(2026-10-31 이전):** [docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md](docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md) — 정리 점검 amxwo1g419f-15 (2026-12-21) 로 옮김. 새 기록은 이 파일에 계속 쓴다.
 
-> **최종 업데이트:** 2026-12-30 — [Claude Code] /개발완료(작업방 a9baf80c): 재고품목 공급업체 종류·연결 창 4개 언어로 (개발서버만)
+> **최종 업데이트:** 2026-12-30 — [Claude Code] /개발완료(작업방 1b68e943): 재고품목 저장 거절 안내 4개 언어·내부 이름 비침 (개발서버만)
+>
+> **이전:** 2026-12-30 — [Claude Code] /개발완료(작업방 a9baf80c): 재고품목 공급업체 종류·연결 창 4개 언어로 (개발서버만)
 >
 > **이전:** 2026-12-29 — [Claude Code] /개발완료(작업방 f0eb3c1b): 재고품목 화면 영어 글 4개 언어로 (개발서버만)
 >
@@ -3485,6 +3487,18 @@ Irene «모바일에서 배송관리가 너무 어려워 … 재고관리, 상�
 
 ### 수정된 파일
 - `IngredientsTab.tsx` · `IngredientsPage.tsx` · `ConnectSellerModal.tsx` · `purchaseOrders.json` 4개 · `e2e/ingredients-i18n.spec.js`
+
+---
+
+## ✅ 완료: 재고품목 저장 거절 안내 4개 언어 · 내부 이름 비침 (2026-12-30) [Claude Code]
+
+| 작업 | 설명 | 상태 |
+|------|------|:----:|
+| 거절 안내 | 같은 이름·음수·너무 큰 값·긴 이름을 4개 언어로 · 긴 이름은 500 → 400 | ✅ 완료 |
+| 내부 이름 비침 | 번역이 다 올 때까지 «…» 만 표시 | ✅ 완료 |
+
+### 수정된 파일
+- `utils/stockInput.js` · `health-check.js` · `IngredientsTab.tsx` · `IngredientsPage.tsx` · `utils/stockErrorText.ts`(+시험) · `inventory.json` 4개 · `e2e/ingredients-i18n.spec.js`
 
 ---
 

@@ -26,24 +26,88 @@ test.beforeAll(async ({}, info) => {
   { encoding: 'utf8', cwd: '/var/www/dev-backend' }).split('@@').pop();
 });
 
-// 번역 파일이 늦게 와도 키 이름(item.sellers 등)이 화면에 비치지 않는다
-test('번역이 늦어도 날것 키가 안 보임', async ({ browser, baseURL }) => {
-  const ctx = await browser.newContext({ storageState: storageStateFor(baseURL, token, 'Restaurant Admin'), viewport: { width: 1280, height: 900 }, ignoreHTTPSErrors: true, serviceWorkers: 'block' });
-  const page = await ctx.newPage();
-  let held = 0;
-  await page.route('**/locales/*/ingredients.json*', async (r) => { held++; await new Promise((f) => setTimeout(f, 6000)); await r.continue(); });
-  await page.route('**/locales/*/purchaseOrders.json*', async (r) => { await new Promise((f) => setTimeout(f, 8000)); await r.continue(); });
-  await page.addInitScript(() => {
-    localStorage.setItem('i18nextLng', 'ko');
-    window.__raw = [];
-    new MutationObserver(() => { const m = document.body?.innerText.match(/\b(item|stock|connect)\.[a-z][A-Za-z]+/); if (m) window.__raw.push(m[0]); }).observe(document, { childList: true, subtree: true, characterData: true });
-  });
-  await page.goto('/restaurant/38/ingredients', { waitUntil: 'domcontentloaded' });
-  await expect(page.getByText('외부 공급업체로 등록').first()).toBeVisible({ timeout: 40000 });
-  expect(held).toBeGreaterThan(0);
-  expect(await page.evaluate(() => window.__raw)).toEqual([]);
-  await ctx.close();
-});
+// 번역 파일이 늦게 와도 키 이름(item.sellers · ingredientsPage.loading 등)이 화면에 비치지 않는다
+//   묶음을 하나씩 늦춘다 — 어느 하나를 기다리지 않아도 잡히게 (2026-12-30: recipes 를 안 늦춰 제목의 키 이름을 놓쳤다)
+for (const slow of ['recipes', 'ingredients', 'purchaseOrders', 'brand', 'inventory']) {
+  for (const [width, height] of [[1280, 900], [390, 844]]) {
+    test(`번역이 늦어도 날것 키가 안 보임 ${slow} ${width}`, async ({ browser, baseURL }) => {
+      const ctx = await browser.newContext({ storageState: storageStateFor(baseURL, token, 'Restaurant Admin'), viewport: { width, height }, ignoreHTTPSErrors: true, serviceWorkers: 'block' });
+      const page = await ctx.newPage();
+      let held = 0;
+      await page.route(`**/locales/*/${slow}.json*`, async (r) => { held++; await new Promise((f) => setTimeout(f, 6000)); await r.continue(); });
+      await page.addInitScript(() => {
+        localStorage.setItem('i18nextLng', 'ko');
+        window.__raw = [];
+        const look = () => { const m = document.body?.innerText.match(/\b(item|stock|connect|stockError|ingredients|ingredientsPage|ingredientsTab|ingredientCategoriesTab|productIngredientsTab)\.[a-z][A-Za-z]+/); if (m && !window.__raw.includes(m[0])) window.__raw.push(m[0]); };
+        new MutationObserver(look).observe(document, { childList: true, subtree: true, characterData: true });
+      });
+      await page.goto('/restaurant/38/ingredients', { waitUntil: 'domcontentloaded' });
+      await expect(page.getByText('외부 공급업체로 등록').first()).toBeVisible({ timeout: 40000 });
+      expect(held).toBeGreaterThan(0);
+      expect(await page.evaluate(() => window.__raw)).toEqual([]);
+      await ctx.close();
+    });
+  }
+}
+
+// 저장이 거절된 까닭이 보는 사람 언어로 나온다 — 새로 만들기는 전부 거절되는 값만, 수정은 «[확인용-AI]» 품목 하나를 만들어 번호로 지운다 (2026-12-30)
+const REJECT = {
+  en: { dup: /^"Gochujang.*" already exists/, neg: 'Cost must be 0 or more.', long: 'The name is too long. Use 100 characters or fewer.', big: 'That cost is too large.' },
+  ko: { dup: /^«Gochujang.*» 품목이 이미 있어요/, neg: '비용은 0 이상이어야 해요.', long: '이름이 너무 길어요. 100자 이내로 줄여 주세요.', big: '비용이 너무 커요.' },
+  zh: { dup: /^“Gochujang.*”已存在/, neg: '成本不能小于 0。', long: '名称过长，请控制在 100 个字符以内。', big: '成本数值过大。' },
+  ms: { dup: /^"Gochujang.*" sudah wujud/, neg: 'Kos mesti 0 atau lebih.', long: 'Nama terlalu panjang. Gunakan 100 aksara atau kurang.', big: 'Kos terlalu besar.' },
+};
+for (const [lang, x] of Object.entries(REJECT)) {
+  for (const [width, height] of [[1280, 900], [390, 844]]) {
+    test(`저장 거절 안내 ${lang} ${width}`, async ({ browser, baseURL, request }) => {
+      const auth = { Authorization: `Bearer ${token}` };
+      const api = `${baseURL}/api/restaurants/38/ingredients`;
+      const name = `[확인용-AI] reject ${lang}${width} ${Date.now().toString(36)}`;
+      const made = (await (await request.post(api, { headers: auth, data: { name, unit: 'kg', unit_cost: 5 } })).json()).data;
+      expect(made?.id).toBeTruthy();
+      const ctx = await browser.newContext({ storageState: storageStateFor(baseURL, token, 'Restaurant Admin'), viewport: { width, height }, ignoreHTTPSErrors: true, serviceWorkers: 'block' });
+      try {
+        const page = await ctx.newPage();
+        await page.addInitScript((l) => { localStorage.setItem('i18nextLng', l); localStorage.setItem('pos.pwa-install.dismissed_until', String(Date.now() + 86400000)); }, lang);
+        await page.goto('/restaurant/38/ingredients', { waitUntil: 'domcontentloaded' });
+        const form = page.locator('#ingredient-form');
+        const nameBox = form.locator('input[type="text"]').first();
+        const cost = form.getByPlaceholder('0.00');
+        const tryAll = async (where) => {
+          for (const [k, n, c] of [['dup', 'Gochujang (Red Pepper Paste)', '5'], ['neg', `${name} x`, '-3'], ['long', 'L'.repeat(300), '5'], ['big', `${name} x`, '1000000']]) {
+            await nameBox.fill(n); await cost.fill(c);
+            const [res] = await Promise.all([
+              page.waitForResponse((r) => /\/ingredients(\/\d+)?$/.test(r.url()) && r.request().method() !== 'GET'),
+              page.locator('button[form="ingredient-form"]').click(),
+            ]);
+            await expect(page.getByText(x[k], typeof x[k] === 'string' ? { exact: true } : {}), `${where} ${k}`).toBeVisible();
+            expect(res.status(), `${where} ${k}`).toBe(k === 'dup' ? 409 : 400);
+            if (SHOTS) await page.screenshot({ path: `${SHOTS}/${lang}-${width}-reject-${where}-${k}.png` });
+            await page.getByRole('button', { name: /^(OK|확인|确定|确认|好的)$/ }).last().click();
+          }
+        };
+        const search = page.locator('input[type="text"]').first();
+        await search.fill(name, { timeout: 40000 });
+        const del = page.getByRole('button', { name: EXPECT[lang].del, exact: true });
+        await expect(del).toHaveCount(1, { timeout: 30000 });
+
+        await page.locator('[data-controls-trailing] button').last().click();
+        await form.locator('select').nth(0).selectOption({ index: 1 });
+        await form.locator('select').nth(1).selectOption('kg');
+        await tryAll('new');
+        await page.getByRole('button', { name: EXPECT[lang].cancel, exact: true }).click();
+
+        await del.locator('xpath=../button[1]').click();
+        await form.locator('select').nth(0).selectOption({ index: 1 });
+        await tryAll('edit');
+      } finally {
+        await ctx.close();
+        const gone = await request.delete(`${api}/${made.id}`, { headers: auth });
+        expect(gone.status()).toBe(200);
+      }
+    });
+  }
+}
 
 for (const [lang, x] of Object.entries(EXPECT)) {
   for (const [width, height] of [[1280, 900], [390, 844]]) {

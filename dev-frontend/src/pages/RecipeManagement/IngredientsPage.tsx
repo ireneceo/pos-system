@@ -45,8 +45,8 @@ interface Brand {
 type TabType = 'ingredients' | 'ingredient-categories';
 
 const IngredientsPage: React.FC = () => {
-  // 'ingredients' 묶음은 앱이 미리 받지 않는다 — 다 받기 전(ready=false)엔 «불러오는 중» 을 보인다(안 그러면 키 이름이 비침)
-  const { t, ready } = useTranslation(['recipes', 'common', 'ingredients', 'purchaseOrders']);
+  // 'ingredients' 묶음은 앱이 미리 받지 않는다 — 안쪽 탭이 쓰는 묶음까지 다 받기 전(ready=false)엔 글 없이 «…» 만 그린다(번역을 부르면 키 이름이 비침)
+  const { t, ready } = useTranslation(['recipes', 'common', 'ingredients', 'purchaseOrders', 'brand', 'inventory']);
   const { user } = useAuth();
   const { restaurantId: urlRestaurantId } = useParams<{ restaurantId: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -107,9 +107,9 @@ const IngredientsPage: React.FC = () => {
   if (loading || !ready) {
     return (
       <Container>
-        <Header><Title>{t('recipes:ingredientsPage.ingredients')}</Title></Header>
+        <Header><Title>{ready ? t('recipes:ingredientsPage.ingredients') : '\u00A0'}</Title></Header>
         <Content>
-          <div style={{ textAlign: 'center', padding: '40px', color: '#4B5563' }}>{t('recipes:ingredientsPage.loading')}</div>
+          <div aria-busy="true" style={{ textAlign: 'center', padding: '40px', color: '#4B5563' }}>{ready ? t('recipes:ingredientsPage.loading') : '…'}</div>
         </Content>
       </Container>
     );
