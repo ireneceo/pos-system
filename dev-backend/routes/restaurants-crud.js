@@ -1856,6 +1856,27 @@ router.put('/:id', authenticateToken, checkRestaurantAccess, async (req, res) =>
     }
     if (req.body.mobile_settings !== undefined) {
       const r = guardShallowSettings('mobile_settings', req.body.mobile_settings, restaurant.getDataValue('mobile_settings'), req.params.id);
+      // 카테고리 할인(2026-12-15) — 할인율(%)만 · 카테고리당 1개 · 잘못된 값은 저장 전에 400.
+      //   보낸 본문에 이 키가 있을 때만 검사한다(Fable §13 R2) — 다른 모바일 설정 저장이 옛 목록 때문에 막히지 않게.
+      const sentRules = req.body.mobile_settings && typeof req.body.mobile_settings === 'object'
+        && Object.prototype.hasOwnProperty.call(req.body.mobile_settings, 'category_price_rules');
+      const cpr = r.value && r.value.category_price_rules;
+      if (r.action !== 'reject' && sentRules && cpr !== undefined) {
+        const { priceRuleError, normalizeRule } = require('../utils/menuPricing');
+        if (!Array.isArray(cpr)) return res.status(400).json({ success: false, message: 'category_price_rules must be a list' });
+        const seen = new Set();
+        const clean = [];
+        for (const e of cpr) {
+          const msg = !e || e.category_id == null ? 'Category is required'
+            : e.mode !== 'percent' ? 'Category discount must be a percent'
+              : seen.has(String(e.category_id)) ? 'Only one discount per category'
+                : priceRuleError(e);
+          if (msg) return res.status(400).json({ success: false, message: msg });
+          seen.add(String(e.category_id));
+          clean.push({ category_id: Number(e.category_id), ...normalizeRule(e) });
+        }
+        r.value = { ...r.value, category_price_rules: clean };
+      }
       if (r.action !== 'reject') updateData.mobile_settings = r.value;
     }
     if (req.body.reservation_settings !== undefined) {

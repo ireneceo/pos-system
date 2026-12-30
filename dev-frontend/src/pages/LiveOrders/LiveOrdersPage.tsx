@@ -8,6 +8,7 @@ import PaymentModal from '../../components/POSTerminal/PaymentModal';
 import OptionModal from '../../components/POSTerminal/OptionModal';
 import VoidPinModal from '../../components/POSTerminal/VoidPinModal';
 import { useStore } from '../../contexts/StoreContext';
+import { buildCategoryRuleLookup, pricedForPos, CategoryRuleLookup } from '../../utils/menuPricing';
 import { OrdersRealtimeProvider, useOrdersRealtime } from '../../contexts/OrdersRealtimeContext';
 import { formatCurrency } from '../../utils/currency';
 import { stripStaffNs } from '../../utils/staffName';
@@ -199,6 +200,7 @@ const LiveOrdersPage: React.FC = () => {
   const [, setMenuCategories] = useState<any[]>([]);
   const [, setAddItemsSelectedCategory] = useState<string | null>(null);
   const [addItemsCart, setAddItemsCart] = useState<any[]>([]);
+  const [addItemsPriceLookup, setAddItemsPriceLookup] = useState<CategoryRuleLookup | null>(null);
   const [isAddingItems, setIsAddingItems] = useState(false);
   const [addItemsSearchQuery, setAddItemsSearchQuery] = useState('');
   const [showOptionModal, setShowOptionModal] = useState(false);
@@ -891,6 +893,8 @@ const LiveOrdersPage: React.FC = () => {
         });
         // set_only = 세트 구성 전용 단품 — 추가주문(Add Items)에서도 단품 담기 불가 (2026-06-12)
         setMenuItems(normalizedItems.filter((i: any) => i.is_available !== false && !i.set_only));
+        const _menuCats = itemsResult.data?.categories || [];
+        setAddItemsPriceLookup(() => buildCategoryRuleLookup(_menuCats));
         if (categories.length > 0) {
           setAddItemsSelectedCategory(String(categories[0].id));
         }
@@ -902,17 +906,24 @@ const LiveOrdersPage: React.FC = () => {
 
 
   // Add item to cart in Add Items modal (with options support)
+  // 표시·옵션 창용 — 담기와 같은 계산(Fable §13 F4). 이미 계산된 값은 다시 깎지 않음.
+  const pricedForAdd = (item: any) => pricedForPos(item, addItemsPriceLookup, new Date(), operationSettings?.timeZone || 'Asia/Kuala_Lumpur');
+
   const handleAddToItemsCart = (item: any, quantity: number = 1, selectedOptions: any[] = []) => {
+    // 메뉴 할인(«적용할 곳» POS·둘 다) — 담는 순간 값으로(Fable §13 F2). 규칙 없으면 같은 item 그대로.
+    item = pricedForPos(item, addItemsPriceLookup, new Date(), operationSettings?.timeZone || 'Asia/Kuala_Lumpur');
+    const _samePrice = (i: any) => parseFloat(i.price) === parseFloat(item.price);
     const optionsKey = selectedOptions.map((o: any) => o.id || o.name).sort().join(',');
 
     setAddItemsCart(prev => {
       if (selectedOptions.length === 0) {
-        const existing = prev.find(i => i.menuItemId === item.id && (!i.selectedOptions || i.selectedOptions.length === 0));
+        const existing = prev.find(i => i.menuItemId === item.id && (!i.selectedOptions || i.selectedOptions.length === 0) && _samePrice(i));
         if (existing) return prev.map(i => i.cartId === existing.cartId ? { ...i, quantity: i.quantity + quantity } : i);
       } else {
         const existing = prev.find(i =>
           i.menuItemId === item.id &&
-          i.selectedOptions?.map((o: any) => o.id || o.name).sort().join(',') === optionsKey
+          i.selectedOptions?.map((o: any) => o.id || o.name).sort().join(',') === optionsKey &&
+          _samePrice(i)
         );
         if (existing) return prev.map(i => i.cartId === existing.cartId ? { ...i, quantity: i.quantity + quantity } : i);
       }
@@ -923,7 +934,8 @@ const LiveOrdersPage: React.FC = () => {
       return [...prev, {
         cartId: `cart-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
         menuItemId: item.id, name: item.name, price: item.price, unitPrice,
-        quantity, selectedOptions, is_set_menu: item.is_set_menu, set_items: item.set_items
+        quantity, selectedOptions, is_set_menu: item.is_set_menu, set_items: item.set_items,
+        ...(item.original_price !== undefined ? { original_price: item.original_price, price_rule_applied: item.price_rule_applied } : {})
       }];
     });
   };
@@ -950,7 +962,8 @@ const LiveOrdersPage: React.FC = () => {
         menu_item_id: item.menuItemId, menu_item_name: item.name, name: item.name,
         quantity: item.quantity, price: item.price, unitPrice: item.unitPrice || item.price,
         options: item.selectedOptions?.map((opt: any) => ({ name: opt.name, price: opt.price || 0 })) || [],
-        is_set_menu: item.is_set_menu, set_items: item.set_items
+        is_set_menu: item.is_set_menu, set_items: item.set_items,
+        ...(item.original_price !== undefined ? { original_price: item.original_price, price_rule_applied: item.price_rule_applied } : {})
       }));
 
       // ── 오프라인 분기 (⑤ §15-5) — additive. 로컬 라운드 인쇄를 record 앞에 수행해 printed_offline 플래그를 payload 에 확정.
@@ -2250,6 +2263,7 @@ const LiveOrdersPage: React.FC = () => {
           setVerifyOrder={setVerifyOrder}
           handlePrintReceipt={handlePrintReceipt}
           handleAddToItemsCart={handleAddToItemsCart}
+          pricedForAdd={pricedForAdd}
           handleRemoveFromItemsCart={handleRemoveFromItemsCart}
           handleIncreaseCartItem={handleIncreaseCartItem}
           handleSubmitAddItems={handleSubmitAddItems}

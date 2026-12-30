@@ -9,6 +9,7 @@ import styled from 'styled-components';
 import { useMobileOrder } from '../contexts/MobileOrderContext';
 import { useStore } from '../../contexts/StoreContext';
 import { formatCurrency } from '../../utils/currency';
+import { cartLineOriginal } from './common/DiscountPrice';
 
 // 장바구니 줄 목록. 페이지(전체화면)에서는 하단 버튼 자리를 비워야 하고,
 // 키오스크 옆 패널에서는 그 여백이 필요 없다 → $inPanel 로 구분.
@@ -268,7 +269,12 @@ export const CartLines: React.FC<{ inPanel?: boolean; readOnly?: boolean; compac
                   </QuantityButton>
                 </QuantityControl>
               )}
-              <ItemPrice style={{ marginLeft: 'auto', textAlign: 'right', whiteSpace: 'nowrap' }}>{formatCurrency(item.totalPrice, currency)}</ItemPrice>
+              <ItemPrice style={{ marginLeft: 'auto', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                {cartLineOriginal(item) != null && (
+                  <s style={{ color: '#6B7280', fontWeight: 400, fontSize: '0.85em', marginRight: '6px' }}>{formatCurrency(cartLineOriginal(item) as number, currency)}</s>
+                )}
+                {formatCurrency(item.totalPrice, currency)}
+              </ItemPrice>
             </CompactRow>
           );
         })}
@@ -324,7 +330,12 @@ export const CartLines: React.FC<{ inPanel?: boolean; readOnly?: boolean; compac
               </QuantityButton>
             </QuantityControl>
             )}
-            <ItemPrice>{formatCurrency(item.totalPrice, currency)}</ItemPrice>
+            <ItemPrice>
+              {cartLineOriginal(item) != null && (
+                <s style={{ color: '#6B7280', fontWeight: 400, fontSize: '0.85em', marginRight: '6px' }}>{formatCurrency(cartLineOriginal(item) as number, currency)}</s>
+              )}
+              {formatCurrency(item.totalPrice, currency)}
+            </ItemPrice>
           </ItemFooter>
         </CartItem>
       ))}

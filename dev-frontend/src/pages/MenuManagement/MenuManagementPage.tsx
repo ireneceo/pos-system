@@ -11,9 +11,11 @@ import ConfirmModal from '../../components/ConfirmModal';
 import NumberInputModal from '../../components/Common/NumberInputModal';
 import ImageUploadDropzone from '../../components/Common/ImageUploadDropzone';
 import ItemScheduleEditor from './ItemScheduleEditor';
+import ItemPriceRuleEditor from './ItemPriceRuleEditor';
+import { priceRuleError, effectivePrice } from '../../utils/menuPricing';
+import { costPerSale } from '../../utils/recipeYield';
 // Common UI components
 import {
-import { costPerSale } from '../../utils/recipeYield';
   Modal as UIModal,
   FormGroup as UIFormGroup,
   FormLabel,
@@ -27,6 +29,7 @@ import { costPerSale } from '../../utils/recipeYield';
 } from '../../components/UI';
 import SearchableSelect from '../../components/Common/SearchableSelect';
 import { useBrandCurrency } from '../../hooks/useBrandCurrency';
+import { useStore } from '../../contexts/StoreContext';
 import { formatCurrency } from '../../utils/currency';
 import { useTranslation } from 'react-i18next';
 
@@ -836,6 +839,30 @@ const MenuManagementPage: React.FC = () => {
   const { defaultCurrency } = useBrandCurrency();
   const [selectedCurrency, setSelectedCurrency] = useState<string>('RM');
 
+  // 메뉴 목록 할인 표식 — 지금(매장 시간대) POS·모바일 중 한 곳이라도 걸려 있으면 할인값, 규칙만 있으면 «예약됨». 2026-12-15
+  const { operationSettings } = useStore();
+  const storeTz = operationSettings?.timeZone || 'Asia/Kuala_Lumpur';
+  // R4 (Fable §13): the badge says where the discount is on — no label when POS and mobile match, else «POS» / «Mobile».
+  type DiscountOn = { kind: 'on'; price: number; percentOff: number; channel: 'pos' | 'mobile' | null };
+  const discountMark = (item: MenuItemType): { kind: 'on'; marks: DiscountOn[] } | { kind: 'scheduled' } | null => {
+    const cat = allCategories.find(c => String(c.id) === String(item.category));
+    const parent = cat?.parent_id ? allCategories.find(c => String(c.id) === String(cat.parent_id)) : undefined;
+    const input = { price: item.price, itemRule: item.price_rule, categoryRule: cat?.price_rule, parentCategoryRule: parent?.price_rule };
+    if (!input.itemRule && !input.categoryRule && !input.parentCategoryRule) return null;
+    const now = new Date();
+    const on = (['pos', 'mobile'] as const).map((ch) => {
+      const r = effectivePrice(input, ch, now, storeTz);
+      return r.original_price !== undefined
+        ? { kind: 'on' as const, price: r.price, percentOff: r.discounted ? (r.percent_off || 0) : 0, channel: ch } : null;
+    });
+    const [pos, mob] = on;
+    if (pos && mob && pos.price === mob.price) return { kind: 'on', marks: [{ ...pos, channel: null }] };
+    const marks = on.filter((m): m is DiscountOn => !!m);
+    if (marks.length) return { kind: 'on', marks };
+    const anyValid = [input.itemRule, input.categoryRule, input.parentCategoryRule].some(r => r && !priceRuleError(r));
+    return anyValid && Number(item.price) > 0 ? { kind: 'scheduled' } : null;
+  };
+
   useEffect(() => {
     if (defaultCurrency) {
       setSelectedCurrency(defaultCurrency);
@@ -1378,8 +1405,20 @@ const MenuManagementPage: React.FC = () => {
     }
   };
 
+  // 할인 칸이 잘못 채워졌으면 저장하지 않는다(칸 아래 안내가 이미 보임). 2026-12-15
+  const priceRuleBlocksSave = (): boolean => {
+    if (!priceRuleError(formData.price_rule ?? null)) return false;
+    setInfoModal({
+      open: true,
+      title: t('menu:menuManagementPage.saveFailedTitle', { defaultValue: 'Could not save' }),
+      message: t('menu:menuManagementPage.discountFixFirst', { defaultValue: 'Check the discount / event price value first.' })
+    });
+    return true;
+  };
+
   const handleSaveNew = () => {
     if (!formData.category) return;
+    if (priceRuleBlocksSave()) return;
     const newItem: MenuItemType = {
       id: `item-${Date.now()}`,
       code: formData.code || '',
@@ -1406,6 +1445,7 @@ const MenuManagementPage: React.FC = () => {
       recipe_id: formData.recipe_id || null,
       takeaway_charge: formData.takeaway_charge ?? 0,
       availability: formData.availability ?? null,
+      price_rule: formData.price_rule ?? null,
       // 레시피 또는 재고아이템, 둘 중 하나만 보낸다 (서버가 둘 다 오면 400 LINK_EXCLUSIVE).
       ingredient_id: formData.recipe_id ? null : (formData.ingredient_id || null)
     } as any;
@@ -1435,6 +1475,7 @@ const MenuManagementPage: React.FC = () => {
 
   const handleSaveSetMenu = () => {
     setSetMenuError('');
+    if (priceRuleBlocksSave()) return;
     // 슬롯 이름은 선택 — 안 적으면 빈 값으로 저장(주문 화면이 "Choose" + 개수 힌트로 표시).
     // 억지 generic 이름("Choice 1") 금지. 적은 라벨만 trim 해서 유지.
     const cleanGroups = setGroups.map(g => ({ ...g, label: (g.label || '').trim() }));
@@ -1472,7 +1513,8 @@ const MenuManagementPage: React.FC = () => {
       is_featured: formData.is_featured || false,
       tagline: formData.tagline || null,
       takeaway_charge: formData.takeaway_charge ?? 0,
-      availability: formData.availability ?? null
+      availability: formData.availability ?? null,
+      price_rule: formData.price_rule ?? null
     };
 
     // 저장 결과를 기다리고 실패 시 실제 사유를 표시 — 무음 실패(모달만 닫힘) 방지.
@@ -1519,6 +1561,7 @@ const MenuManagementPage: React.FC = () => {
 
   const handleSaveEdit = async () => {
     if (editingItem) {
+      if (priceRuleBlocksSave()) return;
       const editingId = editingItem.id;
       const updatedItem = {
         ...editingItem,
@@ -1755,6 +1798,25 @@ const MenuManagementPage: React.FC = () => {
                   <MenuHeader>
                     <MenuName>{item.code ? `${item.code} ` : ''}{item.name}</MenuName>
                     <MenuPrice>{formatCurrency(item.price, selectedCurrency)}</MenuPrice>
+                    {(() => {
+                      const mark = discountMark(item);
+                      if (!mark) return null;
+                      return mark.kind === 'on' ? (
+                        <>
+                          {mark.marks.map((m) => (
+                            <div key={m.channel || 'all'} style={{ fontSize: '12px', fontWeight: 600, color: m.percentOff ? '#EF4444' : '#635BFF', marginTop: '2px' }}>
+                              {m.channel && `${m.channel === 'pos' ? t('menu:menuManagementPage.discountOnPos', 'POS') : t('menu:menuManagementPage.discountOnMobile', 'Mobile')} · `}
+                              {m.percentOff ? `−${m.percentOff}% · ` : ''}{formatCurrency(m.price, selectedCurrency)}
+                              {!m.percentOff && ` · ${t('menu:menuManagementPage.eventPrice', 'Event price')}`}
+                            </div>
+                          ))}
+                        </>
+                      ) : (
+                        <div style={{ fontSize: '12px', color: '#6B7280', marginTop: '2px' }}>
+                          {t('menu:menuManagementPage.discountScheduledBadge', 'Discount scheduled')}
+                        </div>
+                      );
+                    })()}
                   </MenuHeader>
                   {/* 빠진 값 표시 — 판매가는 빠뜨린 것(빨강), 원가는 아직 안 이은 것(회색).
                       원가를 경고색으로 두면 전 상품이 붉어져 진짜 문제가 묻힌다
@@ -1999,6 +2061,15 @@ const MenuManagementPage: React.FC = () => {
               }}
               step="0.01"
               min="0"
+            />
+          </UIFormGroup>
+
+          <UIFormGroup>
+            <ItemPriceRuleEditor
+              value={formData.price_rule ?? null}
+              onChange={(v) => setFormData({ ...formData, price_rule: v })}
+              basePrice={Number(formData.price) || 0}
+              formatMoney={(n) => formatCurrency(n, selectedCurrency)}
             />
           </UIFormGroup>
 
@@ -2385,6 +2456,16 @@ const MenuManagementPage: React.FC = () => {
               step="0.01"
               min="0"
               disabled={!!editingItem?.brand_menu_locks_snapshot?.price}
+            />
+          </UIFormGroup>
+
+          <UIFormGroup>
+            <ItemPriceRuleEditor
+              value={formData.price_rule ?? null}
+              onChange={(v) => setFormData({ ...formData, price_rule: v })}
+              basePrice={Number(formData.price) || 0}
+              formatMoney={(n) => formatCurrency(n, selectedCurrency)}
+              locked={!!editingItem?.brand_menu_locks_snapshot?.price}
             />
           </UIFormGroup>
 
@@ -2793,6 +2874,16 @@ const MenuManagementPage: React.FC = () => {
               }}
               step="0.01"
               min="0"
+            />
+          </UIFormGroup>
+
+          <UIFormGroup>
+            <ItemPriceRuleEditor
+              value={formData.price_rule ?? null}
+              onChange={(v) => setFormData({ ...formData, price_rule: v })}
+              basePrice={Number(formData.price) || 0}
+              formatMoney={(n) => formatCurrency(n, selectedCurrency)}
+              locked={!!editingItem?.brand_menu_locks_snapshot?.price}
             />
           </UIFormGroup>
 

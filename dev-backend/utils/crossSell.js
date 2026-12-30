@@ -36,7 +36,7 @@ function visible(p) {
   return p.is_active !== false && p.brand_scope_active !== false;
 }
 
-const PUBLIC_PRODUCT_ATTRS = ['id', 'name', 'price', 'image', 'image_thumbnail', 'emoji', 'category', 'is_set_menu', 'description'];
+const PUBLIC_PRODUCT_ATTRS = ['id', 'name', 'price', 'price_rule', 'image', 'image_thumbnail', 'emoji', 'category', 'is_set_menu', 'description'];
 
 /**
  * @returns {Promise<Array>} 추천 상품 목록(공개 필드). 최대 limit.
@@ -93,7 +93,7 @@ async function resolveRecommendations(restaurantId, productId, limit = 6) {
     if (isAutoCategory && baseCategory && (p.category || '').toString().trim() === baseCategory) continue; // 같은 카테고리 제외(자동 모드)
     if (!visible(p) || !inStock(p)) continue;
     out.push({
-      id: p.id, name: p.name, price: p.price,
+      id: p.id, name: p.name, price: p.price, price_rule: p.price_rule || null,
       image: p.image || p.image_thumbnail || null,
       emoji: p.emoji || null,
       category: p.category, is_set_menu: p.is_set_menu, description: p.description || null,

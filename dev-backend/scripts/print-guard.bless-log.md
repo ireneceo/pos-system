@@ -51,3 +51,10 @@
 - `POSTerminalPage.tsx` +9/−1: import 1 · `usePosSchedule()` 1 · 담기 가드 2줄(`handleAddItemDirectly`·`handleShowOptions`) · 타일 2종 style(opacity 0.45) + 문구 한 줄 — 인쇄 블록·주문 생성·soldOut·필터·세트 모달 무접촉(Fable 이 diff 직접 대조)
 - 보호파일 7개 변경 0 · e2e `pos-menu-schedule` 3회 연속 4/4 · mount sweep 크래시 0 · `check-print-guard` → 재등록 후 **8/8 변경 없음**
 - 종이 확인 대상 아님(인쇄 동작 변경 없음 — 선례 33c8497a4). 판정문 `.claude/fable-gate-20261214-schedule-channel.md` — manifest 가 git 추적 파일이라 bless → 마커 순서
+
+## 2026-12-17T16:36Z — POSTerminalPage.tsx (머리줄 «고객 화면 자동 열기» 켜기/끄기 ▾ 메뉴) — Fable 게이트 조건부 PASS 조건 충족 뒤 bless
+- Irene 원문 「포스터미널에서 고객디스플레이 쓸지 말지 선택하게 하자. 너무 불편해 자꾸 뜨고 수정하려면 설정 찾아가야 하고.」 · 승인 «권고대로 진행해 줘»(A안 — 머리줄 단추 칸만) · bless 허락 «권고대로 진행해 줘»(작업방 de2396cd 질문)
+- 이 방(70b8e14a)이 더한 것 = 세 군데뿐: 36줄 import `setAutoOpenEnabled` · 1461~1462 `cdAuto` state · 3377~3425 머리줄 단추 칸. 나머지 hunk(usePosPricing 등)는 2026-12-15T16:58Z 기준에 이미 포함. 세 군데만 되돌린 사본 지문 = 그 기준 지문(Fable 직접 대조)
+- 조건 «verify-all --full 이 지문 1건 말고 실패 0 · mount 크래시 0» → 2026-12-17 작업방 de2396cd 실행: 24/26 통과 · 실패 2 = 둘 다 이 지문 1건 · mount sweep 크래시 0. 파일은 판정 뒤 무변경(12-16 11:27)
+- `health-check --category=print` 17/17 · `check-print-guard` → 재등록 후 **8/8 변경 없음**
+- 종이 확인 대상 아님(인쇄 동작 변경 없음 — 선례 2026-12-14). 판정문 `.claude/fable-gate-20261216-customer-display-toggle.md`. manifest·기능 커밋은 하지 않음(작업본 manifest 엔 다른 방 미커밋 지문이 섞임 · 기능 커밋은 70b8e14a 몫)

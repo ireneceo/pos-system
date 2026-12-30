@@ -32,7 +32,8 @@ import { PosDisplayThemeStyle, getPosTheme, setPosTheme, POS_THEME_MODES, PosThe
 import { formatDateTime, formatTime } from '../../utils/timezone';
 import { useRestaurantId } from '../../hooks/useRestaurantId';
 import { usePosSchedule } from '../../hooks/usePosSchedule';
-import { openCustomerDisplay, tryAutoReopen, isAutoOpenEnabled } from '../../utils/customerDisplay';
+import { usePosPricing } from '../../hooks/usePosPricing';
+import { openCustomerDisplay, tryAutoReopen, isAutoOpenEnabled, setAutoOpenEnabled } from '../../utils/customerDisplay';
 import OverflowMenu, { OverflowMenuItem } from '../../components/UI/OverflowMenu';
 import { useTranslation } from 'react-i18next';
 
@@ -1457,6 +1458,8 @@ const POSTerminalPage: React.FC = () => {
     return () => { cancelAnimationFrame(raf); window.removeEventListener('resize', onResize); };
   }, [recomputeCatPage, categories.length, posFullscreen, catExpanded]);
   const [infoModal, setInfoModal] = useState<{ open: boolean; title: string; message: string }>({ open: false, title: '', message: '' });
+  // 고객 화면 자동 열기 켜짐/꺼짐 — POS 머리줄 ▾ 에서 바로 바꾼다(2026-12-16 Irene «쓸지 말지 선택하게»). 기기별 기억(localStorage).
+  const [cdAuto, setCdAuto] = useState<boolean>(() => isAutoOpenEnabled());
   const [previousCategory, setPreviousCategory] = useState<string | null>(null); // 검색 전 카테고리 저장
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearchMode, setIsSearchMode] = useState(false); // 검색 모드 여부
@@ -2065,6 +2068,8 @@ const POSTerminalPage: React.FC = () => {
   const effSoldOut = (item: any) => soldOutOverride[item.id] ?? item.soldOut;
   // 메뉴 시간 스케줄(«적용할 곳» POS/모두) — 시간 밖이면 회색·못 담음 (2026-12-14 · fable-design-20261214-schedule-channel)
   const { isOffSchedule, isShownOff, offScheduleLabel } = usePosSchedule();
+  // 메뉴 할인·이벤트 가격 — 담는 순간 «적용할 곳»이 POS·둘 다인 규칙만 건다(Fable 설계 2026-12-15 §13). 규칙 없으면 그대로.
+  const { priced, shownPrice } = usePosPricing();
 
   const handleToggleSoldOut = async (item: any) => {
     const cur = effSoldOut(item);
@@ -2113,6 +2118,7 @@ const POSTerminalPage: React.FC = () => {
   const handleAddItemDirectly = (menuItem: MenuItemType) => {
     if (effSoldOut(menuItem)) return;
     if (isOffSchedule(menuItem)) return;
+    menuItem = priced(menuItem);
     // 세트 v2 → 선택 모달 (구성품 택1/옵션 선택 필요)
     if (isV2Set(menuItem)) { setSetModalProduct(menuItem); setShowSetModal(true); return; }
     // 필수 옵션이 있는 상품은 카드 어디를 눌러도 옵션 모달을 띄운다 (Irene 2026-06-10):
@@ -2133,6 +2139,7 @@ const POSTerminalPage: React.FC = () => {
     // Add directly without options (use default options for items that have them)
     const existingItem = orderItems.find(item =>
       item.menuItem.id === menuItem.id && (!item.options || item.options.length === 0) && !menuItem.is_set_menu
+      && item.menuItem.price === menuItem.price
     );
 
     if (existingItem && !menuItem.is_set_menu) {
@@ -2163,6 +2170,7 @@ const POSTerminalPage: React.FC = () => {
     e.stopPropagation();
     if (menuItem.soldOut) return;
     if (isOffSchedule(menuItem)) return;
+    menuItem = priced(menuItem);
     // 세트 v2 → 선택 모달
     if (isV2Set(menuItem)) { setSetModalProduct(menuItem); setShowSetModal(true); return; }
 
@@ -2191,7 +2199,8 @@ const POSTerminalPage: React.FC = () => {
     const optionsKey = finalOptions.sort().join(',');
     const existingItem = orderItems.find(item =>
       item.menuItem.id === selectedMenuItem.id &&
-      item.options?.sort().join(',') === optionsKey
+      item.options?.sort().join(',') === optionsKey &&
+      item.menuItem.price === selectedMenuItem.price
     );
 
     if (existingItem) {
@@ -2576,6 +2585,11 @@ const POSTerminalPage: React.FC = () => {
             options: item.options,
             selectedOptions: item.selectedOptions || [],
             is_set_menu: item.menuItem.is_set_menu || false,
+            // 메뉴 할인이 담길 때 걸렸으면 원래 값·규칙을 줄에 남긴다(Fable §13 P6). 없으면 키 없음 = 예전 그대로.
+            ...((item.menuItem as any).original_price !== undefined ? {
+              original_price: Math.round(((item.menuItem as any).original_price + (itemPrice - item.menuItem.price)) * 100) / 100,
+              price_rule_applied: (item.menuItem as any).price_rule_applied,
+            } : {}),
             set_items: item.menuItem.set_items || [],
             set_components: (item as any).set_components || undefined,
             kitchen_station_id: ksid,
@@ -2823,6 +2837,11 @@ const POSTerminalPage: React.FC = () => {
             options: item.options,
             selectedOptions: item.selectedOptions || [],
             is_set_menu: item.menuItem.is_set_menu || false,
+            // 메뉴 할인이 담길 때 걸렸으면 원래 값·규칙을 줄에 남긴다(Fable §13 P6). 없으면 키 없음 = 예전 그대로.
+            ...((item.menuItem as any).original_price !== undefined ? {
+              original_price: Math.round(((item.menuItem as any).original_price + (itemPrice - item.menuItem.price)) * 100) / 100,
+              price_rule_applied: (item.menuItem as any).price_rule_applied,
+            } : {}),
             set_items: item.menuItem.set_items || [],
             set_components: (item as any).set_components || undefined,
             kitchen_station_id: ksid,
@@ -3355,22 +3374,55 @@ const POSTerminalPage: React.FC = () => {
             <DateTime><span className="pos-date">{dt.dateStr}</span><span>{dt.time}</span></DateTime>
           ); })()}
           {/* Customer Display — always visible. Cashiers re-open the secondary
-              monitor view often, keep one-click access regardless of width. */}
+              monitor view often, keep one-click access regardless of width.
+              ▾ = 자동 열기 켜기/끄기(설정 화면까지 안 가도 됨). data-cd-control 안을 누르면 자동 열기로 치지 않는다. */}
+          <span data-cd-control="1" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
           <HeaderActionBtn type="button"
+            data-testid="pos-customer-display-open"
             onClick={async () => {
               const result = await openCustomerDisplay(user?.restaurantId || '');
               if (result.title && result.message) {
                 setInfoModal({ open: true, title: result.title, message: result.message });
               }
             }}
-            title={isAutoOpenEnabled() ? t('pos:terminal.customerDisplayAuto', 'Customer Display (auto-open enabled)') : t('pos:terminal.customerDisplayTitle', 'Open Customer Display on secondary monitor')}
+            title={cdAuto ? t('pos:terminal.customerDisplayAuto', 'Customer Display (auto-open enabled)') : t('pos:terminal.customerDisplayTitle', 'Open Customer Display on secondary monitor')}
           >
-            {isAutoOpenEnabled() && <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--pos-brand, #635BFF)', display: 'inline-block' }} />}
+            {cdAuto && <span data-testid="pos-customer-display-auto-dot" style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--pos-brand, #635BFF)', display: 'inline-block' }} />}
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <rect x="2" y="3" width="20" height="14" rx="2" /><path d="M8 21h8M12 17v4" />
             </svg>
             <BtnLabel>{t('pos:terminal.customerDisplay', 'Customer Display')}</BtnLabel>
           </HeaderActionBtn>
+          <OverflowMenu
+            ariaLabel={t('pos:terminal.customerDisplayOptions', 'Customer Display options')}
+            triggerTitle={t('pos:terminal.customerDisplayOptions', 'Customer Display options')}
+            triggerSize={38}
+            triggerIcon={<span aria-hidden="true" style={{ fontSize: 12 }}>▾</span>}
+            items={[
+              {
+                id: 'cd-open-now',
+                label: t('pos:terminal.customerDisplayOpenNow', 'Open now'),
+                onClick: async () => {
+                  const result = await openCustomerDisplay(user?.restaurantId || '');
+                  if (result.title && result.message) {
+                    setInfoModal({ open: true, title: result.title, message: result.message });
+                  }
+                }
+              },
+              {
+                id: 'cd-auto-open',
+                label: t('pos:terminal.customerDisplayAutoOpen', 'Open automatically when POS starts'),
+                icon: <span style={{ display: 'inline-block', width: 14 }}>{cdAuto ? '✓' : ''}</span>,
+                indicator: cdAuto,
+                onClick: () => {
+                  const next = !cdAuto;
+                  setAutoOpenEnabled(next);
+                  setCdAuto(next);
+                }
+              }
+            ] as OverflowMenuItem[]}
+          />
+          </span>
 
           {/* Wide screens — full toolbar. Open Drawer manual button is here. */}
           <HeaderDesktopActions>
@@ -3637,7 +3689,9 @@ const POSTerminalPage: React.FC = () => {
                       >
                         {item.is_set_menu && <SetBadge>{'SET'}</SetBadge>}
                         <MenuName style={{ marginBottom: 2 }}>{item.code ? `${item.code} ` : ''}{item.name}</MenuName>
-                        <MenuPrice style={{ fontSize: 14 }}>{currency} {item.price.toFixed(2)}</MenuPrice>
+                        {(() => { const _sp = shownPrice(item); return _sp ? (
+                        <MenuPrice style={{ fontSize: 14 }}>{_sp.discounted && <span style={{ textDecoration: 'line-through', color: '#9CA3AF', fontWeight: 400, marginRight: 4 }}>{currency} {Number(_sp.original_price).toFixed(2)}</span>}{currency} {_sp.price.toFixed(2)}{_sp.discounted && _sp.percent_off >= 1 && <span style={{ color: '#EF4444', marginLeft: 4, fontSize: '0.85em' }}>−{_sp.percent_off}%</span>}</MenuPrice>
+                      ) : <MenuPrice style={{ fontSize: 14 }}>{currency} {item.price.toFixed(2)}</MenuPrice>; })()}
                         {isShownOff(item) && <div style={{ fontSize: 12, color: '#6B7280' }}>{offScheduleLabel(item)}</div>}
                         {hasOptions && (
                           <MenuItemActions>
@@ -3675,7 +3729,9 @@ const POSTerminalPage: React.FC = () => {
                         )}
                       </MenuImage>
                       <MenuName>{item.code ? `${item.code} ` : ''}{item.name}</MenuName>
-                      <MenuPrice>{currency} {item.price.toFixed(2)}</MenuPrice>
+                      {(() => { const _sp = shownPrice(item); return _sp ? (
+                        <MenuPrice>{_sp.discounted && <span style={{ textDecoration: 'line-through', color: '#9CA3AF', fontWeight: 400, marginRight: 4 }}>{currency} {Number(_sp.original_price).toFixed(2)}</span>}{currency} {_sp.price.toFixed(2)}{_sp.discounted && _sp.percent_off >= 1 && <span style={{ color: '#EF4444', marginLeft: 4, fontSize: '0.85em' }}>−{_sp.percent_off}%</span>}</MenuPrice>
+                      ) : <MenuPrice>{currency} {item.price.toFixed(2)}</MenuPrice>; })()}
                       {isShownOff(item) && <div style={{ fontSize: 12, color: '#6B7280' }}>{offScheduleLabel(item)}</div>}
                       {item.is_set_menu && item.set_items && item.set_items.length > 0 && (
                         <SetItemsPreview>

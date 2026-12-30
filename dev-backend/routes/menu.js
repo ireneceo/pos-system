@@ -10,6 +10,7 @@ const { validateSetGroups, resolveSetGroups, computeSetAvailability } = require(
 const { OptionGroup, Option } = require('../models');
 const { Op } = require('sequelize');
 const { menuCategoryError } = require('../utils/menuCategoryTree');
+const { priceRuleError, normalizeRule, priceRuleLockedByBrand } = require('../utils/menuPricing');
 
 // products.category 는 categories.name 을 FK 로 참조한다. 그런데 프론트 드롭다운은 category **id**
 // 를 보낸다(읽기 API 는 name→categoryId 변환, 쓰기는 변환 없었음 → FK 깨짐). 여기서 양쪽 입력
@@ -20,6 +21,21 @@ function normalizeTagline(body) {
   if (body.tagline === undefined) return;
   const v = body.tagline == null ? '' : String(body.tagline).replace(/\s+/g, ' ').trim();
   body.tagline = v ? v.slice(0, 80) : null;
+}
+
+// 메뉴 할인·이벤트 가격(products.price_rule) 입력 검사 + 정규화 — 2026-12-15 Fable 설계 §3-1.
+// 안 보냈으면(undefined) 건드리지 않는다. 잘못된 값 → 400 본문. 브랜드가 가격을 잠근 메뉴는 할인도 바꿀 수 없다.
+function checkPriceRulePayload(body, existingProduct) {
+  if (body.price_rule === undefined) return null;
+  if (body.price_rule === '' ) body.price_rule = null;
+  const msg = priceRuleError(body.price_rule);
+  if (msg) return { success: false, message: msg, error: { message: msg, code: 'VALIDATION_ERROR' } };
+  body.price_rule = body.price_rule == null ? null : normalizeRule(body.price_rule);
+  if (priceRuleLockedByBrand(existingProduct, body.price_rule)) {
+    const m = 'Price is locked by the linked Brand Menu — discounts cannot be changed';
+    return { success: false, message: m, error: { message: m, code: 'PRODUCT_FIELD_LOCKED_BY_BRAND', locked_fields: ['price_rule'] } };
+  }
+  return null;
 }
 
 async function normalizeCategoryToName(body, restaurantId) {
@@ -257,6 +273,9 @@ router.get('/', checkRestaurantAccess, async (req, res) => {
     const _catSchedules = Array.isArray(_schedRest?.mobile_settings?.category_schedules) ? _schedRest.mobile_settings.category_schedules : [];
     const _schedByCat = {};
     for (const s of _catSchedules) { if (s && s.category_id != null) _schedByCat[String(s.category_id)] = s; }
+    const _catPriceRules = Array.isArray(_schedRest?.mobile_settings?.category_price_rules) ? _schedRest.mobile_settings.category_price_rules : [];
+    const _priceRuleByCat = {};
+    for (const r of _catPriceRules) { if (r && r.category_id != null) _priceRuleByCat[String(r.category_id)] = r; }
 
     const categories = dbCategories.map(cat => ({
       id: cat.id,
@@ -269,7 +288,9 @@ router.get('/', checkRestaurantAccess, async (req, res) => {
       // #11c 크로스셀 — 카테고리 추천소스 플래그(true=강제포함 / false=강제제외 / null=이름 자동감지)
       is_recommendation_source: cat.is_recommendation_source ?? null,
       // Time schedule entry for this category (raw) or null.
-      schedule: _schedByCat[String(cat.id)] || null
+      schedule: _schedByCat[String(cat.id)] || null,
+      // Category discount rule (raw, percent-only) or null — 2026-12-15.
+      price_rule: _priceRuleByCat[String(cat.id)] || null
     }));
 
     // Transform products to ensure emoji and optionGroups are included
@@ -384,6 +405,8 @@ router.get('/', checkRestaurantAccess, async (req, res) => {
         takeaway_charge: prod.takeaway_charge != null ? Number(prod.takeaway_charge) : null,
         // Per-item availability schedule (events). apply_to picks mobile/pos/both (absent = mobile). null = always available.
         availability: prod.availability || null,
+        // 메뉴 할인·이벤트 가격 원본(2026-12-15) — 계산은 utils/menuPricing(POS 는 화면에서). null = 없음.
+        price_rule: prod.price_rule || null,
         // POS Terminal sort 기준 (Newest)
         createdAt: prod.createdAt || null
       };
@@ -552,6 +575,9 @@ router.post('/product', checkRestaurantAccess, async (req, res) => {
       }
     }
 
+    const priceRuleErr = checkPriceRulePayload(req.body, null);
+    if (priceRuleErr) return res.status(400).json(priceRuleErr);
+
     // Set menu validation (set_groups v2 우선, 레거시 set_items 폴백)
     if (req.body.is_set_menu) {
       const setErr = await validateSetPayload(req.body, restaurantId, null);
@@ -711,6 +737,10 @@ router.put('/product/:id', checkProductTenant, async (req, res) => {
         });
       }
     }
+
+    // 메뉴 할인·이벤트 가격(2026-12-15) — 검증은 쓰기 앞. 브랜드가 가격을 잠근 메뉴는 할인도 못 바꾼다.
+    const priceRuleErr = checkPriceRulePayload(req.body, product);
+    if (priceRuleErr) return res.status(400).json(priceRuleErr);
 
     // Set menu validation (if updating to set menu or already is set menu)
     const willBeSetMenu = req.body.is_set_menu !== undefined ? req.body.is_set_menu : product.is_set_menu;

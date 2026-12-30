@@ -11,6 +11,7 @@ import { useMobileOrder } from '../contexts/MobileOrderContext';
 import { useMenu } from '../../contexts/MenuContext';
 import api from '../services/api';
 import { formatCurrency } from '../../utils/currency';
+import DiscountPrice, { pickDiscount } from '../components/common/DiscountPrice';
 import MobileSetOrder from '../components/MobileSetOrder';
 import { isSetSelectionValid } from '../../utils/setMenu';
 import RecommendationSheet, { RecItem } from '../components/RecommendationSheet';
@@ -484,6 +485,8 @@ const ItemDetailPage: React.FC = () => {
           id: itemData.id,
           name: itemData.name,
           price: parseFloat(itemData.price),
+          // 메뉴 할인(서버 계산) — 원래 가격·할인 표시용. 2026-12-15
+          ...pickDiscount(itemData),
           emoji: itemData.emoji,
           image: itemData.image,
           description: itemData.description || '',
@@ -902,6 +905,11 @@ const ItemDetailPage: React.FC = () => {
               )}
               <div style={{ flex: 1, minWidth: 220 }}>
                 <div style={{ fontSize: 24, fontWeight: 700, color: '#0A2540' }}>{item.name}</div>
+                {item.original_price != null && item.discount?.discounted && (
+                  <div style={{ fontSize: 18, fontWeight: 700, color: '#635BFF', marginTop: 4 }}>
+                    <DiscountPrice price={item.price} original_price={item.original_price} discount={item.discount} currency={currency} />
+                  </div>
+                )}
                 {item.tagline && <div style={{ fontSize: 16, color: '#4B5563', marginTop: 4 }}>{item.tagline}</div>}
                 {lines.map((l, i) => <GSummaryLine key={i}>· {l}</GSummaryLine>)}
               </div>
@@ -1027,6 +1035,11 @@ const ItemDetailPage: React.FC = () => {
         )}
         <ItemInfo>
           <ItemName>{item.code ? `${item.code} ` : ''}{item.name}</ItemName>
+          {item.original_price != null && item.discount?.discounted && (
+            <div style={{ fontSize: '18px', fontWeight: 700, color: '#635BFF', margin: '4px 0 8px' }}>
+              <DiscountPrice price={item.price} original_price={item.original_price} discount={item.discount} currency={currency} />
+            </div>
+          )}
           {(item.is_featured || item.tagline) && (
             <ItemPitchRow>
               {item.is_featured && <RecommendedMark>{t('menu:recommended', 'Recommended')}</RecommendedMark>}

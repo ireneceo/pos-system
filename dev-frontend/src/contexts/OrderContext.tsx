@@ -194,6 +194,9 @@ export const OrderProvider: React.FC<OrderProviderProps> = ({ children }) => {
           // 전달되지 않는다(둘 다 주방티켓/빌/정산서에 출력되어야 함).
           ...((item as any).special_instructions ? { special_instructions: (item as any).special_instructions } : {}),
           ...((item as any).staff_names ? { staff_names: (item as any).staff_names } : {}),
+          // 2026-12-15 메뉴 할인(Fable §13 O1): 담길 때 걸린 할인의 원래 값·규칙 — 있을 때만.
+          ...((item as any).original_price !== undefined ? { original_price: (item as any).original_price } : {}),
+          ...((item as any).price_rule_applied ? { price_rule_applied: (item as any).price_rule_applied } : {}),
           // 2026-06-05: 세트 구성품(고른 항목+옵션) 누락 버그 수정 — 카운터/모바일 동일하게 전달.
           // 없으면 FloorPlan·KDS 가 set_items(전체 정의)로 폴백→전 메뉴 폭발+옵션 소실.
           // 모바일(PaymentPage)은 이미 set_components 를 보냄. 단일소스 일치.

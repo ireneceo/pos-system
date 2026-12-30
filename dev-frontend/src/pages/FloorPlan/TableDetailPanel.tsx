@@ -9,6 +9,7 @@ import { getPosTheme } from '../../styles/posDisplayTheme';
 import { formatCurrency, getCurrencySymbol } from '../../utils/currency';
 import { formatPaymentDisplay } from '../../constants';
 import { useStore } from '../../contexts/StoreContext';
+import { buildCategoryRuleLookup, pricedForPos, CategoryRuleLookup } from '../../utils/menuPricing';
 import { formatDateTime } from '../../utils/timezone';
 import { computePrepFromElapsed, PrepTimerChip } from '../../utils/prepTimer';
 import { printBillViaRawBT, printKitchenTicketViaRawBT, printTableQR, printCancellationTicket, printCancellationTicketsByStation, getPrinterSettings, tagTicketWithStations, generateHTMLKitchenTicket, generateKitchenTicketContent, printSettlementReport, getActiveBillPrinter, getActiveWorkstationId } from '../../utils/billPrint';
@@ -746,6 +747,7 @@ const TableDetailPanel: React.FC<TableDetailPanelProps> = ({
   const [showAddItemsView, setShowAddItemsView] = useState(false);
   const [menuItems, setMenuItems] = useState<any[]>([]);
   const [addItemsCart, setAddItemsCart] = useState<any[]>([]);
+  const [addItemsPriceLookup, setAddItemsPriceLookup] = useState<CategoryRuleLookup | null>(null);
   const [isAddingItems, setIsAddingItems] = useState(false);
   const [addItemsSearchQuery, setAddItemsSearchQuery] = useState('');
   const [showOptionModal, setShowOptionModal] = useState(false);
@@ -770,6 +772,8 @@ const TableDetailPanel: React.FC<TableDetailPanelProps> = ({
         });
         // set_only = 세트 구성 전용 단품 — 추가주문에서도 단품 담기 불가 (2026-06-12)
         setMenuItems(normalizedItems.filter((i: any) => i.is_available !== false && !i.set_only));
+        const _menuCats = itemResult.data?.categories || [];
+        setAddItemsPriceLookup(() => buildCategoryRuleLookup(_menuCats));
       }
     } catch (err) {
       console.error('Failed to fetch menu:', err);
@@ -785,14 +789,20 @@ const TableDetailPanel: React.FC<TableDetailPanelProps> = ({
     }
   }, [showAddItemsView, fetchMenuForAddItems]);
 
+  // 표시·옵션 창용 — 담기(handleAddToItemsCart)와 같은 계산(Fable §13 F4). 이미 계산된 값은 다시 깎지 않음.
+  const pricedForAdd = (item: any) => pricedForPos(item, addItemsPriceLookup, new Date(), operationSettings?.timeZone || 'Asia/Kuala_Lumpur');
+
   const handleAddToItemsCart = (item: any, quantity: number = 1, selectedOptions: any[] = []) => {
+    // 메뉴 할인(«적용할 곳» POS·둘 다) — 담는 순간 값으로(Fable §13 F2). 규칙 없으면 같은 item 그대로.
+    item = pricedForPos(item, addItemsPriceLookup, new Date(), operationSettings?.timeZone || 'Asia/Kuala_Lumpur');
+    const _samePrice = (i: any) => parseFloat(i.price) === parseFloat(item.price);
     const optionsKey = selectedOptions.map((o: any) => o.id || o.name).sort().join(',');
     setAddItemsCart(prev => {
       if (selectedOptions.length === 0) {
-        const existing = prev.find(i => i.menuItemId === item.id && (!i.selectedOptions || i.selectedOptions.length === 0));
+        const existing = prev.find(i => i.menuItemId === item.id && (!i.selectedOptions || i.selectedOptions.length === 0) && _samePrice(i));
         if (existing) return prev.map(i => i.cartId === existing.cartId ? { ...i, quantity: i.quantity + quantity } : i);
       } else {
-        const existing = prev.find(i => i.menuItemId === item.id && i.selectedOptions?.map((o: any) => o.id || o.name).sort().join(',') === optionsKey);
+        const existing = prev.find(i => i.menuItemId === item.id && i.selectedOptions?.map((o: any) => o.id || o.name).sort().join(',') === optionsKey && _samePrice(i));
         if (existing) return prev.map(i => i.cartId === existing.cartId ? { ...i, quantity: i.quantity + quantity } : i);
       }
       const optionsTotalPrice = selectedOptions.reduce((sum: number, opt: any) => sum + (parseFloat(opt.price) || 0), 0);
@@ -800,7 +810,8 @@ const TableDetailPanel: React.FC<TableDetailPanelProps> = ({
       return [...prev, {
         cartId: `cart-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
         menuItemId: item.id, name: item.name, price: item.price, unitPrice,
-        quantity, selectedOptions, is_set_menu: item.is_set_menu, set_items: item.set_items
+        quantity, selectedOptions, is_set_menu: item.is_set_menu, set_items: item.set_items,
+        ...(item.original_price !== undefined ? { original_price: item.original_price, price_rule_applied: item.price_rule_applied } : {})
       }];
     });
   };
@@ -826,7 +837,8 @@ const TableDetailPanel: React.FC<TableDetailPanelProps> = ({
         menu_item_id: item.menuItemId, menu_item_name: item.name, name: item.name,
         quantity: item.quantity, price: item.price, unitPrice: item.unitPrice || item.price,
         options: item.selectedOptions?.map((opt: any) => ({ name: opt.name, price: opt.price || 0 })) || [],
-        is_set_menu: item.is_set_menu, set_items: item.set_items
+        is_set_menu: item.is_set_menu, set_items: item.set_items,
+        ...(item.original_price !== undefined ? { original_price: item.original_price, price_rule_applied: item.price_rule_applied } : {})
       }));
       // §15-5 ⑨ 오프라인: 메인POS면 로컬 라운드 인쇄 → add_items op 기록(온라인 fetch 대체). 온라인 경로 무변경.
       if (isOffline && isOfflineMainPos()) {
@@ -1839,13 +1851,16 @@ const TableDetailPanel: React.FC<TableDetailPanelProps> = ({
                             )}
                           </div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
-                            <span style={{ color: 'var(--pos-brand, #635BFF)', fontWeight: 500, fontSize: '13px' }}>
-                              {formatCurrency(parseFloat(item.price) || 0, currency)}
-                            </span>
+                            {(() => { const _p: any = pricedForAdd(item); const _d = _p.original_price !== undefined && _p.discount?.discounted; return (
+                              <span style={{ color: 'var(--pos-brand, #635BFF)', fontWeight: 500, fontSize: '13px' }}>
+                                {_d && <span style={{ textDecoration: 'line-through', color: '#9CA3AF', fontWeight: 400, marginRight: 4 }}>{formatCurrency(Number(_p.original_price), currency)}</span>}
+                                {formatCurrency(parseFloat(_p.price) || 0, currency)}
+                                {_d && _p.discount.percent_off >= 1 && <span style={{ color: '#EF4444', marginLeft: 4, fontSize: '0.85em' }}>−{_p.discount.percent_off}%</span>}
+                              </span>); })()}
                             {hasOptions && (
                               <button onClick={(e) => {
                                 e.stopPropagation();
-                                setSelectedMenuItemForOption(item);
+                                setSelectedMenuItemForOption(pricedForAdd(item));
                                 setShowOptionModal(true);
                               }} style={{
                                 padding: '3px 8px', fontSize: '11px', background: '#FEF3C7',

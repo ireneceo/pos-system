@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 import type { ScheduleEntry } from '../utils/availabilitySchedule';
+import type { PriceRule, CategoryPriceRule } from '../utils/menuPricing';
 
 import { getAuthToken } from '../utils/auth';
 export interface SetMenuItem {
@@ -45,6 +46,8 @@ export interface MenuItem {
   // Shape mirrors category schedule; apply_to picks mobile/pos/both (absent = mobile).
   // Mobile: evaluated by backend · POS: hooks/usePosSchedule (store timezone).
   availability?: ScheduleEntry | null;
+  // 메뉴 할인·이벤트 가격 원본(2026-12-15). null = 없음. 계산은 utils/menuPricing 한 곳.
+  price_rule?: PriceRule | null;
   createdAt?: string | null;
 }
 
@@ -82,6 +85,8 @@ export interface MenuCategory {
   // 이 카테고리의 시간 스케줄 원본(mobile_settings.category_schedules[] 항목) 또는 null.
   // apply_to 로 모바일/POS/둘 다를 고른다(없음 = 모바일). POS 판정은 hooks/usePosSchedule. 2026-12-14
   schedule?: ScheduleEntry | null;
+  // 카테고리 할인(할인율만) 원본 — mobile_settings.category_price_rules[] 항목 또는 null. 2026-12-15
+  price_rule?: CategoryPriceRule | null;
 }
 
 interface MenuContextType {
@@ -257,7 +262,8 @@ export const MenuProvider: React.FC<MenuProviderProps> = ({ children }) => {
             kitchen_station_id: cat.kitchen_station_id || null,
             is_recommendation_source: cat.is_recommendation_source ?? null,
             parent_id: cat.parent_id != null ? String(cat.parent_id) : null,
-            schedule: cat.schedule || null
+            schedule: cat.schedule || null,
+            price_rule: cat.price_rule || null
           };
         });
 
@@ -331,6 +337,7 @@ export const MenuProvider: React.FC<MenuProviderProps> = ({ children }) => {
             brand_menu_status: item.brand_menu_status || null,
             takeaway_charge: item.takeaway_charge != null ? Number(item.takeaway_charge) : 0,
             availability: item.availability || null,
+            price_rule: item.price_rule || null,
             createdAt: item.createdAt || item.created_at || null
           } as any;
         });
@@ -513,7 +520,8 @@ export const MenuProvider: React.FC<MenuProviderProps> = ({ children }) => {
             tagline: item.tagline || null,
             display_order: item.display_order || 0,
             takeaway_charge: item.takeaway_charge != null ? Number(item.takeaway_charge) : 0,
-            availability: item.availability || null
+            availability: item.availability || null,
+            price_rule: item.price_rule || null
           };
         });
 
@@ -591,6 +599,16 @@ export const MenuProvider: React.FC<MenuProviderProps> = ({ children }) => {
     return menuItems.find(item => item.id === itemId);
   };
 
+  // 서버 저장 응답의 category(이름 또는 번호) → 화면이 쓰는 카테고리 번호. 못 찾으면 보낸 값 유지.
+  const toLocalCategoryId = (serverCategory: unknown, sentCategory: string): string => {
+    if (serverCategory == null || serverCategory === '') return sentCategory;
+    const raw = String(serverCategory);
+    if (allCategories.some(c => String(c.id) === raw)) return raw;
+    const byName = allCategories.find(c => c.name === raw);
+    if (byName) return String(byName.id);
+    return sentCategory;
+  };
+
   const updateMenuItem = async (updatedItem: MenuItem) => {
     try {
       // Get restaurantId from URL path
@@ -620,6 +638,8 @@ export const MenuProvider: React.FC<MenuProviderProps> = ({ children }) => {
         tagline: updatedItem.tagline,
         takeaway_charge: updatedItem.takeaway_charge ?? 0,
         availability: updatedItem.availability ?? null,
+        // 모르는 값(undefined)은 보내지 않는다 → 서버가 기존 할인 유지
+        price_rule: updatedItem.price_rule,
         directIngredients: (updatedItem as any).directIngredients || undefined
       };
 
@@ -651,7 +671,9 @@ export const MenuProvider: React.FC<MenuProviderProps> = ({ children }) => {
           id: String(savedItem.id),
           name: savedItem.name,
           price: parseFloat(savedItem.price),
-          category: savedItem.category,
+          // 서버는 카테고리 «이름»을 돌려주고 화면은 카테고리 «번호»로 묶는다 →
+          // 그대로 넣으면 저장 직후 메뉴가 카테고리에서 사라짐(새로 고침하면 돌아옴). 번호로 되돌린다.
+          category: toLocalCategoryId(savedItem.category, updatedItem.category),
           description: savedItem.description || '',
           emoji: savedItem.emoji || updatedItem.emoji,
           soldOut: savedItem.soldOut || false,
@@ -702,6 +724,7 @@ export const MenuProvider: React.FC<MenuProviderProps> = ({ children }) => {
         tagline: newItem.tagline ?? null,
         takeaway_charge: newItem.takeaway_charge ?? 0,
         availability: newItem.availability ?? null,
+        price_rule: newItem.price_rule ?? null,
         directIngredients: (newItem as any).directIngredients || undefined,
         ...(restaurantId && { restaurant_id: restaurantId })
       };
@@ -722,7 +745,12 @@ export const MenuProvider: React.FC<MenuProviderProps> = ({ children }) => {
       // API 응답에서 실제 생성된 데이터 가져오기
       const responseData = await response.json();
       const createdItem = responseData.data
-        ? { ...responseData.data, id: String(responseData.data.id) }
+        ? {
+            ...responseData.data,
+            id: String(responseData.data.id),
+            price: parseFloat(responseData.data.price),
+            category: toLocalCategoryId(responseData.data.category, newItem.category),
+          }
         : { ...newItem, id: String(responseData.data?.id || newItem.id) };
 
       // 성공 시 로컬 상태 업데이트 (최신 아이템이 맨 앞에 오도록)

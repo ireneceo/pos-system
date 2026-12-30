@@ -215,6 +215,12 @@ Product.init({
     allowNull: true,
     defaultValue: null,
     comment: 'Per-item mobile availability schedule (events). NULL = always available. Shape: {start_time,end_time,days:[0-6],start_date,end_date,display:"hide"|"disable"}. Evaluated by utils/availabilitySchedule in restaurant timezone; combined (AND) with category schedule.'
+  },
+  price_rule: {
+    type: DataTypes.JSON,
+    allowNull: true,
+    defaultValue: null,
+    comment: 'Menu discount / event price rule — {mode:"percent"|"fixed",value,when:null|{start_time,end_time,days,start_date,end_date},apply_to:"mobile"|"pos"|"both"}. NULL = none. Evaluated ONLY by utils/menuPricing (2026-12-15).'
   }
 }, {
   sequelize: database.sequelize,

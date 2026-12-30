@@ -1,0 +1,631 @@
+{
+  "_note": "Shared case table — backend tests/menu-pricing.test.js AND frontend src/utils/menuPricing.test.ts run these same cases so the two implementations cannot drift. now = ISO instant (UTC); tz = store timezone. 2026-12-15 Fable design .claude/fable-design-20261215-menu-discount.md §4. expect = {price, original_price?, discounted?, percent_off?, source?}; a missing original_price means no rule applied.",
+  "cases": [
+    {
+      "name": "12.00 · 20% → 9.60",
+      "channel": "mobile",
+      "now": "2026-12-15T04:00:00Z",
+      "tz": "Asia/Kuala_Lumpur",
+      "input": {
+        "price": 12,
+        "itemRule": {
+          "mode": "percent",
+          "value": 20,
+          "when": null,
+          "apply_to": "both"
+        }
+      },
+      "expect": {
+        "price": 9.6,
+        "original_price": 12,
+        "discounted": true,
+        "percent_off": 20,
+        "source": "item"
+      }
+    },
+    {
+      "name": "9.99 · 15% → 8.49",
+      "channel": "pos",
+      "now": "2026-12-15T04:00:00Z",
+      "tz": "Asia/Kuala_Lumpur",
+      "input": {
+        "price": 9.99,
+        "itemRule": {
+          "mode": "percent",
+          "value": 15,
+          "apply_to": "both"
+        }
+      },
+      "expect": {
+        "price": 8.49,
+        "original_price": 9.99,
+        "discounted": true,
+        "percent_off": 15,
+        "source": "item"
+      }
+    },
+    {
+      "name": "0.05 · 50% → 0.03 (round half up on cents)",
+      "channel": "mobile",
+      "now": "2026-12-15T04:00:00Z",
+      "tz": "Asia/Kuala_Lumpur",
+      "input": {
+        "price": 0.05,
+        "itemRule": {
+          "mode": "percent",
+          "value": 50
+        }
+      },
+      "expect": {
+        "price": 0.03,
+        "original_price": 0.05,
+        "discounted": true,
+        "percent_off": 50,
+        "source": "item"
+      }
+    },
+    {
+      "name": "100% → 0.00",
+      "channel": "mobile",
+      "now": "2026-12-15T04:00:00Z",
+      "tz": "Asia/Kuala_Lumpur",
+      "input": {
+        "price": 12,
+        "itemRule": {
+          "mode": "percent",
+          "value": 100
+        }
+      },
+      "expect": {
+        "price": 0,
+        "original_price": 12,
+        "discounted": true,
+        "percent_off": 100,
+        "source": "item"
+      }
+    },
+    {
+      "name": "fixed 8 (was 12) → 8, badge −33%",
+      "channel": "mobile",
+      "now": "2026-12-15T04:00:00Z",
+      "tz": "Asia/Kuala_Lumpur",
+      "input": {
+        "price": 12,
+        "itemRule": {
+          "mode": "fixed",
+          "value": 8
+        }
+      },
+      "expect": {
+        "price": 8,
+        "original_price": 12,
+        "discounted": true,
+        "percent_off": 33,
+        "source": "item"
+      }
+    },
+    {
+      "name": "fixed 15 (was 12) → 15, no badge",
+      "channel": "mobile",
+      "now": "2026-12-15T04:00:00Z",
+      "tz": "Asia/Kuala_Lumpur",
+      "input": {
+        "price": 12,
+        "itemRule": {
+          "mode": "fixed",
+          "value": 15
+        }
+      },
+      "expect": {
+        "price": 15,
+        "original_price": 12,
+        "discounted": false,
+        "percent_off": 0,
+        "source": "item"
+      }
+    },
+    {
+      "name": "item rule off-window + category 10% → category",
+      "channel": "mobile",
+      "now": "2026-12-15T04:00:00Z",
+      "tz": "Asia/Kuala_Lumpur",
+      "input": {
+        "price": 10,
+        "itemRule": {
+          "mode": "percent",
+          "value": 50,
+          "when": {
+            "start_time": "18:00",
+            "end_time": "20:00"
+          }
+        },
+        "categoryRule": {
+          "mode": "percent",
+          "value": 10
+        }
+      },
+      "expect": {
+        "price": 9,
+        "original_price": 10,
+        "discounted": true,
+        "percent_off": 10,
+        "source": "category"
+      }
+    },
+    {
+      "name": "item and category both on → item only (no stacking)",
+      "channel": "mobile",
+      "now": "2026-12-15T04:00:00Z",
+      "tz": "Asia/Kuala_Lumpur",
+      "input": {
+        "price": 10,
+        "itemRule": {
+          "mode": "percent",
+          "value": 20
+        },
+        "categoryRule": {
+          "mode": "percent",
+          "value": 10
+        }
+      },
+      "expect": {
+        "price": 8,
+        "original_price": 10,
+        "discounted": true,
+        "percent_off": 20,
+        "source": "item"
+      }
+    },
+    {
+      "name": "parent category rule used when item/category have none",
+      "channel": "pos",
+      "now": "2026-12-15T04:00:00Z",
+      "tz": "Asia/Kuala_Lumpur",
+      "input": {
+        "price": 20,
+        "parentCategoryRule": {
+          "mode": "percent",
+          "value": 25
+        }
+      },
+      "expect": {
+        "price": 15,
+        "original_price": 20,
+        "discounted": true,
+        "percent_off": 25,
+        "source": "category"
+      }
+    },
+    {
+      "name": "apply_to pos asked as mobile → not applied",
+      "channel": "mobile",
+      "now": "2026-12-15T04:00:00Z",
+      "tz": "Asia/Kuala_Lumpur",
+      "input": {
+        "price": 12,
+        "itemRule": {
+          "mode": "percent",
+          "value": 20,
+          "apply_to": "pos"
+        }
+      },
+      "expect": {
+        "price": 12
+      }
+    },
+    {
+      "name": "apply_to mobile asked as pos → not applied",
+      "channel": "pos",
+      "now": "2026-12-15T04:00:00Z",
+      "tz": "Asia/Kuala_Lumpur",
+      "input": {
+        "price": 12,
+        "itemRule": {
+          "mode": "percent",
+          "value": 20,
+          "apply_to": "mobile"
+        }
+      },
+      "expect": {
+        "price": 12
+      }
+    },
+    {
+      "name": "overnight window 22:00–02:00 at 01:00 KL → applied",
+      "channel": "mobile",
+      "now": "2026-12-14T17:00:00Z",
+      "tz": "Asia/Kuala_Lumpur",
+      "input": {
+        "price": 10,
+        "itemRule": {
+          "mode": "percent",
+          "value": 30,
+          "when": {
+            "start_time": "22:00",
+            "end_time": "02:00"
+          }
+        }
+      },
+      "expect": {
+        "price": 7,
+        "original_price": 10,
+        "discounted": true,
+        "percent_off": 30,
+        "source": "item"
+      }
+    },
+    {
+      "name": "day after end_date → not applied",
+      "channel": "mobile",
+      "now": "2026-12-15T04:00:00Z",
+      "tz": "Asia/Kuala_Lumpur",
+      "input": {
+        "price": 10,
+        "itemRule": {
+          "mode": "percent",
+          "value": 30,
+          "when": {
+            "start_date": "2026-12-01",
+            "end_date": "2026-12-14"
+          }
+        }
+      },
+      "expect": {
+        "price": 10
+      }
+    },
+    {
+      "name": "broken rule (unknown mode) → original price",
+      "channel": "mobile",
+      "now": "2026-12-15T04:00:00Z",
+      "tz": "Asia/Kuala_Lumpur",
+      "input": {
+        "price": 10,
+        "itemRule": {
+          "mode": "free",
+          "value": 30
+        }
+      },
+      "expect": {
+        "price": 10
+      }
+    },
+    {
+      "name": "broken rule (percent 0) → original price",
+      "channel": "mobile",
+      "now": "2026-12-15T04:00:00Z",
+      "tz": "Asia/Kuala_Lumpur",
+      "input": {
+        "price": 10,
+        "itemRule": {
+          "mode": "percent",
+          "value": 0
+        }
+      },
+      "expect": {
+        "price": 10
+      }
+    },
+    {
+      "name": "broken rule (percent 150) → original price",
+      "channel": "mobile",
+      "now": "2026-12-15T04:00:00Z",
+      "tz": "Asia/Kuala_Lumpur",
+      "input": {
+        "price": 10,
+        "itemRule": {
+          "mode": "percent",
+          "value": 150
+        }
+      },
+      "expect": {
+        "price": 10
+      }
+    },
+    {
+      "name": "broken rule (value not a number) → original price",
+      "channel": "mobile",
+      "now": "2026-12-15T04:00:00Z",
+      "tz": "Asia/Kuala_Lumpur",
+      "input": {
+        "price": 10,
+        "itemRule": {
+          "mode": "fixed",
+          "value": "abc"
+        }
+      },
+      "expect": {
+        "price": 10
+      }
+    },
+    {
+      "name": "broken item rule falls through to category",
+      "channel": "mobile",
+      "now": "2026-12-15T04:00:00Z",
+      "tz": "Asia/Kuala_Lumpur",
+      "input": {
+        "price": 10,
+        "itemRule": {
+          "mode": "fixed",
+          "value": -1
+        },
+        "categoryRule": {
+          "mode": "percent",
+          "value": 10
+        }
+      },
+      "expect": {
+        "price": 9,
+        "original_price": 10,
+        "discounted": true,
+        "percent_off": 10,
+        "source": "category"
+      }
+    },
+    {
+      "name": "price 0 stays 0",
+      "channel": "mobile",
+      "now": "2026-12-15T04:00:00Z",
+      "tz": "Asia/Kuala_Lumpur",
+      "input": {
+        "price": 0,
+        "itemRule": {
+          "mode": "fixed",
+          "value": 5
+        }
+      },
+      "expect": {
+        "price": 0
+      }
+    },
+    {
+      "name": "fixed equal to price → no rule",
+      "channel": "mobile",
+      "now": "2026-12-15T04:00:00Z",
+      "tz": "Asia/Kuala_Lumpur",
+      "input": {
+        "price": 12,
+        "itemRule": {
+          "mode": "fixed",
+          "value": 12
+        }
+      },
+      "expect": {
+        "price": 12
+      }
+    },
+    {
+      "name": "price as string from DB (\"12.90\") · 10% → 11.61",
+      "channel": "mobile",
+      "now": "2026-12-15T04:00:00Z",
+      "tz": "Asia/Kuala_Lumpur",
+      "input": {
+        "price": "12.90",
+        "itemRule": "{\"mode\":\"percent\",\"value\":10}"
+      },
+      "expect": {
+        "price": 11.61,
+        "original_price": 12.9,
+        "discounted": true,
+        "percent_off": 10,
+        "source": "item"
+      }
+    },
+    {
+      "name": "no rules → price only",
+      "channel": "pos",
+      "now": "2026-12-15T04:00:00Z",
+      "tz": "Asia/Kuala_Lumpur",
+      "input": {
+        "price": 12
+      },
+      "expect": {
+        "price": 12
+      }
+    },
+    {
+      "name": "R1 empty schedule → full price",
+      "channel": "mobile",
+      "now": "2026-12-15T04:00:00Z",
+      "tz": "Asia/Kuala_Lumpur",
+      "input": {
+        "price": 12.9,
+        "itemRule": {
+          "mode": "percent",
+          "value": 20,
+          "when": {
+            "start_time": "",
+            "end_time": "",
+            "days": [],
+            "start_date": "",
+            "end_date": ""
+          }
+        }
+      },
+      "expect": {
+        "price": 12.9
+      }
+    },
+    {
+      "name": "R1 start time only → full price",
+      "channel": "mobile",
+      "now": "2026-12-15T04:00:00Z",
+      "tz": "Asia/Kuala_Lumpur",
+      "input": {
+        "price": 12.9,
+        "itemRule": {
+          "mode": "percent",
+          "value": 20,
+          "when": {
+            "start_time": "11:00",
+            "end_time": ""
+          }
+        }
+      },
+      "expect": {
+        "price": 12.9
+      }
+    },
+    {
+      "name": "R1 end time only (already past) → full price",
+      "channel": "mobile",
+      "now": "2026-12-15T04:00:00Z",
+      "tz": "Asia/Kuala_Lumpur",
+      "input": {
+        "price": 12.9,
+        "itemRule": {
+          "mode": "percent",
+          "value": 20,
+          "when": {
+            "start_time": "",
+            "end_time": "11:00"
+          }
+        }
+      },
+      "expect": {
+        "price": 12.9
+      }
+    }
+  ],
+  "validate": [
+    {
+      "rule": null,
+      "ok": true
+    },
+    {
+      "rule": {
+        "mode": "percent",
+        "value": 20,
+        "when": null,
+        "apply_to": "both"
+      },
+      "ok": true
+    },
+    {
+      "rule": {
+        "mode": "fixed",
+        "value": 0
+      },
+      "ok": true
+    },
+    {
+      "rule": {
+        "mode": "percent",
+        "value": 0
+      },
+      "ok": false
+    },
+    {
+      "rule": {
+        "mode": "percent",
+        "value": 101
+      },
+      "ok": false
+    },
+    {
+      "rule": {
+        "mode": "fixed",
+        "value": -1
+      },
+      "ok": false
+    },
+    {
+      "rule": {
+        "mode": "other",
+        "value": 5
+      },
+      "ok": false
+    },
+    {
+      "rule": {
+        "mode": "percent",
+        "value": 10,
+        "apply_to": "web"
+      },
+      "ok": false
+    },
+    {
+      "rule": {
+        "mode": "percent",
+        "value": 10,
+        "when": {
+          "start_time": "25:00",
+          "end_time": "10:00"
+        }
+      },
+      "ok": false
+    },
+    {
+      "rule": {
+        "mode": "percent",
+        "value": 10,
+        "when": {
+          "start_date": "2026-13-01"
+        }
+      },
+      "ok": false
+    },
+    {
+      "rule": {
+        "mode": "percent",
+        "value": 10,
+        "when": {
+          "start_time": "10:00",
+          "end_time": "12:00",
+          "days": [
+            1,
+            2
+          ],
+          "start_date": "2026-12-01",
+          "end_date": "2026-12-31"
+        }
+      },
+      "ok": true
+    },
+    {
+      "rule": {
+        "mode": "percent",
+        "value": 20,
+        "when": {
+          "start_time": "",
+          "end_time": "",
+          "days": []
+        }
+      },
+      "ok": false
+    },
+    {
+      "rule": {
+        "mode": "percent",
+        "value": 20,
+        "when": {
+          "start_time": "11:00"
+        }
+      },
+      "ok": false
+    },
+    {
+      "rule": {
+        "mode": "percent",
+        "value": 20,
+        "when": {
+          "end_time": "11:00"
+        }
+      },
+      "ok": false
+    },
+    {
+      "rule": {
+        "mode": "percent",
+        "value": 20,
+        "when": {
+          "days": [
+            1,
+            2
+          ]
+        }
+      },
+      "ok": true
+    }
+  ]
+}

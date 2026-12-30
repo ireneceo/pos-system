@@ -13,6 +13,7 @@ const { Op } = require('sequelize');
 const { parseImageData, getProductEmoji, TableQRSession } = require('./mobile-helpers');
 const { buildSetResolved } = require('../utils/setMenu');
 const { isWithinSchedule, offScheduleMode, appliesToChannel } = require('../utils/availabilitySchedule');
+const { categoryRuleLookup, priceFields, loadPricingContext: loadPriceContext } = require('../utils/menuPricing');
 const { getOrderingState, getPickupSlots } = require('../utils/businessHours');
 
 router.get('/verify-qr', async (req, res) => {
@@ -222,6 +223,8 @@ router.get('/menu/:slug', async (req, res) => {
     const schedules = mobileCfg.category_schedules || [];
     const now = new Date();
     const tz = restaurant.operation_settings?.timeZone || 'Asia/Kuala_Lumpur';
+    // 메뉴 할인·이벤트 가격(2026-12-15) — 계산은 utils/menuPricing 한 곳.
+    const priceLookup = categoryRuleLookup(mobileCfg, _allCats);
 
     // catId -> { mode:'hide'|'disable', sched } for categories currently OUT of schedule.
     const offSchedule = {};
@@ -443,7 +446,7 @@ router.get('/menu/:slug', async (req, res) => {
         categoryId: categoryId,
         categoryName: categoryName,
         name: product.name,
-        price: parseFloat(product.price),
+        ...priceFields(product, priceLookup, 'mobile', now, tz),
         description: product.description || '',
         tagline: product.tagline || null,
         emoji: product.emoji || getProductEmoji(categoryName),
@@ -565,10 +568,11 @@ router.get('/menu/item/:itemId', async (req, res) => {
     // Parse image data for detail view (use medium size)
     const imageData = parseImageData(product.image, product.image_thumbnail);
 
+    const pc = await loadPriceContext(product.restaurant_id);
     const item = {
       id: product.id.toString(),
       name: product.name,
-      price: parseFloat(product.price),
+      ...priceFields(product, pc.lookup, 'mobile', pc.now, pc.tz),
       description: product.description || '',
       tagline: product.tagline || null,
       is_featured: product.is_featured === true,
@@ -665,12 +669,13 @@ router.get('/featured/:slug', async (req, res) => {
       order: [['id', 'ASC']]
     });
 
+    const pc = await loadPriceContext(restaurant);
     const items = products.map(p => {
       const imageData = parseImageData(p.image, p.image_thumbnail, true);
       return {
         id: p.id.toString(),
         name: p.name,
-        price: parseFloat(p.price),
+        ...priceFields(p, pc.lookup, 'mobile', pc.now, pc.tz),
         emoji: p.emoji || '🍽️',
         image: imageData?.thumbnail || undefined,
         is_set_menu: p.is_set_menu || false,
@@ -767,6 +772,7 @@ router.get('/popular/:slug', async (req, res) => {
     }
 
     const products = await Product.findAll({ where: productWhere });
+    const pc = await loadPriceContext(restaurant);
 
     const items = topIds
       .map(id => {
@@ -776,7 +782,7 @@ router.get('/popular/:slug', async (req, res) => {
         return {
           id: p.id.toString(),
           name: p.name,
-          price: parseFloat(p.price),
+          ...priceFields(p, pc.lookup, 'mobile', pc.now, pc.tz),
           emoji: p.emoji || '🍽️',
           image: imageData?.thumbnail || undefined,
           is_set_menu: p.is_set_menu || false,
@@ -820,9 +826,14 @@ router.get('/:slug/products/:productId/recommendations', async (req, res) => {
     const data = await resolveRecommendations(restaurant.id, productId, 6);
     // 이미지 URL 정규화 — 정상 메뉴 응답과 동일하게 "문자열 URL"만 추출(parseImageData 는 {thumbnail,medium,original}
     // 객체를 반환하므로 그대로 넣으면 카드가 url([object Object]) 로 깨진다). thumbnail 우선.
-    const out = data.map(p => {
+    const pc = await loadPriceContext(restaurant.id);
+    const out = data.map(({ price_rule, ...p }) => {
       const parsed = p.image ? parseImageData(p.image) : null;
-      return { ...p, image: parsed ? (parsed.thumbnail || parsed.medium || parsed.original || null) : null };
+      return {
+        ...p,
+        ...priceFields({ ...p, price_rule }, pc.lookup, 'mobile', pc.now, pc.tz),
+        image: parsed ? (parsed.thumbnail || parsed.medium || parsed.original || null) : null,
+      };
     });
     res.json({ success: true, data: out });
   } catch (error) {

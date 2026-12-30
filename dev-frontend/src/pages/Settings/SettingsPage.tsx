@@ -18,6 +18,9 @@ import { PrinterAutoSave, PrinterLockContext, PrinterScopeBar, SetupDeviceModal,
 import DateField from '../../components/Common/DateField';
 import ItemScheduleEditor from '../MenuManagement/ItemScheduleEditor';
 import ScheduleChannelSelect from '../MenuManagement/ScheduleChannelSelect';
+import { CategoryDiscountList, ItemDiscountList } from './MenuDiscountLists';
+import { priceRuleError } from '../../utils/menuPricing';
+import type { CategoryPriceRule } from '../../utils/menuPricing';
 import ReservationSettingsTab from '../../components/Settings/ReservationSettingsTab';
 import AutoPrintPreviewModal from '../../components/Settings/AutoPrintPreviewModal';
 import ZonesAndGroupsCard from './components/ZonesAndGroupsCard';
@@ -141,6 +144,18 @@ const MobileOrderColumn = styled.div`
   flex-direction: column;
   gap: 24px;
   min-width: 0;
+`;
+
+/* 시간 제한 일정 상자 — 넓은 화면에서 여러 개를 나란히(칸 최소 360px), 폰에서는 한 줄. 상자 아래 여백은 격자 간격이 맡음 */
+const ScheduleEntryGrid = styled.div`
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  gap: 12px;
+  align-items: start;
+  & > div { margin-bottom: 0 !important; }
+  @media (max-width: 768px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
 `;
 
 const SettingsCard = styled.div`
@@ -859,6 +874,7 @@ const SettingsPage: React.FC = () => {
   const mobileOrderShowFeaturedRef = useRef<AutoSaveHandle>(null);
   const mobileOrderShowPopularRef = useRef<AutoSaveHandle>(null);
   const mobileOrderCategorySchedulesRef = useRef<AutoSaveHandle>(null);
+  const mobileOrderCategoryDiscountsRef = useRef<AutoSaveHandle>(null);
   const mobileOrderDeliveryEnabledRef = useRef<AutoSaveHandle>(null);
   const mobileOrderReservationRef = useRef<AutoSaveHandle>(null);
   const mobileOrderPickupPrepRef = useRef<AutoSaveHandle>(null);
@@ -1281,12 +1297,14 @@ const SettingsPage: React.FC = () => {
     show_popular: boolean;
     popular_excluded_category_ids: number[];
     category_schedules: Array<{ category_id: number; start_time: string; end_time: string; days?: number[]; start_date?: string | null; end_date?: string | null; display?: 'hide' | 'disable'; apply_to?: 'mobile' | 'pos' | 'both' }>;
+    // 카테고리 할인(할인율만) — utils/menuPricing. 2026-12-15
+    category_price_rules: CategoryPriceRule[];
     pause_ordering: boolean;
     pause_message: string;
     kiosk_enabled: boolean;
     // 키오스크 메뉴 보기 방식 — 'browse' 둘러보기(기본) / 'guided' 한 화면에 하나씩 (2026-10-11 Fable kiosk-two-modes)
     kiosk_menu_mode: 'browse' | 'guided';
-  }>({ show_featured: true, show_popular: true, popular_excluded_category_ids: [], category_schedules: [], pause_ordering: false, pause_message: '', kiosk_enabled: false, kiosk_menu_mode: 'browse' });
+  }>({ show_featured: true, show_popular: true, popular_excluded_category_ids: [], category_schedules: [], category_price_rules: [], pause_ordering: false, pause_message: '', kiosk_enabled: false, kiosk_menu_mode: 'browse' });
   const [brandInfo, setBrandInfo] = useState<{
     brand_id: number | null;
     brand_name: string | null;
@@ -1545,6 +1563,7 @@ const SettingsPage: React.FC = () => {
                 show_popular: restaurant.mobile_settings.show_popular ?? true,
                 popular_excluded_category_ids: Array.isArray(restaurant.mobile_settings.popular_excluded_category_ids) ? restaurant.mobile_settings.popular_excluded_category_ids : [],
                 category_schedules: Array.isArray(restaurant.mobile_settings.category_schedules) ? restaurant.mobile_settings.category_schedules : [],
+                category_price_rules: Array.isArray(restaurant.mobile_settings.category_price_rules) ? restaurant.mobile_settings.category_price_rules : [],
                 pause_ordering: !!restaurant.mobile_settings.pause_ordering,
                 pause_message: restaurant.mobile_settings.pause_message || '',
                 // 키오스크 사용 여부(Fable 판정 2026-10-07 settings-entry D2) — 없으면 꺼짐
@@ -2689,12 +2708,12 @@ const SettingsPage: React.FC = () => {
     payment: 'Payment Methods',
     printer: 'Printer',
     kitchenStations: 'Kitchen Stations',
-    mobileOrder: 'Mobile Order',
+    mobileOrder: t('settings:settingsPage.mobileCards.pageTitle', 'Mobile Order'),
     kiosk: 'Kiosk',
     reservation: 'Reservation',
     membership: 'Membership'
   };
-  const pageTitle = PAGE_TITLE_BY_TAB[activeTab] || 'Store Settings';
+  const pageTitle = PAGE_TITLE_BY_TAB[activeTab] || t('common:nav.storeSettings', 'Store Settings');
 
   return (
     <>
@@ -4890,7 +4909,7 @@ const SettingsPage: React.FC = () => {
                 if (cards.length === 0) return null;
                 return (
                   <SettingsCard style={{ gridColumn: '1 / -1' }}>
-                    <CardTitle>Quick-entry QR codes</CardTitle>
+                    <CardTitle>{t('settings:operations.quickEntryQrTitle', 'Quick-entry QR codes')}</CardTitle>
                     <p style={{ color: '#4B5563', marginBottom: '16px', fontSize: '14px' }}>
                       {t('settings:operations.quickEntryQrDesc')}
                       <br /><span style={{ color: '#6B7280' }}>{t('settings:operations.quickEntryQrHintPrefix')}<button type="button" onClick={() => handleTabChange('mobileOrder')} style={{ background: 'none', border: 'none', color: '#635BFF', textDecoration: 'underline', cursor: 'pointer', padding: 0, font: 'inherit' }}>{t('settings:operations.quickEntryQrHintLink')}</button>{t('settings:operations.quickEntryQrHintSuffix')}</span>
@@ -4953,7 +4972,7 @@ const SettingsPage: React.FC = () => {
 
               {/* External QR — custom-named QR codes for partner shops, hotel lobbies, etc. */}
               <SettingsCard style={{ gridColumn: '1 / -1' }}>
-                <CardTitle>External QR</CardTitle>
+                <CardTitle>{t('settings:operations.externalQrTitle', 'External QR')}</CardTitle>
                 <p style={{ color: '#4B5563', marginBottom: '16px', fontSize: '14px' }}>
                   {t('settings:tablesQr.externalDesc')}
                   <br />
@@ -5128,7 +5147,7 @@ const SettingsPage: React.FC = () => {
                           </button>
                           <button type="button"
                             type="button"
-                            onClick={() => { window.location.href = `/restaurant/${user?.restaurantId}/settings?tab=store`; }}
+                            onClick={() => handleTabChange('tablesQr')}
                             style={{ padding: '8px 14px', background: '#EEF2FF', color: '#635BFF', border: '1px solid #C7D2FE', borderRadius: '6px', fontSize: '13px', fontWeight: 500, cursor: 'pointer' }}
                           >
                             {t('settings:settingsPage.openQrManager')} →
@@ -5691,9 +5710,8 @@ const SettingsPage: React.FC = () => {
                 </MobileOrderColumns>
                 </div>
 
-                {/* Time restrictions — Category + Item side by side (2-col); inputs stack vertically inside each narrow card. */}
-                <div style={{ gridColumn: '1 / -1' }}>
-                <SettingsGrid>
+                {/* Time restrictions — 2026-12-14: 두 장을 나란히 두면 일정 많은 쪽 때문에 옆 카드 아래가 크게 비어(AI 테스트 e035070f) 각각 한 줄 전체로 펴고, 안의 일정 상자는 격자로 나란히. */}
+                <div style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: '24px' }}>
                 <SettingsCard>
                   <CardTitle>{t('settings:settingsPage.categoryTimeRestrictions')}</CardTitle>
                   <p style={{ color: '#4B5563', marginBottom: '16px', fontSize: '14px' }}>
@@ -5710,7 +5728,7 @@ const SettingsPage: React.FC = () => {
                           <p style={{ color: '#6B7280', fontSize: '13px', textAlign: 'center', padding: '12px' }}>{t('settings:settingsPage.allCategoriesHaveSchedulesAssigned')}</p>
                         );
                         return (
-                          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '16px' }}>
+                          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '16px', maxWidth: '560px' }}>
                             <select
                               id="add-schedule-cat"
                               style={{ flex: 1, minWidth: 0, boxSizing: 'border-box', padding: '12px 16px', border: '1px solid #C7CED6', borderRadius: '8px', fontSize: '14px', background: 'white' }}
@@ -5734,6 +5752,7 @@ const SettingsPage: React.FC = () => {
                           </div>
                         );
                       })()}
+                      <ScheduleEntryGrid>
                       {(mobileSettings.category_schedules || []).map((sched, index) => {
                         const cat = categories.find((c: any) => c.id === sched.category_id || c.id?.toString() === sched.category_id?.toString());
                         return (
@@ -5874,7 +5893,27 @@ const SettingsPage: React.FC = () => {
                           </div>
                         );
                       })}
+                      </ScheduleEntryGrid>
                     </>
+                  </AutoSaveField>
+                </SettingsCard>
+
+                {/* Category discounts (mobile_settings.category_price_rules — discount % only). 2026-12-15 */}
+                <SettingsCard>
+                  <CardTitle>{t('settings:settingsPage.categoryDiscounts', 'Category Discounts')}</CardTitle>
+                  <p style={{ color: '#4B5563', marginBottom: '16px', fontSize: '14px' }}>
+                    {t('settings:settingsPage.categoryDiscountsHint', 'Take a % off every item in a category — always, or only at certain times (happy hour, events). A discount set on the item itself wins over the category discount.')}
+                  </p>
+                  <AutoSaveField ref={mobileOrderCategoryDiscountsRef} onSave={handleSave} type="list">
+                    <CategoryDiscountList
+                      rules={mobileSettings.category_price_rules || []}
+                      categories={categories as any}
+                      Grid={ScheduleEntryGrid as any}
+                      onChange={(next) => {
+                        setMobileSettings(prev => ({ ...prev, category_price_rules: next }));
+                        // 잘못된 값(빈 칸 등)이 있으면 저장하지 않는다 — 칸 아래 안내가 보이고, 고치면 저장된다.
+                        if (next.every(r => !priceRuleError(r))) mobileOrderCategoryDiscountsRef.current?.triggerSave();
+                      }} />
                   </AutoSaveField>
                 </SettingsCard>
 
@@ -5912,7 +5951,7 @@ const SettingsPage: React.FC = () => {
                     };
                     return (
                       <>
-                        <div style={{ position: 'relative', marginBottom: '12px' }}>
+                        <div style={{ position: 'relative', marginBottom: '12px', maxWidth: '560px' }}>
                           <input
                             ref={itemSchedInputRef}
                             type="text"
@@ -5969,7 +6008,8 @@ const SettingsPage: React.FC = () => {
                               : t('settings:settingsPage.noItemSchedulesHint', 'No items are time-restricted. Search above to schedule a specific item.')}
                           </div>
                         ) : (
-                          scheduled.map((prod: any) => {
+                          <ScheduleEntryGrid>
+                          {scheduled.map((prod: any) => {
                             const cat = getCatFor(prod);
                             return (
                               <div key={prod.id} style={{ background: itemSchedJustAddedId === prod.id ? '#EEF2FF' : '#F9FAFB', padding: '16px', borderRadius: '8px', marginBottom: '12px', border: '1px solid #C7CED6', transition: 'background 1.2s ease' }}>
@@ -5995,13 +6035,42 @@ const SettingsPage: React.FC = () => {
                                 </AutoSaveField>
                               </div>
                             );
-                          })
+                          })}
+                          </ScheduleEntryGrid>
                         )}
                       </>
                     );
                   })()}
                 </SettingsCard>
-                </SettingsGrid>
+
+                {/* Item discounts / event prices — products.price_rule, the same field as the menu form. 2026-12-15 */}
+                <SettingsCard>
+                  <CardTitle>{t('settings:settingsPage.itemDiscounts', 'Item Discounts / Event Prices')}</CardTitle>
+                  <p style={{ color: '#4B5563', marginBottom: '16px', fontSize: '14px' }}>
+                    {t('settings:settingsPage.itemDiscountsHint', 'Give a menu item a % discount or a different price — always, or only at certain times. Customers see the original price crossed out. You can also set this in the menu item form.')}
+                  </p>
+                  <ItemDiscountList
+                    products={allProducts}
+                    setProducts={setAllProducts}
+                    categories={categories as any}
+                    Grid={ScheduleEntryGrid as any}
+                    AutoSave={AutoSaveField}
+                    formatMoney={(n) => `RM ${n.toFixed(2)}`}
+                    saveRule={async (id, rule) => {
+                      try {
+                        const res = await fetch(`/api/menu/product/${id}?restaurantId=${user?.restaurantId}`, {
+                          method: 'PUT',
+                          headers: { 'Authorization': `Bearer ${getAuthToken()}`, 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ price_rule: rule })
+                        });
+                        if (res.ok) return null;
+                        const j = await res.json().catch(() => null);
+                        return j?.message || j?.error?.message || t('menu:menuManagementPage.saveFailedMessage', { defaultValue: 'Failed to save menu item.' });
+                      } catch {
+                        return t('menu:menuManagementPage.saveFailedMessage', { defaultValue: 'Failed to save menu item.' });
+                      }
+                    }} />
+                </SettingsCard>
                 </div>
 
               </SettingsGrid>

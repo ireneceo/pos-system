@@ -19,6 +19,8 @@ import {
 } from './styles';
 
 interface OrderDetailModalProps {
+  /** 메뉴 할인(POS 규칙) 반영 값 — 표시·옵션 창용(Fable §13 F4). 없으면 그대로. */
+  pricedForAdd?: (item: any) => any;
   selectedOrder: DbOrder;
   isModalOpen: boolean;
   showAddItemsView: boolean;
@@ -86,6 +88,7 @@ const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
   setVerifyOrder,
   handlePrintReceipt,
   handleAddToItemsCart,
+  pricedForAdd = (item: any) => item,
   handleRemoveFromItemsCart,
   handleIncreaseCartItem,
   handleSubmitAddItems,
@@ -229,16 +232,19 @@ const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                           {item.is_set_menu && <span style={{ marginLeft: '8px', fontSize: '11px', background: '#EDE9FE', color: '#7C3AED', padding: '2px 6px', borderRadius: '4px' }}>{t('orders:liveOrdersPage.set')}</span>}
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
-                          <span style={{ color: '#635BFF', fontWeight: 500 }}>
-                            {formatCurrency(parseFloat(item.price) || 0, operationSettings.currency)}
-                          </span>
+                          {(() => { const _p: any = pricedForAdd(item); const _d = _p.original_price !== undefined && _p.discount?.discounted; return (
+                              <span style={{ color: '#635BFF', fontWeight: 500 }}>
+                                {_d && <span style={{ textDecoration: 'line-through', color: '#9CA3AF', fontWeight: 400, marginRight: 4 }}>{formatCurrency(Number(_p.original_price), operationSettings.currency)}</span>}
+                                {formatCurrency(parseFloat(_p.price) || 0, operationSettings.currency)}
+                                {_d && _p.discount.percent_off >= 1 && <span style={{ color: '#EF4444', marginLeft: 4, fontSize: '0.85em' }}>−{_p.discount.percent_off}%</span>}
+                              </span>); })()}
                           {hasOptions && (
                             <button type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
                                 // Set item for OptionModal - optionGroups contains ID array like ["6", "7"]
                                 // OptionModal will use MenuContext to get actual option data
-                                setSelectedMenuItemForOption(item);
+                                setSelectedMenuItemForOption(pricedForAdd(item));
                                 setShowOptionModal(true);
                               }}
                               style={{

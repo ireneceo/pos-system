@@ -12,6 +12,7 @@
  */
 const { computeOrderTotals, round2 } = require('./orderTotals');
 const { computeSetPricing, resolveSetGroups } = require('./setMenu');
+const { effectivePrice, loadPricingContext } = require('./menuPricing'); // loadPricingContext 는 부를 때만 models 를 읽는다
 // DB 를 쓰는 모듈(stationEnrichment·couponValidate → models)은 쓰는 함수 안에서 부른다 — 순수 산술부 단위 테스트가 DB 에 붙지 않게.
 
 const fail = (code, message) => ({ ok: false, code, message });
@@ -84,15 +85,19 @@ function roundCash(total, cashRounding, applyTo) {
 
 // ── ① 줄 해석 ───────────────────────────────────────────────────────────────
 
-async function resolveGuestLines(restaurantId, items) {
+async function resolveGuestLines(restaurantId, items, pricing = null) {
   if (!Array.isArray(items) || items.length === 0) return fail('EMPTY_ORDER', 'Order has no items');
   const { Product, OptionGroup, Option } = require('../models');
   const { resolveProductId } = require('./stationEnrichment');
 
   const allProducts = await Product.findAll({
     where: { restaurant_id: restaurantId },
-    attributes: ['id', 'code', 'name', 'price', 'category', 'optionGroups', 'is_active', 'is_set_menu', 'set_groups', 'set_items', 'takeaway_charge']
+    attributes: ['id', 'code', 'name', 'price', 'price_rule', 'category', 'optionGroups', 'is_active', 'is_set_menu', 'set_groups', 'set_items', 'takeaway_charge']
   });
+  // 지금 손님이 내는 기본가(할인 반영) — 같은 이름 후보 고를 때 화면 가격과 먼저 맞춰 본다.
+  const nowPrice = (p) => (pricing
+    ? round2(num(effectivePrice({ price: p.price, itemRule: p.price_rule, ...(pricing.lookup ? pricing.lookup(p.category) : {}) }, 'mobile', pricing.now || new Date(), pricing.tz).price))
+    : round2(num(p.price)));
   const byId = new Map(allProducts.map((p) => [Number(p.id), p]));
   const active = allProducts.filter((p) => p.is_active);
   const byName = new Map();
@@ -150,30 +155,25 @@ async function resolveGuestLines(restaurantId, items) {
       if (cands.length === 1) product = cands[0];
       else if (cands.length > 1) {
         const hint = num(item.basePrice != null ? item.basePrice : item.price);
-        product = cands.find((p) => round2(num(p.price)) === round2(hint))
+        product = cands.find((p) => nowPrice(p) === round2(hint))
+          || cands.find((p) => round2(num(p.price)) === round2(hint))
           || cands.slice().sort((a, b) => num(b.price) - num(a.price))[0];
       }
     }
     if (!product) return fail('ITEM_NOT_FOUND', `"${lineName || 'Item'}" is not on the menu`);
 
-    const base = round2(num(product.price));
     const optionNames = Array.isArray(item.optionDetails) && item.optionDetails.length
       ? item.optionDetails.map((o) => o && o.name)
       : (Array.isArray(item.options) ? item.options : []);
     const own = pickOptions(product, item.option_ids, optionNames, lineName);
     if (!own.ok) return own;
-    const ownSum = own.options.reduce((s, o) => s + num(o.price), 0);
 
-    let unit;
-    const out = { ...item };
-    // 스탭밀 직원 이름은 직원(POS)만 싣는다 — 손님 주문이 실어 보내면 버린다(스탭밀 한도 설계 §6).
-    delete out.staff_names; delete out.staff_name;
     const comps = Array.isArray(item.set_components) ? item.set_components : [];
+    let compOptSum = 0;
     if (product.is_set_menu && comps.length > 0) {
       const setGroups = resolveSetGroups(product);
       const member = new Set();
       setGroups.forEach((g) => (g.items || []).forEach((it) => member.add(`${g.id}:${Number(it.product_id)}`)));
-      let compOptSum = 0;
       for (const cp of comps) {
         if (!cp || !member.has(`${cp.group_id}:${Number(cp.product_id)}`)) {
           return fail('SET_COMPONENT_INVALID', `Set "${lineName}" has an invalid choice`);
@@ -183,24 +183,59 @@ async function resolveGuestLines(restaurantId, items) {
         if (!co.ok) return co;
         compOptSum += co.options.reduce((s, o) => s + num(o.price), 0);
       }
-      const sp = computeSetPricing(setGroups, base, comps.map((cp) => ({ ...cp, product_id: Number(cp.product_id) })));
-      unit = round2(sp.total + compOptSum + ownSum);
-      const upByKey = new Map(sp.components.map((cp) => [`${cp.group_id}:${cp.product_id}`, cp.upcharge]));
-      out.set_components = comps.map((cp) => ({ ...cp, upcharge: upByKey.get(`${cp.group_id}:${Number(cp.product_id)}`) || 0 }));
-    } else {
-      unit = round2(base + ownSum);
     }
 
-    out.price = unit;
-    out.basePrice = base;
-    out.optionPrice = round2(unit - base);
-    if (own.options.length > 0 || Array.isArray(item.optionDetails)) {
-      out.optionDetails = own.options.map((o) => ({ name: o.name, price: round2(num(o.price)) }));
-    }
+    const { out, unit } = priceGuestLine({ item, product, ownOptions: own.options, compOptSum, ctx: pricing });
     lines.push(out);
     metas.push({ qty, product, unit });
   }
   return { ok: true, lines, metas };
+}
+
+/**
+ * 한 줄 단가 확정 — 순수 함수(DB 없음 · tests/guest-order-pricing.test.js).
+ * 메뉴 할인·이벤트 가격(2026-12-15 Fable 설계 §12): 기본가에만 utils/menuPricing.effectivePrice('mobile', 주문 시각, 매장 tz)
+ * — 모바일 메뉴 API(priceFields)와 같은 함수라 «보인 값 = 청구 값». 옵션·세트 upcharge·구성품 옵션은 정가로 더한다.
+ * 할인이 걸리면 original_price(정가 기준 단가)·price_rule_applied 를 서버가 쓰고, 안 걸리면 손님이 보낸 두 키를 버린다.
+ * @param ctx {lookup, now, tz} — loadPricingContext(restaurant). 없으면 할인 없이(예전과 같음).
+ */
+function priceGuestLine({ item, product, ownOptions = [], compOptSum = 0, ctx }) {
+  const ownSum = ownOptions.reduce((s, o) => s + num(o.price), 0);
+  const fullBase = round2(num(product.price));
+  const priced = ctx
+    ? effectivePrice({ price: product.price, itemRule: product.price_rule, ...(ctx.lookup ? ctx.lookup(product.category) : {}) }, 'mobile', ctx.now || new Date(), ctx.tz)
+    : { price: fullBase };
+  const base = round2(num(priced.price));
+
+  let unit;
+  const out = { ...item };
+  // 스탭밀 직원 이름은 직원(POS)만 싣는다 — 손님 주문이 실어 보내면 버린다(스탭밀 한도 설계 §6).
+  delete out.staff_names; delete out.staff_name;
+  const comps = Array.isArray(item.set_components) ? item.set_components : [];
+  if (product.is_set_menu && comps.length > 0) {
+    const setGroups = resolveSetGroups(product);
+    const sp = computeSetPricing(setGroups, base, comps.map((cp) => ({ ...cp, product_id: Number(cp.product_id) })));
+    unit = round2(sp.total + compOptSum + ownSum);
+    const upByKey = new Map(sp.components.map((cp) => [`${cp.group_id}:${cp.product_id}`, cp.upcharge]));
+    out.set_components = comps.map((cp) => ({ ...cp, upcharge: upByKey.get(`${cp.group_id}:${Number(cp.product_id)}`) || 0 }));
+  } else {
+    unit = round2(base + ownSum);
+  }
+
+  out.price = unit;
+  out.basePrice = base;
+  out.optionPrice = round2(unit - base);
+  if (ownOptions.length > 0 || Array.isArray(item.optionDetails)) {
+    out.optionDetails = ownOptions.map((o) => ({ name: o.name, price: round2(num(o.price)) }));
+  }
+  if (priced.original_price !== undefined) {
+    out.original_price = round2(fullBase + (unit - base));
+    out.price_rule_applied = { mode: priced.rule.mode, value: priced.rule.value, source: priced.rule.source };
+  } else {
+    delete out.original_price;
+    delete out.price_rule_applied;
+  }
+  return { out, unit };
 }
 
 // ── ② 합계 ─────────────────────────────────────────────────────────────────
@@ -287,7 +322,9 @@ async function computeGuestTotals({ restaurant, orderType, metas, couponCode, cu
  */
 async function priceGuestOrder({ restaurant, body }) {
   const items = body.order_items || body.items || [];
-  const r = await resolveGuestLines(restaurant.id, items);
+  // 메뉴 할인 — 주문이 닿은 시각 한 번, 모바일 메뉴 API 와 같은 조회(utils/menuPricing.loadPricingContext). 2026-12-15
+  const pricing = await loadPricingContext(restaurant);
+  const r = await resolveGuestLines(restaurant.id, items, pricing);
   if (!r.ok) return r;
   const t = await computeGuestTotals({
     restaurant,
@@ -307,6 +344,6 @@ async function priceGuestOrder({ restaurant, body }) {
 }
 
 module.exports = {
-  priceGuestOrder, resolveGuestLines, computeGuestTotals,
+  priceGuestOrder, resolveGuestLines, computeGuestTotals, priceGuestLine,
   takeawayChargeFor, deliveryFeeFor, serviceChargeRateFor, roundCash
 };

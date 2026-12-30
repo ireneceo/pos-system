@@ -10,6 +10,7 @@ import { KioskCartAside, KioskSplit, KioskMain, useKioskSplit } from '../compone
 import { useLandscape, guidedGrid, GuidedGrid, GUIDED_FONT } from '../components/GuidedGrid';
 import { useMobileOrder } from '../contexts/MobileOrderContext';
 import { formatCurrency } from '../../utils/currency';
+import DiscountPrice, { pickDiscount, DiscountFields } from '../components/common/DiscountPrice';
 import { getStoreOpenState } from '../utils/storeHours';
 import { getActiveTable } from '../utils/tableSession';
 
@@ -38,6 +39,9 @@ interface MenuItem {
   isAvailable?: boolean;
   schedule_unavailable?: boolean;
   schedule?: { start_time?: string | null; end_time?: string | null; days?: number[]; start_date?: string | null; end_date?: string | null };
+  // 메뉴 할인(서버 계산) — 있으면 원래 가격 취소선 + 할인 표시. 2026-12-15
+  original_price?: DiscountFields['original_price'];
+  discount?: DiscountFields['discount'];
 }
 
 interface PaginationInfo {
@@ -904,7 +908,8 @@ const MenuPage: React.FC = () => {
             set_items: item.set_items,
             isAvailable: item.isAvailable,
             schedule_unavailable: item.schedule_unavailable,
-            schedule: item.schedule
+            schedule: item.schedule,
+            ...pickDiscount(item)
           }));
 
           // Append or replace items
@@ -949,7 +954,8 @@ const MenuPage: React.FC = () => {
       emoji: item.emoji || '🍽️', image: item.image,
       is_set_menu: item.is_set_menu || false, set_items: item.set_items,
       is_featured: item.is_featured === true, tagline: item.tagline || null,
-      isAvailable: item.isAvailable, schedule_unavailable: item.schedule_unavailable, schedule: item.schedule
+      isAvailable: item.isAvailable, schedule_unavailable: item.schedule_unavailable, schedule: item.schedule,
+      ...pickDiscount(item)
     }));
   }, []);
 
@@ -1396,7 +1402,7 @@ const MenuPage: React.FC = () => {
         <ItemInfo>
           <ItemName>{item.code ? `${item.code} ` : ''}{item.name}</ItemName>
           {item.tagline && <ItemTagline title={item.tagline}>{item.tagline}</ItemTagline>}
-          <ItemPrice>{formatCurrency(item.price, currency)}</ItemPrice>
+          <ItemPrice><DiscountPrice price={item.price} original_price={item.original_price} discount={item.discount} currency={currency} /></ItemPrice>
           {unavailable && (
             <div style={{ fontSize: '11px', color: '#B45309', fontWeight: 600, marginTop: '4px' }}>
               {formatScheduleLabel(item.schedule)}
@@ -1602,7 +1608,7 @@ const MenuPage: React.FC = () => {
                         <GuidedMenuInfo>
                           <h3 style={{ margin: 0, fontSize: f.name, fontWeight: 700, color: '#0A2540', lineHeight: 1.2 }}>{it.name}</h3>
                           {it.tagline && <div style={{ fontSize: f.meta, color: '#4B5563', marginTop: 4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.tagline}</div>}
-                          <div style={{ fontSize: f.meta, fontWeight: 700, color: '#635BFF', marginTop: 6 }}>{formatCurrency(it.price, currency)}</div>
+                          <div style={{ fontSize: f.meta, fontWeight: 700, color: '#635BFF', marginTop: 6 }}><DiscountPrice price={it.price} original_price={it.original_price} discount={it.discount} currency={currency} /></div>
                         </GuidedMenuInfo>
                       </GuidedMenuCard>
                     ))}
@@ -1777,7 +1783,7 @@ const MenuPage: React.FC = () => {
                       <ItemName>{item.code ? `${item.code} ` : ''}{item.name}</ItemName>
                       {item.tagline && <ItemTagline title={item.tagline}>{item.tagline}</ItemTagline>}
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <ItemPrice>{formatCurrency(item.price, currency)}</ItemPrice>
+                        <ItemPrice><DiscountPrice price={item.price} original_price={item.original_price} discount={item.discount} currency={currency} /></ItemPrice>
                         {item.orderCount && (
                           <span style={{ fontSize: '11px', color: '#4B5563' }}>{item.orderCount} sold</span>
                         )}

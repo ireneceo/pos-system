@@ -341,8 +341,13 @@ export function tryAutoReopen(restaurantId: number | string): () => void {
     try { openedWindow.focus(); } catch { /* ignore */ }
     return () => {};
   }
-  const handler = () => {
+  const handler = (e: Event) => {
+    // POS 화면의 고객 화면 단추·설정 칸을 누른 것은 자동 열기로 치지 않는다 —
+    //   «자동 열기 끄기» 를 누르는 순간 창이 떠 버리면 안 된다(2026-12-16 Irene «자꾸 뜨고»).
+    if ((e.target as Element | null)?.closest?.('[data-cd-control]')) return;
     document.removeEventListener('pointerdown', handler, true);
+    // 기다리는 사이 직원이 자동 열기를 껐으면 열지 않는다.
+    if (!isAutoOpenEnabled()) return;
     openCustomerDisplay(restaurantId).catch(() => { /* swallow */ });
   };
   document.addEventListener('pointerdown', handler, true);
