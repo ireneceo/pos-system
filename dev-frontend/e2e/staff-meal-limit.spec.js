@@ -108,4 +108,20 @@ test.describe('스탭밀 한도 — 결제 창', () => {
     const [rows] = await sequelize.query('SELECT id FROM order_payments WHERE order_id = :id', { replacements: { id: orderId } });
     expect(rows).toHaveLength(0);
   });
+
+  test('C 저장된 이름 — 등록 직원이면 바로 계산 · 등록 안 된 이름이면 빈 칸 + 잠김', async ({ page, request, baseURL }) => {
+    const h = { Authorization: `Bearer ${token}` };
+    const label = String((await (await request.get(`${baseURL}/api/orders/staff-meal/staff?restaurant_id=38`, { headers: h })).json()).data.staff[0].label).trim();
+    const save = async (n) => expect((await request.post(`${baseURL}/api/orders/${orderId}/staff-meal-names`, { headers: h, data: { staff_names: [[n]] } })).ok()).toBeTruthy();
+    const sel = page.getByRole('combobox', { name: /E2E Staff Meal Rice #1/ });
+    await save(label);
+    await openStaffMeal(page, orderNumber, pageErrors);
+    await expect(sel).toHaveValue(label, { timeout: 15000 });
+    await expect(page.getByText('Staff pays')).toBeVisible({ timeout: 15000 });
+    await save('E2E Not Registered');
+    await openStaffMeal(page, orderNumber, pageErrors);
+    await expect(sel).toHaveValue('', { timeout: 15000 });
+    await expect(page.getByText('Staff pays'), '등록 안 된 이름으로 계산하지 않음').toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Confirm Payment' }).last()).toBeDisabled();
+  });
 });

@@ -40,6 +40,7 @@ import SupplierOptionModal, { SupplierOptionGroup, SelectedOption } from './Supp
 import ConnectSellerModal from '../../components/Common/ConnectSellerModal';
 import SearchableSelect from '../../components/Common/SearchableSelect';
 import ConfirmDialog from '../../components/Common/ConfirmDialog';
+import OrderOnlineLink from '../../components/Common/OrderOnlineLink';
 import { Modal as UIModal } from '../../components/UI/Modal';
 import OrderCutoffBadge, { useMinuteNow } from '../../components/PurchaseOrders/OrderCutoffBadge';
 import OrderCutoffSummary from '../../components/PurchaseOrders/OrderCutoffSummary';
@@ -78,6 +79,8 @@ interface SellerOpt {
   // 백엔드 ?include=sellers 가 SupplierProduct join 으로 채움(공급업체 타입만 값, 아니면 null).
   seller_product_name?: string | null;
   seller_product_sku?: string | null;
+  // 온라인 주문 주소(외부 공급업체 · 2026-12-30) — 서버 utils/poSellerProductActive 가 싣는다. 없으면 링크가 안 보인다.
+  seller_product_order_url?: string | null;
   // 판매자가 이 상품을 껐는가(2026-10-09) — 서버 utils/poSellerProductActive.js 가 싣는다. false 면 담을 수 없다.
   seller_product_active?: boolean;
   // 브랜드 재고 — 이미 들어온 주문을 뺀 뒤 남은 양(2026-11-03 phase2 §5-1 · 서버 utils/sellerStockPool). 브랜드 줄만, 세지 않는 상품은 null.
@@ -153,6 +156,7 @@ interface CatalogRow {
   unit_price: number;
   min_order_quantity?: number;
   image_url?: string | null;
+  order_url?: string | null;   // 온라인 주문 주소(외부 공급업체)
   category_id?: number | null;
   category_name?: string | null;
   supplier?: { id: number; name: string; seller_type?: 'supplier' | 'brand' | 'foodcourt' } | null;
@@ -1489,6 +1493,7 @@ const NewPurchaseOrderPage: React.FC = () => {
               is_preferred: !!s.is_preferred,
               seller_product_name: s.seller_product_name ?? null,
               seller_product_sku: s.seller_product_sku ?? null,
+              seller_product_order_url: s.seller_product_order_url ?? null,
               seller_product_active: s.seller_product_active !== false,
               // 규격 — 빠지면 «팩 값 /g» 처럼 재고 단위로 찍힌다(2026-12-26)
               seller_unit: s.seller_unit ?? null,
@@ -1556,6 +1561,7 @@ const NewPurchaseOrderPage: React.FC = () => {
                 is_preferred: !!s.is_preferred,
                 seller_product_name: s.seller_product_name ?? null,
                 seller_product_sku: s.seller_product_sku ?? null,
+                seller_product_order_url: s.seller_product_order_url ?? null,
                 seller_product_active: s.seller_product_active !== false,
                 // 규격 — 빠지면 «팩 값 /g» 처럼 재고 단위로 찍힌다(2026-12-26)
                 seller_unit: s.seller_unit ?? null,
@@ -1606,6 +1612,7 @@ const NewPurchaseOrderPage: React.FC = () => {
               is_preferred: !!s.is_preferred,
               seller_product_name: s.seller_product_name ?? null,
               seller_product_sku: s.seller_product_sku ?? null,
+              seller_product_order_url: s.seller_product_order_url ?? null,
               seller_product_active: s.seller_product_active !== false,
               // 규격 — 빠지면 «팩 값 /g» 처럼 재고 단위로 찍힌다(2026-12-26)
               seller_unit: s.seller_unit ?? null,
@@ -1835,6 +1842,13 @@ const NewPurchaseOrderPage: React.FC = () => {
   const incCartQtyByKey = (key: string, delta: number = 1) => {
     setCart(prev => prev.map(r => r.cart_key === key ? { ...r, quantity: Math.max(0, r.quantity + delta) } : r));
   };
+
+  // 장바구니 줄의 온라인 주문 주소 — 장바구니는 브라우저에 저장돼 담을 때 값이 남는다. 내 품목 목록의 지금 값을 먼저 쓴다.
+  const orderUrlByLink = useMemo(() => {
+    const m = new Map<number, string | null>();
+    for (const r of myList) for (const s of r.sellers) m.set(s.id, s.seller_product_order_url ?? null);
+    return m;
+  }, [myList]);
 
   const addMineToCart = (row: MyIngredientRow) => {
     // 발주처 필터가 활성화돼 있으면 그 seller로 발주. 아니면 preferred → 첫 항목.
@@ -2091,6 +2105,7 @@ const NewPurchaseOrderPage: React.FC = () => {
         // CatalogRow 의 name/sku = 공급업체 판매품목명/SKU(공급업체 것). 카트 부라인 병기용.
         seller_product_name: row.name ?? null,
         seller_product_sku: row.sku ?? null,
+        seller_product_order_url: row.order_url ?? null,
         // 규격·주문방식 — 내 품목 목록(서버 ?include=sellers)과 같은 칸. 빠지면 수량 옆 단위가
         //   재고 단위로 떨어져 «4 g · 40.00»(실제는 4 kg)으로 보였다 (2026-12-12 Irene 매장 29 대파).
         seller_unit: row.unit ?? null,
@@ -2647,6 +2662,10 @@ const NewPurchaseOrderPage: React.FC = () => {
                     // 판매자가 등록한 규격 필드를 먼저 쓰고, 없으면 상품 이름에 박힌 표기로 떨어진다.
                     const leadSeller = row.sellers.find(s => s.is_preferred) || row.sellers[0];
                     const packSpec = specTextOf(leadSeller);
+                    // 누르면 담길 판매처(addMineToCart 와 같은 순서: 발주처 필터 → 선호 → 첫 번째)의 온라인 주문 링크
+                    const pickSeller = (mineSellerFilter !== 'all'
+                      && row.sellers.find(s => `${s.seller_type}:${s.seller_entity_id}` === mineSellerFilter)) || leadSeller;
+                    const onlineLink = <OrderOnlineLink url={pickSeller?.seller_product_order_url} row={isPhone ? 'touch' : 'line'} />;
                     // 단위 칩은 **주문 단위**다(재고 수량은 stockText 가 취급단위로 따로 보여준다).
                     // 직원식(비용) 분류 재료면 맨 앞에 표시 — 재료 분류 파생(2026-10-07 Fable 판정 ⑪)
                     const staffText = cat?.is_staff_meal ? (t('newPo.staffMeal', 'Staff meal') as string) : '';
@@ -2785,6 +2804,7 @@ const NewPurchaseOrderPage: React.FC = () => {
                                 ? <ListMeta title={vendorText}>{vendorText}</ListMeta>
                                 : <PhoneNoSeller>{noSellerText}</PhoneNoSeller>}
                               {leadSeller?.seller_type === 'brand' && <BrandStockNote ss={leadSeller.seller_stock} t={t} />}
+                              {onlineLink}
                             </ListName>
                             <PhoneRowSide>
                               {hasSeller && <PhonePrice>{priceText}</PhonePrice>}
@@ -2800,6 +2820,7 @@ const NewPurchaseOrderPage: React.FC = () => {
                               </ListNameTop>
                               <ListMeta title={metaText}>{metaText}</ListMeta>
                               {leadSeller?.seller_type === 'brand' && <BrandStockNote ss={leadSeller.seller_stock} t={t} />}
+                              {onlineLink}
                             </ListName>
                             <ListVendor title={vendorText}>{hasSeller ? vendorText : ''}</ListVendor>
                             {hasSeller
@@ -2817,6 +2838,7 @@ const NewPurchaseOrderPage: React.FC = () => {
                               <>
                                 <CardPrice>{priceText}</CardPrice>
                                 <CardMeta>{vendorText}</CardMeta>
+                                {onlineLink}
                                 {optionsBtn}
                               </>
                             ) : (
@@ -2866,6 +2888,7 @@ const NewPurchaseOrderPage: React.FC = () => {
                       (p.min_order_quantity || 1) > 1 ? ` · ${t('newPo.minOrder', 'Min')} ${p.min_order_quantity}` : ''
                     }`;
                     const sellerText = `${p.supplier?.name || ''}${p.sku ? ` · ${p.sku}` : ''}`;
+                    const onlineLink = <OrderOnlineLink url={p.order_url} row={isPhone ? 'touch' : 'line'} />;
 
                     const badges = (
                       <>
@@ -2957,6 +2980,7 @@ const NewPurchaseOrderPage: React.FC = () => {
                               {/* 이 탭의 정보줄은 «kg» 하나뿐일 때가 많아 판매자와 한 줄로 */}
                               <ListMeta>{[metaText, sellerText].filter(Boolean).join(' · ')}</ListMeta>
                               <BrandStockNote ss={p.seller_stock} t={t} />
+                              {onlineLink}
                             </ListName>
                             <PhoneRowSide>
                               <PhonePrice>{p.unit_price.toFixed(2)}</PhonePrice>
@@ -2982,6 +3006,7 @@ const NewPurchaseOrderPage: React.FC = () => {
                               {p.image_url && <ListThumb src={p.image_url} alt="" loading="lazy" />}
                               <ListNameText title={p.name}>{p.name}</ListNameText>
                               {badges}
+                              {onlineLink}
                             </ListName>
                             <ListMeta title={metaText}>{metaText}{p.seller_stock && <BrandStockNote ss={p.seller_stock} t={t} />}</ListMeta>
                             <ListVendor title={sellerText}>{sellerText}</ListVendor>
@@ -3001,6 +3026,7 @@ const NewPurchaseOrderPage: React.FC = () => {
                             <BrandStockNote ss={p.seller_stock} t={t} />
                             <CardPrice>{p.unit_price.toFixed(2)}</CardPrice>
                             <CardMeta>{sellerText}</CardMeta>
+                            {onlineLink}
                             <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>{actions}</div>
                           </>
                         )}
@@ -3196,6 +3222,7 @@ const NewPurchaseOrderPage: React.FC = () => {
                         </div>
                       );
                     })()}
+                    <OrderOnlineLink url={orderUrlByLink.has(seller.id) ? orderUrlByLink.get(seller.id) : seller.seller_product_order_url} row={isPhone ? 'touch' : 'line'} />
                     {minQtyOf(seller) != null && (
                       <div style={{ fontSize: small, color: row.quantity < (minQtyOf(seller) as number) ? '#B91C1C' : '#6B7280' }}>
                         {t('newPo.cart.minHint', { defaultValue: 'Minimum {{min}} {{unit}}', min: formatQuantity(minQtyOf(seller) as number), unit: sellerOrderUnitOf(seller, row.ingredient_unit) })}

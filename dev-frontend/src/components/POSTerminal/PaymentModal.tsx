@@ -23,6 +23,7 @@ import { runTerminalSale, recordTerminalManually, saveTerminalHost, voidTerminal
 import { setPendingTerminalLink } from '../../utils/terminalPaymentLink';
 import TerminalPanel from './TerminalPanel';
 import StaffMealLimitPanel, { useStaffMealInfo, limitOnFromSettings, StaffMealQuote, StaffMealTender } from './StaffMealLimitPanel';
+import { savedUnitNames } from '../../utils/staffMealNames';
 import StaffMealNamePicker, { staffMealNamesComplete } from './StaffMealNamePicker';
 const OrderSummary = styled.div`
   background: linear-gradient(to bottom, #F1F4F8, #F1F5F9);
@@ -759,6 +760,23 @@ const PaymentModal: React.FC<PaymentModalProps> = ({
       setSmTender({ method: '', cash: '', cardType: '', ewalletType: '' });
     }
   }, [isOpen, orderId]);
+
+  // 이미 주문에 저장된 스탭밀 이름을 채운다 — 다시 고르지 않게 (2026-12-30).
+  //   비어 있는 칸만 채운다(고르던 값은 그대로). 등록 직원이 아닌 이름은 이름 고르기에서 «Other» 로 보인다.
+  //   위 초기화 뒤에 돌아야 한다(순서 바꾸지 말 것). 주문 내용이 늦게 오면 savedStaffNamesKey 가 바뀌어 다시 채운다.
+  const savedStaffNamesKey = JSON.stringify(orderItems.map(savedUnitNames));
+  useEffect(() => {
+    if (!isOpen) return;
+    const saved: string[][] = JSON.parse(savedStaffNamesKey);
+    if (!saved.some(arr => arr.some(Boolean))) return;
+    setUnitNames(prev => {
+      const next = { ...prev };
+      saved.forEach((arr, idx) => {
+        if (arr.some(Boolean)) next[idx] = arr.map((n, u) => (prev[idx]?.[u] || '').trim() ? prev[idx][u] : n);
+      });
+      return next;
+    });
+  }, [isOpen, orderId, savedStaffNamesKey]);
 
   // Staff Meal 선택 시 과거 직원 이름 자동완성 목록 로드 (1회).
   useEffect(() => {

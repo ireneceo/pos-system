@@ -293,7 +293,7 @@ router.get('/stock-products', async (req, res) => {
     const sellerMap2 = await resolveSellers2(links.map(l => ({ seller_type: l.seller_type, seller_entity_id: l.seller_entity_id })));
     const pick = (arr, type, key) => [...new Set(arr.filter(l => l.seller_type === type && l[key]).map(l => l[key]))];
     const spIds2 = pick(links, 'supplier', 'seller_product_id');
-    const spInfo2 = spIds2.length ? Object.fromEntries((await SupplierProduct.findAll({ where: { id: spIds2 }, attributes: ['id', 'name', 'sku', 'unit', 'base_quantity', 'package_unit', 'order_mode'], paranoid: false })).map(x => [x.id, x])) : {};
+    const spInfo2 = spIds2.length ? Object.fromEntries((await SupplierProduct.findAll({ where: { id: spIds2 }, attributes: ['id', 'name', 'sku', 'unit', 'base_quantity', 'package_unit', 'order_mode', 'order_url'], paranoid: false })).map(x => [x.id, x])) : {};
     // 같은 규칙 — 회사명 단독(utils/sellerNames). 자체 조회 금지.
     const sellerNameOf = (l) => getSellerName2(sellerMap2, l.seller_type, l.seller_entity_id)
       || (l.seller_type === 'supplier' ? 'Supplier'
@@ -320,6 +320,7 @@ router.get('/stock-products', async (req, res) => {
         seller_name: sellerNameOf(s),
         seller_product_name: spInfo2[s.seller_product_id]?.name || null,
         seller_product_sku: spInfo2[s.seller_product_id]?.sku || null,
+        seller_product_order_url: spInfo2[s.seller_product_id]?.order_url || null,   // 온라인 주문 주소(2026-12-30)
         seller_unit: spInfo2[s.seller_product_id]?.unit ?? null,
         base_quantity: spInfo2[s.seller_product_id]?.base_quantity != null ? parseFloat(spInfo2[s.seller_product_id].base_quantity) : 1,
         seller_package_unit: spInfo2[s.seller_product_id]?.package_unit ?? null,

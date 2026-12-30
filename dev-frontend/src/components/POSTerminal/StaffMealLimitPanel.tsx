@@ -91,9 +91,15 @@ const StaffMealLimitPanel: React.FC<Props> = ({
   const [err, setErr] = useState<string | null>(null);
   const seq = useRef(0);
 
+  // 등록 직원 이름만 고른 것으로 본다 — 주문에 저장돼 있던 이름이 목록에 없으면(그만둔 직원·직접 쓴 이름)
+  //   칸은 비어 보이는데 계산은 되는 일이 없게(2026-12-30 저장된 이름 미리 채우기).
+  const pickedName = (idx: number, u: number): string => {
+    const n = (unitNames[idx]?.[u] || '').trim();
+    return n ? (info.staff.find(s => s.label.trim() === n)?.label || '') : '';
+  };
   // 1인분마다 이름 — 다 골랐을 때만 미리보기
   const names = orderItems.map((it, idx) =>
-    Array.from({ length: Math.max(1, it.quantity || 1) }, (_, u) => (unitNames[idx]?.[u] || '').trim()));
+    Array.from({ length: Math.max(1, it.quantity || 1) }, (_, u) => pickedName(idx, u).trim()));
   const allPicked = orderItems.length > 0 && names.every(arr => arr.every(n => n.length > 0));
   const namesKey = JSON.stringify(names);
 
@@ -154,7 +160,7 @@ const StaffMealLimitPanel: React.FC<Props> = ({
                       <StandardSelect
                         key={u}
                         aria-label={`${it.name} #${u + 1}`}
-                        value={unitNames[idx]?.[u] || ''}
+                        value={pickedName(idx, u)}
                         style={{ flex: '0 0 180px', maxWidth: '100%' }}
                         onChange={(e) => {
                           const v = e.target.value;

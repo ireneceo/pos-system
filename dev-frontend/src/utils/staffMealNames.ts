@@ -32,6 +32,13 @@ export function itemStaffNames(item: any): string[] {
   return arr.map(n => (n == null ? '' : String(n)).trim()).filter(Boolean);
 }
 
+/** 한 품목에 저장된 이름을 1인분 자리 그대로(수량만큼 · 없는 자리는 '') — 결제 창이 칸을 미리 채울 때 */
+export function savedUnitNames(item: any): string[] {
+  const qty = Math.max(1, Number(item?.quantity) || 1);
+  const arr: any[] = Array.isArray(item?.staff_names) ? item.staff_names : (item?.staff_name ? [item.staff_name] : []);
+  return Array.from({ length: qty }, (_, u) => (arr[u] == null ? '' : String(arr[u])).trim());
+}
+
 /** 주문의 스탭밀 이름(처음 나온 순서 · 중복 없음). 스탭밀이 아니면 빈 배열 */
 export function staffMealNames(order: any): string[] {
   if (!isStaffMealOrder(order)) return [];

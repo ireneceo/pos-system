@@ -107,18 +107,20 @@ async function assertLinesSellerProductActive(items, { transaction, buyer } = {}
 /**
  * 화면용 — 공급처 줄들({seller_type, seller_product_id})에 `seller_product_active` 를 싣는다(제자리 수정).
  * 상품 행을 못 찾으면 true(판정하지 않음 — 발주 검사와 같은 규칙).
+ * 같은 행에서 공급업체 상품의 온라인 주문 주소도 `seller_product_order_url` 로 싣는다(2026-12-30 · 새 발주 화면 «Order online ↗») —
+ *   매장·브랜드 공유·푸드코트·브랜드 재고품목 목록이 모두 이 함수를 지나므로 목록마다 따로 넣지 않는다.
  */
 async function attachSellerProductActive(sources) {
   const list = (sources || []).filter(s => s && s.seller_product_id && ['supplier', 'brand', 'foodcourt'].includes(s.seller_type));
-  for (const s of sources || []) if (s) s.seller_product_active = true;
+  for (const s of sources || []) if (s) { s.seller_product_active = true; s.seller_product_order_url = null; }
   if (!list.length) return;
   const { SupplierProduct, BrandProduct, FoodcourtProduct } = require('../models');
   const idsOf = (t) => [...new Set(list.filter(s => s.seller_type === t).map(s => parseInt(s.seller_product_id, 10)).filter(Number.isFinite))];
-  const load = async (Model, ids, paranoid) => (ids.length && Model
-    ? await Model.findAll({ where: { id: ids }, attributes: ['id', 'is_active', ...(paranoid ? ['deleted_at'] : [])], paranoid: false })
+  const load = async (Model, ids, paranoid, extra = []) => (ids.length && Model
+    ? await Model.findAll({ where: { id: ids }, attributes: ['id', 'is_active', ...(paranoid ? ['deleted_at'] : []), ...extra], paranoid: false })
     : []);
   const [sp, bp, fp] = await Promise.all([
-    load(SupplierProduct, idsOf('supplier'), true),
+    load(SupplierProduct, idsOf('supplier'), true, ['order_url']),
     load(BrandProduct, idsOf('brand'), false),
     load(FoodcourtProduct, idsOf('foodcourt'), true)
   ]);
@@ -126,7 +128,12 @@ async function attachSellerProductActive(sources) {
   for (const [t, rows] of [['supplier', sp], ['brand', bp], ['foodcourt', fp]]) {
     for (const r of rows) if (sellerProductOff(r.get ? r.get({ plain: true }) : r)) off.add(`${t}:${r.id}`);
   }
-  for (const s of list) s.seller_product_active = !off.has(`${s.seller_type}:${parseInt(s.seller_product_id, 10)}`);
+  const urlBySp = new Map(sp.map(r => [Number(r.id), r.order_url || null]));
+  for (const s of list) {
+    const pid = parseInt(s.seller_product_id, 10);
+    s.seller_product_active = !off.has(`${s.seller_type}:${pid}`);
+    if (s.seller_type === 'supplier') s.seller_product_order_url = urlBySp.get(pid) || null;
+  }
 }
 
 module.exports = {

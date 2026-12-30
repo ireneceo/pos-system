@@ -126,4 +126,41 @@ test.describe('스탭밀 이름 필수 — 한도 끈 매장', () => {
     const [rows] = await sequelize.query('SELECT id FROM order_payments WHERE order_id = :id', { replacements: { id: orderId } });
     expect(rows).toHaveLength(0);
   });
+
+  // 2026-12-30: 이미 저장된 이름을 결제 창이 채운다 — 다시 고르지 않는다
+  async function saveNames(request, baseURL, names) {
+    const r = await request.post(`${baseURL}/api/orders/${orderId}/staff-meal-names`, { headers: { Authorization: `Bearer ${token}` }, data: { staff_names: [names] } });
+    expect(r.ok(), '이름 저장').toBeTruthy();
+  }
+  async function firstStaffLabel(request, baseURL) {
+    const r = await request.get(`${baseURL}/api/orders/staff-meal/staff?restaurant_id=38`, { headers: { Authorization: `Bearer ${token}` } });
+    return String((await r.json()).data.staff[0].label).trim();
+  }
+
+  test('E 저장된 이름 → 등록 직원은 골라져 있고 다른 이름은 Other · 바로 Confirm', async ({ page, request, baseURL }) => {
+    const label = await firstStaffLabel(request, baseURL);
+    await saveNames(request, baseURL, [label, 'E2E Saved Guest']);
+    await openStaffMeal(page, orderNumber, pageErrors);
+    await expect(page.locator('select[aria-label="E2E Staff Name Rice #1"]')).toHaveValue(label, { timeout: 15000 });
+    await expect(page.locator('select[aria-label="E2E Staff Name Rice #2"]')).toHaveValue('__other__');
+    await expect(page.locator('input[aria-label="E2E Staff Name Rice #2 name"]')).toHaveValue('E2E Saved Guest');
+    await expect(page.getByRole('button', { name: 'Confirm Payment' }).last()).toBeEnabled();
+    await page.screenshot({ path: `${SHOT}/staff-meal-names-E-prefill.png` });
+  });
+
+  test('F 하나만 저장 → 빈 칸만 고르면 됨 · 분할 결제 창에도 채워짐', async ({ page, request, baseURL }) => {
+    const label = await firstStaffLabel(request, baseURL);
+    await saveNames(request, baseURL, [label, '']);
+    await openStaffMeal(page, orderNumber, pageErrors);
+    const s1 = page.locator('select[aria-label="E2E Staff Name Rice #1"]');
+    const s2 = page.locator('select[aria-label="E2E Staff Name Rice #2"]');
+    await expect(s1).toHaveValue(label, { timeout: 15000 });
+    await expect(s2).toHaveValue('');
+    await expect(page.getByRole('button', { name: 'Confirm Payment' }).last(), '빈 칸이 있으면 잠김').toBeDisabled();
+    await page.getByText("Split bill (pay by items)").click();
+    await expect(s1, '분할 — 품목 고르기 전엔 이름 칸 없음').toHaveCount(0);
+    await page.getByText('E2E Staff Name Rice').last().click();
+    await expect(s1, '분할 — 품목을 고르면 저장된 이름').toHaveValue(label);
+    await page.screenshot({ path: `${SHOT}/staff-meal-names-F-split.png` });
+  });
 });
