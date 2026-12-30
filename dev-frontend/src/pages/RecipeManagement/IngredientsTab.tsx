@@ -1705,6 +1705,12 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
                 placeholder="0.00"
                 required
               />
+              {/* 기준숫자만 고치면 서버가 원가를 새 기준에 맞춘다(services/costSync.saveWithSpecCost) */}
+              {selectedIngredient && Number(selectedIngredient.unit_cost) > 0
+                && formData.unit_cost === initialFormData?.unit_cost
+                && parseFloat(formData.base_quantity) > 0 && parseFloat(formData.base_quantity) !== Number(selectedIngredient.base_quantity || 1) && (
+                <div style={{ fontSize: 12, color: '#B45309', marginTop: 4 }}>{t('brand:productIngredientsTab.costFollowsBase', { unit: formData.unit })}</div>
+              )}
             </UIFormGroup>
             <UIFormGroup>
               <FormLabel>{t('recipes:ingredientsTab.minimumStock')}</FormLabel>

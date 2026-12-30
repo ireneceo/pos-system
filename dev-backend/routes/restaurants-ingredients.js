@@ -652,7 +652,10 @@ router.put('/:restaurantId/ingredients/:ingredientId', authenticateToken, checkR
       }
     }
 
-    await ingredient.update(updateData);
+    // 기준양만 바꾸면 원가도 따라간다(취급단위당 값 보존) — services/costSync 한 곳 (2026-12-30)
+    const { saveWithSpecCost, SPEC_COST_TOO_LARGE } = require('../services/costSync');
+    const saved = await saveWithSpecCost('ingredient', ingredient, updateData, req.user);
+    if (saved.tooLarge) return res.status(400).json({ success: false, message: SPEC_COST_TOO_LARGE });
     res.json({ success: true, data: ingredient });
   } catch (error) {
     console.error('Update restaurant ingredient error:', error);

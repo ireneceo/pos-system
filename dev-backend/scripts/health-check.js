@@ -21166,6 +21166,182 @@ function defineEvidenceExportTests() {
     const long = await request('GET', M('kind=receipt&start=2026-08-01&end=2026-11-30'), null, ra);
     return anon.status === 401 && anonF.status === 401 && st.status === 403 && b.status === 403 && s.status === 403
       && notOwned.status === 403 && ownMine.status === 200 && cross.status === 404 && saNo.status === 400 && bad.status === 400 && long.status === 400;
+
+  // ── 1 kg 상품 ↔ 14 kg 재고아이템 (2026-12-30 Irene «우리 스톡은 14키로야 … 팔 때마다 줄어드는 거야» · Fable 판정 §1) ──
+  test('inventory', '14 kg 재고아이템에서 1 kg 상품 2개 출고 −2 kg · 반품 1개 +1 kg · g/14000 이면 −2000 g', async () => {
+    const fx = await fixture(); if (!fx) { console.log(c.gray('      (건너뜀: 데모 브랜드/매장 픽스처 없음)')); return false; }
+    let r = null, g = null;
+    try {
+      r = await setup(fx, { stockUnit: 'kg', stockBase: 14, stockQty: 14, cost: 150, sellUnit: 'kg', sellBase: 1, qty: 2 });
+      const { InventoryTransaction } = require('../models');
+      const ship = await request('POST', `/seller-orders/${r.po.id}/ship`, { tracking_info: { carrier: 'HC' } }, fx.bgAuth);
+      const afterShip = await stockOf(r.si.id);
+      const led = await InventoryTransaction.findOne({ where: { product_ingredient_id: r.si.id, purchase_order_id: r.po.id } });
+      await r.po.update({ status: 'delivered' });
+      const created = await request('POST', `/purchase-orders/${r.po.id}/returns`,
+        { items: [{ purchase_order_item_id: r.item.id, quantity: 1, reason: 'damaged' }] }, fx.raAuth);
+      const appr = await request('POST', `/seller-orders/${r.po.id}/returns/${created.body?.data?.[0]?.id}/approve`, {}, fx.bgAuth);
+      const afterReturn = await stockOf(r.si.id);
+      await new Promise((ok) => setTimeout(ok, 5));
+      g = await setup(fx, { stockUnit: 'g', stockBase: 14000, stockQty: 14000, cost: 150, sellUnit: 'kg', sellBase: 1, qty: 2 });
+      const shipG = await request('POST', `/seller-orders/${g.po.id}/ship`, { tracking_info: { carrier: 'HC' } }, fx.bgAuth);
+      const afterG = await stockOf(g.si.id);
+      const cost = led ? Number(led.cost_value) : null;
+      if (ship.status !== 200 || afterShip !== 12 || Math.abs(cost + 21.43) > 0.011 || appr.status !== 200 || afterReturn !== 13 || shipG.status !== 200 || afterG !== 12000) {
+        console.log(c.gray(`      (출고 ${ship.status} ${afterShip} 금액 ${cost} · 반품 ${created.status}/${appr.status} ${afterReturn} · g ${shipG.status} ${afterG})`));
+        return false;
+      }
+      return true;
+    } finally { await teardown(r); await teardown(g); }
+  });
+
+  test('inventory', '기준양만 바꾸면 원가도 따라감 (1 kg RM10.7143 → 14 kg RM150) — 재고아이템·브랜드 재료·매장 재료 · 이력 1줄 · 공급업체 가격 무접촉', async () => {
+    const fx = await fixture(); if (!fx) { console.log(c.gray('      (건너뜀: 데모 브랜드/매장 픽스처 없음)')); return false; }
+    const { ProductIngredient, Ingredient, IngredientSellerProduct, SupplierProduct } = require('../models');
+    const db = ProductIngredient.sequelize;
+    const made = []; const links = []; const bad = [];
+    const logs = async (kind, id) => (await db.query('SELECT old_value o, new_value n, source, note FROM cost_change_logs WHERE subject_type = :k AND subject_id = :i ORDER BY id',
+      { type: db.QueryTypes.SELECT, replacements: { k: kind, i: id } }));
+    const KINDS = [
+      { kind: 'product_ingredient', M: ProductIngredient, own: { owner_user_id: fx.bg.id }, url: (id) => `/product-ingredients/${id}`, auth: fx.bgAuth },
+      { kind: 'ingredient', M: Ingredient, own: { owner_type: 'brand', brand_id: fx.brand.id }, url: (id) => `/brands/${fx.brand.id}/ingredients/${id}`, auth: fx.bgAuth },
+      { kind: 'ingredient', M: Ingredient, own: { owner_type: 'restaurant', restaurant_id: fx.rest.id }, url: (id) => `/restaurants/${fx.rest.id}/ingredients/${id}`, auth: fx.raAuth },
+    ];
+    const expect = (what, got, want) => { if (Math.abs(Number(got) - want) > 0.00001) bad.push(`${what}: ${got} (기대 ${want})`); };
+    try {
+      for (const [n, K] of KINDS.entries()) {
+        const mk = async (unit, base, cost) => {
+          const row = await K.M.create({ ...K.own, name: `[hc] 기준양원가 ${n} ${Date.now()}${Math.floor(Math.random() * 1000)}`, unit, base_quantity: base, unit_cost: cost, current_stock: 0, min_stock: 0, is_active: true });
+          made.push([K, row.id]); return row;
+        };
+        const put = async (row, body) => {
+          const res = await request('PUT', K.url(row.id), body, K.auth);
+          if (res.status !== 200) bad.push(`#${n} PUT ${JSON.stringify(body)} → ${res.status} ${JSON.stringify(res.body).slice(0, 120)}`);
+          await row.reload(); return Number(row.unit_cost);
+        };
+        // ① 1 → 14 → 1 · 이력 1줄씩(manual + note)
+        const a = await mk('kg', 1, 10.7143);
+        expect(`#${n}① 14`, await put(a, { base_quantity: 14 }), 150.0002);
+        const l1 = await logs(K.kind, a.id);
+        if (l1.length !== 1 || l1[0].source !== 'manual' || !/^spec_change: base 1 kg → 14 kg$/.test(l1[0].note || '')) bad.push(`#${n}① 이력 ${JSON.stringify(l1)}`);
+        expect(`#${n}③ 1`, await put(a, { base_quantity: 1 }), 10.7143);
+        // ⑤ 다른 칸만 — 원가·이력 그대로
+        expect(`#${n}⑤`, await put(a, { min_stock: 3 }), 10.7143);
+        if ((await logs(K.kind, a.id)).length !== 2) bad.push(`#${n}⑤ 이력이 늘었다`);
+        // ② 연결 없음 · ④ 원가를 같이 보내면 그 값 · 단위까지 바꿔도 kg 당 값 보존
+        const b = await mk('kg', 1, 24);
+        expect(`#${n}②`, await put(b, { base_quantity: 14 }), 336);
+        expect(`#${n}④`, await put(b, { base_quantity: 10, unit_cost: 200 }), 200);
+        expect(`#${n} kg→g`, await put(b, { unit: 'g', base_quantity: 20000 }), 400);
+        // 넘치는 값은 저장하지 않고 400
+        const big = await request('PUT', K.url(b.id), { base_quantity: 99999999 }, K.auth);
+        await b.reload();
+        if (big.status !== 400 || Number(b.base_quantity) !== 20000) bad.push(`#${n} 넘침 ${big.status} base ${b.base_quantity}`);
+      }
+      // ⑥ 공급업체 현재가가 달라도 원가를 새로 매기지 않는다(D67) — 연결 가격 무접촉
+      const sp = await SupplierProduct.findOne({ where: { is_active: true, unit_price: { [require('sequelize').Op.gt]: 0 } } });
+      if (sp) {
+        const s = await ProductIngredient.create({ owner_user_id: fx.bg.id, name: `[hc] 기준양원가 연결 ${Date.now()}`, unit: sp.unit && ['kg', 'g', 'L', 'ml', 'piece', 'pack'].includes(sp.unit) ? sp.unit : 'piece',
+          base_quantity: 1, unit_cost: 10, current_stock: 0, min_stock: 0, is_active: true });
+        made.push([KINDS[0], s.id]);
+        const link = await IngredientSellerProduct.create({ product_ingredient_id: s.id, seller_type: 'supplier', seller_entity_id: sp.supplier_company_id,
+          seller_product_id: sp.id, unit_price: Number(sp.unit_price) + 7, unit_conversion: 1, is_active: true });
+        links.push(link.id);
+        await request('PUT', `/product-ingredients/${s.id}`, { base_quantity: 14 }, fx.bgAuth);
+        await s.reload(); await link.reload();
+        expect('⑥ 원가', s.unit_cost, 140);
+        expect('⑥ 연결 가격', link.unit_price, Number(sp.unit_price) + 7);
+      } else bad.push('⑥ 공급업체 상품 픽스처 없음');
+      if (bad.length) { console.log(c.gray(`      (${bad.join(' · ')})`)); return false; }
+      return true;
+    } finally {
+      if (links.length) await IngredientSellerProduct.destroy({ where: { id: links }, force: true });
+      for (const [K, id] of made) {
+        await db.query('DELETE FROM cost_change_logs WHERE subject_type = :k AND subject_id = :i', { replacements: { k: K.kind, i: id } });
+        await K.M.destroy({ where: { id }, force: true });
+      }
+    }
+  });
+
+  test('inventory', '기준양을 바꾸면 매장별 원가도 같은 배수 — 브랜드 재료 · 원가를 같이 보내도 · 재고아이템 → 거울 · 넘치면 전부 그대로', async () => {
+    const fx = await fixture(); if (!fx) { console.log(c.gray('      (건너뜀: 데모 브랜드/매장 픽스처 없음)')); return false; }
+    const { ProductIngredient, Ingredient, RestaurantIngredientCost: RIC, Recipe, RecipeIngredient } = require('../models');
+    const db = ProductIngredient.sequelize;
+    const ings = []; const pis = []; const recipes = []; const bad = [];
+    const eq = (what, got, want) => { if (Math.abs(Number(got) - want) > 0.00001) bad.push(`${what}: ${got} (기대 ${want})`); };
+    const nm = (x) => `[hc] 매장별원가 ${x} ${Date.now()}`;
+    const mkIng = async (x, extra = {}) => {
+      const g = await Ingredient.create({ owner_type: 'brand', brand_id: fx.brand.id, name: nm(x), unit: 'kg', base_quantity: 1, unit_cost: 10, current_stock: 0, min_stock: 0, is_active: true, ...extra });
+      ings.push(g.id);
+      const o = await RIC.create({ restaurant_id: fx.rest.id, ingredient_id: g.id, unit_cost: 12 });
+      return { g, o };
+    };
+    const mkPi = async (x) => { const p = await ProductIngredient.create({ owner_user_id: fx.bg.id, name: nm(x), unit: 'kg', base_quantity: 1, unit_cost: 10, current_stock: 0, min_stock: 0, is_active: true }); pis.push(p.id); return p; };
+    const put = (url, body) => request('PUT', url, body, fx.bgAuth);
+    const bUrl = (id) => `/brands/${fx.brand.id}/ingredients/${id}`;
+    try {
+      const a = await mkIng('a');
+      const r1 = await put(bUrl(a.g.id), { base_quantity: 14 });
+      await a.g.reload(); await a.o.reload();
+      eq(`① 본행 ${r1.status}`, a.g.unit_cost, 140); eq('① 매장별', a.o.unit_cost, 168);
+      const logs = await db.query("SELECT note FROM cost_change_logs WHERE subject_type = 'ingredient' AND subject_id = :i", { type: db.QueryTypes.SELECT, replacements: { i: a.g.id } });
+      if (logs.length !== 1 || !/store costs 1$/.test(logs[0].note || '')) bad.push(`① 이력 ${JSON.stringify(logs)}`);
+      await put(bUrl(a.g.id), { min_stock: 2 }); await a.o.reload(); eq('① 다른 칸만', a.o.unit_cost, 168);
+
+      const b = await mkIng('b');
+      await put(bUrl(b.g.id), { base_quantity: 14, unit_cost: 200 });
+      await b.g.reload(); await b.o.reload();
+      eq('② 본행', b.g.unit_cost, 200); eq('② 매장별', b.o.unit_cost, 168);
+
+      const p = await mkPi('p');
+      const m = await mkIng('m', { source_product_ingredient_id: p.id });
+      const r3 = await put(`/product-ingredients/${p.id}`, { base_quantity: 14 });
+      await m.g.reload(); await m.o.reload();
+      eq(`③ 거울 기준 ${r3.status}`, m.g.base_quantity, 14); eq('③ 거울 원가', m.g.unit_cost, 140); eq('③ 매장별', m.o.unit_cost, 168);
+
+      // ④ 단위가 어긋난 채 레시피가 붙은 거울 — 규격 동기화가 막히므로 매장별 원가도 그대로
+      const p2 = await mkPi('p2');
+      const m2 = await mkIng('m2', { source_product_ingredient_id: p2.id, unit: 'g', base_quantity: 1000 });
+      const rc = await Recipe.create({ brand_id: fx.brand.id, name: nm('r'), is_active: true }); recipes.push(rc.id);
+      await RecipeIngredient.create({ recipe_id: rc.id, ingredient_id: m2.g.id, quantity: 20, unit: 'g' });
+      await put(`/product-ingredients/${p2.id}`, { base_quantity: 14 });
+      await m2.g.reload(); await m2.o.reload();
+      eq('④ 거울 기준', m2.g.base_quantity, 1000); eq('④ 매장별', m2.o.unit_cost, 12);
+
+      // ⑤ 매장별 원가가 칸을 넘으면 400 · 본행까지 전부 그대로
+      const d = await mkIng('d'); await d.o.update({ unit_cost: 900000 });
+      const r5 = await put(bUrl(d.g.id), { base_quantity: 14 });
+      await d.g.reload(); await d.o.reload();
+      eq('⑤ 상태', r5.status, 400); eq('⑤ 기준', d.g.base_quantity, 1); eq('⑤ 본행', d.g.unit_cost, 10); eq('⑤ 매장별', d.o.unit_cost, 900000);
+      if (bad.length) { console.log(c.gray(`      (${bad.join(' · ')})`)); return false; }
+      return true;
+    } finally {
+      const del = (sql, ids) => (ids.length ? db.query(sql, { replacements: { ids } }) : null);
+      await del('DELETE FROM recipe_ingredients WHERE recipe_id IN (:ids)', recipes);
+      await del('DELETE FROM recipes WHERE id IN (:ids)', recipes);
+      await del('DELETE FROM restaurant_ingredient_costs WHERE ingredient_id IN (:ids)', ings);
+      await del("DELETE FROM cost_change_logs WHERE subject_type = 'ingredient' AND subject_id IN (:ids)", ings);
+      await del("DELETE FROM cost_change_logs WHERE subject_type = 'product_ingredient' AND subject_id IN (:ids)", pis);
+      await del('DELETE FROM ingredients WHERE id IN (:ids)', ings);
+      await del('DELETE FROM product_ingredients WHERE id IN (:ids)', pis);
+    }
+  });
+
+  test('inventory', '재고 연결 없이 팔린 상품 — 상품 목록에 sold_without_stock · 연결하면 꺼짐', async () => {
+    const fx = await fixture(); if (!fx) { console.log(c.gray('      (건너뜀: 데모 브랜드/매장 픽스처 없음)')); return false; }
+    let r = null;
+    try {
+      r = await setup(fx, { stockUnit: 'kg', stockBase: 14, stockQty: 14, cost: 150, sellUnit: 'kg', sellBase: 1, qty: 1, link: false });
+      const flag = async () => ((await request('GET', '/brand-products', null, fx.bgAuth)).body?.data || []).find((p) => p.id === r.bp.id)?.sold_without_stock;
+      const before = await flag();
+      const ship = await request('POST', `/seller-orders/${r.po.id}/ship`, { tracking_info: { carrier: 'HC' } }, fx.bgAuth);
+      const sold = await flag();
+      await r.bp.update({ product_ingredient_id: r.si.id });
+      const linked = await flag();
+      if (before !== false || ship.status !== 200 || sold !== true || linked !== false) { console.log(c.gray(`      (전 ${before} 출고 ${ship.status} 뒤 ${sold} 연결 ${linked})`)); return false; }
+      return true;
+    } finally { await teardown(r); }
+  });
   });
 
   test('security', '증빙 자료 — 업로드 폴더 밖을 가리키는 주소는 404 · 목록에서도 «파일 없음»', async () => {

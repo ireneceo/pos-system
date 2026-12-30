@@ -786,7 +786,10 @@ router.put('/:id', async (req, res) => {
       }
     }
 
-    await ingredient.update(updateData);
+    // 기준양만 바꾸면 원가도 따라간다(취급단위당 값 보존) — services/costSync 한 곳 (2026-12-30)
+    const { saveWithSpecCost, SPEC_COST_TOO_LARGE } = require('../services/costSync');
+    const saved = await saveWithSpecCost('product_ingredient', ingredient, updateData, req.user);
+    if (saved.tooLarge) return res.status(400).json({ success: false, message: SPEC_COST_TOO_LARGE });
 
     // F1: 공유 브랜드 체크 반영 — 켠 브랜드엔 거울 생성(있으면 살림), 끈 브랜드는 해제.
     //   해제는 참조가 있으면 **거부되고 사유가 돌아온다**(카테고리 삭제와 같은 규칙).

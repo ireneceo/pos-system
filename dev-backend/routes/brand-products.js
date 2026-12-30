@@ -794,7 +794,10 @@ router.get('/brand-products', authenticateToken, requireBGScope, async (req, res
       order: [['sort_order', 'ASC'], ['name', 'ASC']]
     });
 
-    res.json({ success: true, data: products });
+    // «팔려도 재고가 줄지 않음» 표시 — 연결 없는 재고 상품 중 이미 나간 것 (utils/unlinkedSoldProducts · 2026-12-30)
+    const { listSoldWithoutStock } = require('../utils/unlinkedSoldProducts');
+    const quiet = new Set((await listSoldWithoutStock(BrandProduct.sequelize, { productIds: products.map((p) => p.id) })).map((r) => Number(r.id)));
+    res.json({ success: true, data: products.map((p) => ({ ...p.toJSON(), sold_without_stock: quiet.has(Number(p.id)) })) });
   } catch (error) {
     console.error('Get brand products error:', error);
     res.status(500).json({ success: false, error: { message: 'Failed to fetch products', code: 'INTERNAL_ERROR' } });

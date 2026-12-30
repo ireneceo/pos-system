@@ -76,6 +76,7 @@
 | D73 | 2026-12-29 | Fable | 메뉴 1개 원가·재고 차감 = 레시피 합계 ÷ 산출량(인분·컵·개처럼 **세는 단위일 때만**) · 무게·부피 산출(kg·g·L·ml)은 레시피 전체 그대로 · 재고·장부 수량은 소수 4자리(돈은 2자리) | 10인분 레시피를 메뉴에 걸면 한 접시에 10인분이 빠지고 원가도 10배였음 · 0.002 pack 차감이 0 으로 반올림됐음(유료 고객 받기 전 점검) | `dev-backend/utils/recipeYield.js`+프론트 `.ts` · `utils/stockQty.js` · health-check «유료 점검 ①» | 살아 있음 | `.claude/fable-verdict-20261229-paid-launch-stock-recipe-po.md` M5~M7 |
 | D74 | 2026-12-29 | Fable | 주문 1건은 재고를 한 번만 뺀다(다시 완료·동시 완료 포함) · **완료 뒤 취소는 재고를 되돌리지 않는다** — 이미 만든 음식, 틀렸으면 재고 조정으로 | 되돌렸다 다시 완료하면 두 번 빠졌음 | `dev-backend/services/inventoryDeductionService.js` · health-check «유료 점검 ①» | 살아 있음 | 같은 판정 M1·§2 |
 | D75 | 2026-12-30 | Irene | 꺼진(비활성) 재고아이템은 **검색·고르기 목록에 나오지 않는다**(발주·재고 검색·메뉴/상품/옵션/레시피의 재고아이템 고르기). 예외 = 다시 켜는 곳인 «재고아이템(Stock Items)» 화면, 이미 붙어 있는 그 품목 | «검색에서는 비활성화된 것들 다 안나와야 해» | `dev-frontend/src/utils/activeStock.ts` | 살아 있음 | docs/INVENTORY_MANAGEMENT_SYSTEM.md |
+| D76 | 2026-12-30 | Fable(Irene «fable 검토») | 재고아이템은 **공급업체 포장(발주 단위)** 기준, 브랜드 상품은 **파는 규격** 기준 — 서로 맞추지 않고 출고 때 환산해 뺀다(14 kg 재고 ↔ 1 kg 상품 = 1개에 −1 kg). 기준양만 고치면 원가는 **취급단위당 값을 보존**해 따라간다(매장별 원가도 같은 배수 · 판매자 현재가로 다시 매기지 않음 · 옛 행 백필 없음) | 기준을 1→14 kg 로 바꿨더니 kg 당 원가가 14분의 1 로 읽힘 | `dev-backend/services/costSync.js` saveWithSpecCost · health-check «기준양만 바꾸면» | 살아 있음 | `.claude/fable-design-20261230-product-vs-stock-unit.md` |
 
 ## 매출 · 메뉴 · POS
 

@@ -105,6 +105,8 @@ interface Product {
   // 재고아이템 다이렉트 (docs/TRADE_STRUCTURE.md §2-1) — 레시피와 둘 중 하나만 채워진다.
   product_ingredient_id?: number | null;
   stockItem?: { id: number; name: string; unit: string; base_quantity?: number | string; package_unit?: string | null; package_quantity?: number | string | null; unit_cost: number; current_stock?: number | string } | null;
+  /** 재고 연결 없이 이미 팔린 재고 상품 — 팔려도 어떤 재고도 안 준다(서버 utils/unlinkedSoldProducts) */
+  sold_without_stock?: boolean;
   sort_order: number;
   brands?: Brand[];
   optionGroups?: OptionGroup[];
@@ -1242,7 +1244,7 @@ const BrandProductsTab: React.FC<BrandProductsTabProps> = ({
     const tags: React.ReactNode[] = [];
     const noPrice = !product.unit_price || Number(product.unit_price) === 0;
     if (noPrice) tags.push(<MobileTag key="np" $tone="danger">{t('brand:ui.brandProducts.noPrice')}</MobileTag>);
-    if (!product.product_ingredient_id && !product.product_recipe_id) tags.push(<MobileTag key="nl" $tone="warn">{t('common:link.notLinked', { defaultValue: 'Not linked' })}</MobileTag>);
+    if (!product.product_ingredient_id && !product.product_recipe_id) tags.push(<MobileTag key="nl" $tone="warn">{product.sold_without_stock ? t('brand:ui.brandProducts.stockNotReduced') : t('common:link.notLinked', { defaultValue: 'Not linked' })}</MobileTag>);
     const ms = marginStateOf(product);
     if (ms.kind === 'noCost') tags.push(<MobileTag key="nc" $tone="warn">{t('brand:products.marginNoCost', { defaultValue: '원가 없음' })}</MobileTag>);
     if (ms.kind === 'noConvert') tags.push(<MobileTag key="cv" $tone="warn">{t('brand:products.marginNoConvert', { defaultValue: '단위 환산 불가' })}</MobileTag>);
@@ -1401,7 +1403,9 @@ const BrandProductsTab: React.FC<BrandProductsTabProps> = ({
                           ? `${t('common:link.stockItemDirect', { defaultValue: 'Stock Item (direct)' })}${product.stockItem?.name ? ` · ${product.stockItem.name}` : ''}`
                           : product.product_recipe_id
                             ? `${t('common:link.recipe', { defaultValue: 'Recipe' })}: ${product.productRecipe?.name || product.product_recipe_id}`
-                            : t('common:link.notLinked', { defaultValue: 'Not linked' })}
+                            : product.sold_without_stock
+                              ? `${t('brand:ui.brandProducts.stockNotReduced')} · ${t('brand:ui.brandProducts.stockNotReducedHint')}`
+                              : t('common:link.notLinked', { defaultValue: 'Not linked' })}
                       </span>
                     </MobileDetailLine>
                     {product.unit && (
@@ -1589,9 +1593,12 @@ const BrandProductsTab: React.FC<BrandProductsTabProps> = ({
                       </StatusBadge>
                     </LinkBadgeSlot>
                   ) : (
-                    <StatusBadge status="warning" size="small">{t('common:link.notLinked', { defaultValue: 'Not linked' })}</StatusBadge>
+                    <StatusBadge status="warning" size="small">{product.sold_without_stock ? t('brand:ui.brandProducts.stockNotReduced') : t('common:link.notLinked', { defaultValue: 'Not linked' })}</StatusBadge>
                   )}
                 </DetailRow>
+                {product.sold_without_stock && (
+                  <div style={{ fontSize: 12, color: '#B45309', margin: '-4px 0 8px' }}>{t('brand:ui.brandProducts.stockNotReducedHint')}</div>
+                )}
                 {/* 판매가가 비어 있으면 눈에 보이게 — 운영 실측 109개 중 39개가 0 이었다.
                     0 원으로 팔리는 게 아니라 아직 안 넣은 것이라, 목록에서 바로 골라낼 수 있어야 한다. */}
                 {(!product.unit_price || Number(product.unit_price) === 0) && (

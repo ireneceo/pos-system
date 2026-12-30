@@ -1,5 +1,26 @@
 ## 현재 작업 상태
 
+### 답 기다림 — 매장 «1상자 받아도 재고 +1» 연결 60여 줄을 재료 화면에 «확인 필요» 로 띄울지 (작업방 a4abfe59 · 2026-12-30) [Claude Code]
+- Fable 권고: 띄운다(표시만 · 자동 수정 없음 · 별도 일). 매장 8 42줄 · 매장 28 16줄 · 매장 10 2줄 · 브랜드 3줄
+- 답이 오면: 띄우기 → 새 일로(종류 H · 제안값 = 공급업체 규격 · 사람이 1 로 확인 저장하면 사라짐) / 안 띄우기 → 닫음
+
+### ✅ 완료: 당면 14 kg 재고 ↔ 1 kg 상품 — 재고·원가 (개발서버 · 작업방 a4abfe59 · 2026-12-30) [Claude Code]
+- 답(Fable): 재고아이템을 상품에 맞추지 않는다. 재고아이템 = 공급업체 1상자(14 kg), 상품 = 파는 1 kg. 1상자 받으면 +14, 1개 팔면 −1. 결정 D76 · 판정 `.claude/fable-design-20261230-product-vs-stock-unit.md` · 검증 `.claude/fable-gate-20261230-product-vs-stock-unit.md`
+- 고침 ① 기준숫자만 바꾸면 원가가 옛 기준에 남아 14분의 1 로 읽히던 것 → 취급단위당 값 보존(매장별 원가 포함) `services/costSync.saveWithSpecCost` · 재고아이템·브랜드 재료·매장 재료 저장 3곳 ② 연결 없이 팔린 상품에 «팔려도 재고가 줄지 않음» 표시 `utils/unlinkedSoldProducts` · 검사 ING-UNI-037(목록)
+- 운영 데이터(화면에서 브랜드 관리자가): 재고아이템 351 원가 150 입력 · 현재고 1 은 1 kg 로 읽힘 · 상품 26 «Glass Noddle 1kg» 연결 없음 · 당면 재고아이템 둘(181·351)
+- 확인: health-check 695/695 · 고장주입 2회 실패 확인 · e2e 재시도 없이 3회 12/12 · 전 화면 열기 통과 · Fable PASS · verify-all 남은 실패 2(배포 기록 파일 · R-SC-007)
+- 확인용 데이터: 데모 브랜드 17 «Check Glass Noodle 14kg»(33594) · 상품 «Check Glass Noodle 1kg»(66852) · «Check Noodle Not Linked 1kg»(66853) · 발주 PO-CHECK-NOODLE-1
+- 다음 할 일: ① `stockItemMirror.syncMirrors` — 단위가 잠긴 거울에는 unit_cost 도 옮기지 않기(운영 해당 0줄) ② jest `store-cost-base-quantity` ③ 은 옛 가중평균 기대 — 10-08 «마지막 매입가» 규칙으로 시험을 맞추기 ③ 인스펙션 R-SC-007 2건은 e0775316 확인용 데이터(33506·33507) — 배포 전 정리하거나 baseline
+- 운영 반영: 다음 배포 때
+
+### 답 기다림 — 운영 Beef·Seafood Portion 60g 에 상품 레시피 붙이기 (Irene 화면 작업) (작업방 bcdedb42 · 2026-12-30) [Claude Code]
+- 문의: «우리 상품을 재고관리하려면 레시피로 들어가 있어야 하지?» → 맞음. 코드 변경 0
+- 운영 실측: 브랜드 상품 270·271 = 주문제작 · 상품 레시피 없음 · 재고아이템 연결 없음 → 보내도 아무 재고도 안 빠짐. 발주 목록의 «Link a supplier» 는 레시피 없는 상품을 사 오는 물건으로 보기 때문(`stock-products`)
+- 붙일 곳은 «Product Recipes»(product_recipes) — 매장 메뉴용 «Recipes» 가 아님. 출고 차감은 산출량을 안 보고 줄 수량 × 팩 수라 1팩 기준·Yield 1 로 적어야 함
+- 참고: 메뉴용 레시피 237(소고기 50 g + 베이킹소다 1 g) · 239(오징어 33 · 새우 13 · 조개 10 g). 60 g 과 달라 임의로 안 넣음
+- 본 것(안 고침): K-Bulgogi 800g 에 붙은 상품 레시피 #2 는 재료 0줄 → 팔려도 재료가 안 빠짐
+- 답이 오면: 270·271 의 product_recipe_id 와 레시피 줄(수량·단위 g)을 prod-query 로 읽어 확인하고 마무리
+
 ### ✅ 완료(개발서버): 꺼진 재고품목이 검색에 나오던 것 · 브랜드 매니저 발주 막힘 (작업방 e0775316 · 2026-12-30) [Claude Code]
 - 꺼진 품목(D75): 브랜드 발주 화면이 거르지 않았음(매장만 걸렀음). 발주·재고 검색·메뉴/상품/옵션/레시피·공급업체 상품 «기존 품목에 연결» 고르기에서 제외 — `utils/activeStock.ts`. 다시 켜는 재고품목(Stock Items) 화면은 그대로 보임
 - 매니저 발주: 재고품목은 브랜드 소유자 명의인데 발주 저장만 «만든 사람 = 주인» 으로 검사 → 만든 사람 ∪ 구매 브랜드 소유자(`createPurchaseOrderCore`). 운영 확인: 181 = GIT 소유자 23 의 Glass Noodle, aidan(65) = Brand Manager

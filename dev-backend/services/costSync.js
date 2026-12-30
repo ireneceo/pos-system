@@ -260,4 +260,103 @@ async function recomputeForBrandProduct(brandProductId, { transaction, sequelize
   return out;
 }
 
-module.exports = { recomputeUnitCost, recomputeForSellerProduct, recomputeForBrandProduct, convertPrice, logCostChange, FACTOR };
+/**
+ * 기준양(또는 취급단위)만 고쳤을 때 원가를 새 기준에 맞춘다 — **취급단위당 원가 보존** (2026-12-30 Fable 판정
+ *   `.claude/fable-design-20261230-product-vs-stock-unit.md` §1).
+ *
+ * 왜: `unit_cost` 는 «기준양 전체의 값» 이라 기준양만 1 → 14 kg 로 바꾸면 kg 당 원가가 말없이 14분의 1 이 된다
+ *   (운영 당면: 10.7143/kg → 0.7653/kg · 그 뒤 입고 장부 금액까지 틀림).
+ * ⛔ 판매자 가격으로 다시 계산하지 않는다 — 기준양 고치기는 포장 표기를 바꾸는 일이지 값을 새로 매기는 일이 아니다(D67).
+ * 요청에 `unit_cost` 가 있으면 사람 값이 이긴다. 단위가 다른 차원으로 바뀌면 계수를 모르므로 건드리지 않는다.
+ * 옛 행 백필 없음 · 현재고·장부·연결 환산 무접촉.
+ *
+ * @param {object} before      저장 전 행 {unit, base_quantity, unit_cost}
+ * @param {object} updateData  저장할 칸 — unit_cost 가 있으면 아무것도 안 한다
+ * @returns {number|null} 새 unit_cost(4자리) · 바꿀 것이 없으면 null
+ */
+function costForNewSpec(before, updateData) {
+  if (updateData.unit_cost !== undefined) return null;
+  const cost = numOr(before.unit_cost, 0);
+  const ratio = specRatio(before, updateData);
+  if (!(cost > 0) || ratio === null) return null;
+  const next = Math.round(cost * ratio * 10000) / 10000;
+  return Math.abs(next - cost) < 0.00005 ? null : next;
+}
+
+/** 규격이 바뀐 배수(새 기준양 ÷ 옛 기준양 × 단위 계수) — 안 바뀌었거나 계수를 모르면 null */
+function specRatio(before, after) {
+  const oldBase = numOr(before.base_quantity, 1) || 1;
+  const newBase = after.base_quantity === undefined ? oldBase : numOr(after.base_quantity);
+  if (!(newBase > 0)) return null;
+  const oldUnit = norm(before.unit);
+  const newUnit = after.unit === undefined ? oldUnit : norm(after.unit);
+  const f = oldUnit === newUnit ? 1 : FACTOR[`${newUnit}->${oldUnit}`];   // 새 단위 1 = 옛 단위 f
+  if (f == null) return null;
+  const ratio = (newBase * f) / oldBase;
+  return Math.abs(ratio - 1) < 1e-9 ? null : ratio;
+}
+
+const MAX_COST = 999999.9999;   // DECIMAL(10,4)
+const tooLargeError = () => Object.assign(new Error('SPEC_COST_TOO_LARGE'), { specCostTooLarge: true });
+
+/** 매장별 원가(restaurant_ingredient_costs)도 «그 재료 기준양의 값» — 같은 배수로. @returns 고친 줄 수 */
+async function scaleStoreCosts(db, ingredientId, ratio, transaction) {
+  const [m] = await db.query('SELECT MAX(unit_cost) mx, COUNT(*) n FROM restaurant_ingredient_costs WHERE ingredient_id = :id',
+    { type: QueryTypes.SELECT, replacements: { id: ingredientId }, transaction });
+  if (!Number(m.n)) return 0;
+  if (Number(m.mx) * ratio > MAX_COST) throw tooLargeError();
+  await db.query('UPDATE restaurant_ingredient_costs SET unit_cost = ROUND(unit_cost * :ratio, 4), updated_at = UTC_TIMESTAMP() WHERE ingredient_id = :id',
+    { replacements: { id: ingredientId, ratio }, transaction });
+  return Number(m.n);
+}
+
+/**
+ * 재고아이템·재료 PUT 3곳의 저장 — 위 규칙으로 원가를 같이 고쳐 **한 번에** 저장하고 이력 1줄을 남긴다.
+ *   매장별 원가도 따라간다 — 본행 원가를 사람이 넣었거나 0 이어도(그 값들은 옛 기준 그대로라서).
+ *   재고아이템이면 거울 재료를 같은 트랜잭션에서 먼저 맞추고, **거울마다 실제로 바뀐 규격만큼** 곱한다
+ *   (레시피가 붙어 단위 동기화가 막힌 거울은 규격이 안 바뀌므로 곱하지 않는다 — stockItemMirror 영구 방어).
+ *   출처 칸은 ENUM 이라 새 값을 넣지 않고 'manual' + note 로 구분한다(없는 값이면 이력이 조용히 사라진다).
+ * @returns {Promise<{tooLarge?:true}>} 새 원가가 칸(DECIMAL 10,4)을 넘으면 아무것도 저장하지 않는다 — 부르는 쪽이 400
+ */
+async function saveWithSpecCost(kind, row, updateData, user) {
+  const before = { unit: row.unit, base_quantity: row.base_quantity, unit_cost: row.unit_cost };
+  const ratio = specRatio(before, updateData);
+  if (ratio === null) { await row.update(updateData); return {}; }
+  const next = costForNewSpec(before, updateData);
+  if (next !== null && next > MAX_COST) return { tooLarge: true };
+  const db = row.sequelize || row.constructor.sequelize;
+  try {
+    await db.transaction(async (t) => {
+      await row.update(next === null ? updateData : { ...updateData, unit_cost: next }, { transaction: t });
+      let stores = 0;
+      if (kind === 'ingredient') {
+        stores = await scaleStoreCosts(db, row.id, ratio, t);
+      } else {
+        const { Ingredient } = require('../models');
+        const find = () => Ingredient.findAll({ where: { source_product_ingredient_id: row.id }, attributes: ['id', 'unit', 'base_quantity'], transaction: t });
+        const old = new Map((await find()).map((m) => [m.id, { unit: m.unit, base_quantity: m.base_quantity }]));
+        if (old.size) {
+          await require('./stockItemMirror').syncMirrors(row, { transaction: t });
+          for (const m of await find()) {
+            const r = old.has(m.id) ? specRatio(old.get(m.id), m) : null;
+            if (r !== null) stores += await scaleStoreCosts(db, m.id, r, t);
+          }
+        }
+      }
+      if (next === null && !stores) return;
+      await logCostChange(db, t, {
+        subject_type: kind, subject_id: row.id, old_value: numOr(before.unit_cost, 0), new_value: numOr(row.unit_cost, 0),
+        unit: row.unit, source: 'manual',
+        changed_by_user_id: user && user.id, changed_by_name: user && (user.name || user.email),
+        note: `spec_change: base ${numOr(before.base_quantity, 1)} ${before.unit} → ${numOr(row.base_quantity, 1)} ${row.unit}${stores ? ` · store costs ${stores}` : ''}`
+      });
+    });
+  } catch (e) {
+    if (e.specCostTooLarge) return { tooLarge: true };
+    throw e;
+  }
+  return {};
+}
+const SPEC_COST_TOO_LARGE = 'Cost is too large';   // utils/stockInput 과 같은 문장 — 화면이 4개 언어로 바꾼다
+
+module.exports = { specRatio, costForNewSpec, saveWithSpecCost, SPEC_COST_TOO_LARGE, recomputeUnitCost, recomputeForSellerProduct, recomputeForBrandProduct, convertPrice, logCostChange, FACTOR };

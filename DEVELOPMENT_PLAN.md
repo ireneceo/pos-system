@@ -2,6 +2,7 @@
 
 > **옛 완료 기록(2026-10-31 이전):** [docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md](docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md) — 정리 점검 amxwo1g419f-15 (2026-12-21) 로 옮김. 새 기록은 이 파일에 계속 쓴다.
 
+> **최종 업데이트:** 2026-12-30 — [Claude Code] /개발완료(작업방 a4abfe59): 기준양 바꾸면 원가 따라감 · 연결 없이 팔린 상품 표시 (개발서버만)
 > **최종 업데이트:** 2026-12-30 — [Claude Code] /개발완료(작업방 e0775316): 꺼진 재고품목 검색 제외 · 브랜드 매니저 발주 막힘 (개발서버만)
 >
 > **이전:** 2026-12-30 — [Claude Code] /개발완료(작업방 bdf49771): «공급업체 상품 연결» 창 검색 (개발서버만)
@@ -570,6 +571,17 @@
 > **이전:** 2026-06-23 (**v3.62 운영 배포 완료** — thefire 실사용 준비 7건: 직원 PIN 전환 수정 · 시재 개시모드(이월/고정) · 마감 폰트 통일 · 통합오더티켓 'Full' 수동인쇄 · 로그인 직원 PIN 우선 · 설정 QR 인쇄버튼 · Windows 7/8 QZ 설치 수정. Backup 20260623_124849, Smoke 9/9, SW=3.95. /검증 통과: health 107/107·print-guard 8/8(billPrint 무수정)·hydration0·timezone0·design0·i18n0·mount(floor-plan/settings/cash-up/pos) crash0.)
 >
 > **이전:** v3.61 발주 UX 대정리 + 외부공급업체 + 플로어플랜 핫픽스. SW=3.90.
+
+## ✅ 완료(개발서버): 14 kg 재고 ↔ 1 kg 상품 — 원가·재고 표시 (2026-12-30) [Claude Code]
+
+| 작업 | 설명 | 상태 |
+|------|------|:----:|
+| 기준양 → 원가 | 기준숫자만 바꾸면 취급단위당 원가 보존(매장별 원가 포함) — `services/costSync.saveWithSpecCost`, 저장 3곳 | ✅ 완료 |
+| 연결 없이 팔린 상품 | 상품 목록 «팔려도 재고가 줄지 않음» — `utils/unlinkedSoldProducts`, 검사 ING-UNI-037 | ✅ 완료 |
+
+검증: health-check 695/695 · 고장주입 2회 · e2e 3회 연속 12/12 · 전 화면 열기 통과 · Fable PASS(`.claude/fable-gate-20261230-product-vs-stock-unit.md`)
+
+---
 
 ## ✅ 완료: 꺼진 재고품목 검색 제외 · 브랜드 매니저 발주 막힘 (2026-12-30, 개발서버만) [Claude Code · 작업방 e0775316]
 

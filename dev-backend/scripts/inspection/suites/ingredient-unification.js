@@ -537,6 +537,15 @@ module.exports = {
       mismatch.length ? `${mismatch.length}건 — 상품 단위와 재고아이템 단위를 같은 계열로(g/kg·ml/L·개수). 예: `
         + mismatch.slice(0, 3).map((r) => `#${r.product_id} ${r.product_name} ${r.sell_unit}↔${r.stock_unit}`).join(' · ') : '', true);
 
+    // ING-UNI-037: 나간 적 있는 재고 상품인데 뺄 재고가 아무 데도 없는 것 (비차단 목록 · 2026-12-30 Fable 판정 §2).
+    //   판정은 상품 목록 화면 표시와 같은 함수(utils/unlinkedSoldProducts). 연결은 사람이 화면에서 한다.
+    const { listSoldWithoutStock } = require('../../../utils/unlinkedSoldProducts');
+    const quietSold = await listSoldWithoutStock(require('../../../config/database').sequelize);
+    add('ING-UNI-037 팔린 재고 상품에 재고 연결 있음 (목록)',
+      quietSold.length === 0,
+      quietSold.length ? `${quietSold.length}건 — 팔려도 재고가 줄지 않음. 재고아이템이나 레시피를 연결. 예: `
+        + quietSold.slice(0, 3).map((r) => `#${r.id} ${r.name}`).join(' · ') : '', true);
+
     return checks;
   },
 };
