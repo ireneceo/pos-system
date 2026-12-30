@@ -1,6 +1,9 @@
 /**
  * services/costSync.js — 원가는 **공급업체 가격에서 나온다.** 사람이 따로 넣는 값이 아니다.
  *
+ * ⚠ 예외(2026-12-26 Irene · D67): **외부 공급업체의 가격표 수정**은 여기로 원가를 퍼뜨리지 않는다 — 앞으로의 발주에만 쓰이고
+ *   원가는 입고 때 바뀐다(`services/supplierPriceEdit.js` 가 onlyIfZero 로만 부름).
+ *
  * ## 왜 (Irene 2026-09-05)
  * > "원가는 원래 공급업체 가격 아니야? 이걸 따로 따로 넣어야 해?"
  *
@@ -237,15 +240,16 @@ async function recomputeUnitCost(kind, id, { transaction, onlyIfZero = false, se
 }
 
 /** 판매자 상품 하나의 가격이 바뀌었을 때 — 그 상품을 파는 모든 매핑의 타깃을 다시 계산한다. */
-async function recomputeForSellerProduct(sellerType, sellerProductId, { transaction, sequelize, ctx } = {}) {
+// onlyIfZero: 이미 있는 원가는 두고 0 인 것만 채운다 — 외부 공급업체 가격 수정(앞으로의 발주에만, services/supplierPriceEdit)
+async function recomputeForSellerProduct(sellerType, sellerProductId, { transaction, sequelize, ctx, onlyIfZero = false } = {}) {
   const rows = await sequelize.query(
     `SELECT product_ingredient_id, ingredient_id FROM ingredient_seller_products
       WHERE seller_type = :st AND seller_product_id = :sp AND is_active = 1`,
     { type: QueryTypes.SELECT, replacements: { st: sellerType, sp: sellerProductId }, transaction });
   const out = [];
   for (const r of rows) {
-    if (r.product_ingredient_id) out.push(await recomputeUnitCost('product_ingredient', r.product_ingredient_id, { transaction, sequelize, ctx }));
-    if (r.ingredient_id) out.push(await recomputeUnitCost('ingredient', r.ingredient_id, { transaction, sequelize, ctx }));
+    if (r.product_ingredient_id) out.push(await recomputeUnitCost('product_ingredient', r.product_ingredient_id, { transaction, sequelize, ctx, onlyIfZero }));
+    if (r.ingredient_id) out.push(await recomputeUnitCost('ingredient', r.ingredient_id, { transaction, sequelize, ctx, onlyIfZero }));
   }
   return out;
 }

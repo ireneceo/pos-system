@@ -34,6 +34,7 @@ const NOTIFICATION_CATEGORIES = [
   { key: 'monthly_soa', label: 'Monthly Statement of Account', description: 'Monthly summary of trade invoices for monthly_soa contracts', section: 'Supply Chain', roles: ['Restaurant Admin', 'Restaurant Owner', 'Brand General', 'Brand Manager', 'Foodcourt General', 'Foodcourt Manager'] },
   // 발주 오너 승인 워크플로우 (2026-06-21)
   { key: 'po_approval_pending', label: 'Purchase Order Awaiting Approval', description: 'When a purchase order needs your approval as the approver (Owner / Brand General)', section: 'Supply Chain', roles: ['Restaurant Owner', 'Brand General'] },
+  { key: 'shared_price_changed', label: 'Shared Supplier Price Changed', description: 'When a restaurant changes a price of a supplier shared by your restaurants and other restaurants use that product', section: 'Supply Chain', roles: ['Restaurant Owner'] },
   { key: 'po_approval_result', label: 'Purchase Order Approval Result', description: 'When the approver (Owner / Brand General) approves or rejects your purchase order', section: 'Supply Chain', roles: ['Restaurant Admin', 'Restaurant Owner', 'Staff', 'Brand General', 'Brand Manager'] },
   { key: 'po_buyer_confirm', label: 'Purchase Order Placed (Confirmation)', description: 'Confirmation to you when your purchase order is sent to the seller', section: 'Supply Chain', roles: ['Restaurant Admin', 'Restaurant Owner', 'Staff', 'Brand General', 'Brand Manager', 'Foodcourt General', 'Foodcourt Manager'] },
   // 정기 발주 (2026-10-22 Fable 설계 recurring-po §7) — 틀 승인 요청·결과는 po_approval_pending/result 를 같이 쓴다

@@ -144,8 +144,9 @@ export default function RegisterExternalSupplierModal({
         <ModalButton variant="primary" disabled={saving} onClick={save}>{saving ? '…' : 'Save'}</ModalButton>
       </>}
     >
+      {/* 오류가 나면 창 맨 위 이 칸으로 스크롤 — 저장 버튼 쪽에선 안 보였다(2026-12-15 AI 테스트) */}
       {error && (
-        <div style={{ background: '#FEF2F2', border: '1px solid #FCA5A5', color: '#DC2626', borderRadius: 8, padding: '10px 14px', marginBottom: 12, fontSize: 13 }}>
+        <div key={error} role="alert" ref={(el) => el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })} style={{ background: '#FEF2F2', border: '1px solid #FCA5A5', color: '#DC2626', borderRadius: 8, padding: '10px 14px', marginBottom: 12, fontSize: 13 }}>
           {error}
         </div>
       )}

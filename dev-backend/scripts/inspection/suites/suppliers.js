@@ -38,6 +38,14 @@ module.exports = {
     add('S-SUP-004 발주와 거래 청구서의 발행자가 같다',
       Number(issuerMismatch) === 0, Number(issuerMismatch) ? `${issuerMismatch}건 — 발주는 한 업체, 청구서는 다른 업체를 가리킴` : '');
 
+    // S-SUP-005: 닫힌(삭제된) 공급업체를 가리키는 켜진 연결 (2026-12-26 — «하나로 합치기» 가 연결을 빠뜨리면 여기서 걸린다)
+    const linkOnClosed = (await q(`
+      SELECT COUNT(*) c FROM ingredient_seller_products l
+      LEFT JOIN supplier_companies s ON s.id = l.seller_entity_id
+      WHERE l.seller_type = 'supplier' AND l.is_active = 1 AND (s.id IS NULL OR s.deleted_at IS NOT NULL)`))[0].c;
+    add('S-SUP-005 닫힌 공급업체를 가리키는 켜진 연결 없음',
+      Number(linkOnClosed) === 0, Number(linkOnClosed) ? `${linkOnClosed}건 — 재고아이템이 사라진 업체에 연결됨` : '');
+
     return checks;
   },
 };

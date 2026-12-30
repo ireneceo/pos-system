@@ -13,6 +13,8 @@ import {
 } from '../../components/UI';
 import { FilterBar, SearchInput, FilterSelect } from '../../components/Common/FilterComponents';
 import { ThemedButton } from '../../components/Theme/ThemedButton';
+import PriceChangeConfirm, { priceJumpOf, isSpecOwnerOnly, type PriceJump } from '../../components/Suppliers/PriceChangeConfirm';
+import SharedPriceHistory from '../../components/Suppliers/SharedPriceHistory';
 import DeleteSupplierProductFlow from '../Suppliers/DeleteSupplierProductFlow';
 import { useAuth } from '../../contexts/AuthContext';
 import { ownerSupplierActingRid, withOwnerSupplierScope } from '../../utils/ownerPoScope';
@@ -73,6 +75,7 @@ interface SupplierProfile {
   is_system_registered?: boolean;
   registered_by_entity_type?: string | null;
   registered_by_entity_id?: number | null;
+  can_edit_owner_products?: boolean;        // 오너 공통 업체 — 이 매장이 상품 추가·가격 수정 가능(2026-12-26)
   my_contract?: {
     id?: number | null;
     status: 'none' | 'requested' | 'active' | 'rejected' | 'terminated';
@@ -393,6 +396,7 @@ const SupplierProfilePage: React.FC = () => {
         products_meta: d.products_meta || null,
         product_categories: cats,
         category_names: cats.map((c: ProductCategory) => c.name).filter(Boolean),
+        can_edit_owner_products: !!d.can_edit_owner_products,
         my_contract: d.my_contract || { status: 'none' }
       };
       setProfile(flattened);
@@ -459,6 +463,11 @@ const SupplierProfilePage: React.FC = () => {
   const isOwnedExternal = !!profile && profile.is_system_registered === false
     && profile.registered_by_entity_type === buyerEntity.type
     && myEntityId != null && Number(profile.registered_by_entity_id) === Number(myEntityId);
+  // 오너 공통 업체(소유 매장들이 같이 씀) — 매장은 상품 추가·가격 수정만, 이름·삭제는 오너만 (2026-12-26 Irene)
+  const isShared = !!profile && profile.is_system_registered === false && profile.registered_by_entity_type === 'owner';
+  const canEditProducts = isOwnedExternal || (isShared && !!profile?.can_edit_owner_products);
+  const [priceJump, setPriceJump] = useState<PriceJump | null>(null);
+  const [historyKey, setHistoryKey] = useState(0);
 
   // 2026-10-15 Fable D1: 칸은 공용 부품 ExternalSupplierProductFields(SKU·주문방식·다섯 칸) — 재고에서 여는 창·All Products 탭과 같다.
   const [showProductModal, setShowProductModal] = useState(false);
@@ -585,7 +594,7 @@ const SupplierProfilePage: React.FC = () => {
     setProductError(null); setShowProductModal(true);
   };
 
-  const saveProduct = async () => {
+  const saveProduct = async (confirmed = false) => {
     if (!profile) return;
     setProductError(null);
     const invalid = extProductError(productForm, t as any);
@@ -600,10 +609,12 @@ const SupplierProfilePage: React.FC = () => {
       const res = await fetch(S(url), {
         method: editingProduct ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify(payload)
+        body: JSON.stringify({ ...payload, ...(confirmed ? { confirm_price_change: true } : {}) })
       });
       const data = await res.json().catch(() => null);
-      if (res.ok && data?.success) { setShowProductModal(false); fetchProfile(); }
+      if (res.ok && data?.success) { setShowProductModal(false); fetchProfile(); setHistoryKey(k => k + 1); }
+      else if (priceJumpOf(data)) setPriceJump(priceJumpOf(data));
+      else if (isSpecOwnerOnly(data)) setProductError(t('supplier:sharedPrice.specOwnerOnly', { defaultValue: 'Other restaurants use this product, so only the owner can change its name, SKU, unit or package size. You can change the price.' }) as string);
       else setProductError(data?.message || (t('extProduct.saveFailed', { defaultValue: 'Failed to save product.' }) as string));
     } catch { setProductError(t('extProduct.saveFailed', { defaultValue: 'Failed to save product.' }) as string); }
     finally { setSavingProduct(false); }
@@ -840,7 +851,10 @@ const SupplierProfilePage: React.FC = () => {
 
         <Section>
           <SectionTitle>{t('profile.catalog')}</SectionTitle>
-          {isOwnedExternal && (
+          {isShared && canEditProducts && (
+            <InfoBox>{t('supplier:sharedPrice.note', { defaultValue: 'Shared by all your restaurants — a price you change here applies to the next orders of every restaurant.' })}</InfoBox>
+          )}
+          {isOwnedExternal && !isShared && (
             <InfoBox>{t('extProduct.hint', { defaultValue: "This is an external supplier you registered. Add the products you buy from them — they'll be orderable from your stock items." })}</InfoBox>
           )}
           <FilterBar>
@@ -863,7 +877,7 @@ const SupplierProfilePage: React.FC = () => {
                 ))}
               </FilterSelect>
             )}
-            {isOwnedExternal && (
+            {canEditProducts && (
               <ThemedButton variant="primary" onClick={openAddProduct} style={{ marginLeft: 'auto' }}>
                 {t('extProduct.add', { defaultValue: 'Add Product' })}
               </ThemedButton>
@@ -876,7 +890,7 @@ const SupplierProfilePage: React.FC = () => {
           {filteredProducts.length === 0 ? (
             <EmptyBox>
               {t('profile.noProducts')}
-              {isOwnedExternal && (
+              {canEditProducts && (
                 <div style={{ marginTop: 12 }}>
                   <ThemedButton variant="primary" onClick={openAddProduct}>{t('extProduct.add', { defaultValue: 'Add Product' })}</ThemedButton>
                 </div>
@@ -903,10 +917,10 @@ const SupplierProfilePage: React.FC = () => {
                     <ProductMeta>{t('profile.moq', { n: Number(p.min_order_quantity) })}</ProductMeta>
                   )}
                   {p.order_url && <div style={{ marginTop: 4 }}><OrderOnlineLink url={p.order_url} /></div>}
-                  {isOwnedExternal && (
+                  {canEditProducts && (
                     <div style={{ display: 'flex', gap: 8, marginTop: 'auto', paddingTop: 8 }}>
                       <ThemedButton size="small" variant="outline" onClick={() => openEditProduct(p)} style={{ flex: 1 }}>{t('common:button.edit', { defaultValue: 'Edit' })}</ThemedButton>
-                      <ThemedButton size="small" variant="outline" onClick={() => setDeletingProduct(p)} style={{ flex: 1 }}>{t('common:button.delete', { defaultValue: 'Delete' })}</ThemedButton>
+                      {isOwnedExternal && <ThemedButton size="small" variant="outline" onClick={() => setDeletingProduct(p)} style={{ flex: 1 }}>{t('common:button.delete', { defaultValue: 'Delete' })}</ThemedButton>}
                     </div>
                   )}
                 </ProductCard>
@@ -914,6 +928,14 @@ const SupplierProfilePage: React.FC = () => {
             </ProductGrid>
           )}
         </Section>
+
+        {isShared && (
+          <Section>
+            <SectionTitle>{t('supplier:sharedPrice.title', { defaultValue: 'Price changes' })}</SectionTitle>
+            <SharedPriceHistory supplierId={profile.id} currency={profile.currency} canEdit={canEditProducts} scopeUrl={S} reloadKey={historyKey}
+              onReverted={() => { setHistoryKey(k => k + 1); fetchProfile(); }} />
+          </Section>
+        )}
       </Content>
 
       <CommonModal
@@ -1071,13 +1093,15 @@ const SupplierProfilePage: React.FC = () => {
           size="medium"
           footer={<>
             <ModalButton variant="secondary" onClick={() => setShowProductModal(false)}>{t('common:button.cancel', { defaultValue: 'Cancel' })}</ModalButton>
-            <ModalButton variant="primary" disabled={savingProduct} onClick={saveProduct}>{savingProduct ? '…' : t('common:button.save', { defaultValue: 'Save' })}</ModalButton>
+            <ModalButton variant="primary" disabled={savingProduct} onClick={() => saveProduct()}>{savingProduct ? '…' : t('common:button.save', { defaultValue: 'Save' })}</ModalButton>
           </>}
         >
-          {productError && <ErrorBox style={{ marginTop: 0, marginBottom: 12 }}>{productError}</ErrorBox>}
+          {/* 오류가 나면 창 맨 위 이 칸으로 스크롤 — 저장 버튼 쪽에선 안 보였다(2026-12-15 AI 테스트) */}
+          {productError && <ErrorBox key={productError} role="alert" ref={(el) => el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })} style={{ marginTop: 0, marginBottom: 12 }}>{productError}</ErrorBox>}
           <ExternalSupplierProductFields value={productForm} onChange={setProductForm} idPrefix="profile-ext-product" />
         </CommonModal>
       )}
+      <PriceChangeConfirm jump={priceJump} currency={profile?.currency} onCancel={() => setPriceJump(null)} onConfirm={() => { setPriceJump(null); saveProduct(true); }} />
 
       {deletingProduct && profile && (
         // 연결된 재고아이템이 있으면 «다른 상품으로 바꾸고 삭제» 로 잇는다 — 전체 상품 탭과 같은 흐름 (2026-10-23 Fable D5).

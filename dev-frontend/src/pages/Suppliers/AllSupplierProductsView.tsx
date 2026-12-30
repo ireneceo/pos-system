@@ -8,7 +8,7 @@
  * 할 수 있는 일:
  *   - 검색·업체·분류(서버) + 공급 종류·연결 상태·포장단위(화면)
  *   - Add Product — 내가 등록한 외부 업체에 상품 추가(POST /api/external-suppliers/:id/products, 공용 칸 ExternalSupplierProductFields)
- *   - Edit — 내가 등록한 외부 업체 상품만(PUT)
+ *   - Edit — 내가 등록한 외부 업체 상품 + 오너 공통 업체 상품(가격·추가만, 2026-12-26 — 삭제는 여전히 등록자만)
  *   - Add to my items — 새 재고아이템으로(서버가 판매 상품 다섯 칸을 복사 — catalogLink.stockFieldsFromSellerProduct)
  *                        또는 기존 아이템에 연결(같은 물건 두 줄 방지). 주소·키는 NewPurchaseOrderPage.ensureIngredientAndAddToCart 와 같다.
  * 장바구니·발주는 발주 화면 몫이라 여기엔 없다.
@@ -31,6 +31,7 @@ import { Modal, ModalButton, FormGroup, FormLabel, FormInput } from '../../compo
 import { Button } from '../../components/UI/Button';
 import SearchableSelect from '../../components/Common/SearchableSelect';
 import DeleteSupplierProductFlow from './DeleteSupplierProductFlow';
+import PriceChangeConfirm, { priceJumpOf, isSpecOwnerOnly, type PriceJump } from '../../components/Suppliers/PriceChangeConfirm';
 import ExternalSupplierProductFields, { EMPTY_EXT_PRODUCT, extProductFormFrom, extProductPayload, extProductError, type ExtProductForm } from '../../components/Common/ExternalSupplierProductFields';
 
 type SellerType = 'supplier' | 'brand' | 'foodcourt';
@@ -89,10 +90,12 @@ export default function AllSupplierProductsView() {
   const [debounced, setDebounced] = useState('');
   const [supplierFilter, setSupplierFilter] = useState('all');   // `${seller_type}:${id}`
   const [categoryFilter, setCategoryFilter] = useState('all');
-  const [sourceFilter, setSourceFilter] = useState<'all' | 'mine' | 'other'>('all');
+  const [sourceFilter, setSourceFilter] = useState<'all' | 'mine' | 'owner' | 'other'>('all');
   const [linkFilter, setLinkFilter] = useState<'all' | 'linked' | 'unlinked'>('all');
   const [pkgFilter, setPkgFilter] = useState('all');
   const [myExt, setMyExt] = useState<Array<{ id: number; name: string }>>([]);
+  const [ownerExtIds, setOwnerExtIds] = useState<Set<number>>(new Set());   // 오너가 공유한 업체 — 필터 분류용
+  const [editableOwnerExt, setEditableOwnerExt] = useState<Array<{ id: number; name: string }>>([]);   // 그중 상품 추가·가격 수정이 되는 곳(서버 can_edit_products)
   const [myItems, setMyItems] = useState<MyItem[]>([]);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -125,9 +128,12 @@ export default function AllSupplierProductsView() {
     try {
       const res = await fetch(S('/api/external-suppliers'), { headers: { Authorization: `Bearer ${getAuthToken()}` } });
       const j = await res.json().catch(() => null);
-      // 등록자 본인 것만(오너에게서 받은 업체는 수정 못 한다 — scope 'owner')
+      // 등록자 본인 것 — 삭제까지 된다. 오너 공통 업체(scope 'owner')는 추가·가격 수정만
       setMyExt(res.ok && Array.isArray(j?.data) ? j.data.filter((s: any) => s.scope !== 'owner').map((s: any) => ({ id: s.id, name: s.name })) : []);
-    } catch { setMyExt([]); }
+      const shared: any[] = res.ok && Array.isArray(j?.data) ? j.data.filter((s: any) => s.scope === 'owner') : [];
+      setOwnerExtIds(new Set(shared.map(s => Number(s.id))));
+      setEditableOwnerExt(shared.filter(s => s.can_edit_products).map(s => ({ id: s.id, name: s.name })));
+    } catch { setMyExt([]); setOwnerExtIds(new Set()); setEditableOwnerExt([]); }
   }, [S]);
   useEffect(() => { fetchMyExt(); }, [fetchMyExt]);
 
@@ -164,6 +170,12 @@ export default function AllSupplierProductsView() {
   const myExtIds = useMemo(() => new Set(myExt.map(s => s.id)), [myExt]);
   const isLinked = useCallback((r: CatalogRow) => !!r.already_mapped || linkedKeys.has(keyOf(sellerTypeOf(r), r.id)), [linkedKeys]);
   const isMine = useCallback((r: CatalogRow) => sellerTypeOf(r) === 'supplier' && !!r.supplier && myExtIds.has(r.supplier.id), [myExtIds]);
+  const isOwnerShared = useCallback((r: CatalogRow) => sellerTypeOf(r) === 'supplier' && !!r.supplier && ownerExtIds.has(Number(r.supplier.id)), [ownerExtIds]);
+
+  // 상품을 넣을 수 있는 업체 = 내가 등록한 곳 + 오너 공통(열린 곳)
+  const addable = useMemo(() => [...myExt, ...editableOwnerExt], [myExt, editableOwnerExt]);
+  const addableIds = useMemo(() => new Set(addable.map(s => Number(s.id))), [addable]);
+  const canEdit = useCallback((r: CatalogRow) => sellerTypeOf(r) === 'supplier' && !!r.supplier && addableIds.has(Number(r.supplier.id)), [addableIds]);
 
   const pkgOptions = useMemo(() => {
     const s = new Set<string>();
@@ -176,12 +188,13 @@ export default function AllSupplierProductsView() {
       if (keyOf(sellerTypeOf(r), r.supplier?.id || 0) !== supplierFilter) return false;
     }
     if (sourceFilter === 'mine' && !isMine(r)) return false;
-    if (sourceFilter === 'other' && isMine(r)) return false;
+    if (sourceFilter === 'owner' && !isOwnerShared(r)) return false;
+    if (sourceFilter === 'other' && (isMine(r) || isOwnerShared(r))) return false;
     if (linkFilter === 'linked' && !isLinked(r)) return false;
     if (linkFilter === 'unlinked' && isLinked(r)) return false;
     if (pkgFilter !== 'all' && sellerOrderUnitOf(specOf(r), r.unit) !== pkgFilter) return false;
     return true;
-  }), [rows, supplierFilter, sourceFilter, linkFilter, pkgFilter, isMine, isLinked]);
+  }), [rows, supplierFilter, sourceFilter, linkFilter, pkgFilter, isMine, isOwnerShared, isLinked]);
 
   // ── 상품 추가·수정 ─────────────────────────────────────────────
   const [deleting, setDeleting] = useState<CatalogRow | null>(null);
@@ -189,10 +202,11 @@ export default function AllSupplierProductsView() {
   const [productForm, setProductForm] = useState<ExtProductForm>(EMPTY_EXT_PRODUCT);
   const [productError, setProductError] = useState<string | null>(null);
   const [productSaving, setProductSaving] = useState(false);
+  const [priceJump, setPriceJump] = useState<PriceJump | null>(null);
 
   const openAdd = () => {
     setProductForm(EMPTY_EXT_PRODUCT); setProductError(null);
-    setProductModal({ mode: 'add', supplierId: myExt.length === 1 ? myExt[0].id : null });
+    setProductModal({ mode: 'add', supplierId: addable.length === 1 ? addable[0].id : null });
   };
   const openEdit = async (r: CatalogRow) => {
     if (!r.supplier) return;
@@ -206,7 +220,7 @@ export default function AllSupplierProductsView() {
     } catch { setProductForm(extProductFormFrom(r)); }
     setProductModal({ mode: 'edit', supplierId: r.supplier.id, productId: r.id });
   };
-  const saveProduct = async () => {
+  const saveProduct = async (confirmed = false) => {
     if (!productModal) return;
     if (!productModal.supplierId) { setProductError(t('supplierDirectory:extProduct.supplierRequired', { defaultValue: 'Select an external supplier.' }) as string); return; }
     const invalid = extProductError(productForm, (k: string, o?: any) => t(`supplierDirectory:${k}`, o) as string);
@@ -219,9 +233,11 @@ export default function AllSupplierProductsView() {
       const res = await fetch(url, {
         method: productModal.mode === 'edit' ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getAuthToken()}` },
-        body: JSON.stringify(extProductPayload(productForm)),
+        body: JSON.stringify({ ...extProductPayload(productForm), ...(confirmed ? { confirm_price_change: true } : {}) }),
       });
       const j = await res.json().catch(() => null);
+      if (priceJumpOf(j)) { setPriceJump(priceJumpOf(j)); return; }
+      if (isSpecOwnerOnly(j)) { setProductError(t('supplier:sharedPrice.specOwnerOnly', 'Other restaurants use this product, so only the owner can change its name, SKU, unit or package size. You can change the price.') as string); return; }
       if (!res.ok || !j?.success) {
         setProductError(j?.code === 'SKU_EXISTS'
           ? t('supplierDirectory:extProduct.skuExists', { defaultValue: 'This SKU is already used by another product of this supplier.' }) as string
@@ -307,6 +323,7 @@ export default function AllSupplierProductsView() {
         <FilterSelect value={sourceFilter} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setSourceFilter(e.target.value as any)}>
           <option value="all">{t('allProducts.sourceAll', { defaultValue: 'All sources' })}</option>
           <option value="mine">{t('allProducts.sourceMine', { defaultValue: 'External suppliers I registered' })}</option>
+          {ownerExtIds.size > 0 && <option value="owner">{t('allProducts.sourceOwner', { defaultValue: 'Shared by owner' })}</option>}
           <option value="other">{t('allProducts.sourceOther', { defaultValue: 'Platform & brand sellers' })}</option>
         </FilterSelect>
         {buyer && (
@@ -368,6 +385,7 @@ export default function AllSupplierProductsView() {
                     <div>{r.supplier?.name || '—'}</div>
                     <div style={{ fontSize: 12, color: '#6B7280' }}>
                       {isMine(r) ? t('allProducts.kindMine', { defaultValue: 'External (mine)' })
+                        : isOwnerShared(r) ? t('allProducts.sourceOwner', { defaultValue: 'Shared by owner' })
                         : st === 'brand' ? t('allProducts.kindBrand', { defaultValue: 'Brand' })
                         : st === 'foodcourt' ? t('allProducts.kindFoodcourt', { defaultValue: 'Foodcourt' })
                         : t('allProducts.kindSupplier', { defaultValue: 'Supplier' })}
@@ -390,7 +408,7 @@ export default function AllSupplierProductsView() {
                       {buyer && !linked && (
                         <Button size="small" variant="primary" onClick={() => openStock(r)}>{t('allProducts.addToItems', { defaultValue: 'Add to my items' })}</Button>
                       )}
-                      {isMine(r) && (
+                      {canEdit(r) && (
                         <Button size="small" variant="outline" onClick={() => openEdit(r)}>{t('common:button.edit', { defaultValue: 'Edit' })}</Button>
                       )}
                       {/* 삭제 — 내가 등록한 외부 업체 상품만(Edit 과 같은 문). 연결이 있으면 «다른 상품으로 바꾸고 삭제» 창으로 잇는다 (2026-10-23 Fable D5) */}
@@ -419,18 +437,19 @@ export default function AllSupplierProductsView() {
           size="medium"
           footer={<>
             <ModalButton variant="secondary" onClick={() => setProductModal(null)} disabled={productSaving}>{t('common:button.cancel', { defaultValue: 'Cancel' })}</ModalButton>
-            {(productModal.mode === 'edit' || myExt.length > 0) && (
-              <ModalButton variant="primary" onClick={saveProduct} disabled={productSaving}>{productSaving ? '…' : t('common:button.save', { defaultValue: 'Save' })}</ModalButton>
+            {(productModal.mode === 'edit' || addable.length > 0) && (
+              <ModalButton variant="primary" onClick={() => saveProduct()} disabled={productSaving}>{productSaving ? '…' : t('common:button.save', { defaultValue: 'Save' })}</ModalButton>
             )}
           </>}
         >
-          {productError && <div style={ERR_BOX}>{productError}</div>}
+          {/* 오류가 나면 창 맨 위 이 칸으로 스크롤 — 저장 버튼 쪽에선 안 보였다(2026-12-15 AI 테스트) */}
+          {productError && <div key={productError} role="alert" ref={(el) => el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })} style={ERR_BOX}>{productError}</div>}
           {productModal.mode === 'add' && (
             <FormGroup>
               <FormLabel>{t('allProducts.externalSupplier', { defaultValue: 'External supplier' })} *</FormLabel>
-              {myExt.length > 0 ? (
+              {addable.length > 0 ? (
                 <SearchableSelect
-                  options={myExt.map(s => ({ value: s.id, label: s.name }))}
+                  options={addable.map(s => ({ value: s.id, label: s.name }))}
                   value={productModal.supplierId}
                   onChange={(v) => setProductModal({ ...productModal, supplierId: v == null ? null : Number(v) })}
                   placeholder={t('allProducts.pickSupplier', { defaultValue: 'Select an external supplier' }) as string}
@@ -445,11 +464,15 @@ export default function AllSupplierProductsView() {
               </div>
             </FormGroup>
           )}
-          {(productModal.mode === 'edit' || myExt.length > 0) && (
+          {productModal.supplierId && ownerExtIds.has(Number(productModal.supplierId)) && (
+            <div style={INFO_BOX}>{t('supplier:sharedPrice.note', 'Shared by all your restaurants — a price you change here applies to the next orders of every restaurant.')}</div>
+          )}
+          {(productModal.mode === 'edit' || addable.length > 0) && (
             <ExternalSupplierProductFields value={productForm} onChange={setProductForm} idPrefix="all-products-ext" />
           )}
         </Modal>
       )}
+      <PriceChangeConfirm jump={priceJump} onCancel={() => setPriceJump(null)} onConfirm={() => { setPriceJump(null); saveProduct(true); }} />
 
       {stockModal && (
         <Modal

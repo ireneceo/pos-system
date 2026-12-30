@@ -8,7 +8,7 @@
  * 판매자(Supplier Admin) 폼 SupplierProductsTab 과 같은 다섯 칸·같은 미리보기 문장(useSellerSpecCopy)을 쓴다.
  * 칸만 그린다(제어 컴포넌트) — 저장·검증·주소는 부르는 쪽 몫. 서버 POST/PUT /api/external-suppliers/:id/products.
  */
-import React from 'react';
+import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FormGroup, FormLabel, FormInput, FormRow, FormSelect } from '../UI/Modal';
 import { SellerSpecSummary, useSellerSpecCopy } from './SellerProductSpecGuide';
@@ -79,11 +79,25 @@ export function extProductPayload(f: ExtProductForm) {
   };
 }
 
+/** 온라인 주문 주소가 서버(dev-backend/utils/orderUrl.js)에서 거절될 값인가 — 같은 규칙(빈 값 OK · 앞에 없으면 https:// · http/https 만 · 점 있는 주소 · 1000자).
+ *  2026-12-15: 서버 문구(«order_url must …»)가 창 맨 위에 떠 저장 버튼 쪽에선 안 보였다 → 저장 전에 화면에서 먼저 막고 칸 바로 아래에 알린다. */
+export function isInvalidOrderUrl(raw: string): boolean {
+  let s = (raw || '').trim();
+  if (!s) return false;
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(s)) s = `https://${s}`;
+  let u: URL;
+  try { u = new URL(s); } catch { return true; }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return true;
+  if (!u.hostname || !u.hostname.includes('.')) return true;
+  return u.toString().length > 1000;
+}
+
 /** 저장 전 검사 — 문구 키를 돌려준다(없으면 null) */
 export function extProductError(f: ExtProductForm, t: (k: string, o?: any) => string): string | null {
   if (!f.name.trim()) return t('extProduct.nameRequired', { defaultValue: 'Product name is required.' });
   if (!f.unit) return t('extProduct.unitRequired', { defaultValue: 'Choose the usage unit.' });
   if (f.unit_price === '' || !(parseFloat(f.unit_price) >= 0)) return t('extProduct.priceRequired', { defaultValue: 'Enter a valid price.' });
+  if (isInvalidOrderUrl(f.order_url)) return t('supplierDirectory:extProduct.orderUrlInvalid', { defaultValue: 'The link must be a web address starting with https://' });
   return null;
 }
 
@@ -99,6 +113,9 @@ interface Props {
 export default function ExternalSupplierProductFields({ value: f, onChange, idPrefix, nameHint }: Props) {
   const { t } = useTranslation('supplierDirectory');
   const set = (patch: Partial<ExtProductForm>) => onChange({ ...f, ...patch });
+  // 링크 칸을 떠난 뒤(저장 버튼을 누르면 칸을 떠난다)부터 잘못된 주소를 칸 바로 아래에 보인다 — 치는 중엔 안 띄움
+  const [urlTouched, setUrlTouched] = useState(false);
+  const urlInvalid = urlTouched && isInvalidOrderUrl(f.order_url);
   const measure = f.order_mode === 'measure';
   const copy = useSellerSpecCopy({
     unit: f.unit, base_quantity: measure ? 1 : f.base_quantity, package_unit: measure ? '' : f.package_unit,
@@ -185,7 +202,15 @@ export default function ExternalSupplierProductFields({ value: f, onChange, idPr
         <FormLabel>{t('extProduct.orderUrl', { defaultValue: 'Online order link' })}</FormLabel>
         <FormInput type="text" inputMode="url" maxLength={1000} value={f.order_url}
           onChange={(e) => set({ order_url: e.target.value })}
+          onBlur={() => setUrlTouched(true)}
+          aria-invalid={urlInvalid || undefined}
+          style={urlInvalid ? { borderColor: '#EF4444' } : undefined}
           placeholder={t('extProduct.orderUrlPlaceholder', { defaultValue: 'https://… (the page where you order this product)' }) as string} />
+        {urlInvalid && (
+          <div role="alert" data-testid="order-url-error" style={{ fontSize: 12, color: '#DC2626', fontWeight: 600, marginTop: 4 }}>
+            {t('extProduct.orderUrlInvalid', { defaultValue: 'The link must be a web address starting with https://' })}
+          </div>
+        )}
         <div style={{ fontSize: 11, color: '#6B7280', marginTop: 4 }}>
           {t('extProduct.orderUrlHint', { defaultValue: 'Only for suppliers that take orders online. Purchase orders show an «Order online» link to this page.' })}
         </div>

@@ -728,7 +728,7 @@
   "viewNote": {
     "own": "You can edit or delete this supplier from the External tab.",
     "brandShared": "Shared by your Brand. Items are managed at the Brand account.",
-    "ownerShared": "Added by the owner of your restaurants and shared by all of them. Only the owner can edit it or its products — you can order from it or turn it off for this store.",
+    "ownerShared": "Added by the owner of your restaurants and shared by all of them. You can order, add products and change prices — a price change applies to every restaurant. Only the owner can rename or remove the supplier or delete its products.",
     "brandParent": "Your parent Brand HQ — read-only.",
     "contract": "Linked via active supplier contract. Manage in the Contracts tab.",
     "external": "An external supplier you registered. Open it to manage its products (catalog).",
@@ -752,6 +752,7 @@
     "sharedStores": "Copied to {{n}} of {{total}} stores",
     "notShared": "Not shared with any store",
     "fromOwner": "Added by your owner — shared by all their restaurants",
+    "thisStoreOnly": "This restaurant only",
     "ownerStores": "Used by {{n}} of your {{total}} restaurants",
     "contact": "Contact",
     "email": "Email",
@@ -819,6 +820,7 @@
     "allCategories": "All categories",
     "sourceAll": "All sources",
     "sourceMine": "External suppliers I registered",
+    "sourceOwner": "Shared by owner",
     "sourceOther": "Platform & brand sellers",
     "linkAll": "Linked or not",
     "linked": "In my items",
@@ -863,15 +865,20 @@
     "storeHint": "You are managing this restaurant's suppliers, products, prices and contracts. Linking to stock items stays with the restaurant manager."
   },
   "promote": {
+    "sameName": "A supplier with the same name is already shared to all your restaurants. Sharing this one too would show it twice in every restaurant.",
     "button": "Share to all my restaurants",
     "title": "Share to all your restaurants?",
-    "desc": "{{name}} will be used by all your restaurants, and only you (the owner) will edit it. This restaurant's stock item links, orders and invoices stay as they are. Each restaurant can turn it off for itself.",
+    "desc": "{{name}} will be used by all your restaurants. Restaurant managers can add products and change prices; only you (the owner) can rename or remove it or delete products. This restaurant's stock item links, orders and invoices stay as they are. Each restaurant can turn it off for itself.",
     "confirm": "Share",
     "failed": "Could not share this supplier to all your restaurants. Please try again."
   },
   "directory": {
     "addSupplier": "Add Supplier",
     "search": "Search suppliers..."
+  },
+  "emptyOwner": {
+    "desc": "Suppliers added by a restaurant stay in that restaurant. To use one in all your restaurants, choose the restaurant above and press \"Share to all my restaurants\", or add a new shared supplier here.",
+    "title": "No shared suppliers yet"
   },
   "emptyAll": {
     "desc": "Suppliers will appear here automatically when you add your own, connect to a brand/foodcourt, or have an active supplier contract.",
@@ -988,5 +995,70 @@
   "ui.inventory.reasonLost": "Lost",
   "ui.inventory.reasonDamaged": "Damaged",
   "ui.inventory.reasonCorrection": "Correction",
-  "ui.inventory.batchHint": "Auto-tracked when PO ships"
+  "ui.inventory.batchHint": "Auto-tracked when PO ships",
+  "sharedPrice": {
+    "confirmTitle": "Check the new price",
+    "confirmBody": "{{from}} → {{to}} ({{percent}}%)\n\nThis applies to the next orders of every restaurant that uses this supplier.",
+    "confirmYes": "Yes, change the price",
+    "confirmNo": "Go back",
+    "changedAgain": "The price has changed again since then. Check the latest price first.",
+    "revertFailed": "Could not restore the previous price. Please try again.",
+    "date": "Date",
+    "product": "Product",
+    "price": "Price",
+    "by": "Changed by",
+    "loadFailed": "Could not load the price changes.",
+    "empty": "No price changes yet.",
+    "kindAdded": "Product added",
+    "kindRevert": "Previous price restored",
+    "kindMerge": "Suppliers merged",
+    "owner": "Owner",
+    "revert": "Restore previous price",
+    "revertTitle": "Restore the previous price?",
+    "revertBody": "{{name}}: {{from}} → {{to}}\n\nThis applies to the next orders of every restaurant that uses this supplier.",
+    "specOwnerOnly": "Other restaurants use this product, so only the owner can change its name, SKU, unit or package size. You can change the price.",
+    "note": "Shared by all your restaurants — a price you change here applies to the next orders of every restaurant.",
+    "title": "Price changes"
+  },
+  "merge": {
+    "sharedOne": "Shared by all your restaurants",
+    "err": {
+      "details": "Choose which contact, delivery or payment details to keep.",
+      "blocked": "Nothing was changed. Fix the items below first, then try again.",
+      "backup": "A backup could not be made first, so nothing was merged. Please try again later.",
+      "sameStore": "Two of these suppliers belong to the same restaurant, so they cannot be merged here.",
+      "monthly": "One of these suppliers bills a restaurant by monthly statement, so it cannot be merged.",
+      "other": "Could not merge these suppliers. Nothing was changed."
+    },
+    "done": "\"{{name}}\" is now one supplier shared by all your restaurants.",
+    "group": {
+      "contact": "Contact details",
+      "delivery": "Delivery terms",
+      "payment": "Payment details"
+    },
+    "minOrder": "Free delivery from {{v}}",
+    "fee": "Delivery fee {{v}}",
+    "schedule": "Order schedule set",
+    "title": "Same supplier, kept separately by restaurant",
+    "intro": "Merge them into one supplier that all your restaurants share. Past orders, invoices and stock stay as they are.",
+    "button": "Merge",
+    "modalTitle": "Merge \"{{name}}\"",
+    "confirm": "Merge into one",
+    "pickKeeper": "Which one do you want to keep?",
+    "counts": "{{products}} products · {{orders}} orders",
+    "checking": "Checking what will change…",
+    "block": {
+      "double": "A stock item is linked to both suppliers for: {{names}}. Remove one of the two links in that stock item first.",
+      "other": "This supplier has records that cannot be moved. Contact support."
+    },
+    "whatHappens": "What will happen",
+    "sumProducts": "{{same}} products become one · {{moved}} products are added",
+    "sumRecords": "{{orders}} orders · {{invoices}} invoices · {{links}} stock item links move to this supplier",
+    "unchanged": "Restaurants, dates, amounts, stock quantities and costs do not change.",
+    "chooseGroup": "{{group}} are different. Which one do you want to keep?",
+    "prices": "Different prices — the last received price is used for the next orders",
+    "noReceipt": "nothing received yet, so the price of the supplier you keep",
+    "units": "Same name but a different unit — kept as separate products",
+    "noUndo": "There is no undo button for this. A backup is made right before merging."
+  }
 }

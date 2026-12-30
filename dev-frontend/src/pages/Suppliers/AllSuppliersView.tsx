@@ -25,6 +25,7 @@ import SupplierFormModal from '../../components/Suppliers/SupplierFormModal';
 import SupplierViewModal from '../../components/Suppliers/SupplierViewModal';
 import { Modal, ModalButton, FormGroup as UIFormGroup, FormLabel, FormInput, FormRow as UIFormRow } from '../../components/UI/Modal';
 import { useStore } from '../../contexts/StoreContext';
+import MergeSuppliersSection from './MergeSuppliersSection';
 import { formatDate } from '../../utils/dateFormat';
 import DeliveryTermsText from '../../components/Common/DeliveryTermsText';
 import { ownerSupplierActingRid, withOwnerSupplierScope } from '../../utils/ownerPoScope';
@@ -153,7 +154,7 @@ function sourceNoteOf(source: SourceKey, t: any): string {
   switch (source) {
     case 'own': return t('supplier:viewNote.own', 'You can edit or delete this supplier from the External tab.');
     case 'brand_shared': return t('supplier:viewNote.brandShared', 'Shared by your Brand. Items are managed at the Brand account.');
-    case 'owner_shared': return t('supplier:viewNote.ownerShared', 'Added by the owner of your restaurants and shared by all of them. Only the owner can edit it or its products — you can order from it or turn it off for this store.');
+    case 'owner_shared': return t('supplier:viewNote.ownerShared', 'Added by the owner of your restaurants and shared by all of them. You can order, add products and change prices — a price change applies to every restaurant. Only the owner can rename or remove the supplier or delete its products.');
     case 'contract': return t('supplier:viewNote.contract', 'Linked via active supplier contract. Manage in the Contracts tab.');
     case 'brand_parent': return t('supplier:viewNote.brandParent', 'Your parent Brand HQ — read-only.');
     case 'foodcourt_parent': return t('supplier:viewNote.foodcourtParent', 'Your parent Foodcourt HQ — read-only.');
@@ -464,7 +465,7 @@ export default function AllSuppliersView({ sources = DEFAULT_SOURCES }: Props) {
       const res = await fetch(S(`/api/external-suppliers/${r.id}/promote-to-owner`), { method: 'POST', headers: { Authorization: `Bearer ${getAuthToken()}` } });
       const j = await res.json().catch(() => null);
       if (!res.ok || !j?.success) {
-        setInfoModal({ open: true, title: t('common:error.title', 'Error') as string, message: j?.message || (t('supplier:promote.failed', 'Could not share this supplier to all your restaurants. Please try again.') as string) });
+        setInfoModal({ open: true, title: t('common:error.title', 'Error') as string, message: (j?.code === 'SAME_NAME_ALREADY_SHARED' ? t('supplier:promote.sameName', 'A supplier with the same name is already shared to all your restaurants. Sharing this one too would show it twice in every restaurant.') as string : j?.message) || (t('supplier:promote.failed', 'Could not share this supplier to all your restaurants. Please try again.') as string) });
         return;
       }
       fetchAll();
@@ -513,15 +514,16 @@ export default function AllSuppliersView({ sources = DEFAULT_SOURCES }: Props) {
           </div>
         )}
       </FilterBar>
+      {isOwnerRole && <MergeSuppliersSection onMerged={fetchAll} />}
       {loading && filtered.length === 0 ? (
         <EmptyState><div style={{ fontSize: 14, color: '#4B5563' }}>Loading...</div></EmptyState>
       ) : filtered.length === 0 ? (
         <EmptyState>
           <div style={{ fontSize: 14, color: '#0A2540', fontWeight: 600, marginBottom: 4 }}>
-            {t('supplier:emptyAll.title', 'No suppliers yet')}
+            {isOwnerRole && rows.length === 0 ? t('supplier:emptyOwner.title', 'No shared suppliers yet') : t('supplier:emptyAll.title', 'No suppliers yet')}
           </div>
           <div style={{ fontSize: 13, color: '#4B5563' }}>
-            {t('supplier:emptyAll.desc', 'Suppliers will appear here automatically when you add your own, connect to a brand/foodcourt, or have an active supplier contract.')}
+            {isOwnerRole && rows.length === 0 ? t('supplier:emptyOwner.desc', 'Suppliers added by a restaurant stay in that restaurant. To use one in all your restaurants, choose the restaurant above and press "Share to all my restaurants", or add a new shared supplier here.') : t('supplier:emptyAll.desc', 'Suppliers will appear here automatically when you add your own, connect to a brand/foodcourt, or have an active supplier contract.')}
           </div>
         </EmptyState>
       ) : (
@@ -539,6 +541,9 @@ export default function AllSuppliersView({ sources = DEFAULT_SOURCES }: Props) {
               )}
               {r.source === 'owner_shared' && (
                 <Meta style={{ color: '#4B5563' }}>{t('supplier:card.fromOwner', 'Added by your owner — shared by all their restaurants')}</Meta>
+              )}
+              {r.source === 'external' && Number(r.raw?.owner_restaurant_count) > 1 && (
+                <Meta style={{ color: '#4B5563' }}>{t('supplier:card.thisStoreOnly', 'This restaurant only')}</Meta>
               )}
               {isOwnerRole && typeof r.raw?.owner_store_count === 'number' && r.raw.owner_store_count > 0 && (
                 <Meta style={{ color: '#4B5563' }}>
@@ -576,7 +581,7 @@ export default function AllSuppliersView({ sources = DEFAULT_SOURCES }: Props) {
                     "왜 안 되지"가 되므로, 품목은 볼 수 있게 하고 어디서 넣는지 안내한다. */}
                 {r.source === 'owner_shared' && (
                   <ActionButton variant="primary" onClick={() => navigate(`/pos/suppliers/directory/${r.id}`)}>
-                    {t('supplier:card.viewProducts', 'View Products')}{r.raw?.product_count ? ` (${r.raw.product_count})` : ''}
+                    {r.raw?.can_edit_products ? t('supplier:card.manageProducts', 'Products') : t('supplier:card.viewProducts', 'View Products')}{r.raw?.product_count ? ` (${r.raw.product_count})` : ''}
                   </ActionButton>
                 )}
                 {r.source === 'brand_shared' && (
@@ -636,7 +641,7 @@ export default function AllSuppliersView({ sources = DEFAULT_SOURCES }: Props) {
       <ConfirmModal
         isOpen={!!promoting}
         title={t('supplier:promote.title', 'Share to all your restaurants?') as string}
-        message={t('supplier:promote.desc', '{{name}} will be used by all your restaurants, and only you (the owner) will edit it. This restaurant\'s stock item links, orders and invoices stay as they are. Each restaurant can turn it off for itself.', { name: promoting?.name }) as string}
+        message={t('supplier:promote.desc', '{{name}} will be used by all your restaurants. Restaurant managers can add products and change prices; only you (the owner) can rename or remove it or delete products. This restaurant\'s stock item links, orders and invoices stay as they are. Each restaurant can turn it off for itself.', { name: promoting?.name }) as string}
         onConfirm={() => promoting && !promoteSaving && handlePromote(promoting)}
         onCancel={() => setPromoting(null)}
         confirmText={t('supplier:promote.confirm', 'Share') as string}

@@ -728,7 +728,7 @@
   "viewNote": {
     "own": "Anda boleh sunting atau padam pembekal ini dari tab Luaran.",
     "brandShared": "Dikongsi oleh Jenama anda. Item diurus di akaun Jenama.",
-    "ownerShared": "Ditambah oleh pemilik restoran anda dan dikongsi oleh semua restorannya. Hanya pemilik boleh menyunting pembekal ini atau produknya — anda boleh membuat pesanan atau mematikannya untuk kedai ini.",
+    "ownerShared": "Ditambah oleh pemilik restoran anda dan dikongsi oleh semuanya. Anda boleh memesan, menambah produk dan menukar harga — perubahan harga terpakai untuk semua restoran. Hanya pemilik boleh menamakan semula atau membuang pembekal atau memadam produknya.",
     "brandParent": "Ibu pejabat jenama induk anda — baca sahaja.",
     "contract": "Dipautkan melalui kontrak pembekal aktif. Urus dalam tab Kontrak.",
     "external": "Pembekal luar yang anda daftarkan. Buka untuk mengurus produknya (katalog).",
@@ -752,6 +752,7 @@
     "sharedStores": "Disalin ke {{n}} daripada {{total}} kedai",
     "notShared": "Belum dikongsi dengan mana-mana kedai",
     "fromOwner": "Ditambah oleh pemilik — dikongsi oleh semua restorannya",
+    "thisStoreOnly": "Restoran ini sahaja",
     "ownerStores": "Digunakan oleh {{n}} daripada {{total}} restoran anda",
     "contact": "Hubungan",
     "email": "E-mel",
@@ -819,6 +820,7 @@
     "allCategories": "Semua kategori",
     "sourceAll": "Semua sumber",
     "sourceMine": "Pembekal luar yang saya daftar",
+    "sourceOwner": "Dikongsi oleh pemilik",
     "sourceOther": "Penjual platform & jenama",
     "linkAll": "Dipaut atau tidak",
     "linked": "Dalam item saya",
@@ -863,15 +865,20 @@
     "storeHint": "Anda sedang mengurus pembekal, produk, harga dan kontrak restoran ini. Pautan ke item stok kekal dengan pengurus restoran."
   },
   "promote": {
+    "sameName": "Pembekal dengan nama yang sama sudah dikongsi ke semua restoran anda. Jika yang ini juga dikongsi, ia akan dipaparkan dua kali di setiap restoran.",
     "button": "Kongsi ke semua restoran saya",
     "title": "Kongsi ke semua restoran anda?",
-    "desc": "{{name}} akan digunakan oleh semua restoran anda, dan hanya anda (pemilik) yang boleh menyuntingnya. Pautan item stok, pesanan dan invois restoran ini kekal seperti sedia ada. Setiap restoran boleh mematikannya untuk dirinya sahaja.",
+    "desc": "{{name}} akan digunakan oleh semua restoran anda. Pengurus restoran boleh menambah produk dan menukar harga; hanya anda (pemilik) boleh menamakan semula atau membuangnya atau memadam produk. Pautan item stok, pesanan dan invois restoran ini kekal seperti sedia ada. Setiap restoran boleh mematikannya untuk dirinya sahaja.",
     "confirm": "Kongsi",
     "failed": "Tidak dapat berkongsi pembekal ini ke semua restoran anda. Sila cuba lagi."
   },
   "directory": {
     "addSupplier": "Tambah Pembekal",
     "search": "Cari pembekal..."
+  },
+  "emptyOwner": {
+    "desc": "Pembekal yang ditambah oleh restoran kekal di restoran itu sahaja. Untuk menggunakannya di semua restoran anda, pilih restoran di atas dan tekan butang kongsi ke semua restoran, atau tambah pembekal kongsi baharu di sini.",
+    "title": "Belum ada pembekal kongsi"
   },
   "emptyAll": {
     "desc": "Pembekal akan muncul di sini secara automatik apabila anda menambah sendiri, menyambung ke jenama/medan selera, atau mempunyai kontrak pembekal yang aktif.",
@@ -988,5 +995,70 @@
   "ui.inventory.reasonLost": "Hilang",
   "ui.inventory.reasonDamaged": "Rosak",
   "ui.inventory.reasonCorrection": "Pembetulan",
-  "ui.inventory.batchHint": "Dijejak secara automatik apabila PO dihantar"
+  "ui.inventory.batchHint": "Dijejak secara automatik apabila PO dihantar",
+  "sharedPrice": {
+    "confirmTitle": "Semak harga baharu",
+    "confirmBody": "{{from}} → {{to}} ({{percent}}%)\n\nIni digunakan untuk pesanan seterusnya semua restoran yang menggunakan pembekal ini.",
+    "confirmYes": "Ya, tukar harga",
+    "confirmNo": "Kembali",
+    "changedAgain": "Harga telah berubah lagi selepas itu. Semak harga terkini dahulu.",
+    "revertFailed": "Tidak dapat mengembalikan harga sebelumnya. Sila cuba lagi.",
+    "date": "Tarikh",
+    "product": "Produk",
+    "price": "Harga",
+    "by": "Ditukar oleh",
+    "loadFailed": "Tidak dapat memuatkan perubahan harga.",
+    "empty": "Belum ada perubahan harga.",
+    "kindAdded": "Produk ditambah",
+    "kindRevert": "Harga sebelumnya dikembalikan",
+    "kindMerge": "Pembekal digabungkan",
+    "owner": "Pemilik",
+    "revert": "Kembalikan harga sebelumnya",
+    "revertTitle": "Kembalikan harga sebelumnya?",
+    "revertBody": "{{name}}: {{from}} → {{to}}\n\nIni digunakan untuk pesanan seterusnya semua restoran yang menggunakan pembekal ini.",
+    "specOwnerOnly": "Restoran lain turut menggunakan produk ini, jadi hanya pemilik boleh menukar nama, SKU, unit atau saiz pek. Anda boleh menukar harga.",
+    "note": "Dikongsi oleh semua restoran anda — harga yang ditukar di sini digunakan untuk pesanan seterusnya setiap restoran.",
+    "title": "Perubahan harga"
+  },
+  "merge": {
+    "sharedOne": "Dikongsi oleh semua restoran anda",
+    "err": {
+      "details": "Pilih maklumat hubungan, penghantaran atau pembayaran yang mahu disimpan.",
+      "blocked": "Tiada apa-apa diubah. Betulkan perkara di bawah dahulu, kemudian cuba lagi.",
+      "backup": "Sandaran tidak dapat dibuat dahulu, jadi tiada apa-apa digabungkan. Sila cuba lagi kemudian.",
+      "sameStore": "Dua daripada pembekal ini milik restoran yang sama, jadi tidak boleh digabungkan di sini.",
+      "monthly": "Salah satu pembekal ini mengebil restoran melalui penyata bulanan, jadi tidak boleh digabungkan.",
+      "other": "Tidak dapat menggabungkan pembekal ini. Tiada apa-apa diubah."
+    },
+    "done": "\"{{name}}\" kini satu pembekal yang dikongsi oleh semua restoran anda.",
+    "group": {
+      "contact": "Maklumat hubungan",
+      "delivery": "Terma penghantaran",
+      "payment": "Maklumat pembayaran"
+    },
+    "minOrder": "Penghantaran percuma dari {{v}}",
+    "fee": "Caj penghantaran {{v}}",
+    "schedule": "Jadual pesanan ditetapkan",
+    "title": "Pembekal sama, disimpan berasingan mengikut restoran",
+    "intro": "Gabungkan menjadi satu pembekal yang dikongsi semua restoran anda. Pesanan, invois dan stok lalu kekal sama.",
+    "button": "Gabung",
+    "modalTitle": "Gabungkan \"{{name}}\"",
+    "confirm": "Gabungkan menjadi satu",
+    "pickKeeper": "Yang mana mahu disimpan?",
+    "counts": "{{products}} produk · {{orders}} pesanan",
+    "checking": "Menyemak apa yang akan berubah…",
+    "block": {
+      "double": "Satu item stok dipautkan kepada kedua-dua pembekal untuk: {{names}}. Buang salah satu pautan dalam item stok itu dahulu.",
+      "other": "Pembekal ini mempunyai rekod yang tidak boleh dipindahkan. Hubungi sokongan."
+    },
+    "whatHappens": "Apa yang akan berlaku",
+    "sumProducts": "{{same}} produk menjadi satu · {{moved}} produk ditambah",
+    "sumRecords": "{{orders}} pesanan · {{invoices}} invois · {{links}} pautan item stok berpindah ke pembekal ini",
+    "unchanged": "Restoran, tarikh, jumlah, kuantiti stok dan kos tidak berubah.",
+    "chooseGroup": "{{group}} berbeza. Yang mana mahu disimpan?",
+    "prices": "Harga berbeza — harga terimaan terakhir digunakan untuk pesanan seterusnya",
+    "noReceipt": "belum ada terimaan, jadi harga pembekal yang disimpan",
+    "units": "Nama sama tetapi unit berbeza — kekal sebagai produk berasingan",
+    "noUndo": "Tiada butang undur untuk ini. Sandaran dibuat sejurus sebelum penggabungan."
+  }
 }

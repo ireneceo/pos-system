@@ -365,6 +365,8 @@ router.get('/supplier-directory/:supplierCompanyId', async (req, res) => {
         products_meta: { total: productTotal, shown: products.length, limit: CATALOG_LIMIT, truncated: products.length < productTotal },
         categories,
         my_contract: myContract ? myContract.toJSON() : null,
+        // 오너 공통 업체 상품을 이 매장이 등록·수정할 수 있나 (2026-12-26 ②B)
+        can_edit_owner_products: await storeCanEditOwnerProducts(supplier, req.buyerEntity),
         // 외부 업체 «청구 방식» — 그 구매자 계약 기준 (2026-10-07 ⑩). 가입 업체는 판매자 조건이라 null.
         billing: (!supplierJson.is_system_registered && myContract && myContract.status === 'active') ? externalBillingOf(myContract) : null
       }
@@ -1362,6 +1364,28 @@ async function loadOwnedExternalSupplier(req, res) {
 }
 
 /**
+ * 상품 **등록·수정**을 할 수 있는 외부 업체인가 (2026-12-26 Irene ②B · docs §H-5).
+ *   등록자 본인 + 오너 공통 업체면 그 오너의 소유 매장(그 매장이 끄지 않았을 때). 업체 이름·끄기·삭제와 상품 삭제는 여전히 등록자(오너)만.
+ * @returns {{sc, viaOwner:boolean}|null} 실패면 응답을 보내고 null
+ */
+async function loadProductEditableSupplier(req, res) {
+  const id = parseInt(req.params.id, 10);
+  if (req.buyerEntity && req.buyerEntity.type === 'restaurant' && Number.isFinite(id)) {
+    const sc = await SupplierCompany.findByPk(id);
+    if (sc && !sc.is_system_registered && sc.registered_by_entity_type === 'owner' && await storeCanEditOwnerProducts(sc, req.buyerEntity)) return { sc, viaOwner: true };
+  }
+  const sc = await loadOwnedExternalSupplier(req, res);
+  return sc ? { sc, viaOwner: false } : null;
+}
+// 살아 있는 오너 업체 + 이 매장이 그 오너 소유(상속) + 이 매장이 끄지 않음 — 발주할 수 있는 조건과 같은 판정
+async function storeCanEditOwnerProducts(sc, buyerEntity) {
+  if (!sc || sc.status !== 'active' || sc.registered_by_entity_type !== 'owner' || !buyerEntity || buyerEntity.type !== 'restaurant') return false;
+  const { findEffectiveContract, ownerIdsOfRestaurant } = require('../utils/supplierAccess');
+  if (!(await ownerIdsOfRestaurant(buyerEntity.id)).includes(Number(sc.registered_by_entity_id))) return false;
+  return !!(await findEffectiveContract(sc.id, buyerEntity));
+}
+
+/**
  * 이 구매자가 **볼 수 있는** 외부 공급업체인가 — 자기가 등록한 것만 (2026-09-24 ⑥).
  * 브랜드 → 매장 상속은 끝났다: 브랜드가 «매장에 공유» 하면 매장 소유 복사본이 생긴다(utils/supplierShare.js).
  * 켜기/끄기는 등록자(자기 계약 행)만 정한다.
@@ -1487,6 +1511,19 @@ router.get('/external-suppliers', async (req, res) => {
       }) : [];
       shareCount = Object.fromEntries(copies.map(c => [c.copied_from_supplier_company_id, Number(c.cnt)]));
     }
+    // 매장 화면: 이 매장 주인이 가진 매장 수 — 2곳 이상일 때만 자기 업체 카드에 «이 매장만» 을 보인다 (2026-12-26 G4)
+    let ownerRestaurantCount = 0;
+    if (req.buyerEntity.type === 'restaurant') {
+      const { ownerIdsOfRestaurant } = require('../utils/supplierAccess');
+      const { RestaurantManager } = require('../models');
+      const owners = await ownerIdsOfRestaurant(req.buyerEntity.id);
+      if (owners.length) {
+        const owned = await RestaurantManager.findAll({ where: { manager_id: { [Op.in]: owners }, relationship_type: 'ownership' }, attributes: ['manager_id', 'restaurant_id'], raw: true });
+        const byOwner = {};
+        for (const o of owned) (byOwner[o.manager_id] = byOwner[o.manager_id] || new Set()).add(Number(o.restaurant_id));
+        ownerRestaurantCount = Math.max(0, ...Object.values(byOwner).map(x => x.size));
+      }
+    }
     // 오너 화면: 이 업체를 같이 쓰는 소유 매장 수(끈 매장 제외) — 카드 한 줄
     let ownerStoreTotal = 0; const ownerOffCount = {};
     if (req.buyerEntity.type === 'owner') {
@@ -1505,7 +1542,10 @@ router.get('/external-suppliers', async (req, res) => {
     res.json({ success: true, data: companies.map(c => ({
       id: c.id, name: c.name, phone: c.phone, email: c.email, product_count: cntMap[c.id] || 0,
       scope: ownerIdSet.has(c.id) ? 'owner' : 'own',
+      // 상품 등록·수정 가능 — 등록자이거나, 오너 공통 업체를 켜 둔 소유 매장(라우트 loadProductEditableSupplier 와 같은 조건)
+      can_edit_products: !ownerIdSet.has(c.id) || !(c.id in myStatus) || myStatus[c.id] === 'active',
       ...(req.buyerEntity.type === 'owner' ? { owner_store_count: ownerStoreTotal, owner_store_using: Math.max(0, ownerStoreTotal - (ownerOffCount[c.id] || 0)) } : {}),
+      ...(req.buyerEntity.type === 'restaurant' ? { owner_restaurant_count: ownerRestaurantCount } : {}),
       copied_from_brand_at: c.copied_from_supplier_company_id ? c.copied_at : null,
       is_active_for_me: c.id in myStatus ? myStatus[c.id] === 'active' : true,
       billing: myBilling[c.id] || null,
@@ -1649,49 +1689,52 @@ router.post('/external-suppliers/:id/promote-to-owner', async (req, res) => {
   if (req.user.role !== 'Restaurant Owner' || !req.buyerIsOwnerView || !req.buyerEntity || req.buyerEntity.type !== 'restaurant') {
     return res.status(403).json({ success: false, message: 'Only an owner acting for one of their restaurants can do this' });
   }
-  const B = req.buyerEntity;
   const id = parseInt(req.params.id, 10);
   const sc = Number.isFinite(id) ? await SupplierCompany.findByPk(id) : null;
   if (!sc) return res.status(404).json({ success: false, message: 'Supplier not found' });
-  if (sc.is_system_registered) {
-    // 가입 공급업체는 계약이 매장마다 따로다(청구 상대 = 계약 주체) — 상속하지 않는다(§H-3)
-    return res.status(400).json({ success: false, code: 'MEMBER_SUPPLIER_NOT_PROMOTABLE', message: 'Platform suppliers keep a contract per restaurant and cannot be shared to all your restaurants' });
-  }
-  if (sc.registered_by_entity_type === 'owner') {
-    return res.status(400).json({ success: false, code: 'ALREADY_SHARED', message: 'This supplier is already shared to all your restaurants' });
-  }
-  if (sc.registered_by_entity_type !== 'restaurant' || Number(sc.registered_by_entity_id) !== Number(B.id)) {
-    return res.status(403).json({ success: false, message: 'Not a supplier of this restaurant' });
-  }
+  // 거부 규칙·쓰기는 services/ownerSupplierMerge.promoteToOwner 한 곳 — «하나로 합치기» 도 같은 함수를 쓴다 (2026-12-26)
+  const svc = require('../services/ownerSupplierMerge');
   const t = await SupplierContract.sequelize.transaction();
   try {
-    const storeRows = await SupplierContract.findAll({
-      where: { supplier_company_id: sc.id, entity_type: 'restaurant', entity_id: B.id }, order: [['id', 'DESC']], transaction: t
-    });
-    const active = storeRows.find(r => r.status === 'active') || null;
-    const pt = (active && active.payment_terms && typeof active.payment_terms === 'object') ? active.payment_terms : null;
-    if (pt && pt.invoice_cycle === 'monthly_soa') {
-      // 오너 등록 업체는 월 정산서를 지원하지 않는다(계약 행이 오너 것 하나라 발행기가 매장을 못 찾는다 — Irene 컨펌 ⑥)
-      await t.rollback();
-      return res.status(400).json({ success: false, code: 'MONTHLY_BILLING_STORE_ONLY', message: 'This supplier bills this restaurant by monthly statement. Monthly billing stays per restaurant, so it cannot be shared.' });
-    }
-    await sc.update({ registered_by_entity_type: 'owner', registered_by_entity_id: req.user.id }, { transaction: t });
-    const ownerContract = await SupplierContract.create({
-      entity_type: 'owner', entity_id: req.user.id, supplier_company_id: sc.id,
-      status: 'active', requested_by_user_id: req.user.id, ...(pt ? { payment_terms: pt } : {})
-    }, { transaction: t });
-    // 매장 자기 행은 모두 지운다(«다시 켜기 = 자기 행 삭제» 와 같은 손 — 남기면 오너가 꺼도 이 매장만 계속 발주한다)
-    await SupplierContract.destroy({ where: { supplier_company_id: sc.id, entity_type: 'restaurant', entity_id: B.id }, transaction: t });
+    const ownerContract = await svc.promoteToOwner({ company: sc, restaurantId: req.buyerEntity.id, ownerUserId: req.user.id, transaction: t });
     await t.commit();
     res.json({ success: true, data: { id: sc.id, scope: 'owner', owner_contract_id: ownerContract.id } });
   } catch (err) {
-    await t.rollback();
-    if (err && (err.name === 'SequelizeUniqueConstraintError' || /uq_supplier_company_live_copy/.test(String(err.message)))) {
-      // 같은 브랜드 원본의 사본이 이미 오너 공통에 있다 — 자동으로 합치지 않는다(§H-3 §1-C)
-      return res.status(409).json({ success: false, code: 'ALREADY_PROMOTED_COPY', message: 'A copy of the same brand supplier is already shared to all your restaurants. Use that one and turn this copy off for this restaurant.' });
-    }
+    if (!t.finished) await t.rollback();
+    if (err instanceof svc.OwnerSupplierError) return res.status(err.status).json({ success: false, code: err.code, message: err.message });
     console.error('POST /api/external-suppliers/:id/promote-to-owner error:', err);
     res.status(500).json({ success: false, message: 'Failed to share supplier to all your restaurants' });
+  }
+});
+
+// ── 따로 있는 같은 업체를 하나로 합치기 (2026-12-26 Fable owner-supplier-merge §3 · Irene «권고대로» · docs §H-5) ──────────
+//   오너 **자기 실체**로만 — 매장으로 전환한 상태(?entity_type=restaurant)·매장 관리자·직원·브랜드는 403.
+const ownerSelfOnly = (req, res) => {
+  if (req.user.role === 'Restaurant Owner' && req.buyerEntity && req.buyerEntity.type === 'owner') return true;
+  res.status(403).json({ success: false, message: 'Only the owner of the restaurants can do this' });
+  return false;
+};
+router.get('/external-suppliers/merge-candidates', async (req, res) => {
+  if (!ownerSelfOnly(req, res)) return;
+  try {
+    res.json({ success: true, data: await require('../services/ownerSupplierMerge').mergeCandidates(req.buyerEntity.id) });
+  } catch (err) {
+    console.error('GET /api/external-suppliers/merge-candidates error:', err);
+    res.status(500).json({ success: false, message: 'Failed to load suppliers to merge' });
+  }
+});
+// { keeper_id, dup_ids, dry_run } — dry_run 기본 true(해 보고 롤백). 응답 숫자는 미리보기와 실제가 같은 함수에서 나온다.
+router.post('/external-suppliers/merge-to-owner', async (req, res) => {
+  if (!ownerSelfOnly(req, res)) return;
+  const svc = require('../services/ownerSupplierMerge');
+  const body = req.body || {};
+  try {
+    const data = await svc.mergeIntoOwnerSupplier({ ownerUserId: req.buyerEntity.id, keeperId: Number(body.keeper_id), dupIds: body.dup_ids, details: body.details, dryRun: body.dry_run !== false, user: req.user, req });
+    res.json({ success: true, data });
+  } catch (err) {
+    if (err instanceof svc.OwnerSupplierError) return res.status(err.status).json({ success: false, code: err.code, message: err.message, ...(err.data ? { data: err.data } : {}) });
+    console.error('POST /api/external-suppliers/merge-to-owner error:', err);
+    res.status(500).json({ success: false, message: 'Failed to merge suppliers. Nothing was changed.' });
   }
 });
 
@@ -1715,7 +1758,8 @@ router.get('/external-suppliers/:id/products', async (req, res) => {
 
 // POST /api/external-suppliers/:id/products — 외부공급업체 상품 등록
 router.post('/external-suppliers/:id/products', async (req, res) => {
-  const sc = await loadOwnedExternalSupplier(req, res); if (!sc) return;
+  const ed = await loadProductEditableSupplier(req, res); if (!ed) return;
+  const { sc } = ed;
   try {
     const built = buildProductFields(req.body || {});
     if (built.error) return res.status(400).json({ success: false, message: built.error });
@@ -1725,7 +1769,13 @@ router.post('/external-suppliers/:id/products', async (req, res) => {
     const sku = built.value.sku
       || await generateCode(SupplierProduct, `SP-${sc.id}`, {
           field: 'sku', padLength: 4, whereClause: { supplier_company_id: sc.id } });
-    const product = await SupplierProduct.create({ supplier_company_id: sc.id, current_stock: 0, low_stock_threshold: 0, sort_order: 0, ...built.value, sku });
+    if (ed.viaOwner) delete built.value.is_active;
+    // 추가도 기록한다(누가·어느 매장에서·언제) — 가격 변경 기록과 같은 자리, 이전 값 없음 (2026-12-26)
+    const product = await SupplierProduct.sequelize.transaction(async (t) => {
+      const row = await SupplierProduct.create({ supplier_company_id: sc.id, current_stock: 0, low_stock_threshold: 0, sort_order: 0, ...built.value, sku }, { transaction: t });
+      await require('../services/supplierPriceEdit').recordPriceChange({ company: sc, product: row, from: null, to: Number(row.unit_price) || 0, buyerEntity: req.buyerEntity, user: req.user, note: 'added', transaction: t });
+      return row;
+    });
     const created = await SupplierProduct.findByPk(product.id, { include: [{ model: SupplierProductCategory, as: 'category', attributes: ['id', 'name', 'emoji'] }] });
     res.status(201).json({ success: true, data: created });
   } catch (err) {
@@ -1736,48 +1786,88 @@ router.post('/external-suppliers/:id/products', async (req, res) => {
 
 // PUT /api/external-suppliers/:id/products/:productId — 수정
 router.put('/external-suppliers/:id/products/:productId', async (req, res) => {
-  const sc = await loadOwnedExternalSupplier(req, res); if (!sc) return;
+  const ed = await loadProductEditableSupplier(req, res); if (!ed) return;
+  const { sc, viaOwner } = ed;
   try {
     const product = await SupplierProduct.findByPk(parseInt(req.params.productId, 10));
     if (!product || product.supplier_company_id !== sc.id) return res.status(404).json({ success: false, message: 'Product not found' });
     const built = buildProductFields(req.body || {});
     if (built.error) return res.status(400).json({ success: false, message: built.error });
     if (built.value.sku && await skuTaken(sc.id, built.value.sku, product.id)) return res.status(409).json(SKU_EXISTS(built.value.sku));
-    await product.update(built.value);
-
-    // 💰 가격 전파 (2026-09-08) — 외부 공급업체 상품도 가입 공급업체(supplier-products.js)와 같은 규칙을 따른다.
-    //   매장이 외부 공급업체 가격을 고치면 그 상품을 사는 재고아이템·재료의 원가가 따라간다.
-    //   규칙의 단일 소스는 `services/costSync.js` — 여기서 식을 다시 쓰지 않는다.
-    //   ⚠ 저장 뒤에 돌고 실패해도 상품 저장은 살린다(사용자 작업 보호). 못 따라간 행은 인스펙션 019 가 드러낸다.
-    try {
-      const { recomputeForSellerProduct } = require('../services/costSync');
-      const out = await recomputeForSellerProduct('supplier', product.id, {
-        sequelize: SupplierProduct.sequelize,
-        ctx: {
-          source: 'seller_edit',
-          entity_type: req.buyerEntity && req.buyerEntity.type,
-          entity_id: req.buyerEntity && req.buyerEntity.id,
-          seller_type: 'supplier',
-          seller_entity_id: sc.id,
-          changed_by_user_id: req.user && req.user.id,
-          changed_by_name: req.user && (req.user.name || req.user.email),
-          note: `외부 공급업체 상품 가격 수정 (${sc.name})`,
-          // §8-4 D-3 (2026-09-11 Fable): 구매자가 일으킨 전파 — 구매자 소유 행 밖(브랜드 공유 재료 등)은 건너뛴다.
-          //   매장이 자기 외부 공급업체 가격을 고쳐도 브랜드 층 원가가 움직이면 안 된다(대조와 같은 문).
-          actor: req.buyerEntity ? { entity_type: req.buyerEntity.type, entity_id: req.buyerEntity.id } : undefined
-        }
-      });
-      const moved = out.filter((x) => x && x.changed);
-      if (moved.length) console.log(`[cost] 외부 공급업체 상품 ${product.id} 가격 → 원가 ${moved.length}건 갱신`);
-    } catch (e) {
-      console.error(`[cost] 외부 공급업체 상품 ${product.id} 원가 전파 실패:`, e.message);
+    const price = require('../services/supplierPriceEdit');
+    if (viaOwner) {
+      // 켜짐/꺼짐은 매장이 건드리지 못한다 — 끄면 모든 매장에서 사라진다(오너 몫)
+      delete built.value.is_active;
+      // 매장에 연 것은 «상품 추가·가격 수정» 이다. 다른 매장이 쓰는 상품의 이름·번호·단위는 오너만
+      //   (단위를 바꾸면 이미 연결한 다른 매장의 재고 환산이 틀어진다)
+      const v = built.value;
+      const n = (x) => String(x || '').trim().toLowerCase();
+      const specChanged = n(v.name) !== n(product.name) || (v.sku && n(v.sku) !== n(product.sku)) || n(v.unit) !== n(product.unit) || Number(v.base_quantity) !== Number(product.base_quantity || 1)
+        || n(v.package_unit) !== n(product.package_unit) || (v.order_mode !== undefined && v.order_mode !== (product.order_mode || 'pack'));
+      if (specChanged && (await price.storesUsingProduct(product.id)).some(s => s.id !== Number(req.buyerEntity.id))) {
+        return res.status(403).json({ success: false, code: 'SPEC_OWNER_ONLY', message: 'Other restaurants already use this product, so only the owner can change its name, SKU, unit or package size. You can change the price.' });
+      }
     }
+    // 가격은 앞으로의 발주에만 적용 · 바꿀 때마다 같은 트랜잭션에 기록 — services/supplierPriceEdit 한 곳 (2026-12-26)
+    const { unit_price: newPrice, ...rest } = built.value;
+    const t = await SupplierProduct.sequelize.transaction();
+    let change;
+    try {
+      const row = await SupplierProduct.findByPk(product.id, { transaction: t, lock: t.LOCK.UPDATE });
+      if (!row || row.supplier_company_id !== sc.id) { await t.rollback(); return res.status(404).json({ success: false, message: 'Product not found' }); }
+      // 여러 매장이 같이 쓰는 업체 — 30% 이상 오르내리면 «이전 → 새 가격» 을 보고 한 번 더 확인
+      if (sc.registered_by_entity_type === 'owner' && price.needsConfirm(row.unit_price, newPrice) && req.body.confirm_price_change !== true) {
+        const from = Number(row.unit_price);
+        await t.rollback();
+        return res.status(409).json({ success: false, code: 'PRICE_CONFIRM_REQUIRED', message: 'This is a large price change. Check the old and new price, then confirm.', data: { from, to: newPrice, percent: Math.round(price.changePercent(from, newPrice) * 10) / 10 } });
+      }
+      change = await price.changePrice({ company: sc, product: row, to: newPrice, extra: rest, buyerEntity: req.buyerEntity, user: req.user, transaction: t });
+      if (sc.registered_by_entity_type === 'owner') await price.recordDetailChange({ company: sc, product: row, before: product, buyerEntity: req.buyerEntity, user: req.user, req, transaction: t });
+      await t.commit();
+    } catch (e) { if (!t.finished) await t.rollback(); throw e; }
+    price.notifyOwner({ company: sc, product, change, buyerEntity: req.buyerEntity, user: req.user });
 
     const updated = await SupplierProduct.findByPk(product.id, { include: [{ model: SupplierProductCategory, as: 'category', attributes: ['id', 'name', 'emoji'] }] });
     res.json({ success: true, data: updated });
   } catch (err) {
     console.error('PUT /api/external-suppliers/:id/products/:productId error:', err);
     res.status(500).json({ success: false, message: 'Failed to update product' });
+  }
+});
+
+// GET /api/external-suppliers/:id/price-changes — 가격 변경 기록(누가·어느 매장에서·언제·이전→새). 볼 수 있는 업체면 본다 (2026-12-26)
+router.get('/external-suppliers/:id/price-changes', async (req, res) => {
+  const v = await loadVisibleExternalSupplier(req, res); if (!v) return;
+  try {
+    res.json({ success: true, data: await require('../services/supplierPriceEdit').priceHistory(v.sc.id) });
+  } catch (err) {
+    console.error('GET /api/external-suppliers/:id/price-changes error:', err);
+    res.status(500).json({ success: false, message: 'Failed to load price changes' });
+  }
+});
+
+// POST /api/external-suppliers/:id/price-changes/:changeId/revert — «이전 가격으로 되돌리기». 가격을 고칠 수 있는 사람만 · 그 뒤 또 바뀌었으면 409
+router.post('/external-suppliers/:id/price-changes/:changeId/revert', async (req, res) => {
+  const ed = await loadProductEditableSupplier(req, res); if (!ed) return;
+  const price = require('../services/supplierPriceEdit');
+  const changeId = parseInt(req.params.changeId, 10);
+  const t = await SupplierProduct.sequelize.transaction();
+  try {
+    const [log] = Number.isFinite(changeId) ? await SupplierProduct.sequelize.query(
+      "SELECT id, subject_id, old_value FROM cost_change_logs WHERE id = :id AND subject_type = 'seller_product' AND seller_type = 'supplier' AND seller_entity_id = :c",
+      { replacements: { id: changeId, c: ed.sc.id }, type: 'SELECT', transaction: t }) : [];
+    const row = log ? await SupplierProduct.findByPk(log.subject_id, { transaction: t, lock: t.LOCK.UPDATE }) : null;
+    if (!row || row.supplier_company_id !== ed.sc.id) { await t.rollback(); return res.status(404).json({ success: false, message: 'Price change not found' }); }
+    const now = (await price.priceHistory(ed.sc.id, 500)).find(h => Number(h.id) === changeId);
+    if (!now || !now.can_revert) { await t.rollback(); return res.status(409).json({ success: false, code: 'PRICE_CHANGED_AGAIN', message: 'The price has changed again since then. Check the latest price first.' }); }
+    const change = await price.changePrice({ company: ed.sc, product: row, to: Number(log.old_value), buyerEntity: req.buyerEntity, user: req.user, note: 'revert', transaction: t });
+    await t.commit();
+    price.notifyOwner({ company: ed.sc, product: row, change, buyerEntity: req.buyerEntity, user: req.user });
+    res.json({ success: true, data: { product_id: row.id, from: change.from, to: change.to, change_id: change.change_id } });
+  } catch (err) {
+    if (!t.finished) await t.rollback();
+    console.error('POST /api/external-suppliers/:id/price-changes/:changeId/revert error:', err);
+    res.status(500).json({ success: false, message: 'Failed to restore the previous price' });
   }
 });
 

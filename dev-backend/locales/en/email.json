@@ -266,6 +266,18 @@
       "hint": "If anything was missing or damaged, open the order and request a return.",
       "cta": "Open Order",
       "textFallback": "{{poNumber}} was completed automatically on {{date}}. Stock has been added. If anything was missing or damaged, request a return from the order."
+    },
+    "sharedPriceChanged": {
+      "heading": "Shared supplier price changed",
+      "subject": "{{product}}: {{change}}",
+      "body": "A restaurant changed a price of a supplier shared by your restaurants. The new price applies to future orders of all of them. Past orders and stock costs stay as they were.",
+      "supplier": "Supplier",
+      "product": "Product",
+      "price": "Price",
+      "changedBy": "Changed by",
+      "otherStores": "Also used by",
+      "cta": "Review the change",
+      "action": "Check the price. You can restore the previous one."
     }
   },
   "contextRequest": {

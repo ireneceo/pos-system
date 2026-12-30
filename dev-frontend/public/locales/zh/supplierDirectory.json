@@ -279,6 +279,7 @@
     "orderUrl": "在线订购链接",
     "orderUrlPlaceholder": "https://…（订购此商品的页面）",
     "orderUrlHint": "仅适用于接受在线订购的供应商。采购单中会显示指向此页面的“在线订购”链接。",
+    "orderUrlInvalid": "链接必须是以 https:// 开头的网址（例如 https://shop.example.com/item）。",
     "orderOnline": "在线订购"
   },
   "common": {

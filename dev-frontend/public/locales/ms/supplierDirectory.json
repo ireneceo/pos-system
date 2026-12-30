@@ -279,6 +279,7 @@
     "orderUrl": "Pautan pesanan dalam talian",
     "orderUrlPlaceholder": "https://… (halaman untuk memesan produk ini)",
     "orderUrlHint": "Hanya untuk pembekal yang menerima pesanan dalam talian. Pesanan belian akan menunjukkan pautan «Pesan dalam talian» ke halaman ini.",
+    "orderUrlInvalid": "Pautan mestilah alamat web yang bermula dengan https:// (cth. https://shop.example.com/item).",
     "orderOnline": "Pesan dalam talian"
   },
   "common": {

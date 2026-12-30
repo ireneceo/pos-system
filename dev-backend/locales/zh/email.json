@@ -266,6 +266,18 @@
       "hint": "如有缺少或损坏的商品，请打开该采购单申请退货。",
       "cta": "打开采购单",
       "textFallback": "{{poNumber}} 已于 {{date}} 自动完成，库存已入账。如有缺少或损坏，请在采购单中申请退货。"
+    },
+    "sharedPriceChanged": {
+      "heading": "共享供应商价格已更改",
+      "subject": "{{product}}：{{change}}",
+      "body": "一家餐厅更改了您各餐厅共用供应商的价格。新价格适用于所有餐厅今后的订单，过去的订单和库存成本保持不变。",
+      "supplier": "供应商",
+      "product": "商品",
+      "price": "价格",
+      "changedBy": "更改人",
+      "otherStores": "同时使用的餐厅",
+      "cta": "查看更改",
+      "action": "请核对价格，您可以恢复之前的价格。"
     }
   },
   "contextRequest": {

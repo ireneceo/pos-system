@@ -728,7 +728,7 @@
   "viewNote": {
     "own": "可在“外部供应商”标签中编辑或删除该供应商。",
     "brandShared": "由品牌共享。商品在品牌账户中管理。",
-    "ownerShared": "由您门店的业主添加，所有门店共用。只有业主可以修改该供应商及其商品——本店可以向其下单或关闭。",
+    "ownerShared": "由餐厅业主添加并由所有餐厅共用。您可以订货、新增商品和更改价格——价格更改适用于所有餐厅。只有业主可以重命名或删除供应商及其商品。",
     "brandParent": "您的上级品牌总部 — 只读。",
     "contract": "通过有效的供应商合同关联。请在“合同”标签中管理。",
     "external": "您登记的外部供应商。打开以管理其商品（目录）。",
@@ -752,6 +752,7 @@
     "sharedStores": "已复制到 {{total}} 家门店中的 {{n}} 家",
     "notShared": "尚未分享给任何门店",
     "fromOwner": "业主添加 — 其所有门店共用",
+    "thisStoreOnly": "仅限本餐厅",
     "ownerStores": "您的 {{total}} 家门店中有 {{n}} 家在用",
     "contact": "联系人",
     "email": "电子邮件",
@@ -819,6 +820,7 @@
     "allCategories": "全部分类",
     "sourceAll": "全部来源",
     "sourceMine": "我登记的外部供应商",
+    "sourceOwner": "店主共享",
     "sourceOther": "平台与品牌卖家",
     "linkAll": "全部（已关联/未关联）",
     "linked": "已在我的项目",
@@ -863,15 +865,20 @@
     "storeHint": "您正在管理这家餐厅的供应商、商品、价格和合同。与库存项目的关联仍由餐厅管理员负责。"
   },
   "promote": {
+    "sameName": "同名供应商已共享给您的所有餐厅。再共享这一个，每家餐厅都会显示两次。",
     "button": "共享给我的所有餐厅",
     "title": "共享给您的所有餐厅？",
-    "desc": "{{name}} 将由您的所有餐厅共同使用，只有您（业主）可以编辑。这家餐厅的库存项目关联、订单和发票保持不变。每家餐厅可以只为自己关闭。",
+    "desc": "{{name}} 将由您的所有餐厅共同使用。餐厅经理可以新增商品和更改价格；只有您（业主）可以重命名或删除供应商及其商品。这家餐厅的库存项目关联、订单和发票保持不变。每家餐厅可以只为自己关闭。",
     "confirm": "共享",
     "failed": "无法将此供应商共享给所有餐厅。请重试。"
   },
   "directory": {
     "addSupplier": "添加供应商",
     "search": "搜索供应商..."
+  },
+  "emptyOwner": {
+    "desc": "餐厅添加的供应商只在该餐厅使用。若要在所有餐厅共用，请在上方选择餐厅后点击“共享给我的所有餐厅”，或在此添加新的共享供应商。",
+    "title": "暂无共享供应商"
   },
   "emptyAll": {
     "desc": "当您自行添加、关联品牌/美食广场或拥有有效供应商合同时，供应商会自动显示在这里。",
@@ -988,5 +995,70 @@
   "ui.inventory.reasonLost": "丢失",
   "ui.inventory.reasonDamaged": "损坏",
   "ui.inventory.reasonCorrection": "更正",
-  "ui.inventory.batchHint": "采购单发货时自动记录"
+  "ui.inventory.batchHint": "采购单发货时自动记录",
+  "sharedPrice": {
+    "confirmTitle": "请核对新价格",
+    "confirmBody": "{{from}} → {{to}}（{{percent}}%）\n\n使用该供应商的所有餐厅从下一次订单起适用。",
+    "confirmYes": "是，更改价格",
+    "confirmNo": "返回",
+    "changedAgain": "此后价格又有变动，请先核对最新价格。",
+    "revertFailed": "无法恢复之前的价格，请重试。",
+    "date": "日期",
+    "product": "商品",
+    "price": "价格",
+    "by": "更改人",
+    "loadFailed": "无法加载价格变更记录。",
+    "empty": "暂无价格变更。",
+    "kindAdded": "新增商品",
+    "kindRevert": "已恢复之前的价格",
+    "kindMerge": "供应商合并",
+    "owner": "业主",
+    "revert": "恢复之前的价格",
+    "revertTitle": "恢复之前的价格？",
+    "revertBody": "{{name}}：{{from}} → {{to}}\n\n使用该供应商的所有餐厅从下一次订单起适用。",
+    "specOwnerOnly": "其他餐厅也在使用该商品，因此只有业主可以更改名称、SKU、单位或包装规格。您可以更改价格。",
+    "note": "所有餐厅共用的供应商——在此更改的价格将从下一次订单起适用于所有餐厅。",
+    "title": "价格变更记录"
+  },
+  "merge": {
+    "sharedOne": "所有餐厅共用",
+    "err": {
+      "details": "请选择保留哪一方的联系方式、配送条件或付款信息。",
+      "blocked": "未做任何更改。请先处理以下问题，然后重试。",
+      "backup": "无法先创建备份，因此未合并。请稍后重试。",
+      "sameStore": "其中两个供应商属于同一家餐厅，无法在此合并。",
+      "monthly": "其中一个供应商按月结单向餐厅收费，因此无法合并。",
+      "other": "无法合并这些供应商，未做任何更改。"
+    },
+    "done": "“{{name}}”现已合并为所有餐厅共用的一个供应商。",
+    "group": {
+      "contact": "联系方式",
+      "delivery": "配送条件",
+      "payment": "付款信息"
+    },
+    "minOrder": "满 {{v}} 免运费",
+    "fee": "运费 {{v}}",
+    "schedule": "已设置订货时间表",
+    "title": "各餐厅分别保存的同一供应商",
+    "intro": "合并为所有餐厅共用的一个供应商。过去的订单、发票和库存保持不变。",
+    "button": "合并",
+    "modalTitle": "合并“{{name}}”",
+    "confirm": "合并为一个",
+    "pickKeeper": "要保留哪一个？",
+    "counts": "{{products}} 个商品 · {{orders}} 个订单",
+    "checking": "正在检查将发生的更改…",
+    "block": {
+      "double": "以下商品的库存项同时关联了两个供应商：{{names}}。请先在该库存项中删除其中一个关联。",
+      "other": "该供应商有无法转移的记录，请联系客服。"
+    },
+    "whatHappens": "将发生的更改",
+    "sumProducts": "{{same}} 个相同商品合并 · 新增 {{moved}} 个商品",
+    "sumRecords": "{{orders}} 个订单 · {{invoices}} 张发票 · {{links}} 个库存项关联将转移到该供应商",
+    "unchanged": "餐厅、日期、金额、库存数量和成本均不变。",
+    "chooseGroup": "{{group}}不同。要保留哪一个？",
+    "prices": "价格不同——下次订单起使用最近收货价格",
+    "noReceipt": "尚无收货记录，使用保留供应商的价格",
+    "units": "名称相同但单位不同——保留为单独商品",
+    "noUndo": "此操作没有撤销按钮。合并前会先创建备份。"
+  }
 }

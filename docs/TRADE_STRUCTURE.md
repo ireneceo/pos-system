@@ -59,7 +59,8 @@
 
 **전파 규칙 — 누가 일으켰는가로 갈린다.**
 - **판매자 주도**(가입 공급업체가 자기 가격 변경 `supplier-products.js:816` · 브랜드 프로덕트 가격 변경) → 그 상품을 사는 **모든 구매자의 브랜드 층**으로 퍼진다. 판매자의 권리다.
-- **구매자 주도**(대조 `cost-reconciliation.js` · 매장이 자기 외부 공급업체 가격 수정 `supplier-directory.js:1212`) → **구매자 소유 행만.** 매장이 브랜드 공유 재료를 자기 외부 공급업체에 매핑해 두고 가격을 고치면, 브랜드 층이 아니라 **매장 층**에 앉는다. `costSync.recomputeUnitCost` 가 `ctx.actor` 로 소유자를 대조한다(§8-4 D-3).
+- **외부 공급업체 가격표 수정**(`services/supplierPriceEdit.js`, 2026-12-26 Irene) → **앞으로의 발주에만.** 연결 줄 가격만 바뀌고 이미 있는 원가·재고 금액은 그대로, 원가는 입고 때 바뀐다(0 인 원가만 채움). 아래 «구매자 주도» 에서 가격 수정은 빠졌다.
+- **구매자 주도**(대조 `cost-reconciliation.js` · ~~매장이 자기 외부 공급업체 가격 수정~~) → **구매자 소유 행만.** 매장이 브랜드 공유 재료를 자기 외부 공급업체에 매핑해 두고 가격을 고치면, 브랜드 층이 아니라 **매장 층**에 앉는다. `costSync.recomputeUnitCost` 가 `ctx.actor` 로 소유자를 대조한다(§8-4 D-3).
 - ⛔ 구매자 주도 진입점이 `ctx.actor` 를 안 넘기면 그 문으로 크로스테넌트 쓰기가 생긴다(2026-09-11 실측: 매장 대조가 브랜드 거울 15→22). **진입점 목록**: `cost-reconciliation.js`(actor 있음) · `supplier-directory.js:1212`(**actor 없음 — 보완 대상**) · `product-ingredients.js:1060`(연결 시 `onlyIfZero`, 자기 재고아이템 — 해당 없음).
 
 **검증 결과(2026-09-11 실측) → 규칙 보정.** 매장 자기 레시피 조회(`GET /restaurants/:rid/recipes`)는 매장 층을 안 붙이고, 화면은 `ingredients.unit_cost` 로 재계산한다. 그런데 **매장 소유 재료**(`owner_type='restaurant'`)는 `ingredients.unit_cost`(자기 행)와 `restaurant_ingredient_costs`(수령이 쓰는 행)가 **따로 있고 값이 다르다**(dev: Beef Brisket 45 vs 15.06 · Onion 3 vs 2.05). 같은 개념이 두 칸에 산 것이다.

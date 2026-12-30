@@ -834,6 +834,29 @@ function approvalResultAction({ approved, revoked, isExternal }, lang) {
 /**
  * PO Approval Result — sent to the PO creator when the Owner approves or rejects (2026-06-21).
  */
+/** 매장이 오너 공통 업체의 가격을 바꿔 다른 매장의 다음 발주 가격이 달라짐 → 오너에게 (2026-12-26) */
+function sharedPriceChangedEmail({ supplierId, supplierName, productName, from, to, currency, changedBy, storeName, otherStores }, lang = 'en') {
+  const { getEmailText } = require('./i18n');
+  const { esc } = require('./notificationAddressee');
+  const t = (k, p) => getEmailText(lang, 'po.sharedPriceChanged.' + k, p);
+  const safe = (v) => esc(String(v == null ? '' : v).slice(0, 300));
+  const change = `${fmtMoney(from, currency)} → ${fmtMoney(to, currency)}`;
+  const title = t('heading');
+  const body = `
+    <p style="color:#374151;font-size:16px;margin:0 0 16px;">${t('body')}</p>
+    ${infoTable(
+      infoRow(t('supplier'), safe(supplierName)) + infoRow(t('product'), safe(productName)) +
+      infoRow(t('price'), `<strong>${change}</strong>`) + infoRow(t('changedBy'), `${safe(changedBy)} · ${safe(storeName)}`) +
+      infoRow(t('otherStores'), safe((otherStores || []).join(', ')))
+    )}
+    ${ctaButton(t('cta'), `${BASE_URL}/pos/suppliers/directory/${Number(supplierId)}`)}`;
+  return withRenderMeta({
+    subject: t('subject', { product: String(productName || '').slice(0, 120), change }),
+    html: wrapTemplate(title, body, lang),
+    text: `${t('body')} ${supplierName} / ${productName}: ${change} (${changedBy}, ${storeName})`
+  }, title, body, lang, { action: { state: 'fyi', text: t('action') } });
+}
+
 function poApprovalResultEmail({ poNumber, approved, revoked, reason, total, currency, link, items, isExternal, approverKind }, lang = 'en') {
   const { getEmailText } = require('./i18n');
   const t = (k, p) => getEmailText(lang, 'po.approvalResult.' + k, p);
@@ -1461,6 +1484,7 @@ module.exports = {
   poAutoCompletedEmail,
   poApprovalPendingEmail,
   poApprovalResultEmail,
+  sharedPriceChangedEmail,
   poBuyerConfirmEmail,
   poScheduleEmail,
   poScheduleCadenceText,

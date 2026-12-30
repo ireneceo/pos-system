@@ -266,6 +266,18 @@
       "hint": "Jika ada barang yang tiada atau rosak, buka pesanan dan minta pemulangan.",
       "cta": "Buka Pesanan",
       "textFallback": "{{poNumber}} telah diselesaikan secara automatik pada {{date}}. Stok telah ditambah. Jika ada yang tiada atau rosak, minta pemulangan daripada pesanan."
+    },
+    "sharedPriceChanged": {
+      "heading": "Harga pembekal dikongsi telah berubah",
+      "subject": "{{product}}: {{change}}",
+      "body": "Sebuah restoran telah menukar harga pembekal yang dikongsi oleh restoran anda. Harga baharu digunakan untuk pesanan akan datang semua restoran. Pesanan lalu dan kos stok kekal sama.",
+      "supplier": "Pembekal",
+      "product": "Produk",
+      "price": "Harga",
+      "changedBy": "Ditukar oleh",
+      "otherStores": "Turut digunakan oleh",
+      "cta": "Semak perubahan",
+      "action": "Semak harga. Anda boleh kembalikan harga sebelumnya."
     }
   },
   "contextRequest": {

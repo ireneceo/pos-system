@@ -279,6 +279,7 @@
     "orderUrl": "Online order link",
     "orderUrlPlaceholder": "https://… (the page where you order this product)",
     "orderUrlHint": "Only for suppliers that take orders online. Purchase orders show an «Order online» link to this page.",
+    "orderUrlInvalid": "The link must be a web address starting with https:// (e.g. https://shop.example.com/item).",
     "orderOnline": "Order online"
   },
   "common": {
