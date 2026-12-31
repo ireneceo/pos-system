@@ -10,6 +10,7 @@ import BrandProductOptionsTab from './BrandProductOptionsTab';
 import { useTranslation } from 'react-i18next';
 
 import { getAuthToken } from '../../utils/auth';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 interface Brand {
   id: number;
   name: string;
@@ -20,6 +21,7 @@ interface Brand {
 type TabType = 'products' | 'categories' | 'options';
 
 const BrandProductManagementPage: React.FC = () => {
+  const canWrite = useManagerAccess().canEdit('products'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const { t } = useTranslation('brand');
   const { user } = useAuth();
   const [activeTab, handleTabChange] = useTabParam<TabType>('products');
@@ -85,7 +87,7 @@ const BrandProductManagementPage: React.FC = () => {
 
         <Content>
           {/* 주문용 상품 링크 — 자기 상품을 보는 자리에 그 상품을 보여 주는 링크를 둔다(§5-6) */}
-          <SellerShopLinkCard sellerType="brand" />
+          <SellerShopLinkCard disabled={!canWrite} sellerType="brand" />
 
           <Tabs>
             <Tab active={activeTab === 'products'} onClick={() => handleTabChange('products')}>

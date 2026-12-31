@@ -14,6 +14,7 @@ import { Modal as CommonModal } from '../UI';
 import { useTranslation } from 'react-i18next';
 import { getAuthToken } from '../../utils/auth';
 import { formatDate as tzFormatDate, formatDateTime as tzFormatDateTime } from '../../utils/timezone';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 
 // ============================================================================
 // Interfaces
@@ -353,6 +354,7 @@ const WorkManualsPage: React.FC<WorkManualsPageProps> = ({
   isOwner = false,
   restaurantId
 }) => {
+  const canWrite = useManagerAccess().canEdit('communication'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const { t } = useTranslation(translationNs);
   const { user } = useAuth();
 
@@ -626,15 +628,15 @@ const WorkManualsPage: React.FC<WorkManualsPageProps> = ({
       <Header>
         <Title>{pageTitle}</Title>
         <ActionSection>
-          <Button variant="secondary" onClick={() => setShowCategoryManager(!showCategoryManager)}>
+          {canWrite && (<Button variant="secondary" onClick={() => setShowCategoryManager(!showCategoryManager)}>
             {t('common:ui.workManuals.manageCategories', 'Manage Categories')}
-          </Button>
-          <Button variant="primary" onClick={() => {
+          </Button>)}
+          {canWrite && (<Button variant="primary" onClick={() => {
             if (isOwner && selectedRestaurantId) setCreateRestaurantId(selectedRestaurantId);
             setShowCreateModal(true);
           }}>
             {t('common:ui.workManuals.newManual', 'New Manual')}
-          </Button>
+          </Button>)}
         </ActionSection>
       </Header>
 
@@ -872,14 +874,14 @@ const WorkManualsPage: React.FC<WorkManualsPageProps> = ({
               </>
             ) : (
               <>
-                <Button variant="secondary" onClick={() => {
+                {canWrite && (<Button variant="secondary" onClick={() => {
                   setShowCopyModal(true);
                   if (isOwner && selectedRestaurantId) setCopyTargetRestaurantId(selectedRestaurantId);
                 }}>
                   {t('common:ui.workManuals.copy', 'Copy')}
-                </Button>
+                </Button>)}
                 {(String(selectedManual.author_id) === String(user?.id) || user?.role === 'System Admin') && (
-                  <Button variant="primary" onClick={() => {
+                  canWrite && <Button variant="primary" onClick={() => {
                     setEditForm({ title: selectedManual.title, content: selectedManual.content, category_id: selectedManual.category_id });
                     setIsEditing(true);
                   }}>
@@ -887,7 +889,7 @@ const WorkManualsPage: React.FC<WorkManualsPageProps> = ({
                   </Button>
                 )}
                 {(String(selectedManual.author_id) === String(user?.id) || user?.role === 'System Admin') && (
-                  <DeleteButton onClick={() => setShowDeleteConfirm(true)}>
+                  canWrite && <DeleteButton onClick={() => setShowDeleteConfirm(true)}>
                     {t('common:ui.workManuals.delete', 'Delete')}
                   </DeleteButton>
                 )}

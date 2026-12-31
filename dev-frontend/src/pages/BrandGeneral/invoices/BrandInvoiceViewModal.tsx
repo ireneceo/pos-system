@@ -18,6 +18,7 @@ import {
   FormLabel,
   FormInput,
 } from './styles';
+import { useManagerAccess } from '../../../hooks/useManagerAccess';
 
 interface BrandInvoiceViewModalProps {
   invoice: Invoice;
@@ -63,6 +64,7 @@ const BrandInvoiceViewModal: React.FC<BrandInvoiceViewModalProps> = ({
   soaChildren,
   onChanged,
 }) => {
+  const canWrite = useManagerAccess().canEditAny(['operations', 'plans_payments']); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const { t, i18n } = useTranslation('brand');
   const playApp = usePlayApp();
 
@@ -176,12 +178,12 @@ const BrandInvoiceViewModal: React.FC<BrandInvoiceViewModalProps> = ({
                 {invoice.externalPayerTaxId && (
                   <div style={{ fontSize: '13px', color: '#4B5563', marginTop: '4px' }}>Tax ID: {invoice.externalPayerTaxId}</div>
                 )}
-                <button
+                {canWrite && (<button
                   onClick={() => { setShowLinkAccountModal(true); setLinkSearchQuery(''); setLinkSearchResults({managers: [], restaurants: []}); }}
                   style={{ marginTop: '10px', padding: '6px 14px', fontSize: '12px', fontWeight: 600, color: '#635BFF', background: '#F0F0FF', border: '1px solid #635BFF', borderRadius: '6px', cursor: 'pointer' }}
                 >
                   Link to Member Account
-                </button>
+                </button>)}
               </>
             ) : (
               <>

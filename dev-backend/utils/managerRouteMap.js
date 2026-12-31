@@ -6,7 +6,7 @@
  *     string[]  묶음 키(여럿이면 그중 하나라도 'edit' 이면 통과)
  *     'self'    본인 일(로그인·모자 전환·내 언어/비밀번호·알림 읽음·푸시·초대 수락·오류 신고)
  *     'read'    POST 지만 읽기(미리보기·검사)
- *     'pass'    매니저 메뉴 일이 아닌 라우트(매장 POS·공급업체·푸드코트·시스템 관리 등) 또는 소유자 전용 —
+ *     'pass'    매니저 메뉴 일이 아닌 라우트(매장 기기·인쇄·단말기·공급업체·푸드코트·시스템 관리 등) 또는 소유자 전용 —
  *               기존 역할 판정이 그대로 막는다(이 표는 넓히지도 좁히지도 않는다)
  *     null      표에 없음 → 게이트가 403(닫힘)
  *
@@ -48,6 +48,8 @@ const RULES = [
   ['POST', '/api/purchase-orders/schedules/preview', 'read'],
   ['POST', '/api/brands/:brandId/recipes/import/preview', 'read'],
   ['POST', '/api/orders/staff-meal/quote', 'read'],
+  ['POST', '/api/membership/points/calculate-discount', 'read'],
+  ['POST', '/api/import/preview', 'read'],
 
   // ── management (Brands / Brand Menus / Recipes / Franchise / Restaurants / Restaurant Admins / Franchise Map / Coupons)
   ['*', '/api/brands', MGMT],                      // POST /api/brands · PUT·DELETE /api/brands/:id (소유자만 — 라우트)
@@ -70,6 +72,18 @@ const RULES = [
   ['*', '/api/menu', MGMT],                        // 매장 메뉴(매장 범위 쓰기 — BM 은 Restaurants 메뉴 쪽)
   ['*', '/api/categories', MGMT],
   ['*', '/api/option-groups', MGMT],
+  // 매장 쪽 저장도 메뉴 권한을 따른다(2026-12-31 · Fable 권고 fable-gate-20261230) — Restaurants 메뉴에서 매장을 열어 하는 일
+  ['*', '/api/store', MGMT],
+  ['*', '/api/reservations', MGMT],
+  ['*', '/api/membership', MGMT],
+  ['*', '/api/customers', MGMT],
+  ['*', '/api/import', MGMT],
+  ['*', '/api/cash', MGMT],                        // 결제 권한(cashWriteGate)이 그 위에 또 있다
+  ['*', '/api/ai-serving', MGMT],
+  // 인쇄 길은 그대로 둔다(🔒 인쇄 생명선) — 아래 pass 목록의 5개 + 매장 설정 안의 프린터 3개
+  ['*', '/api/store/printer-setup-device', 'pass'],
+  ['*', '/api/store/printer-station-seed', 'pass'],
+  ['*', '/api/store/printer-emergency', 'pass'],
   ['*', '/api/brands/:id/plans/:planId/restaurants', ['plans_payments', 'management']],  // Subscriptions + Restaurants 화면
 
   // ── products (Products / Product Recipes / Stock Items / Bulk Link / Inventory / Suppliers)
@@ -123,11 +137,11 @@ const RULES = [
   ['*', '/api/brands/:id/generate-invoices', 'pass'],
   ['*', '/api/brands/linked-managers', 'pass'],
 
-  // ── 매니저 메뉴 일이 아님(매장 POS·기기·공급업체·푸드코트·시스템 관리·손님·공개) ─
+  // ── 매니저 메뉴 일이 아님(매장 기기·인쇄·공급업체·푸드코트·시스템 관리·손님·공개) ─
   ...[
-    '/api/staff', '/api/store', '/api/cash', '/api/terminal', '/api/kiosk-devices', '/api/kitchen-stations',
+    '/api/staff', '/api/terminal', '/api/kiosk-devices', '/api/kitchen-stations',
     '/api/qz-tray', '/api/consolidated-print', '/api/print-events', '/api/print-diagnostics', '/api/diagnostic',
-    '/api/ai-serving', '/api/import', '/api/reservations', '/api/membership', '/api/customers', '/api/mobile',
+    '/api/mobile',
     '/api/public', '/api/webhooks', '/api/carrier-webhooks', '/api/contents', '/api/landing-visits', '/api/site-settings',
     '/api/inquiry-automation', // 2026-12-15 문의 자동 처리 — 전용 열쇠만(로그인 토큰 안 봄 · 작업방 9e627e66)
     '/api/sales-integrations', '/api/hardware-quotes', '/api/rent', '/api/currencies', '/api/deploy', '/api/system-logs',

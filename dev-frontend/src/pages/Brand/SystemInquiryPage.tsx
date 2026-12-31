@@ -17,6 +17,7 @@ import { statusLabel } from '../../utils/statusLabel';
 
 import { getAuthToken } from '../../utils/auth';
 import { formatDateTime as formatDateTimeTz } from '../../utils/timezone';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 interface SupportTicket {
   id: string;
   ticketNumber: string;
@@ -322,6 +323,7 @@ const FormTextArea = styled.textarea`
 `;
 
 const SystemInquiryPage: React.FC = () => {
+  const canWrite = useManagerAccess().canEdit('communication'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const { t } = useTranslation('common');
   const { user } = useAuth();
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
@@ -601,7 +603,7 @@ const SystemInquiryPage: React.FC = () => {
                     </span>
                   )}
                   {(ticket.status === 'open' || ticket.status === 'in-progress') && (
-                    <CloseTicketButton
+                    canWrite && <CloseTicketButton
                       onClick={(e) => {
                         e.stopPropagation();
                         (async () => {
@@ -726,7 +728,7 @@ const SystemInquiryPage: React.FC = () => {
               onClose={() => setShowViewModal(false)}
               title="Inquiry Details"
               footer={selectedTicket.status !== 'closed' ? (
-                <Button variant="primary" onClick={handleCloseTicketFromModal}>{t('common:systemInquiryPage.closeTicket', 'Close Ticket')}</Button>
+                canWrite && <Button variant="primary" onClick={handleCloseTicketFromModal}>{t('common:systemInquiryPage.closeTicket', 'Close Ticket')}</Button>
               ) : undefined}
             >
                   <div style={{ display: 'grid', gap: '20px' }}>
@@ -738,7 +740,7 @@ const SystemInquiryPage: React.FC = () => {
                       <div>
                         <FormLabel>{t('common:systemInquiryPage.status')}</FormLabel>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                          <FormSelect value={detailStatus} onChange={(e) => setDetailStatus(e.target.value)} style={{ flex: 1 }}>
+                          <FormSelect disabled={!canWrite} value={detailStatus} onChange={(e) => setDetailStatus(e.target.value)} style={{ flex: 1 }}>
                             <option value="open">{t('common:systemInquiryPage.open')}</option>
                             <option value="in-progress">{t('common:systemInquiryPage.inProgress')}</option>
                             <option value="resolved">{t('common:systemInquiryPage.resolved')}</option>

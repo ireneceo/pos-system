@@ -19,6 +19,7 @@ import { isOwnerRole, withOwnerPoScope, setOwnerPoRestaurantId } from '../../uti
 import OwnerPoTabs from '../../components/PurchaseOrders/OwnerPoTabs';
 import { approverKey, buyerTypeOfRole } from '../../utils/poApproverWord';
 import RecurringOrderModal, { StandingOrder } from '../../components/PurchaseOrders/RecurringOrderModal';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 
 /**
  * 정기 발주 목록 — 2026-10-22 Fable 설계 recurring-po §8-2 · §8-3.
@@ -55,6 +56,7 @@ const ReasonTextarea = styled.textarea`
 type Row = StandingOrder & { other_brand?: boolean };
 
 const RecurringOrdersPage: React.FC = () => {
+  const canWrite = useManagerAccess().canEdit('operations'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const { t, i18n } = useTranslation('purchaseOrders');
   const navigate = useNavigate();
   const { user } = useAuth() as any;
@@ -223,17 +225,17 @@ const RecurringOrdersPage: React.FC = () => {
                       {owner ? (
                         <>
                           {s.status === 'pending_approval' && (
-                            <ThemedButton size="small" variant="primary" disabled={busyId === s.id} onClick={() => setReviewTarget(s)}>
+                            canWrite && <ThemedButton size="small" variant="primary" disabled={busyId === s.id} onClick={() => setReviewTarget(s)}>
                               {t('recurring.act.view')}
                             </ThemedButton>
                           )}
                           {(s.status === 'active' || s.status === 'pending_approval') && (
-                            <ThemedButton size="small" variant="outline" disabled={busyId === s.id} onClick={() => act(s, 'owner-pause')}>
+                            canWrite && <ThemedButton size="small" variant="outline" disabled={busyId === s.id} onClick={() => act(s, 'owner-pause')}>
                               {t('recurring.act.pause')}
                             </ThemedButton>
                           )}
                           {s.status !== 'ended' && (
-                            <ThemedButton size="small" variant="danger-outline" disabled={busyId === s.id} onClick={() => setEndTarget(s)}>
+                            canWrite && <ThemedButton size="small" variant="danger-outline" disabled={busyId === s.id} onClick={() => setEndTarget(s)}>
                               {t('recurring.act.end')}
                             </ThemedButton>
                           )}
@@ -241,22 +243,22 @@ const RecurringOrdersPage: React.FC = () => {
                       ) : (
                         <>
                           {brandApprover && s.status === 'pending_approval' && (
-                            <ThemedButton size="small" variant="primary" disabled={busyId === s.id} onClick={() => setReviewTarget(s)}>
+                            canWrite && <ThemedButton size="small" variant="primary" disabled={busyId === s.id} onClick={() => setReviewTarget(s)}>
                               {t('recurring.act.view')}
                             </ThemedButton>
                           )}
                           {s.status !== 'ended' && !s.other_brand && (
-                            <ThemedButton size="small" variant="outline" disabled={busyId === s.id} onClick={() => setEditTarget(s)}>
+                            canWrite && <ThemedButton size="small" variant="outline" disabled={busyId === s.id} onClick={() => setEditTarget(s)}>
                               {t('recurring.act.edit')}
                             </ThemedButton>
                           )}
                           {(s.status === 'active' || s.status === 'pending_approval') && (
-                            <ThemedButton size="small" variant="outline" disabled={busyId === s.id} onClick={() => act(s, s.other_brand ? 'owner-pause' : 'pause')}>
+                            canWrite && <ThemedButton size="small" variant="outline" disabled={busyId === s.id} onClick={() => act(s, s.other_brand ? 'owner-pause' : 'pause')}>
                               {t('recurring.act.pause')}
                             </ThemedButton>
                           )}
                           {s.status === 'paused' && (
-                            <ThemedButton size="small" variant="primary" disabled={busyId === s.id} onClick={() => act(s, 'resume')}>
+                            canWrite && <ThemedButton size="small" variant="primary" disabled={busyId === s.id} onClick={() => act(s, 'resume')}>
                               {t('recurring.act.resume')}
                             </ThemedButton>
                           )}
@@ -266,7 +268,7 @@ const RecurringOrdersPage: React.FC = () => {
                             </ThemedButton>
                           )}
                           {s.status !== 'ended' && (
-                            <ThemedButton size="small" variant="danger-outline" disabled={busyId === s.id} onClick={() => setEndTarget(s)}>
+                            canWrite && <ThemedButton size="small" variant="danger-outline" disabled={busyId === s.id} onClick={() => setEndTarget(s)}>
                               {t('recurring.act.end')}
                             </ThemedButton>
                           )}
@@ -307,16 +309,16 @@ const RecurringOrdersPage: React.FC = () => {
         maxWidth="720px"
         footer={
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-            <Button variant="secondary" onClick={() => { const s = reviewTarget!; setReviewTarget(null); setRejectTarget(s); setRejectReason(''); }}>
+            {canWrite && (<Button variant="secondary" onClick={() => { const s = reviewTarget!; setReviewTarget(null); setRejectTarget(s); setRejectReason(''); }}>
               {t('recurring.act.reject')}
-            </Button>
-            <Button
+            </Button>)}
+            {canWrite && (<Button
               variant="primary"
               disabled={!reviewTarget?.preview || busyId === reviewTarget?.id}
               onClick={async () => { const s = reviewTarget!; if (await act(s, 'approve')) setReviewTarget(null); }}
             >
               {t('recurring.act.approve')}
-            </Button>
+            </Button>)}
           </div>
         }
       >

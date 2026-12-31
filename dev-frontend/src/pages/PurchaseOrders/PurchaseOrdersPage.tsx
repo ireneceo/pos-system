@@ -35,6 +35,7 @@ import { canSharePo } from '../../utils/poShare';
 import { useAuth } from '../../contexts/AuthContext';
 import { isOwnerRole, setOwnerPoRestaurantId, withOwnerPoScope, getOwnerPoListView, setOwnerPoListView, OWNER_PO_ALL } from '../../utils/ownerPoScope';
 import { useParSuggestions, ParSuggestionsBadge, ParSuggestionsPanel } from '../../components/PurchaseOrders/ParSuggestions';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 
 // LiveOrders 와 동일한 FilterToolbar 패턴
 const FilterToolbar = styled.div`
@@ -337,6 +338,8 @@ function isPendingStatus(s: POStatus): boolean {
 }
 
 const PurchaseOrdersPage: React.FC = () => {
+  const canWrite = useManagerAccess().canEdit('operations'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
+  const canOrder = useManagerAccess().canEditAny(['operations', 'products']); // 받기 — 서버 표와 같은 묶음
   const { t } = useTranslation(['purchaseOrders', 'common']);
   const navigate = useNavigate();
   const { operationSettings } = useStore();
@@ -875,7 +878,7 @@ const PurchaseOrdersPage: React.FC = () => {
                         {t('list.empty.hint')}
                       </div>
                       {!isOwner && (
-                        <ThemedButton
+                        canWrite && <ThemedButton
                           size="small"
                           variant="primary"
                           onClick={() => navigate('/pos/purchase-orders/new')}
@@ -1042,22 +1045,22 @@ const PurchaseOrdersPage: React.FC = () => {
                               ②옆에 "수량 고쳐 받기"를 두어 그 자리에서 받은 수량 창을 연다(2026-12-25 D61). */}
                         {canMarkReceived && (
                           <>
-                            <ThemedButton
+                            {canOrder && (<ThemedButton
                               size="small"
                               variant="primary"
                               onClick={() => handleMarkReceived(row)}
                               title={t('list.action.markReceivedAllTitle', 'All items arrived — mark the whole order received') as string}
                             >
                               {t('list.action.markReceivedAll', 'Receive all')}
-                            </ThemedButton>
-                            <ThemedButton
+                            </ThemedButton>)}
+                            {canOrder && (<ThemedButton
                               size="small"
                               variant="outline"
                               onClick={() => setReceivePoId(row.id)}
                               title={t('list.action.receivePartialTitle', 'Received a different quantity — adjust it here') as string}
                             >
                               {t('list.action.receivePartial', 'Adjust & receive')}
-                            </ThemedButton>
+                            </ThemedButton>)}
                           </>
                         )}
                         {canUploadInvoice && (
@@ -1123,7 +1126,7 @@ const PurchaseOrdersPage: React.FC = () => {
                         {/* 결제·되돌리기 (2026-09-10 Fable B1) — 상세·staging 이 쓰는 모달을 그대로 목록에 붙인다.
                             취소·초안은 낼 돈이 없고, 승인 대기는 아직 판매자에게 나가지도 않았다. */}
                         {(isOwner || isBrandApprover) && row.approval_revocable === true && (
-                          <ThemedButton size="small" variant="danger-outline" onClick={() => askRevokeApproval(row)}>
+                          canWrite && <ThemedButton size="small" variant="danger-outline" onClick={() => askRevokeApproval(row)}>
                             {t('ownerApprovals.revoke')}
                           </ThemedButton>
                         )}
@@ -1146,7 +1149,7 @@ const PurchaseOrdersPage: React.FC = () => {
                                 {t('list.action.viewReceipt', '영수증 보기')}
                               </ThemedButton>
                             ) : (
-                              <ThemedButton size="small" variant="outline"
+                              canWrite && <ThemedButton size="small" variant="outline"
                                 onClick={() => {
                                   const input = document.createElement('input');
                                   input.type = 'file';
@@ -1159,7 +1162,7 @@ const PurchaseOrdersPage: React.FC = () => {
                               </ThemedButton>
                             )}
                             {isOwed(row) && (
-                              <ThemedButton
+                              canWrite && <ThemedButton
                                 size="small" variant="primary"
                                 onClick={() => { setReimburseMethod('cash'); setReimburseRow(row); }}
                                 title={t('list.action.reimburseHint', '개인 돈으로 낸 사람에게 갚은 것을 기록합니다') as string}
@@ -1167,13 +1170,13 @@ const PurchaseOrdersPage: React.FC = () => {
                                 {t('list.action.reimburse', '개인금액 정산')}
                               </ThemedButton>
                             )}
-                            <ThemedButton
+                            {canWrite && (<ThemedButton
                               size="small" variant="outline"
                               onClick={() => setPayModal({ mode: 'refund', row })}
                               title={t('list.action.refund', 'Reverse this payment') as string}
                             >
                               {t('list.action.refundShort', 'Reverse payment')}
-                            </ThemedButton>
+                            </ThemedButton>)}
                             </>
                           ) : row.pay_via_soa ? (
                             /* 월결제 — 발주마다 내지 않고 SOA 총액으로 낸다(서버 recordPayment 도 400 PAY_VIA_SOA).
@@ -1184,7 +1187,7 @@ const PurchaseOrdersPage: React.FC = () => {
                             </span>
                           ) : (
                             /* 초록 = 청구서 화면 Pay 와 같은 색 (2026-10-29 Irene «여기도 Pay 버튼은 녹색») — 공용 Button success */
-                            <Button
+                            canWrite && <Button
                               size="small" variant="success"
                               onClick={() => setPayModal({ mode: row.status === 'received' ? 'pay' : 'receive_and_pay', row })}
                               title={t('list.action.pay', 'Record payment') as string}
@@ -1284,7 +1287,7 @@ const PurchaseOrdersPage: React.FC = () => {
           kind={fileManage.kind}
           fileUrl={(fileManage.kind === 'invoice' ? fileManage.row.external_invoice_url : fileManage.row.receipt_url) || ''}
           fileName={fileManage.kind === 'invoice' ? fileManage.row.external_invoice_filename : fileManage.row.receipt_filename}
-          canEdit={!isOwner}
+          canEdit={!isOwner && canWrite}
           onClose={() => setFileManage(null)}
           onChanged={fetchList}
         />

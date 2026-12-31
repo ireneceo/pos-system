@@ -28,6 +28,7 @@ import ContractPipeline from './ContractPipeline';
 import ContractDetail from './ContractDetail';
 
 import { getAuthToken } from '../../utils/auth';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 interface ContractManagementPageProps {
   entityType: 'brand' | 'foodcourt';
   pageTitle: string;
@@ -100,6 +101,7 @@ const ACTIVE_STAGES = ['proposal', 'contracting', 'setup', 'active'];
 const ARCHIVE_STAGES = ['terminated', 'expired', 'renewed'];
 
 const ContractManagementPage: React.FC<ContractManagementPageProps> = ({ entityType, pageTitle, extraTabs }) => {
+  const canWrite = useManagerAccess().canEdit('management'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const { t } = useTranslation('contract');
   const [searchParams, setSearchParams] = useSearchParams();
   const [contracts, setContracts] = useState<any[]>([]);
@@ -278,15 +280,15 @@ const ContractManagementPage: React.FC<ContractManagementPageProps> = ({ entityT
           <ActionSection>
             {entityType === 'brand' ? (
               <>
-                <Button variant="primary" onClick={() => handleCreateProposal('franchise')}>
+                {canWrite && (<Button variant="primary" onClick={() => handleCreateProposal('franchise')}>
                   {t('newProposal.franchise', 'New Franchise Proposal')}
-                </Button>
-                <Button variant="secondary" onClick={() => handleCreateProposal('supply')}>
+                </Button>)}
+                {canWrite && (<Button variant="secondary" onClick={() => handleCreateProposal('supply')}>
                   {t('newProposal.supply', 'New Supply Proposal')}
-                </Button>
+                </Button>)}
               </>
             ) : (
-              <Button variant="primary" onClick={() => handleCreateProposal()}>
+              canWrite && <Button variant="primary" onClick={() => handleCreateProposal()}>
                 {t('newProposal.button', 'New Proposal')}
               </Button>
             )}

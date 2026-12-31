@@ -9,6 +9,7 @@ import { Modal } from '../../components/UI/Modal';
 
 import { getAuthToken } from '../../utils/auth';
 import { pickableStock } from '../../utils/activeStock';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 const Button = styled.button<{ variant?: 'primary' | 'secondary' | 'danger' }>`
   padding: 10px 20px;
   border-radius: 8px;
@@ -261,6 +262,7 @@ interface Props {
 }
 
 const BrandProductOptionsTab: React.FC<Props> = ({ onCountChange }) => {
+  const canWrite = useManagerAccess().canEdit('products'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const [optionGroups, setOptionGroups] = useState<OptionGroup[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -442,9 +444,9 @@ const BrandProductOptionsTab: React.FC<Props> = ({ onCountChange }) => {
           />
           <SortDropdown value={sortKey} onChange={setSortKey} options={['newest','oldest','name_asc','name_desc']} />
         </FilterBar>
-        <ThemedButton onClick={() => handleOpenModal()} style={{ flexShrink: 0 }}>
+        {canWrite && (<ThemedButton onClick={() => handleOpenModal()} style={{ flexShrink: 0 }}>
           Add Option Group
-        </ThemedButton>
+        </ThemedButton>)}
       </div>
 
       {filteredGroups.length === 0 ? (
@@ -453,9 +455,9 @@ const BrandProductOptionsTab: React.FC<Props> = ({ onCountChange }) => {
           <EmptyDescription>
             Create option groups to add customizable options to your products
           </EmptyDescription>
-          <Button onClick={() => handleOpenModal()}>
+          {canWrite && (<Button onClick={() => handleOpenModal()}>
             Add Option Group
-          </Button>
+          </Button>)}
         </EmptyState>
       ) : (
         <Grid>
@@ -474,17 +476,17 @@ const BrandProductOptionsTab: React.FC<Props> = ({ onCountChange }) => {
                   </CardMeta>
                 </CardInfo>
                 <CardActions>
-                  <IconButton onClick={() => handleOpenModal(group)}>
+                  {canWrite && (<IconButton onClick={() => handleOpenModal(group)}>
                     <svg viewBox="0 0 24 24" fill="none">
                       <path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
                       <path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
                     </svg>
-                  </IconButton>
-                  <IconButton onClick={() => handleDeleteClick(group.id)}>
+                  </IconButton>)}
+                  {canWrite && (<IconButton onClick={() => handleDeleteClick(group.id)}>
                     <svg viewBox="0 0 24 24" fill="none">
                       <path d="M3 6h18M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2m3 0v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6h14zM10 11v6M14 11v6" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
                     </svg>
-                  </IconButton>
+                  </IconButton>)}
                 </CardActions>
               </CardHeader>
               <OptionsList>

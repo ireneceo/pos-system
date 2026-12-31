@@ -33,6 +33,7 @@ import OrderModal from './modals/OrderModal';
 import BulkOrderModal from './modals/BulkOrderModal';
 import ForesightPanel from './sections/ForesightPanel';
 import useIsPhone from '../../hooks/useIsPhone';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 import { useParSuggestions, ParSuggestionsBadge, ParSuggestionsPanel } from '../PurchaseOrders/ParSuggestions';
 import { stockVerdict } from './stockVerdict';
 import StockSettingsModal, { StockSettings } from './modals/StockSettingsModal';
@@ -48,6 +49,7 @@ import RegisterExternalSupplierModal from '../Common/RegisterExternalSupplierMod
 
 const InventoryManager: React.FC<InventoryManagerProps> = ({ mode, restaurantId: propRestaurantId }) => {
   const { user } = useAuth();
+  const { canEdit } = useManagerAccess();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const restaurantId = mode === 'restaurant' ? propRestaurantId : undefined;
@@ -215,7 +217,7 @@ const InventoryManager: React.FC<InventoryManagerProps> = ({ mode, restaurantId:
       activeFilter={statusFilter}
       onFilter={(f) => { setStatusFilter(f); if (f !== 'all') setActiveTab('list'); }}
       onAddNeeded={() => bulk.openNeeded(includeSoon)}
-      onOpenSettings={settingsBrandId ? () => setShowStockSettings(true) : undefined}
+      onOpenSettings={settingsBrandId && canEdit('products') ? () => setShowStockSettings(true) : undefined}
       isBrand={mode === 'brand'}
       blocking={stockSettings?.short_order_policy === 'block'}
       extraCounts={gsExtra}

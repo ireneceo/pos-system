@@ -15,6 +15,7 @@ import ConfirmModal from '../../components/ConfirmModal';
 import ListControlsBar from '../../components/Common/ListControlsBar';
 import EmojiPickerField from '../../components/Common/EmojiPickerField';
 import { getAuthToken } from '../../utils/auth';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 
 const Wrapper = styled.div``;
 const ActionRow = styled.div` display: flex; align-items: center; gap: 12px; margin-bottom: 16px; `;
@@ -58,6 +59,7 @@ interface Props {
 }
 
 const BrandMenuCategoriesPage: React.FC<Props> = ({ brandId }) => {
+  const canWrite = useManagerAccess().canEdit('management'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const { t } = useTranslation(['brand', 'common']);
   const [cats, setCats] = useState<Category[]>([]);
   const [editing, setEditing] = useState<Category | null>(null);
@@ -146,9 +148,9 @@ const BrandMenuCategoriesPage: React.FC<Props> = ({ brandId }) => {
     <Wrapper>
       <ListControlsBar>
         <div data-controls-trailing>
-          <ThemedButton variant="primary" onClick={openCreate} disabled={!brandId}>
+          {canWrite && (<ThemedButton variant="primary" onClick={openCreate} disabled={!brandId}>
             {t('brand:brandMenuCategoriesPage.addCategory', 'Add Category')}
-          </ThemedButton>
+          </ThemedButton>)}
         </div>
       </ListControlsBar>
       {cats.length > 1 && (
@@ -175,14 +177,14 @@ const BrandMenuCategoriesPage: React.FC<Props> = ({ brandId }) => {
             <Meta>{t('brand:brandMenuCategoriesPage.menuCount', { count: c.menu_count, defaultValue: `${c.menu_count} menus` })}</Meta>
           </Body>
           <Actions>
-            <IconButton type="button" onClick={() => move(idx, -1)} disabled={idx === 0}
+            {canWrite && (<IconButton type="button" onClick={() => move(idx, -1)} disabled={idx === 0}
               style={idx === 0 ? { opacity: 0.35, cursor: 'default' } : undefined}
-              title={t('brand:brandMenuCategoriesPage.moveUp', 'Move up') as string}><ChevronUp size={16} /></IconButton>
-            <IconButton type="button" onClick={() => move(idx, 1)} disabled={idx === cats.length - 1}
+              title={t('brand:brandMenuCategoriesPage.moveUp', 'Move up') as string}><ChevronUp size={16} /></IconButton>)}
+            {canWrite && (<IconButton type="button" onClick={() => move(idx, 1)} disabled={idx === cats.length - 1}
               style={idx === cats.length - 1 ? { opacity: 0.35, cursor: 'default' } : undefined}
-              title={t('brand:brandMenuCategoriesPage.moveDown', 'Move down') as string}><ChevronDown size={16} /></IconButton>
-            <IconBtn type="button" onClick={() => openEdit(c)} title={t('common:button.edit')}><Edit2 /></IconBtn>
-            <IconBtn type="button" onClick={() => askRemove(c)} title={t('common:button.delete')}><Trash2 /></IconBtn>
+              title={t('brand:brandMenuCategoriesPage.moveDown', 'Move down') as string}><ChevronDown size={16} /></IconButton>)}
+            {canWrite && (<IconBtn type="button" onClick={() => openEdit(c)} title={t('common:button.edit')}><Edit2 /></IconBtn>)}
+            {canWrite && (<IconBtn type="button" onClick={() => askRemove(c)} title={t('common:button.delete')}><Trash2 /></IconBtn>)}
           </Actions>
         </Card>
       ))}

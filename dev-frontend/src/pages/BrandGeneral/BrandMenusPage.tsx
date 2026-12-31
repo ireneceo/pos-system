@@ -30,6 +30,7 @@ import BrandMenuOptionGroupsPage from './BrandMenuOptionGroupsPage';
 import ConfirmModal from '../../components/ConfirmModal';
 import AutoSaveField from '../../components/Common/AutoSaveField';
 import SortDropdown, { SortKey, sortItems } from '../../components/Common/SortDropdown';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 
 type Tab = 'menus' | 'storeOwn' | 'categories' | 'options' | 'settings';
 
@@ -575,6 +576,7 @@ const authHeaders = () => {
 };
 
 const BrandMenusPage: React.FC = () => {
+  const canWrite = useManagerAccess().canEdit('management'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const { t } = useTranslation(['brand', 'common']);
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -721,7 +723,7 @@ const BrandMenusPage: React.FC = () => {
     const pos = new Map(sorted.map((m, i) => [m.id, i] as [number, number]));
     return [...sorted].sort((a, b) => (rank(a) - rank(b)) || (pos.get(a.id)! - pos.get(b.id)!));
   }, [menus, sortKey, categoryFilter, listCategories]);
-  const canReorderMenus = sortKey === 'custom' && categoryFilter !== '' && !searchQuery.trim();
+  const canReorderMenus = canWrite && sortKey === 'custom' && categoryFilter !== '' && !searchQuery.trim();
 
   const moveMenu = async (fromIdx: number, toIdx: number) => {
     const ids = displayedMenus.map(m => Number(m.id));
@@ -990,7 +992,7 @@ const BrandMenusPage: React.FC = () => {
           )}
           <SortDropdown value={sortKey} onChange={setSortKey} options={['custom', 'newest', 'oldest', 'name_asc', 'name_desc', 'price_asc', 'price_desc', 'category']} />
           <div data-controls-trailing>
-            <ThemedButton
+            {canWrite && (<ThemedButton
               variant="outline"
               onClick={handleBulkPushClick}
               disabled={!selectedBrandId || bulkBusy || pushFrozen}
@@ -999,10 +1001,10 @@ const BrandMenusPage: React.FC = () => {
             >
               <Send size={14} style={{ marginRight: 6, verticalAlign: '-2px' }} />
               {bulkBusy ? t('brand:brandMenusPage.pushAllChangesBusy', 'Sending...') : t('brand:brandMenusPage.pushAllChanges', 'Push All Changes')}
-            </ThemedButton>
-            <ThemedButton variant="primary" onClick={() => setShowAddModal(true)} disabled={!selectedBrandId}>
+            </ThemedButton>)}
+            {canWrite && (<ThemedButton variant="primary" onClick={() => setShowAddModal(true)} disabled={!selectedBrandId}>
               {t('brand:brandMenusPage.addMenu', 'Add Brand Menu')}
-            </ThemedButton>
+            </ThemedButton>)}
           </div>
         </ListControlsBar>
 
@@ -1165,7 +1167,7 @@ const BrandMenusPage: React.FC = () => {
                   )}
                   <span style={{ color: '#6B7280', marginLeft: 'auto' }}>v{m.version}</span>
                 </DistributionLine>
-                <CardActions>
+                {canWrite && (<CardActions>
                   <IconBtn type="button" onClick={() => setEditingMenu(m)} title={t('common:button.edit')}>
                     <Edit2 /> {t('common:button.edit')}
                   </IconBtn>
@@ -1183,7 +1185,7 @@ const BrandMenusPage: React.FC = () => {
                   <IconBtn type="button" onClick={() => handleDeleteClick(m.id, m.name)} title={t('common:button.delete')} style={{ marginLeft: 'auto' }}>
                     <Trash2 />
                   </IconBtn>
-                </CardActions>
+                </CardActions>)}
               </Card>
             ))}
           </Grid>
@@ -2012,6 +2014,7 @@ const StoreOwnMenusTab: React.FC<{ brandId: number | null }> = ({ brandId }) => 
 };
 
 const MenuSettingsTab: React.FC<{ brandId: number | null; brandName: string }> = ({ brandId, brandName }) => {
+  const canWrite = useManagerAccess().canEdit('management'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const { t } = useTranslation(['brand', 'common']);
   const [settings, setSettings] = useState<MenuSettings | null>(null);
   const [restaurantCount, setRestaurantCount] = useState<number>(0);
@@ -2128,6 +2131,7 @@ const MenuSettingsTab: React.FC<{ brandId: number | null; brandName: string }> =
           <dd>{t('brand:brandMenusPage.glossaryLockDef', 'Restaurant admins cannot edit locked fields. A push always sends every field; an unlocked field a store changed is replaced on the next push.')}</dd>
         </Glossary>
       </IntroCard>
+      <fieldset disabled={!canWrite} style={{ display: 'contents' }}>
 
       <SettingsCard>
         <SettingsSectionTitle>{t('brand:brandMenusPage.settingsPushFrozenTitle', 'Sending to stores')}</SettingsSectionTitle>
@@ -2200,11 +2204,11 @@ const MenuSettingsTab: React.FC<{ brandId: number | null; brandName: string }> =
           </ToggleRow>
         ))}
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginTop: 12 }}>
-          <ThemedButton variant="outline" onClick={applyLocksToAll} disabled={applyingLocks}>
+          {canWrite && (<ThemedButton variant="outline" onClick={applyLocksToAll} disabled={applyingLocks}>
             {applyingLocks
               ? t('brand:brandMenusPage.applyLocksBusy', 'Applying...')
               : t('brand:brandMenusPage.applyLocksToAll', 'Apply these locks to all menus now')}
-          </ThemedButton>
+          </ThemedButton>)}
           {locksAppliedMsg && <span role="status" style={{ fontSize: 13, color: '#047857' }}>{locksAppliedMsg}</span>}
         </div>
       </SettingsCard>
@@ -2282,6 +2286,7 @@ const MenuSettingsTab: React.FC<{ brandId: number | null; brandName: string }> =
           </div>
         </RadioRow>
       </SettingsCard>
+      </fieldset>
     </div>
   );
 };

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import styled from 'styled-components';
 import { getAuthToken } from '../../utils/auth';
 import { formatDate } from '../../utils/dateFormat';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 
 async function authedFetch(path: string, options: RequestInit = {}) {
   const token = getAuthToken();
@@ -160,6 +161,7 @@ function fmtDate(s: string | null) {
 }
 
 export default function SubscriptionPanel({ payerType, payerId, hideWhenEmpty }: Props) {
+  const canWrite = useManagerAccess().canEditAny(['operations', 'plans_payments']); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const [subs, setSubs] = useState<Subscription[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -268,7 +270,7 @@ export default function SubscriptionPanel({ payerType, payerId, hideWhenEmpty }:
             )}
           </InfoGrid>
 
-          <Actions>
+          {canWrite && (<Actions>
             <Button
               type="button"
               $variant="primary"
@@ -287,7 +289,7 @@ export default function SubscriptionPanel({ payerType, payerId, hideWhenEmpty }:
                 Cancel subscription
               </Button>
             )}
-          </Actions>
+          </Actions>)}
         </Card>
       ))}
     </div>

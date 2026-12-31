@@ -16,6 +16,7 @@ import { fetchAPI } from '../../utils/api';
 import { STANDARD_UNITS, calculateIngredientCost, calculateCostPerUnit, formatQuantity } from '../../utils/unitConversion';
 import ConfirmModal from '../../components/ConfirmModal';
 import AlertDialog from '../../components/Common/AlertDialog';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 
 interface ProductRecipesTabProps {
   /**
@@ -801,6 +802,7 @@ const ViewTotalRow = styled.div`
 `;
 
 const ProductRecipesTab: React.FC<ProductRecipesTabProps> = ({ brandId: brandIdProp, onCountChange, categoryRefreshKey }) => {
+  const canWrite = useManagerAccess().canEdit('products'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const { user } = useAuth();
   const { defaultCurrency } = useBrandCurrency();
   const [selectedCurrency, setSelectedCurrency] = useState<string>('RM');
@@ -1261,9 +1263,9 @@ const ProductRecipesTab: React.FC<ProductRecipesTabProps> = ({ brandId: brandIdP
               {t('brand:productRecipesTab.viewImage', 'Image')}
             </button>
           </div>
-          <ThemedButton variant="primary" onClick={() => handleOpenModal()}>
+          {canWrite && (<ThemedButton variant="primary" onClick={() => handleOpenModal()}>
             {t('brand:productRecipesTab.addRecipe', 'Add Recipe')}
-          </ThemedButton>
+          </ThemedButton>)}
         </div>
       </ListControlsBar>
 
@@ -1273,9 +1275,9 @@ const ProductRecipesTab: React.FC<ProductRecipesTabProps> = ({ brandId: brandIdP
           <EmptyDescription>
             {t('brand:productRecipesTab.emptyHint', 'Create product recipes to track ingredient costs and manage production.')}
           </EmptyDescription>
-          <ThemedButton variant="primary" onClick={() => handleOpenModal()}>
+          {canWrite && (<ThemedButton variant="primary" onClick={() => handleOpenModal()}>
             {t('brand:productRecipesTab.addFirstRecipe', 'Add First Recipe')}
-          </ThemedButton>
+          </ThemedButton>)}
         </EmptyState>
       ) : (
         <RecipesGrid>
@@ -1378,12 +1380,12 @@ const ProductRecipesTab: React.FC<ProductRecipesTabProps> = ({ brandId: brandIdP
                 <ActionButton onClick={() => handleOpenRecipeModal(recipe)}>
                   {t('brand:productRecipesTab.actionRecipe', 'Recipe')}
                 </ActionButton>
-                <ActionButton variant="primary" onClick={() => handleOpenModal(recipe)}>
+                {canWrite && (<ActionButton variant="primary" onClick={() => handleOpenModal(recipe)}>
                   {t('brand:productRecipesTab.actionEdit', 'Edit')}
-                </ActionButton>
-                <ActionButton variant="danger" onClick={() => handleDelete(recipe)}>
+                </ActionButton>)}
+                {canWrite && (<ActionButton variant="danger" onClick={() => handleDelete(recipe)}>
                   {t('brand:productRecipesTab.actionDelete', 'Delete')}
-                </ActionButton>
+                </ActionButton>)}
               </RecipeActions>
             </RecipeCard>
           ))}
@@ -1538,13 +1540,13 @@ const ProductRecipesTab: React.FC<ProductRecipesTabProps> = ({ brandId: brandIdP
               <ModalButton type="button" variant="secondary" onClick={() => setShowModal(false)}>
                 {t('brand:productRecipesTab.close', 'Close')}
               </ModalButton>
-              <ModalButton
+              {canWrite && (<ModalButton
                 type="button"
                 variant="primary"
                 onClick={() => setIsViewMode(false)}
               >
                 {t('brand:productRecipesTab.actionEdit', 'Edit')}
-              </ModalButton>
+              </ModalButton>)}
             </ButtonGroup>
           </ViewContainer>
         ) : (

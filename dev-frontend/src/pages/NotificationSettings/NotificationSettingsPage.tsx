@@ -8,6 +8,7 @@ import { useTabParam } from '../../hooks/useTabParam';
 import { useAuth } from '../../contexts/AuthContext';
 import ImportDataTab from '../../components/Settings/ImportDataTab';
 import PushPreferencesCard from '../../components/Settings/PushPreferencesCard';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 import AutoSaveField, { AutoSaveHandle } from '../../components/Common/AutoSaveField';
 import SmtpGuide from '../../components/Common/SmtpGuide';
 import EmailVerificationNotice from '../../components/Common/EmailVerificationNotice';
@@ -349,6 +350,7 @@ interface NotificationCategory {
 const NotificationSettingsPage: React.FC = () => {
   const { t } = useTranslation('notifications');
   const { user } = useAuth();
+  const canWrite = useManagerAccess().canEdit('management'); // 메일 발송 설정·가져오기 — 본인 알림 켜고 끄기는 늘 된다
   const { restaurantId: urlRestaurantId } = useParams<{ restaurantId: string }>();
   const [activeTab, handleTabChange] = useTabParam<'preferences' | 'email' | 'import'>('preferences');
 
@@ -678,6 +680,7 @@ const NotificationSettingsPage: React.FC = () => {
           )}
 
           {activeTab === 'email' && (
+            <fieldset disabled={!canWrite} style={{ display: 'contents' }}>
             <SettingsCard>
               <DescriptionText>
                 By default, notifications are sent from the platform. Set up custom SMTP to send emails from your own domain.
@@ -799,7 +802,7 @@ const NotificationSettingsPage: React.FC = () => {
                 <HelpText>{t('notifications:notificationSettingsPage.whereRepliesShouldBeSent')}</HelpText>
               </FormGroup>
 
-              {smtpSettings.email_enabled && (
+              {canWrite && smtpSettings.email_enabled && (
                 <ButtonContainer>
                   <SecondaryButton onClick={handleTestEmail}>
                     Send Test Email
@@ -807,10 +810,13 @@ const NotificationSettingsPage: React.FC = () => {
                 </ButtonContainer>
               )}
             </SettingsCard>
+            </fieldset>
           )}
 
           {activeTab === 'import' && (
-            <ImportDataTab restaurantId={user?.restaurantId || urlRestaurantId} />
+            <fieldset disabled={!canWrite} style={{ display: 'contents' }}>
+              <ImportDataTab restaurantId={user?.restaurantId || urlRestaurantId} />
+            </fieldset>
           )}
         </Content>
       </SettingsContainer>

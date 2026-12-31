@@ -20,6 +20,7 @@ import { TabContainer, Tab } from '../../components/UI/Tabs';
 import type {
   MigrationItem, CatalogItem, PreviewSummary, BatchResult, CoverageReport, RowDecision, LinkMode
 } from '../../interfaces/stockLedger';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 
 const Bar = styled.div`
   display: flex; flex-wrap: wrap; gap: 12px; align-items: center;
@@ -49,6 +50,7 @@ type TabKey = 'link' | 'coverage';
 type SourceKind = 'stock_items' | 'catalog';
 
 const StockLedgerLinkPage: React.FC = () => {
+  const canWrite = useManagerAccess().canEdit('products'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const { t } = useTranslation(['stockLedger', 'common']);
   const { user } = useAuth();
 
@@ -304,7 +306,7 @@ const StockLedgerLinkPage: React.FC = () => {
                         <DataTableCell>
                           <Field
                             value={d?.mode || 'skip'}
-                            disabled={!!blocked}
+                            disabled={!canWrite || (!!blocked)}
                             onChange={e => setMode(k, e.target.value as LinkMode)}
                           >
                             {r.match.type === 'exact' && <option value="connect">{t('stockLedger:mode.connect', 'Link to existing')}</option>}
@@ -318,7 +320,7 @@ const StockLedgerLinkPage: React.FC = () => {
                           <input
                             type="checkbox"
                             checked={!!d?.apply_cost}
-                            disabled={!!blocked || d?.mode !== 'connect'}
+                            disabled={!canWrite || (!!blocked || d?.mode !== 'connect')}
                             onChange={e => setApplyCost(k, e.target.checked)}
                           />
                         </DataTableCell>
@@ -345,9 +347,9 @@ const StockLedgerLinkPage: React.FC = () => {
                   {isMigration && <>{' · '}{t('stockLedger:mode.hold', 'Hold')} {counts.hold}</>}
                 </Note>
               </span>
-              <Button variant="primary" disabled={rows.length === 0 || loading} onClick={submit}>
+              {canWrite && (<Button variant="primary" disabled={rows.length === 0 || loading} onClick={submit}>
                 {t('stockLedger:submit', 'Apply to selected')}
-              </Button>
+              </Button>)}
             </Pager>
           </>
         )}

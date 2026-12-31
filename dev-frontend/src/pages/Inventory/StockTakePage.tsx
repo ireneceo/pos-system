@@ -21,6 +21,7 @@ import BottomNoticeSpacer from '../../components/Common/BottomNoticeSpacer';
 import { useTranslation } from 'react-i18next';
 import { formatDate as formatDateTz } from '../../utils/timezone';
 import { stockErrorText } from '../../utils/stockErrorText';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 
 interface StockTakeItem {
   id: number;
@@ -319,6 +320,7 @@ const CategoryHeader = styled.tr`
 
 // mode='brand' = 본사 창고(BG 재고아이템) 실사 — 같은 화면, 서버만 /api/product-ingredients/stock-takes (2026-10-08)
 const StockTakePage: React.FC<{ mode?: 'restaurant' | 'brand' }> = ({ mode = 'restaurant' }) => {
+  const canWrite = useManagerAccess().canEdit('products'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const { t } = useTranslation(['inventory', 'common']);
   const { user } = useAuth();
   // 실사 확정·취소는 매니저 이상(서버 requireStockManager 와 같은 기준) — Staff 는 입력·중간 저장까지
@@ -662,7 +664,7 @@ const StockTakePage: React.FC<{ mode?: 'restaurant' | 'brand' }> = ({ mode = 're
                         <td>{item.ingredient?.unit || '-'}</td>
                         <td>{item.theoretical_stock}</td>
                         <td>
-                          <StockInput
+                          <StockInput disabled={!canWrite}
                             type="number"
                             step="0.01"
                             value={item.actual_stock ?? ''}
@@ -685,7 +687,7 @@ const StockTakePage: React.FC<{ mode?: 'restaurant' | 'brand' }> = ({ mode = 're
                         </VarianceCell>
                         <td>
                           {Number(item.variance) !== 0 && (
-                            <ReasonSelect
+                            <ReasonSelect disabled={!canWrite}
                               value={item.variance_reason || ''}
                               onChange={(e) => handleItemChange(item.id, 'variance_reason', e.target.value || null)}
                             >
@@ -723,7 +725,7 @@ const StockTakePage: React.FC<{ mode?: 'restaurant' | 'brand' }> = ({ mode = 're
               </SummaryItem>
             </SummaryCard>
 
-            <ButtonGroup>
+            {canWrite && (<ButtonGroup>
               {canFinalize && (
                 <ThemedButton variant="secondary" onClick={handleCancel} disabled={saving}>
                   {t('inventory:stockTakePage.cancel')}
@@ -737,7 +739,7 @@ const StockTakePage: React.FC<{ mode?: 'restaurant' | 'brand' }> = ({ mode = 're
                   {saving ? t('inventory:stockTakePage.saving') : t('inventory:stockTakePage.complete')}
                 </ThemedButton>
               )}
-            </ButtonGroup>
+            </ButtonGroup>)}
           </>
         ) : (
           <>
@@ -762,7 +764,7 @@ const StockTakePage: React.FC<{ mode?: 'restaurant' | 'brand' }> = ({ mode = 're
                 {t('inventory:stockTakePage.readyBody')}
               </EmptyDescription>
               {categories.length > 0 && (
-                <div style={{ margin: '0 0 16px', textAlign: 'left', width: '100%', maxWidth: 640 }}>
+                canWrite && <div style={{ margin: '0 0 16px', textAlign: 'left', width: '100%', maxWidth: 640 }}>
                   <div style={{ fontSize: 13, fontWeight: 600, color: '#0A2540', marginBottom: 8 }}>{t('inventory:stockTakePage.partialTitle')}</div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                     {categories.map(c => (
@@ -776,9 +778,9 @@ const StockTakePage: React.FC<{ mode?: 'restaurant' | 'brand' }> = ({ mode = 're
                   <div style={{ fontSize: 12, color: '#6B7280', marginTop: 6 }}>{t('inventory:stockTakePage.partialHint')}</div>
                 </div>
               )}
-              <Button variant="primary" onClick={handleStartStockTake}>
+              {canWrite && (<Button variant="primary" onClick={handleStartStockTake}>
                 {t('inventory:stockTakePage.start')}
-              </Button>
+              </Button>)}
             </EmptyState>
 
             {stockTakeHistory.length > 0 && (

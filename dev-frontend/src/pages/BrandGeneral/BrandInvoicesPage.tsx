@@ -88,8 +88,11 @@ import BrandInvoiceCategoryManager from './invoices/BrandInvoiceCategoryManager'
 import SubscriptionPanel from '../../components/Payment/SubscriptionPanel';
 import { usePlayApp, canPayInvoiceHere } from '../../utils/playApp';
 import { getErrorMessage } from '../../utils/apiError';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 
 const BrandInvoicesPage: React.FC = () => {
+  const canExt = useManagerAccess().canEdit('operations'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
+  const canWrite = useManagerAccess().canEditAny(['operations', 'plans_payments']); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const { t, i18n } = useTranslation('brand');
   // 안드로이드 앱(Play) 안: 실물 발주 청구서(trade·soa)만 결제 칸 — 구독·서비스 청구서는 보기만 (2026-11-18 · utils/playApp)
   const playApp = usePlayApp();
@@ -1418,7 +1421,7 @@ const BrandInvoicesPage: React.FC = () => {
             // 외부 공급업체 청구서는 발주 결제 모달로 (2026-09-11 §8-5 E-2 · Irene 「브랜드제너럴에서도 외부공급업체 결제가
             //   내부 솔루션공급업체처럼 페이가 나오네」). 가입 판매자는 기존 Pay(submit-payment) 그대로.
             (invoice as any).issuerIsExternal ? (
-              <ExternalInvoicePayAction
+              canExt && <ExternalInvoicePayAction
                 invoice={invoice as any}
                 onPaid={() => { fetchInvoicesToPay(); fetchPaidInvoices(); }}
                 renderTrigger={(open) => (
@@ -1426,11 +1429,11 @@ const BrandInvoicesPage: React.FC = () => {
                 )}
               />
             ) : (
-              <LocalActionButton variant="success" onClick={() => handlePayInvoice(invoice)}>{t('brand:brandInvoicesPage.pay')}</LocalActionButton>
+              canWrite && <LocalActionButton variant="success" onClick={() => handlePayInvoice(invoice)}>{t('brand:brandInvoicesPage.pay')}</LocalActionButton>
             )
           )}
           {(invoice.status === 'sent' || invoice.status === 'pending_payment' || invoice.status === 'overdue') && Number(invoice.total) === 0 && (
-            <LocalActionButton variant="success" onClick={() => handleConfirmFreeInvoice(invoice)}>{t('brand:brandInvoicesPage.confirm')}</LocalActionButton>
+            canWrite && <LocalActionButton variant="success" onClick={() => handleConfirmFreeInvoice(invoice)}>{t('brand:brandInvoicesPage.confirm')}</LocalActionButton>
           )}
           <LocalActionButton onClick={() => generateInvoicePDF(invoice)} title="Download PDF">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7,10 12,15 17,10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
@@ -1446,16 +1449,16 @@ const BrandInvoicesPage: React.FC = () => {
     // Issued tab actions
     const pdfBtn = <LocalActionButton onClick={() => generateInvoicePDF(invoice)} title="Download PDF"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7,10 12,15 17,10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></LocalActionButton>;
     const printBtn = <LocalActionButton onClick={() => handlePrintInvoice(invoice)} title="Print Invoice"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="6,9 6,2 18,2 18,9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg></LocalActionButton>;
-    const emailBtn = <LocalActionButton variant="email" onClick={() => handleOpenEmailModal(invoice)} title="Send Invoice"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg></LocalActionButton>;
-    const deleteBtn = <LocalIconButton onClick={() => handleDeleteInvoice(invoice)} title="Delete Invoice"><IconSymbol>×</IconSymbol></LocalIconButton>;
+    const emailBtn = canWrite && <LocalActionButton variant="email" onClick={() => handleOpenEmailModal(invoice)} title="Send Invoice"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg></LocalActionButton>;
+    const deleteBtn = canWrite && <LocalIconButton onClick={() => handleDeleteInvoice(invoice)} title="Delete Invoice"><IconSymbol>×</IconSymbol></LocalIconButton>;
 
     return (
       <InvoiceActionButtons>
         <LocalActionButton onClick={() => handleViewInvoice(invoice)}>{t('brand:brandInvoicesPage.view')}</LocalActionButton>
-        {invoice.status === 'draft' && (<><LocalActionButton onClick={() => handleEditInvoice(invoice)}>{t('brand:brandInvoicesPage.edit')}</LocalActionButton><LocalActionButton onClick={() => handleSendInvoice(invoice)} title="Send Invoice"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22,2 15,22 11,13 2,9 22,2"/></svg></LocalActionButton>{deleteBtn}</>)}
-        {(invoice.status === 'pending_payment' || invoice.status === '' || !invoice.status) && (<><LocalActionButton onClick={() => handleEditInvoice(invoice)}>{t('brand:brandInvoicesPage.edit')}</LocalActionButton>{pdfBtn}{printBtn}{emailBtn}{deleteBtn}</>)}
-        {invoice.status === 'payment_submitted' && (<>{invoice.hasPaymentInfo && (<LocalActionButton variant="success" onClick={() => handleConfirmPayment(invoice)}>{t('brand:brandInvoicesPage.confirm')}</LocalActionButton>)}{pdfBtn}{printBtn}{emailBtn}</>)}
-        {invoice.status === 'overdue' && (<><LocalActionButton onClick={() => handleEditInvoice(invoice)}>{t('brand:brandInvoicesPage.edit')}</LocalActionButton>{pdfBtn}{printBtn}{emailBtn}{deleteBtn}</>)}
+        {invoice.status === 'draft' && (<>{canWrite && (<LocalActionButton onClick={() => handleEditInvoice(invoice)}>{t('brand:brandInvoicesPage.edit')}</LocalActionButton>)}{canWrite && (<LocalActionButton onClick={() => handleSendInvoice(invoice)} title="Send Invoice"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22,2 15,22 11,13 2,9 22,2"/></svg></LocalActionButton>)}{deleteBtn}</>)}
+        {(invoice.status === 'pending_payment' || invoice.status === '' || !invoice.status) && (<>{canWrite && (<LocalActionButton onClick={() => handleEditInvoice(invoice)}>{t('brand:brandInvoicesPage.edit')}</LocalActionButton>)}{pdfBtn}{printBtn}{emailBtn}{deleteBtn}</>)}
+        {invoice.status === 'payment_submitted' && (<>{invoice.hasPaymentInfo && (canWrite && <LocalActionButton variant="success" onClick={() => handleConfirmPayment(invoice)}>{t('brand:brandInvoicesPage.confirm')}</LocalActionButton>)}{pdfBtn}{printBtn}{emailBtn}</>)}
+        {invoice.status === 'overdue' && (<>{canWrite && (<LocalActionButton onClick={() => handleEditInvoice(invoice)}>{t('brand:brandInvoicesPage.edit')}</LocalActionButton>)}{pdfBtn}{printBtn}{emailBtn}{deleteBtn}</>)}
         {invoice.status === 'paid' && (<>{pdfBtn}{printBtn}</>)}
         {invoice.status === 'cancelled' && pdfBtn}
       </InvoiceActionButtons>
@@ -1503,7 +1506,7 @@ const BrandInvoicesPage: React.FC = () => {
               <DatePeriodFilter activePeriod={activePeriod} dateRange={dateRange} isCustomDateRange={isCustomDateRange} onPeriodChange={handlePeriodChange} onCalendarRangeSelect={handleCalendarRangeSelect}>
                 <SearchInput placeholder={t('brand:ui.invoices.searchIssuedPh')} value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
               </DatePeriodFilter>
-              <FiltersRight><Button variant="primary" onClick={handleCreateInvoice}>{t('brand:brandInvoicesPage.createInvoice')}</Button></FiltersRight>
+              <FiltersRight>{canWrite && (<Button variant="primary" onClick={handleCreateInvoice}>{t('brand:brandInvoicesPage.createInvoice')}</Button>)}</FiltersRight>
             </FilterBarWrapper>
             )}
             <DataTableContainer><DataTable data-card-upto="1280"><DataTableHead><tr>

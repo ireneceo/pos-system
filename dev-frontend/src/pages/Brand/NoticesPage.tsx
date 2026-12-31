@@ -21,6 +21,7 @@ import { getRoleDisplayName } from '../../utils/roleDisplay';
 
 import { getAuthToken } from '../../utils/auth';
 import { formatDateTime as tzFormatDateTime, formatDate as tzFormatDate } from '../../utils/timezone';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 // ============================================================================
 // Interfaces
 // ============================================================================
@@ -445,6 +446,7 @@ const ViewModalHeaderRight = styled.div`
 // ============================================================================
 
 const NoticesPage: React.FC = () => {
+  const canWrite = useManagerAccess().canEdit('communication'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const { t } = useTranslation('common');
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -806,9 +808,9 @@ const NoticesPage: React.FC = () => {
               {t('common:inbox.markAllRead', 'Mark all read')}
             </Button>
           )}
-          <Button variant="primary" onClick={handleOpenCreateModal}>
+          {canWrite && (<Button variant="primary" onClick={handleOpenCreateModal}>
             {t('common:noticesPage.newNotice')}
-          </Button>
+          </Button>)}
         </ActionSection>
       </Header>
 
@@ -1135,7 +1137,7 @@ const NoticesPage: React.FC = () => {
       {/* View Notice Modal                                                   */}
       {/* ================================================================== */}
       {showViewModal && selectedNotice && (
-        <CommonModal isOpen={true} onClose={() => { setShowViewModal(false); setSelectedNotice(null); }} title={selectedNotice.title} size="large" headerActions={<ViewModalHeaderRight><PriorityBadge priority={selectedNotice.priority}>{statusLabel(t, selectedNotice.priority)}</PriorityBadge>{isOwnNotice(selectedNotice) && (<DeleteNoticeButton onClick={() => handleDeleteNotice(selectedNotice.id)}>{t('common:noticesPage.delete')}</DeleteNoticeButton>)}</ViewModalHeaderRight>} footer={<>{selectedNotice.category === 'guide' && (<Button variant="secondary" onClick={async () => { try { const res = await fetch(`/api/work-manuals/from-notice/${selectedNotice.id}`, { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify({}) }); const data = await res.json(); if (data.success) { setShowViewModal(false); setSelectedNotice(null); navigate('/pos/brand/general/work-manuals'); } else { console.error('Send to Work Manuals failed:', data); } } catch (e) { console.error('Send to Work Manuals error:', e); } }}>Send to Work Manuals</Button>)}<Button variant="secondary" onClick={() => { setShowViewModal(false); setSelectedNotice(null); }}>{t('common:noticesPage.close')}</Button></>}>
+        <CommonModal isOpen={true} onClose={() => { setShowViewModal(false); setSelectedNotice(null); }} title={selectedNotice.title} size="large" headerActions={<ViewModalHeaderRight><PriorityBadge priority={selectedNotice.priority}>{statusLabel(t, selectedNotice.priority)}</PriorityBadge>{canWrite && isOwnNotice(selectedNotice) && (<DeleteNoticeButton onClick={() => handleDeleteNotice(selectedNotice.id)}>{t('common:noticesPage.delete')}</DeleteNoticeButton>)}</ViewModalHeaderRight>} footer={<>{canWrite && selectedNotice.category === 'guide' && (<Button variant="secondary" onClick={async () => { try { const res = await fetch(`/api/work-manuals/from-notice/${selectedNotice.id}`, { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify({}) }); const data = await res.json(); if (data.success) { setShowViewModal(false); setSelectedNotice(null); navigate('/pos/brand/general/work-manuals'); } else { console.error('Send to Work Manuals failed:', data); } } catch (e) { console.error('Send to Work Manuals error:', e); } }}>Send to Work Manuals</Button>)}<Button variant="secondary" onClick={() => { setShowViewModal(false); setSelectedNotice(null); }}>{t('common:noticesPage.close')}</Button></>}>
               {/* Meta info */}
               <ViewNoticeMeta>
                 <MetaField>

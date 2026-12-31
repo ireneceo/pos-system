@@ -31,6 +31,7 @@ import FilterSheetButton from '../../components/UI/FilterSheetButton';
 
 import { getAuthToken } from '../../utils/auth';
 import { pickableStock } from '../../utils/activeStock';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 
 // DB 칸 길이(brand_products.name·sku) — 서버도 같은 수로 막는다(utils/fieldLimits.js, 400 FIELD_TOO_LONG)
 const NAME_MAX = 255;
@@ -438,6 +439,7 @@ const BrandProductsTab: React.FC<BrandProductsTabProps> = ({
   categoryRefreshKey,
   optionRefreshKey
 }) => {
+  const canWrite = useManagerAccess().canEdit('products'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const { t } = useTranslation('brand');
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -1282,9 +1284,9 @@ const BrandProductsTab: React.FC<BrandProductsTabProps> = ({
           {statusSelectEl}
           <SortDropdown value={sortKey} onChange={setSortKey} />
         </FilterSheetButton>
-        <ThemedButton onClick={() => handleOpenModal()} style={{ flexShrink: 0, minHeight: 44, whiteSpace: 'nowrap' }}>
+        {canWrite && (<ThemedButton onClick={() => handleOpenModal()} style={{ flexShrink: 0, minHeight: 44, whiteSpace: 'nowrap' }}>
           + {t('brand:productsTab.phoneAdd', { defaultValue: 'Add' })}
-        </ThemedButton>
+        </ThemedButton>)}
       </div>
       ) : (
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '24px' }}>
@@ -1327,9 +1329,9 @@ const BrandProductsTab: React.FC<BrandProductsTabProps> = ({
           </FilterSelect>
           <SortDropdown value={sortKey} onChange={setSortKey} />
         </FilterBar>
-        <ThemedButton onClick={() => handleOpenModal()} style={{ flexShrink: 0 }}>
+        {canWrite && (<ThemedButton onClick={() => handleOpenModal()} style={{ flexShrink: 0 }}>
           {t('productsTab.addProduct')}
-        </ThemedButton>
+        </ThemedButton>)}
       </div>
       )}
 
@@ -1372,7 +1374,7 @@ const BrandProductsTab: React.FC<BrandProductsTabProps> = ({
               : t('productsTab.startBuilding')}
           </EmptyDescription>
           {!searchTerm && categoryFilter === 'all' && brandFilter === 'all' && (
-            <ThemedButton onClick={() => handleOpenModal()}>{t('productsTab.addProduct')}</ThemedButton>
+            canWrite && <ThemedButton onClick={() => handleOpenModal()}>{t('productsTab.addProduct')}</ThemedButton>
           )}
         </EmptyState>
       ) : isPhone ? (
@@ -1418,7 +1420,7 @@ const BrandProductsTab: React.FC<BrandProductsTabProps> = ({
                     {product.is_set_menu && product.set_items && product.set_items.length > 0 && (
                       <MobileDetailLine><span>SET</span><span>{product.set_items.map(si => `${si.name} x${si.quantity}`).join(', ')}</span></MobileDetailLine>
                     )}
-                    <MobileButtonRow>
+                    {canWrite && (<MobileButtonRow>
                       <ThemedButton onClick={() => handleOpenModal(product)} style={{ flex: 1 }}>{t('common:button.edit')}</ThemedButton>
                       <OverflowMenu
                         presentation="sheet"
@@ -1432,7 +1434,7 @@ const BrandProductsTab: React.FC<BrandProductsTabProps> = ({
                         { id: 'delete', label: t('common:button.delete') as string, variant: 'destructive', onClick: () => handleDeleteClick(product, noEvent) },
                       ]}
                     />
-                    </MobileButtonRow>
+                    </MobileButtonRow>)}
                   </>
                 )}
               >
@@ -1458,7 +1460,7 @@ const BrandProductsTab: React.FC<BrandProductsTabProps> = ({
                 <MobileCardRow>
                   <MobileCardTags>{tags}</MobileCardTags>
                   <span onClick={(e) => e.stopPropagation()} style={{ display: 'inline-flex' }}>
-                    <button
+                    <button disabled={!canWrite}
                       type="button"
                       role="switch"
                       aria-checked={active}
@@ -1638,18 +1640,18 @@ const BrandProductsTab: React.FC<BrandProductsTabProps> = ({
 
               <CardSpacer />
               <ProductActions onClick={(e) => e.stopPropagation()}>
-                <ActionButton onClick={() => handleOpenModal(product)}>
+                {canWrite && (<ActionButton onClick={() => handleOpenModal(product)}>
                   {t('common:button.edit')}
-                </ActionButton>
-                <CopyButton onClick={(e) => handleCopyProduct(product, e)}>
+                </ActionButton>)}
+                {canWrite && (<CopyButton onClick={(e) => handleCopyProduct(product, e)}>
                   {t('common:button.copy')}
-                </CopyButton>
-                <ToggleButton isActive={product.is_active} onClick={(e) => handleToggleActive(product, e)}>
+                </CopyButton>)}
+                {canWrite && (<ToggleButton isActive={product.is_active} onClick={(e) => handleToggleActive(product, e)}>
                   {product.is_active ? t('common:status.active') : t('common:status.inactive')}
-                </ToggleButton>
-                <ActionButton variant="danger" onClick={(e) => handleDeleteClick(product, e)}>
+                </ToggleButton>)}
+                {canWrite && (<ActionButton variant="danger" onClick={(e) => handleDeleteClick(product, e)}>
                   {t('common:button.delete')}
-                </ActionButton>
+                </ActionButton>)}
               </ProductActions>
             </ProductCard>
           ))}
@@ -1665,6 +1667,7 @@ const BrandProductsTab: React.FC<BrandProductsTabProps> = ({
           maxWidth="700px"
         >
           <form onSubmit={handleSubmit}>
+            <fieldset disabled={!canWrite} style={{ display: 'contents' }}>
             <FormRow>{/* ≤640px 에서 한 칸(2026-11-30 설계 §5-3) */}
               <UIFormGroup>
                 <FormLabel>Name *</FormLabel>
@@ -2269,6 +2272,7 @@ const BrandProductsTab: React.FC<BrandProductsTabProps> = ({
             </UIFormGroup>
 
             {/* 폰: 긴 폼에서도 저장·취소가 늘 아래에 보이게(2026-11-30 설계 §5-3) · 저장 실패 안내는 단추 바로 위 */}
+            </fieldset>
             <div style={isPhone
               ? { marginTop: '24px', position: 'sticky', bottom: -16, background: 'white', padding: '12px 0', borderTop: '1px solid #E5E7EB', zIndex: 1 }
               : { marginTop: '24px' }}>
@@ -2277,9 +2281,9 @@ const BrandProductsTab: React.FC<BrandProductsTabProps> = ({
                 <ModalButton type="button" onClick={handleCloseModal} disabled={isSubmitting}>
                   Cancel
                 </ModalButton>
-                <ModalButton type="submit" variant="primary" disabled={isSubmitting}>
+                {canWrite && (<ModalButton type="submit" variant="primary" disabled={isSubmitting}>
                   {isSubmitting ? 'Saving...' : (editingProduct ? 'Update' : 'Create')}
-                </ModalButton>
+                </ModalButton>)}
               </div>
             </div>
           </form>

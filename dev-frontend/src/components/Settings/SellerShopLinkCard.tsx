@@ -298,9 +298,9 @@ const SellerShopLinkCard: React.FC<Props> = ({ sellerType, disabled }) => {
               {copied ? t('common:shopLink.copied') : t('common:shopLink.copy')}
             </Button>
           )}
-          <Button variant="secondary" size="small" type="button" onClick={() => setOpen(true)} style={{ minHeight: 44 }}>
+          {!(disabled && !url) && (<Button variant="secondary" size="small" type="button" onClick={() => setOpen(true)} style={{ minHeight: 44 }}>
             {url ? t('common:shopLink.expand') : `${t('common:shopLink.create')} ›`}
-          </Button>
+          </Button>)}
         </div>
       </Card>
     );
@@ -332,9 +332,9 @@ const SellerShopLinkCard: React.FC<Props> = ({ sellerType, disabled }) => {
             <Empty>{t('common:shopLink.empty')}</Empty>
           )}
         </SummaryLeft>
-        <Button variant="secondary" size="small" type="button" onClick={() => setOpen(o => !o)}>
+        {!(disabled && !url) && (<Button variant="secondary" size="small" type="button" onClick={() => setOpen(o => !o)}>
           {open ? t('common:shopLink.collapse') : (url ? t('common:shopLink.expand') : t('common:shopLink.create'))}
-        </Button>
+        </Button>)}
       </SummaryRow>
 
       {open && (

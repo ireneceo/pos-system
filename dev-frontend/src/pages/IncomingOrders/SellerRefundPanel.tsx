@@ -5,6 +5,7 @@ import { ThemedButton } from '../../components/Theme/ThemedButton';
 import { getAuthToken } from '../../utils/auth';
 import { formatDateTime } from '../../utils/timezone';
 import { StandardSelect as Select } from '../../components/UI/SelectComponents';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 
 /**
  * 판매자 환불 칸 — 결제된 주문의 반품 (2026-11-23 · Fable 설계 .claude/fable-design-20261123-seller-order-cancel-edit-refund.md §5-1)
@@ -50,6 +51,7 @@ const lastDispute = (r: any): string | null => {
 };
 
 const SellerRefundPanel: React.FC<Props> = ({ poId, currency, reloadKey, onChanged, tNs, formatMoney }) => {
+  const canWrite = useManagerAccess().canEdit('operations'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const [rows, setRows] = useState<any[]>([]);
   const [sendFor, setSendFor] = useState<any | null>(null);
   const [method, setMethod] = useState<string>('bank_transfer');
@@ -121,7 +123,7 @@ const SellerRefundPanel: React.FC<Props> = ({ poId, currency, reloadKey, onChang
                       : tNs('orders.refunds.status.pending', 'Refund due')}
                 </span>
                 {r.status === 'pending' && (
-                  <ThemedButton size="small" variant="primary" onClick={() => openSend(r)}>
+                  canWrite && <ThemedButton size="small" variant="primary" onClick={() => openSend(r)}>
                     {tNs('orders.refunds.markSent', 'Mark refund sent')}
                   </ThemedButton>
                 )}

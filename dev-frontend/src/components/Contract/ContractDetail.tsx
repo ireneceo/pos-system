@@ -22,6 +22,7 @@ import { useAllowedRoutes } from '../../hooks/useAllowedRoutes';
 import { getAuthToken } from '../../utils/auth';
 import { formatDate as tzFormatDate } from '../../utils/timezone';
 import { getCurrencySymbol } from '../../utils/currency';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 interface ContractDetailProps {
   contractId: number;
   entityType: 'brand' | 'foodcourt';
@@ -543,6 +544,7 @@ const STAGE_COLORS: Record<string, { bg: string; color: string }> = {
 // ============================================
 
 const ContractDetail: React.FC<ContractDetailProps> = ({ contractId, entityType, onBack }) => {
+  const canWrite = useManagerAccess().canEdit('management'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const { t } = useTranslation('contract');
   const { user } = useAuth();
   // Subscription Plans (brand_plans / fc_plans) is an advanced-tier module.
@@ -889,7 +891,7 @@ const ContractDetail: React.FC<ContractDetailProps> = ({ contractId, entityType,
   const currencyLocked: boolean = !!contract.currency_locked;
 
   const badge = STAGE_COLORS[contract.stage] || { color: '#4B5563', bg: '#F1F4F8' };
-  const isEditable = ['proposal', 'contracting', 'setup'].includes(contract.stage);
+  const isEditable = canWrite && ['proposal', 'contracting', 'setup'].includes(contract.stage);
 
   const nextStageMap: Record<string, string> = {
     proposal: 'contracting',
@@ -1125,7 +1127,7 @@ const ContractDetail: React.FC<ContractDetailProps> = ({ contractId, entityType,
         </TitleRow>
         <HeaderActions>
           {nextStage && (
-            <Btn variant="primary" onClick={() => {
+            canWrite && <Btn variant="primary" onClick={() => {
               if (nextDisabled) {
                 setAttemptedSave(true);
                 if (sectionRequirements.length > 0) {
@@ -1141,8 +1143,8 @@ const ContractDetail: React.FC<ContractDetailProps> = ({ contractId, entityType,
           )}
           {contract.stage === 'active' && (
             <>
-              <Btn variant="primary" onClick={handleRenew}>{t('detail.renewContract', 'Renew Contract')}</Btn>
-              <Btn variant="danger" onClick={() => setTerminateModal(true)}>{t('detail.terminateContract', 'Terminate Contract')}</Btn>
+              {canWrite && (<Btn variant="primary" onClick={handleRenew}>{t('detail.renewContract', 'Renew Contract')}</Btn>)}
+              {canWrite && (<Btn variant="danger" onClick={() => setTerminateModal(true)}>{t('detail.terminateContract', 'Terminate Contract')}</Btn>)}
             </>
           )}
         </HeaderActions>
@@ -1170,9 +1172,9 @@ const ContractDetail: React.FC<ContractDetailProps> = ({ contractId, entityType,
               {t('detail.expiryBannerBody', 'Start renewal discussion or plan transition.')}
             </ExpiryText>
             <ExpiryActions>
-              <Btn variant="primary" onClick={handleRenew} style={{ padding: '6px 14px', fontSize: 13 }}>
+              {canWrite && (<Btn variant="primary" onClick={handleRenew} style={{ padding: '6px 14px', fontSize: 13 }}>
                 {t('detail.renewContract', 'Renew Contract')}
-              </Btn>
+              </Btn>)}
             </ExpiryActions>
           </ExpiryBanner>
         );
@@ -1353,7 +1355,7 @@ const ContractDetail: React.FC<ContractDetailProps> = ({ contractId, entityType,
               {contract.restaurant.phone && <div style={{ fontSize: '13px', color: '#4B5563' }}>{contract.restaurant.phone}</div>}
             </div>
             {isEditable && (
-              <Btn variant="secondary" onClick={handleUnlinkRestaurant} style={{ fontSize: '12px', padding: '6px 12px' }}>
+              canWrite && <Btn variant="secondary" onClick={handleUnlinkRestaurant} style={{ fontSize: '12px', padding: '6px 12px' }}>
                 {t('detail.unlink', 'Unlink')}
               </Btn>
             )}
@@ -1994,7 +1996,7 @@ const ContractDetail: React.FC<ContractDetailProps> = ({ contractId, entityType,
             >
               {t('detail.viewAllContractInvoices', 'View all invoices')}
             </button>
-            <button
+            {canWrite && (<button
               type="button"
               onClick={() => {
                 const page = entityType === 'brand' ? '/pos/brand/invoices' : '/pos/foodcourt/invoices';
@@ -2019,7 +2021,7 @@ const ContractDetail: React.FC<ContractDetailProps> = ({ contractId, entityType,
               }}
             >
               {t('detail.issueOneTimeInvoice', 'Issue One-time Invoice')}
-            </button>
+            </button>)}
           </div>
         </div>
         {Array.isArray(contract.invoices) && contract.invoices.length > 0 ? (
@@ -2082,7 +2084,7 @@ const ContractDetail: React.FC<ContractDetailProps> = ({ contractId, entityType,
                 type="checkbox"
                 checked={task.is_completed}
                 onChange={() => handleToggleTask(task.id, task.is_completed)}
-                disabled={contract.stage === 'active'}
+                disabled={!canWrite || contract.stage === 'active'}
                 style={{ width: 16, height: 16 }}
               />
               <span style={{
@@ -2101,6 +2103,7 @@ const ContractDetail: React.FC<ContractDetailProps> = ({ contractId, entityType,
                     type="checkbox"
                     checked={isReq}
                     onChange={() => handleToggleTaskRequired(task.id, isReq)}
+                    disabled={!canWrite}
                     style={{ width: 12, height: 12, margin: 0 }}
                   />
                   {isReq ? t('detail.required', 'Required') : t('detail.optional', 'Optional')}
@@ -2109,7 +2112,7 @@ const ContractDetail: React.FC<ContractDetailProps> = ({ contractId, entityType,
               {task.completed_at && <NoteMeta>{tzFormatDate(task.completed_at, null)}</NoteMeta>}
             </CheckItem>
           );})}
-          {contract.stage === 'setup' && (
+          {canWrite && contract.stage === 'setup' && (
             <div style={{ display: 'flex', gap: '8px', marginTop: '12px' }}>
               <Input
                 value={newTaskTitle}
@@ -2233,7 +2236,7 @@ const ContractDetail: React.FC<ContractDetailProps> = ({ contractId, entityType,
       {/* Action Buttons (mirrors header) */}
       <ButtonRow>
         {nextStage && (
-          <Btn variant="primary" onClick={() => {
+          canWrite && <Btn variant="primary" onClick={() => {
             if (nextDisabled) {
               setAttemptedSave(true);
               if (sectionRequirements.length > 0) {
@@ -2249,8 +2252,8 @@ const ContractDetail: React.FC<ContractDetailProps> = ({ contractId, entityType,
         )}
         {contract.stage === 'active' && (
           <>
-            <Btn variant="primary" onClick={handleRenew}>{t('detail.renewContract', 'Renew Contract')}</Btn>
-            <Btn variant="danger" onClick={() => setTerminateModal(true)}>{t('detail.terminateContract', 'Terminate Contract')}</Btn>
+            {canWrite && (<Btn variant="primary" onClick={handleRenew}>{t('detail.renewContract', 'Renew Contract')}</Btn>)}
+            {canWrite && (<Btn variant="danger" onClick={() => setTerminateModal(true)}>{t('detail.terminateContract', 'Terminate Contract')}</Btn>)}
           </>
         )}
       </ButtonRow>

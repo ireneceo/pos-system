@@ -47,6 +47,8 @@ export interface SellerActionReasons {
   correct?: string;
   return?: string;
   cancel?: string;
+  /** 매니저 «보기만»(useManagerAccess) — 보기·인쇄만 남긴다. 다른 역할은 넘기지 않는다 */
+  viewOnly?: boolean;
 }
 
 const A = (id: SellerActionId, labelKey: string, fallback: string, kind: SellerAction['kind'] = 'default', extra: Partial<SellerAction> = {}): SellerAction =>
@@ -60,6 +62,7 @@ export function sellerOrderButtons(row: SellerActionRow, reasons: SellerActionRe
   const out: SellerAction[] = [];
   out.push(A('view', 'orders.actions.view', 'View'));
   out.push(A('print', 'orders.actions.print', 'Print'));
+  if (reasons.viewOnly) return out;
   if (row.status === 'submitted') {
     out.push(A('confirm', 'orders.actions.confirm', 'Confirm', 'primary'));
     out.push(A('reject', 'orders.actions.reject', 'Reject'));
@@ -115,6 +118,7 @@ export function sellerOrderActions(row: SellerActionRow, reasons: SellerActionRe
   const all = sellerOrderButtons(row, reasons);
   const byId = new Map(all.map(a => [a.id, a]));
   let primary: SellerAction | null = null;
+  if (reasons.viewOnly) return { primary, more: all };
   // 구매자가 덜 받았다고 알린 주문은 금액 확인이 먼저 — 출고 기록 등은 ⋯ 로 (2026-12-25)
   if (row.short_claim?.state === 'open') primary = A('reviewShort', 'orders.actions.reviewShort', 'Review shortage', 'primary');
   for (const id of PRIMARY_ORDER) {

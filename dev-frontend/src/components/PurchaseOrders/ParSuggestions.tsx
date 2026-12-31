@@ -6,6 +6,7 @@ import { ThemedButton } from '../Theme/ThemedButton';
 import VerdictBadge from '../Inventory/VerdictBadge';
 import { getAuthToken } from '../../utils/auth';
 import { formatQuantity } from '../../utils/unitConversion';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 
 /**
  * PAR 재주문 추천 — 발주 화면·재고 화면 공용 (2026-11-10 Irene «이 메뉴가 재고관리랑 발주관리에 나와야지.
@@ -178,6 +179,7 @@ interface PanelProps {
 
 /** 추천 창 — 줄마다 체크, 묶음마다 «Create PO (체크 수)». 체크한 줄만 새 발주 화면으로 넘긴다. */
 export const ParSuggestionsPanel: React.FC<PanelProps> = ({ groups, onClose, onAddToOrder }) => {
+  const canOrder = useManagerAccess().canEditAny(['operations', 'products']); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const { t } = useTranslation(['purchaseOrders', 'common']);
   const navigate = useNavigate();
   // 꺼 둔 줄만 기억한다 → 새로 들어온 줄은 기본 체크(예전 «한 번에 전부» 동작이 기본값으로 남음)
@@ -250,7 +252,7 @@ export const ParSuggestionsPanel: React.FC<PanelProps> = ({ groups, onClose, onA
                 <strong>{g.seller_name || t('purchaseOrders:list.suggestions.noPreferred')}</strong>
               )}
               {linked && (
-                <ThemedButton
+                canOrder && <ThemedButton
                   size="small"
                   variant="primary"
                   disabled={picked.length === 0}

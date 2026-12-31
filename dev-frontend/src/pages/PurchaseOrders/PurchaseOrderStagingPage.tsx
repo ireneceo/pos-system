@@ -36,6 +36,7 @@ import ReceivePayModal, { ReceivePayMode } from '../../components/PurchaseOrders
 import { getCurrencySymbol } from '../../utils/currency';
 import OrderOnlineLink from '../../components/Common/OrderOnlineLink';
 import { deliveryGapOf, topUpOptions, topUpPayload, TopUpOption } from '../../utils/deliveryTopUp';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 
 interface POItem {
   id: number; ingredient_id: number; quantity_ordered: string; unit_price: string; created_at?: string | null;
@@ -386,6 +387,7 @@ const PdfFrame = styled.iframe`
 `;
 
 const PurchaseOrderStagingPage: React.FC = () => {
+  const canWrite = useManagerAccess().canEdit('operations'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const { t, i18n } = useTranslation('purchaseOrders');
   const navigate = useNavigate();
   // 오너 = 고른 소유 매장 자격으로 초안을 다룬다 (2026-10-04 Fable owner-po-on-behalf ①). 매장을 안 골랐으면 작성 화면에서 먼저 고른다.
@@ -886,12 +888,12 @@ const PurchaseOrderStagingPage: React.FC = () => {
                 {' '}· {lineQtyText(it, it.quantity_ordered)} @ {parseFloat(it.unit_price).toFixed(2)}
                 {' '}= {(it.line_total != null ? Number(it.line_total) : Number(it.quantity_ordered) * Number(it.unit_price)).toFixed(2)}
               </span>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flex: '0 0 auto' }}>
+              {canWrite && (<span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flex: '0 0 auto' }}>
                 <LineQtyStepper value={Number(it.quantity_ordered) || 0} busy={qtySavingId === it.id}
                   onCommit={(n) => changeQty(po.id, it.id, n)} />
                 <button type="button" onClick={() => removeItem(po.id, it.id)} title={t('staging.removeItem', 'Remove item') as string}
                   style={{ border: 'none', background: 'transparent', color: '#9CA3AF', cursor: 'pointer', fontSize: 14, lineHeight: 1, padding: '0 4px' }}>×</button>
-              </span>
+              </span>)}
             </div>
           ); }); })()}
         </ItemsBlock>
@@ -903,7 +905,7 @@ const PurchaseOrderStagingPage: React.FC = () => {
             <input
               type="checkbox"
               checked={po.delivery_method === 'pickup'}
-              disabled={pickupSavingId === po.id}
+              disabled={!canWrite || (pickupSavingId === po.id)}
               onChange={(e) => setPickup(po, e.target.checked)}
               style={{ width: 16, height: 16, accentColor: '#635BFF' }}
             />
@@ -921,7 +923,7 @@ const PurchaseOrderStagingPage: React.FC = () => {
         </div>
       )}
 
-      {po.seller_type !== 'system_admin' && <BelowMinBox po={po} onPick={(opt) => setTopUpAsk({ po, opt })} onAddOther={() => navigate('/pos/purchase-orders')} itemLabel={itemLabel} />}
+      {po.seller_type !== 'system_admin' && (canWrite && <BelowMinBox po={po} onPick={(opt) => setTopUpAsk({ po, opt })} onAddOther={() => navigate('/pos/purchase-orders')} itemLabel={itemLabel} />)}
 
       <ApprovalPreviewLine po={po} itemLabel={itemLabel} />
 
@@ -935,15 +937,15 @@ const PurchaseOrderStagingPage: React.FC = () => {
           <Actions>
             {/* 판매자가 가격을 고쳐도 담아 둔 초안은 **담을 때 가격**을 그대로 들고 있다.
                 보내기 전에 현재가로 맞출 수 있게 한다 (2026-09-20 Irene). 보낸 발주는 서버가 거부한다. */}
-            <ThemedButton variant="outline" size="small" onClick={() => refreshPrices(po)}
+            {canWrite && (<ThemedButton variant="outline" size="small" onClick={() => refreshPrices(po)}
               title={t('staging.refreshPricesHint', '판매자의 현재 가격으로 줄 단가를 다시 맞춥니다 (보내기 전 초안만)') as string}>
               {t('staging.refreshPrices', '현재가로 갱신')}
-            </ThemedButton>
+            </ThemedButton>)}
             <ThemedButton variant="outline" size="small" onClick={() => openPdfPreview(po)}>
               {t('staging.downloadPdf', 'PDF')}
             </ThemedButton>
             {/* 승인 필요 매장에서는 승인 전 발송을 화면이 권하지 않는다 — 승인 후 상세 페이지에서 발송한다 */}
-            <ThemedButton
+            {canWrite && (<ThemedButton
               variant="outline"
               size="small"
               onClick={() => shareViaWhatsApp(po)}
@@ -951,8 +953,8 @@ const PurchaseOrderStagingPage: React.FC = () => {
               title={needsOwnerApproval ? (t(approverKey('staging.sendAfterApproval', po.entity_type), 'Available after Owner approval') as string) : undefined}
             >
               {t('staging.whatsapp', 'WhatsApp')}
-            </ThemedButton>
-            <ThemedButton
+            </ThemedButton>)}
+            {canWrite && (<ThemedButton
               variant="outline"
               size="small"
               onClick={() => shareViaApps(po)}
@@ -960,8 +962,8 @@ const PurchaseOrderStagingPage: React.FC = () => {
               title={needsOwnerApproval ? (t(approverKey('staging.sendAfterApproval', po.entity_type), 'Available after Owner approval') as string) : undefined}
             >
               {t('share.apps', 'KakaoTalk / other apps')}
-            </ThemedButton>
-            <ThemedButton
+            </ThemedButton>)}
+            {canWrite && (<ThemedButton
               variant="outline"
               size="small"
               onClick={() => shareViaEmail(po)}
@@ -969,24 +971,24 @@ const PurchaseOrderStagingPage: React.FC = () => {
               title={needsOwnerApproval ? (t(approverKey('staging.sendAfterApproval', po.entity_type), 'Available after Owner approval') as string) : undefined}
             >
               {t('staging.email', 'Email')}
-            </ThemedButton>
-            <Button variant="primary" size="small" onClick={() => submitOne(po)} disabled={submittingId === po.id}>
+            </ThemedButton>)}
+            {canWrite && (<Button variant="primary" size="small" onClick={() => submitOne(po)} disabled={submittingId === po.id}>
               {submittingId === po.id
                 ? t('staging.submitting', 'Submitting…')
                 : sendLabel}
-            </Button>
+            </Button>)}
             {/* 보내기 + 결제함 — 창에서 «물건도 받았음(직접 사 옴)» / «아직 안 받음(선금)» 을 고른다 (2026-12-26 Irene). 오너는 선금만(받음은 매장 몫) */}
-            <Button variant="success" size="small" onClick={() => setPayModal({ po, mode: 'direct_purchase' })}>
+            {canWrite && (<Button variant="success" size="small" onClick={() => setPayModal({ po, mode: 'direct_purchase' })}>
               {sendPaidLabel}
-            </Button>
+            </Button>)}
             {po.seller_type === 'supplier' && (
-              <ThemedButton variant="outline" size="small" onClick={() => setRepeatPoId(po.id)}>
+              canWrite && <ThemedButton variant="outline" size="small" onClick={() => setRepeatPoId(po.id)}>
                 ↻ {t('recurring.repeat')}
               </ThemedButton>
             )}
-            <Button variant="danger-outline" size="small" onClick={() => setDiscardTarget(po)}>
+            {canWrite && (<Button variant="danger-outline" size="small" onClick={() => setDiscardTarget(po)}>
               {t('staging.discard', 'Discard')}
-            </Button>
+            </Button>)}
           </Actions>
         </>
       ) : (
@@ -995,27 +997,27 @@ const PurchaseOrderStagingPage: React.FC = () => {
             {t('staging.systemHint', 'This PO will be auto-sent to the supplier upon final submit.')}
           </InfoLine>
           <Actions>
-            <ThemedButton variant="outline" size="small" onClick={() => refreshPrices(po)}
+            {canWrite && (<ThemedButton variant="outline" size="small" onClick={() => refreshPrices(po)}
               title={t('staging.refreshPricesHint', '판매자의 현재 가격으로 줄 단가를 다시 맞춥니다 (보내기 전 초안만)') as string}>
               {t('staging.refreshPrices', '현재가로 갱신')}
-            </ThemedButton>
-            <Button variant="primary" size="small" onClick={() => submitOne(po)} disabled={submittingId === po.id}>
+            </ThemedButton>)}
+            {canWrite && (<Button variant="primary" size="small" onClick={() => submitOne(po)} disabled={submittingId === po.id}>
               {submittingId === po.id
                 ? t('staging.submitting', 'Submitting…')
                 : sendLabel}
-            </Button>
+            </Button>)}
             {/* 보내기 + 결제함 — 창에서 «물건도 받았음(직접 사 옴)» / «아직 안 받음(선금)» 을 고른다 (2026-12-26 Irene). 오너는 선금만(받음은 매장 몫) */}
-            <Button variant="success" size="small" onClick={() => setPayModal({ po, mode: 'direct_purchase' })}>
+            {canWrite && (<Button variant="success" size="small" onClick={() => setPayModal({ po, mode: 'direct_purchase' })}>
               {sendPaidLabel}
-            </Button>
+            </Button>)}
             {po.seller_type === 'supplier' && (
-              <ThemedButton variant="outline" size="small" onClick={() => setRepeatPoId(po.id)}>
+              canWrite && <ThemedButton variant="outline" size="small" onClick={() => setRepeatPoId(po.id)}>
                 ↻ {t('recurring.repeat')}
               </ThemedButton>
             )}
-            <Button variant="danger-outline" size="small" onClick={() => setDiscardTarget(po)}>
+            {canWrite && (<Button variant="danger-outline" size="small" onClick={() => setDiscardTarget(po)}>
               {t('staging.discard', 'Discard')}
-            </Button>
+            </Button>)}
           </Actions>
         </>
       )}
@@ -1148,11 +1150,11 @@ const PurchaseOrderStagingPage: React.FC = () => {
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
             {error && <div style={{ fontSize: 12, color: '#991B1B' }}>{error}</div>}
-            <ThemedButton variant="primary" onClick={() => setConfirmSubmitAll(true)} disabled={submitting}>
+            {canWrite && (<ThemedButton variant="primary" onClick={() => setConfirmSubmitAll(true)} disabled={submitting}>
               {submitting
                 ? t('staging.submitting', 'Submitting…')
                 : t('staging.submitAll', 'Submit All')}
-            </ThemedButton>
+            </ThemedButton>)}
           </div>
         </SubmitBar>
       )}

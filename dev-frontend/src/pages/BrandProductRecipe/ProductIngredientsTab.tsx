@@ -25,6 +25,7 @@ import { sellerSpecLabel, stockSpecLabel, PACKAGE_UNIT_SUGGESTIONS, withCurrentU
 import { getAuthToken } from '../../utils/auth';
 import { useStore } from '../../contexts/StoreContext';
 import { formatDate } from '../../utils/dateFormat';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 interface ProductIngredientsTabProps {
   brandId?: number | null;
   onCountChange?: (count: number) => void;
@@ -391,6 +392,7 @@ interface IngredientUse {
 const SWITCHABLE_USES = new Set<IngredientUse['type']>(['brand_recipe', 'product_recipe', 'product_option']);
 
 const ProductIngredientsTab: React.FC<ProductIngredientsTabProps> = ({ brandId, onCountChange, categoryRefreshKey }) => {
+  const canWrite = useManagerAccess().canEdit('products'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const { t } = useTranslation(['brand', 'common', 'ingredients']);
   const { defaultCurrency } = useBrandCurrency();
   const { operationSettings } = useStore();
@@ -925,9 +927,9 @@ const ProductIngredientsTab: React.FC<ProductIngredientsTabProps> = ({ brandId, 
               {t('brand:productRecipesTab.viewImage')}
             </button>
           </div>
-          <ThemedButton variant="primary" onClick={() => handleOpenModal()}>
+          {canWrite && (<ThemedButton variant="primary" onClick={() => handleOpenModal()}>
             {t('brand:ui.brandIngredients.newItem')}
-          </ThemedButton>
+          </ThemedButton>)}
         </div>
       </ListControlsBar>
 
@@ -940,7 +942,7 @@ const ProductIngredientsTab: React.FC<ProductIngredientsTabProps> = ({ brandId, 
               : 'Add ingredients to use in your product recipes'}
           </EmptyDescription>
           {!searchTerm && categoryFilter === 'all' && (
-            <ThemedButton
+            canWrite && <ThemedButton
               variant="primary"
               onClick={() => handleOpenModal()}
             >
@@ -1104,7 +1106,7 @@ const ProductIngredientsTab: React.FC<ProductIngredientsTabProps> = ({ brandId, 
 
 
               <IngredientActions>
-                <ActionRow>
+                {canWrite && (<ActionRow>
                   <ActionButton
                     variant="secondary"
                     onClick={(e: React.MouseEvent) => { e.stopPropagation(); handleOpenModal(ingredient); }}
@@ -1130,24 +1132,24 @@ const ProductIngredientsTab: React.FC<ProductIngredientsTabProps> = ({ brandId, 
                   >
                     {t('common:button.delete')}
                   </ActionButton>
-                </ActionRow>
+                </ActionRow>)}
                 <ActionRow>
                   {/* 솔루션 미가입 외부공급업체 상품으로 등록 — RA 재료 화면과 같은 부품 */}
                   {/* 있는 상품 «고르기» 와 없는 상품 «만들어 연결» 은 다른 일이라 버튼도 둘이다.
                       예전엔 «External supplier» 하나뿐이라, 이름은 업체 등록처럼 읽히는데 실제로는
                       상품을 만들어 연결하는 것이었다(2026-09-15 Irene 「공급업체 상품연결이 떠야 하는 거 아니야?」). */}
-                  <ActionButton
+                  {canWrite && (<ActionButton
                     variant="secondary"
                     onClick={(e: React.MouseEvent) => { e.stopPropagation(); setPickSellerTarget(ingredient); }}
                   >
                     {t('ingredients:stock.pickSellerProduct', { defaultValue: 'Link supplier product' })}
-                  </ActionButton>
-                  <ActionButton
+                  </ActionButton>)}
+                  {canWrite && (<ActionButton
                     variant="secondary"
                     onClick={(e: React.MouseEvent) => { e.stopPropagation(); setExtTarget(ingredient); }}
                   >
                     {t('ingredients:stock.createSellerProduct', { defaultValue: 'Create supplier product' })}
-                  </ActionButton>
+                  </ActionButton>)}
                   {/* 그대로 파는 물건이면 브랜드 프로덕트로도 등록 — 재고는 이 아이템 한 곳에만 남는다.
                       이미 붙은 프로덕트가 있으면 버튼 대신 그 사실을 보여준다 — 예전엔 계속 떠서
                       누르면 같은 이름 프로덕트가 하나 더 생겼다(2026-09-15 실측). */}
@@ -1156,7 +1158,7 @@ const ProductIngredientsTab: React.FC<ProductIngredientsTabProps> = ({ brandId, 
                       {t('ingredients:stock.alreadyProduct', { defaultValue: 'Sold as' })}: {ingredient.sold_as_product.name}
                     </span>
                   ) : (
-                    <ActionButton
+                    canWrite && <ActionButton
                       variant="secondary"
                       onClick={(e: React.MouseEvent) => { e.stopPropagation(); setSellAsProductTarget(ingredient); }}
                     >

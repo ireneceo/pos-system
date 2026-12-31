@@ -8,6 +8,7 @@ import { Modal, ModalButton } from '../../components/UI/Modal';
 import { Button } from '../../components/UI/Button';
 import { getAuthToken } from '../../utils/auth';
 import { formatCurrency } from '../../utils/currency';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 
 interface Cand { id: number; name: string; scope: 'owner' | 'restaurant'; restaurant_name: string | null; product_count: number; link_count: number; order_count: number }
 interface Group { name: string; suppliers: Cand[] }
@@ -27,6 +28,7 @@ const TEXT: React.CSSProperties = { fontSize: 13, color: '#374151', lineHeight: 
 const PICK: React.CSSProperties = { display: 'flex', gap: 10, alignItems: 'flex-start', padding: '10px 12px', border: '1px solid #C7CED6', borderRadius: 8, marginBottom: 8, cursor: 'pointer', fontSize: 14, color: '#0A2540' };
 
 export default function MergeSuppliersSection({ onMerged }: { onMerged: () => void }) {
+  const canWrite = useManagerAccess().canEdit('products'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const { t } = useTranslation(['supplier', 'common']);
   const [groups, setGroups] = useState<Group[]>([]);
   const [open, setOpen] = useState<Group | null>(null);
@@ -128,7 +130,7 @@ export default function MergeSuppliersSection({ onMerged }: { onMerged: () => vo
             <div style={{ fontSize: 14, fontWeight: 600, color: '#0A2540' }}>{g.name}</div>
             <div style={{ fontSize: 13, color: '#4B5563' }}>{g.suppliers.map(where).join(' · ')}</div>
           </div>
-          <Button size="small" variant="outline" onClick={() => start(g)}>{t('supplier:merge.button', 'Merge')}</Button>
+          {canWrite && (<Button size="small" variant="outline" onClick={() => start(g)}>{t('supplier:merge.button', 'Merge')}</Button>)}
         </div>
       ))}
 

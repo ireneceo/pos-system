@@ -28,6 +28,7 @@ import type { Address } from '../../utils/formatAddress';
 import { useTranslation } from 'react-i18next';
 
 import { getAuthToken } from '../../utils/auth';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 // Page-specific styled components
 const StatusBadge = styled.span<{ status: string }>`
   display: inline-block;
@@ -159,6 +160,7 @@ const CURRENCY_OPTIONS = [
 ];
 
 const BrandManagement: React.FC = () => {
+  const canWrite = useManagerAccess().canEdit('management'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const { t } = useTranslation('brand');
   const navigate = useNavigate();
   const [stats, setStats] = useState({
@@ -375,7 +377,7 @@ const BrandManagement: React.FC = () => {
           <Title>{t('brand:brandManagement.brands')}</Title>
           <ActionSection>
             <Button variant="secondary" onClick={handleExport}>{t('brand:brandManagement.export')}</Button>
-            <Button variant="primary" onClick={handleAddBrand}>{t('brand:brandManagement.addBrand')}</Button>
+            {canWrite && (<Button variant="primary" onClick={handleAddBrand}>{t('brand:brandManagement.addBrand')}</Button>)}
           </ActionSection>
         </Header>
 
@@ -411,7 +413,7 @@ const BrandManagement: React.FC = () => {
             <EmptyState>
               <h3>{t('brand:brandManagement.noBrandsFound')}</h3>
               <p>{t('brand:brandManagement.createYourFirstBrandToGetStarted')}</p>
-              <Button variant="primary" onClick={handleAddBrand}>{t('brand:brandManagement.addBrand')}</Button>
+              {canWrite && (<Button variant="primary" onClick={handleAddBrand}>{t('brand:brandManagement.addBrand')}</Button>)}
             </EmptyState>
           ) : (
             <DataTableScroll>
@@ -451,20 +453,20 @@ const BrandManagement: React.FC = () => {
                     </DataTableCell>
                     <DataTableCell data-label={t('brand:brandManagement.actions')} mobileFullWidth>
                       <ActionButtons>
-                        <IconButton
+                        {canWrite && (<IconButton
                           variant="edit"
                           onClick={() => handleEditBrand(brand)}
                           title={t('common:button.edit')}
                         >
                           {t('common:button.edit')}
-                        </IconButton>
-                        <IconButton
+                        </IconButton>)}
+                        {canWrite && (<IconButton
                           variant="delete"
                           onClick={() => handleDeleteBrand(brand)}
                           title={t('common:button.delete')}
                         >
                           ✕
-                        </IconButton>
+                        </IconButton>)}
                       </ActionButtons>
                     </DataTableCell>
                   </DataTableRow>

@@ -106,7 +106,8 @@ System Admin (최고 관리자)
 > - 돈 경계 그대로: 결제 설정·은행 · 브랜드 수정/삭제 · 매니저 추가/수정 · 구독은 소유자만.
 > - 메뉴 접근 키 7개(dashboard/management/products/operations/reports/communication/plans_payments) = **끔 / 보기만 / 수정까지** (2026-12-30 · Fable 설계 `.claude/fable-design-20261214-brand-manager-read-write.md`). 저장은 같은 배열 안 글자: `'products'` = 수정까지(옛 값 뜻 그대로) · `'products:view'` = 보기만 · 없음 = 끔. dashboard 는 단계 없음. 판정 = 서버 `utils/managerAccess.levelFor` · 화면 `utils/brandManagerPermissions.managerLevel`(테스트가 대조).
 >   - **쓰기는 서버 강제**: `authenticateToken` → `middleware/managerWriteGate`(Brand Manager 의 쓰기 메서드만) → 경로 표 `utils/managerRouteMap`. 보기만·끔·표에 없는 주소 = 403 `MANAGER_VIEW_ONLY`. **새 쓰기 라우트를 만들면 표에 분류해야** `tests/manager-route-map.test.js`(verify-all) 가 통과한다.
->   - **매장 범위 쓰기(매장 설정·예약·멤버십·가져오기·현금)는 7묶음 밖** — 맡은 브랜드 매장이면 메뉴 권한과 무관하게 종전대로.
+>   - **매장 쪽 저장(매장 설정·예약·멤버십·고객·가져오기·현금·AI 서빙) = management 묶음** (2026-12-31). 인쇄 길(`/api/print-events`·`consolidated-print`·`print-diagnostics`·`qz-tray`·`diagnostic`·`/api/store/printer-*`)은 이 표가 막지 않는다 — 기존 역할 판정만.
+>   - **보기만 메뉴의 추가·수정·삭제·저장 단추는 화면에서 숨긴다** (2026-12-31) — `hooks/useManagerAccess` 의 `canEdit(묶음)`/`canEditAny([묶음])`. 매니저가 아니면 늘 true 라 같이 쓰는 매장·총괄 화면은 그대로. 새 저장 단추는 서버 표와 **같은 묶음**으로 감싼다.
 >   - 꺼진 메뉴의 **읽기(GET)는 아직 표시 전용**(3단계·미착수). 푸드코트 매니저도 표시 전용 그대로.
 >   - 고르는 칸 = 공용 `components/Brand/ManagerPermissionPicker` 하나(매니저 추가·수정 · 기존 계정 초대 · SA). «보기만» 화면 안내 줄·저장 거절 안내 = `ManagerViewOnlyNotice`(MainLayout).
 > - 아래 «권한/접근 가능 페이지» 목록은 옛 기록이다 — 위 규칙이 이긴다.

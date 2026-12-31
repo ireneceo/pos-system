@@ -31,6 +31,7 @@ import {
   ActionButton as CommonActionButton,
   IconButton as CommonIconButton
 , Modal as CommonModal } from '../../components/UI';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 
 // ============================================
 // Interfaces
@@ -294,6 +295,7 @@ const LoadingSpinner = styled.div`
 // ============================================
 
 const BrandSubscriptionsPage: React.FC = () => {
+  const canWrite = useManagerAccess().canEdit('plans_payments'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const { t } = useTranslation('brand');
   const { user } = useAuth();
   const { defaultCurrency } = useBrandCurrency();
@@ -626,9 +628,9 @@ const BrandSubscriptionsPage: React.FC = () => {
           <ActionSection>
             {/* 2026-11-10 전 역할 통일: 보조(Export) 왼쪽 → 주 행동 오른쪽(관리자 구독과 같은 순서) */}
             <ThemedButton variant="outline" onClick={handleExportData}>{t('brand:brandSubscriptionsPage.export')}</ThemedButton>
-            <ThemedButton variant="primary" onClick={handleOpenAdd}>
+            {canWrite && (<ThemedButton variant="primary" onClick={handleOpenAdd}>
               + {t('brand:brandSubscriptionsPage.addSubscription', 'Add Subscription')}
-            </ThemedButton>
+            </ThemedButton>)}
           </ActionSection>
         </Header>
 
@@ -800,11 +802,11 @@ const BrandSubscriptionsPage: React.FC = () => {
 
                   <ActionButtons>
                     <CommonActionButton onClick={() => handleViewDetails(sub)}>{t('brand:brandSubscriptionsPage.view')}</CommonActionButton>
-                    <CommonActionButton onClick={() => handleAssignPlan(sub)}>
+                    {canWrite && (<CommonActionButton onClick={() => handleAssignPlan(sub)}>
                       {sub.plan ? t('brand:brandSubscriptionsPage.change', 'Change') : t('brand:brandSubscriptionsPage.assign', 'Assign')}
-                    </CommonActionButton>
+                    </CommonActionButton>)}
                     {sub.plan && (
-                      <CommonIconButton
+                      canWrite && <CommonIconButton
                         onClick={() => handleUnassignPlan(sub)}
                         title="Remove plan assignment"
                       >
@@ -835,7 +837,7 @@ const BrandSubscriptionsPage: React.FC = () => {
                         {t('brand:brandSubscriptionsPage.on', 'on')}{' '}
                         <strong>{String(sub.pending_plan.activation_date).slice(0, 10)}</strong>
                       </div>
-                      <button
+                      {canWrite && (<button
                         type="button"
                         onClick={() => handleCancelPending(sub)}
                         style={{
@@ -850,7 +852,7 @@ const BrandSubscriptionsPage: React.FC = () => {
                         }}
                       >
                         {t('brand:brandSubscriptionsPage.cancelPending', 'Cancel')}
-                      </button>
+                      </button>)}
                     </div>
                   )}
                 </SubscriptionTableRow>
@@ -1044,10 +1046,10 @@ const BrandSubscriptionsPage: React.FC = () => {
                                       : `${formatCurrency(viewingSub.plan.discount_value || 0, currency)}`}
                                     {viewingSub.plan.discount_reason ? ` (${viewingSub.plan.discount_reason})` : ''}
                                   </span>
-                                  <button onClick={() => handleOpenDiscount(viewingSub)} style={{background: 'none', border: '1px solid #6B7280', borderRadius: '4px', padding: '2px 8px', fontSize: '11px', color: '#4B5563', cursor: 'pointer'}}>{t('brand:brandSubscriptionsPage.edit')}</button>
+                                  {canWrite && (<button onClick={() => handleOpenDiscount(viewingSub)} style={{background: 'none', border: '1px solid #6B7280', borderRadius: '4px', padding: '2px 8px', fontSize: '11px', color: '#4B5563', cursor: 'pointer'}}>{t('brand:brandSubscriptionsPage.edit')}</button>)}
                                 </div>
                               ) : (
-                                <button onClick={() => handleOpenDiscount(viewingSub)} style={{background: 'none', border: '1px solid #6B7280', borderRadius: '4px', padding: '4px 12px', fontSize: '12px', color: '#635BFF', cursor: 'pointer', fontWeight: '500'}}>{t('brand:brandSubscriptionsPage.setDiscount')}</button>
+                                canWrite && <button onClick={() => handleOpenDiscount(viewingSub)} style={{background: 'none', border: '1px solid #6B7280', borderRadius: '4px', padding: '4px 12px', fontSize: '12px', color: '#635BFF', cursor: 'pointer', fontWeight: '500'}}>{t('brand:brandSubscriptionsPage.setDiscount')}</button>
                               )}
                             </div>
                           </>

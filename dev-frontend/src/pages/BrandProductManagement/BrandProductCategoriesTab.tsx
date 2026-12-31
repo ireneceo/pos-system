@@ -8,6 +8,7 @@ import { OrderControls } from '../../components/UI';
 import ConfirmModal from '../../components/ConfirmModal';
 
 import { getAuthToken } from '../../utils/auth';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 interface BrandProductCategoriesTabProps {
   onCountChange: (count: number) => void;
   onCategoryChange?: () => void;
@@ -186,6 +187,7 @@ const BrandProductCategoriesTab: React.FC<BrandProductCategoriesTabProps> = ({
   onCountChange,
   onCategoryChange
 }) => {
+  const canWrite = useManagerAccess().canEdit('products'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const [categories, setCategories] = useState<Category[]>([]);
   const [infoModal, setInfoModal] = useState<{ open: boolean; title: string; message: string }>({ open: false, title: '', message: '' });
   const [loading, setLoading] = useState(true);
@@ -367,27 +369,27 @@ const BrandProductCategoriesTab: React.FC<BrandProductCategoriesTabProps> = ({
   return (
     <Container>
       <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '16px' }}>
-        <ThemedButton onClick={() => handleOpenModal()}>
+        {canWrite && (<ThemedButton onClick={() => handleOpenModal()}>
           Add Category
-        </ThemedButton>
+        </ThemedButton>)}
       </div>
 
       {categories.length === 0 ? (
         <EmptyState>
           <EmptyTitle>{'No categories yet'}</EmptyTitle>
           <EmptyDescription>{'Create your first product category to organize your products.'}</EmptyDescription>
-          <ThemedButton onClick={() => handleOpenModal()}>{'Add Category'}</ThemedButton>
+          {canWrite && (<ThemedButton onClick={() => handleOpenModal()}>{'Add Category'}</ThemedButton>)}
         </EmptyState>
       ) : (
         <CategoryGrid>
           {categories.map((category, index) => (
             <CategoryCard key={category.id} isActive={category.is_active}>
-              <OrderControls
+              {canWrite && (<OrderControls
                 onMoveUp={() => handleReorder(category.id, 'up')}
                 onMoveDown={() => handleReorder(category.id, 'down')}
                 disableUp={index === 0}
                 disableDown={index === categories.length - 1}
-              />
+              />)}
 
               <CategoryIcon>
                 {category.emoji || '📦'}
@@ -407,19 +409,19 @@ const BrandProductCategoriesTab: React.FC<BrandProductCategoriesTabProps> = ({
               </CategoryInfo>
 
               <CategoryActions>
-                <IconButton onClick={() => handleOpenModal(category)} title="Edit">
+                {canWrite && (<IconButton onClick={() => handleOpenModal(category)} title="Edit">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                     <path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/>
                     <path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/>
                   </svg>
-                </IconButton>
-                <IconButton onClick={() => handleDeleteClick(category)} title="Delete">
+                </IconButton>)}
+                {canWrite && (<IconButton onClick={() => handleDeleteClick(category)} title="Delete">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                     <path d="M3 6h18M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/>
                     <line x1="10" y1="11" x2="10" y2="17"/>
                     <line x1="14" y1="11" x2="14" y2="17"/>
                   </svg>
-                </IconButton>
+                </IconButton>)}
               </CategoryActions>
             </CategoryCard>
           ))}

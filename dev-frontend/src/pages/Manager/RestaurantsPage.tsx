@@ -22,6 +22,7 @@ import type { PaymentTerms } from '../../components/Billing/BillingTermsModal';
 
 import { getAuthToken } from '../../utils/auth';
 import { usePlayApp } from '../../utils/playApp';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 interface Restaurant extends Omit<BaseRestaurant, 'status'> {
   status: 'active' | 'trial' | 'expired' | 'suspended' | 'cancelled';
   cuisine: string;
@@ -535,6 +536,7 @@ const ClearButton = styled.button`
 `;
 
 const ManagerRestaurantsPage: React.FC = () => {
+  const canWrite = useManagerAccess().canEdit('management'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const { t } = useTranslation('admin');
   const playApp = usePlayApp();
   const { user } = useAuth();
@@ -1669,7 +1671,7 @@ const ManagerRestaurantsPage: React.FC = () => {
           <ActionSection>
             <Button variant="secondary" onClick={handleExportData}>{t('admin:restaurantsPage.exportData')}</Button>
             {/* 안드로이드 앱(Play) 안: 새 매장 만들기(요금제 고르기 포함) 숨김 (2026-11-18 · utils/playApp) */}
-            {!playApp && <Button variant="primary" onClick={handleAddRestaurant}>{t('admin:restaurantsPage.addRestaurant')}</Button>}
+            {!playApp && (canWrite && <Button variant="primary" onClick={handleAddRestaurant}>{t('admin:restaurantsPage.addRestaurant')}</Button>)}
           </ActionSection>
         </Header>
         
@@ -1834,16 +1836,16 @@ const ManagerRestaurantsPage: React.FC = () => {
                 ))}
 
                 <ActionButtons>
-                  <ActionButton onClick={(e) => handleEditRestaurant(e, restaurant)}>{t('admin:restaurantsPage.edit')}</ActionButton>
+                  {canWrite && (<ActionButton onClick={(e) => handleEditRestaurant(e, restaurant)}>{t('admin:restaurantsPage.edit')}</ActionButton>)}
                   {showBillingFeature && (
                     ((billingEntityType === 'brand' && restaurant.brand_id) ||
                      (billingEntityType === 'foodcourt' && restaurant.foodcourt_id)) && (
-                    <ActionButton onClick={(e) => { e.stopPropagation(); setBillingModalRestaurant(restaurant); }}>
+                    canWrite && <ActionButton onClick={(e) => { e.stopPropagation(); setBillingModalRestaurant(restaurant); }}>
                       {t('billing:column.editAction', 'Billing')}
                     </ActionButton>
                   ))}
                   <ActionButton onClick={(e) => handleViewReports(e, restaurant)}>{t('admin:restaurantsPage.viewReports')}</ActionButton>
-                  <ActionButton onClick={(e) => handleDeleteRestaurant(e, restaurant)} style={{ color: '#DC2626', borderColor: '#FEE2E2' }}>{t('admin:restaurantsPage.delete')}</ActionButton>
+                  {canWrite && (<ActionButton onClick={(e) => handleDeleteRestaurant(e, restaurant)} style={{ color: '#DC2626', borderColor: '#FEE2E2' }}>{t('admin:restaurantsPage.delete')}</ActionButton>)}
                 </ActionButtons>
               </RestaurantCard>
             ))}

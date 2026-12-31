@@ -6,6 +6,7 @@ import {
 import { Button } from '../../UI/Button';
 import { ForesightSummary } from '../hooks/useBulkOrder';
 import useIsPhone from '../../../hooks/useIsPhone';
+import { useManagerAccess } from '../../../hooks/useManagerAccess';
 
 /**
  * 재고 «발주할 것» 띠 (2026-11-03 Fable 설계 .claude/fable-design-20261103-stock-foresight-oneclick-po.md §5-1
@@ -50,6 +51,7 @@ const PHONE_CARDS: Array<{ key: 'out' | 'order_now' | 'soon' | 'no_basis'; filte
 const ForesightPanel: React.FC<Props> = ({
   summary, neededCount, activeFilter, onFilter, onAddNeeded, onOpenSettings, isBrand, blocking, extraCounts,
 }) => {
+  const canOrder = useManagerAccess().canEditAny(['operations', 'products']); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const { t } = useTranslation(['inventory']);
   const isPhone = useIsPhone();
   const [howOpen, setHowOpen] = React.useState(false);
@@ -102,9 +104,9 @@ const ForesightPanel: React.FC<Props> = ({
               {t('foresight.settings', 'Stock settings')}
             </Button>
           )}
-          <Button variant="primary" onClick={onAddNeeded} disabled={neededCount === 0} style={{ minHeight: 44, flex: 1 }}>
+          {canOrder && (<Button variant="primary" onClick={onAddNeeded} disabled={neededCount === 0} style={{ minHeight: 44, flex: 1 }}>
             {t('foresight.addNeeded', { count: neededCount, defaultValue: 'Order these ({{count}})' })}
-          </Button>
+          </Button>)}
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }} role="group" aria-label={t('foresight.title', 'What to order') as string}>
           {PHONE_CARDS.map(c => {
@@ -154,9 +156,9 @@ const ForesightPanel: React.FC<Props> = ({
               {t('foresight.settings', 'Stock settings')}
             </Button>
           )}
-          <Button variant="primary" onClick={onAddNeeded} disabled={neededCount === 0}>
+          {canOrder && (<Button variant="primary" onClick={onAddNeeded} disabled={neededCount === 0}>
             {t('foresight.addNeeded', { count: neededCount, defaultValue: 'Order these ({{count}})' })}
-          </Button>
+          </Button>)}
         </div>
       </div>
       <DashboardStatsGrid>

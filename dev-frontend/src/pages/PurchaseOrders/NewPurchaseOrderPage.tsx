@@ -37,6 +37,7 @@ import { IconButton } from '../../components/UI/TableComponents';
 import { effectiveDeliveryFee, amountToFreeDelivery } from '../../utils/deliveryFee';
 import DeliveryTermsText from '../../components/Common/DeliveryTermsText';
 import SupplierOptionModal, { SupplierOptionGroup, SelectedOption } from './SupplierOptionModal';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 import ConnectSellerModal from '../../components/Common/ConnectSellerModal';
 import SearchableSelect from '../../components/Common/SearchableSelect';
 import ConfirmDialog from '../../components/Common/ConfirmDialog';
@@ -1202,6 +1203,10 @@ const NewPurchaseOrderPage: React.FC = () => {
   const [ownerRid, setOwnerRidState] = useState<number | null>(() => (isOwner ? getOwnerPoRestaurantId() : null));
   const setOwnerRid = useCallback((id: number | null) => {
     if (id) setOwnerPoRestaurantId(id);
+  // 매니저 «보기만» 이면 false(목록만 봄) · 다른 역할은 늘 true. 서버 표와 같은 묶음(발주=operations|products · 재고 등록=products)
+  const { canEdit, canEditAny } = useManagerAccess();
+  const canOrder = canEditAny(['operations', 'products']);
+  const canStock = canEdit('products');
     setOwnerRidState(id);
   }, []);
   useEffect(() => {
@@ -2396,7 +2401,7 @@ const NewPurchaseOrderPage: React.FC = () => {
           {t('newPo.ownerPickFirst', 'Choose which of your restaurants this order is for. It will appear in that restaurant\'s order history.')}
         </div>
       ) : (
-      <Layout $cartWidth={cartWidth}>
+      <Layout $cartWidth={canOrder ? cartWidth : 0}>
         <MainPane>
           {!(isPhone && isOwner) && (
           <TabBar>
@@ -2745,7 +2750,7 @@ const NewPurchaseOrderPage: React.FC = () => {
                         {(row.product_id || row.brand_product_id) && <Badge $variant="shared">{t('newPo.productItem', 'Product')}</Badge>}
                         {row.is_brand_shared && <Badge $variant="shared">{t('newPo.brandStockBadge', 'Brand stock')}</Badge>}
                         {discontinued && <Badge $variant="warning">{t('newPo.discontinued', 'Discontinued')}</Badge>}
-                        {!inCart && !hasSeller && !discontinued && !row.is_brand_shared && !isList && <Badge $variant="warning">{t('newPo.connectCta', 'Click to connect supplier →')}</Badge>}
+                        {!inCart && !hasSeller && !discontinued && !row.is_brand_shared && !isList && canStock && <Badge $variant="warning">{t('newPo.connectCta', 'Click to connect supplier →')}</Badge>}
                         {!inCart && hasSeller && !isList && <Badge $variant="success">{t('newPo.linked', 'Linked')}</Badge>}
                         {hasSeller && needsUnitSetup(leadSeller, row.unit) && (
                           <Badge $variant="warning">{t('newPo.needsUnitSetup', 'Check unit')}</Badge>
@@ -2755,7 +2760,7 @@ const NewPurchaseOrderPage: React.FC = () => {
                       </>
                     );
 
-                    const optionsBtn = hasSeller && hasOptions ? (
+                    const optionsBtn = canOrder && hasSeller && hasOptions ? (
                       <OptionsButton
                         type="button"
                         onClick={(e) => { e.stopPropagation(); openMineOptionModal(row); }}
@@ -2765,11 +2770,12 @@ const NewPurchaseOrderPage: React.FC = () => {
                     ) : null;
 
                     const onPick = () => {
+                      if (!canOrder) return;
                       if (!hasSeller) {
                         // 브랜드 표준 재료는 공급처를 브랜드가 붙인다 — 매장은 연결할 수 없다(읽기전용)
                         if (row.is_brand_shared) return;
                         // 오너는 공급처 연결을 하지 않는다 — 매장이 연결해 둔 품목만 발주
-                        if (isOwner) return;
+                        if (isOwner || !canStock) return;
                         // 발주처 미연결 — inline modal 띄움 (페이지 이동 X, catalog 탭 자동 검색 X)
                         setConnectTarget(
                           row.product_id
@@ -2790,7 +2796,7 @@ const NewPurchaseOrderPage: React.FC = () => {
                         {...(isList ? { $actionsWidth: 96, $phone: isPhone } : {})}
                         data-po-row=""
                         onClick={onPick}
-                        onDoubleClick={() => hasSeller && (piKey ? incCartQtyByKey(piKey, 1) : incCartQty(row.id, 1))}
+                        onDoubleClick={() => canOrder && hasSeller && (piKey ? incCartQtyByKey(piKey, 1) : incCartQty(row.id, 1))}
                       >
                         {isList && isPhone ? (
                           <>
@@ -2902,7 +2908,7 @@ const NewPurchaseOrderPage: React.FC = () => {
 
                     const actions = (
                       <>
-                        {p.has_options && (
+                        {canOrder && p.has_options && (
                           <OptionsButton
                             type="button"
                             onClick={(e) => { e.stopPropagation(); openCatalogOptionModal(p); }}
@@ -2910,7 +2916,7 @@ const NewPurchaseOrderPage: React.FC = () => {
                             {t('newPo.optionsButton', 'Options')}
                           </OptionsButton>
                         )}
-                        {!p.already_mapped && (
+                        {canStock && !p.already_mapped && (
                           <AddToStockButton
                             type="button"
                             onClick={(e) => { e.stopPropagation(); registerCatalogToStock(p); }}
@@ -2921,7 +2927,7 @@ const NewPurchaseOrderPage: React.FC = () => {
                         )}
                         {/* 판매하는 물건(캔음료·포장재처럼 그대로 파는 것)은 재료가 아니라 프로덕트로 등록한다.
                             푸드코트는 프로덕트 재고 타깃이 없어 이 버튼을 띄우지 않는다. */}
-                        {!p.already_mapped && buyerEntity?.type !== 'foodcourts' && (
+                        {canStock && !p.already_mapped && buyerEntity?.type !== 'foodcourts' && (
                           <AddToStockButton
                             type="button"
                             onClick={(e) => { e.stopPropagation(); openNewProductModal(p); }}
@@ -2942,13 +2948,13 @@ const NewPurchaseOrderPage: React.FC = () => {
                     // 폰은 위 단추들을 ⋯ 하나로 — 조건·동작은 위와 같다
                     const phoneMenu: OverflowMenuItem[] = [];
                     if (isPhone) {
-                      if (p.has_options) phoneMenu.push({ id: 'options', label: t('newPo.optionsButton', 'Options') as string, onClick: () => openCatalogOptionModal(p) });
-                      if (!p.already_mapped) phoneMenu.push({
+                      if (canOrder && p.has_options) phoneMenu.push({ id: 'options', label: t('newPo.optionsButton', 'Options') as string, onClick: () => openCatalogOptionModal(p) });
+                      if (canStock && !p.already_mapped) phoneMenu.push({
                         id: 'stock', label: t('newPo.addToStock', 'Add to My Stock') as string,
                         description: t('newPo.addToStockHint', 'Add to My Stock Items without ordering') as string,
                         onClick: () => registerCatalogToStock(p),
                       });
-                      if (!p.already_mapped && buyerEntity?.type !== 'foodcourts') phoneMenu.push({
+                      if (canStock && !p.already_mapped && buyerEntity?.type !== 'foodcourts') phoneMenu.push({
                         id: 'product',
                         label: (buyerEntity?.type === 'brands' ? t('newPo.addAsProduct', 'Add as product') : t('newPo.addAsMenu', 'Add as menu')) as string,
                         description: (buyerEntity?.type === 'brands'
@@ -2964,8 +2970,8 @@ const NewPurchaseOrderPage: React.FC = () => {
                         type="button"
                         {...(isList ? { $actionsWidth: 206, $phone: isPhone } : {})}
                         data-po-row=""
-                        onClick={() => addCatalogToCart(p)}
-                        onDoubleClick={() => !p.has_options && p.mapped_ingredient_id && incCartQty(p.mapped_ingredient_id, 1)}
+                        onClick={() => { if (canOrder) addCatalogToCart(p); }}
+                        onDoubleClick={() => canOrder && !p.has_options && p.mapped_ingredient_id && incCartQty(p.mapped_ingredient_id, 1)}
                       >
                         {isList && isPhone ? (
                           <>
@@ -3039,7 +3045,7 @@ const NewPurchaseOrderPage: React.FC = () => {
           </ScrollArea>
         </MainPane>
 
-        <CartPane $sheetOpen={cartSheetOpen}>
+        {canOrder && (<CartPane $sheetOpen={cartSheetOpen}>
           <CartResizer onMouseDown={onResizeStart} title={t('newPo.cart.resize', 'Drag to resize') as string} />
           {/* 좁은 화면 전용 하단 바 — 담긴 수·합계가 여기서 갱신되는 것이 "담겼다"의 피드백이다 */}
           <CartSheetBar
@@ -3299,7 +3305,7 @@ const NewPurchaseOrderPage: React.FC = () => {
             )}
           </CartFooter>
           </CartBody>
-        </CartPane>
+        </CartPane>)}
       </Layout>
       )}
 

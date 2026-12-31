@@ -51,6 +51,7 @@ import MobileListCard, {
 import OverflowMenu from '../../UI/OverflowMenu';
 import FilterSheetButton from '../../UI/FilterSheetButton';
 import { useVerdictLabel } from '../VerdictBadge';
+import { useManagerAccess } from '../../../hooks/useManagerAccess';
 
 type StockTypeFilter = 'all' | 'ingredients' | 'general_stock';
 type StatusFilter = string;
@@ -132,11 +133,12 @@ interface Props {
  * «발주 기준» 칸 — 정함: «5 kg» · 자동: «자동 · 24 kg» · 없음: «미정 · 정하기». 누르면 그 품목 설정 창 (2026-11-10 §2-4)
  */
 const ReorderAtCell: React.FC<{ level: number; auto?: number; unit: string; onEdit: () => void }> = ({ level, auto, unit, onEdit }) => {
+  const canWrite = useManagerAccess().canEdit('products'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const { t } = useTranslation(['inventory']);
   const btn: React.CSSProperties = { background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left', font: 'inherit' };
   if (level > 0) {
     return (
-      <button type="button" onClick={onEdit} title={t('inventory:reorderAt.edit', 'Change the reorder number') as string}
+      <button disabled={!canWrite} type="button" onClick={onEdit} title={t('inventory:reorderAt.edit', 'Change the reorder number') as string}
         style={{ ...btn, color: '#0A2540', fontWeight: 600, fontSize: 14 }}>
         {formatStock(level)} {unit}
       </button>
@@ -144,7 +146,7 @@ const ReorderAtCell: React.FC<{ level: number; auto?: number; unit: string; onEd
   }
   if (auto != null && auto > 0) {
     return (
-      <button type="button" onClick={onEdit} title={t('inventory:reorderAt.autoHint', 'Estimated from the last 28 days of use. Set your own number in the item settings.') as string}
+      <button disabled={!canWrite} type="button" onClick={onEdit} title={t('inventory:reorderAt.autoHint', 'Estimated from the last 28 days of use. Set your own number in the item settings.') as string}
         style={{ ...btn, color: '#4B5563', fontSize: 13 }}>
         {t('inventory:reorderAt.auto', { defaultValue: 'Auto · {{qty}} {{unit}}', qty: formatStock(auto), unit })}
       </button>
@@ -153,10 +155,10 @@ const ReorderAtCell: React.FC<{ level: number; auto?: number; unit: string; onEd
   return (
     <span style={{ fontSize: 13, color: '#6B7280' }}>
       {t('inventory:reorderAt.notSet', 'Not set')}
-      {' · '}
-      <button type="button" onClick={onEdit} style={{ ...btn, color: '#635BFF', fontWeight: 600, textDecoration: 'underline' }}>
+      {canWrite && ' · '}
+      {canWrite && (<button type="button" onClick={onEdit} style={{ ...btn, color: '#635BFF', fontWeight: 600, textDecoration: 'underline' }}>
         {t('inventory:reorderAt.set', 'Set')}
-      </button>
+      </button>)}
     </span>
   );
 };
@@ -199,6 +201,8 @@ const StockListSection: React.FC<Props> = ({
   onLinkSupplier,
   onCreateSupplierProduct,
 }) => {
+  const canWrite = useManagerAccess().canEdit('products'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
+  const canOrder = useManagerAccess().canEditAny(['operations', 'products']); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const { t } = useTranslation(['inventory', 'common']);
 
   // 공급업체 필터 — «우리가 어느 공급업체를 쓰는지» 를 목록에서 바로 좁혀 본다.
@@ -327,7 +331,7 @@ const StockListSection: React.FC<Props> = ({
     if (setShowUntracked) setShowUntracked(false);
   };
   const setNumberTag = (onEdit: () => void) => (
-    <button
+    <button disabled={!canWrite}
       type="button"
       onClick={(e) => { e.stopPropagation(); onEdit(); }}
       data-testid="phone-set-reorder"
@@ -341,9 +345,9 @@ const StockListSection: React.FC<Props> = ({
       ? <span style={{ fontSize: 12, color: '#4B5563' }}>{t('inventory:reorderAt.phone', { defaultValue: 'Reorder at {{qty}} {{unit}}', qty: formatStock(level), unit })}</span>
       : auto && auto > 0
         ? <span style={{ fontSize: 12, color: '#4B5563' }}>{t('inventory:reorderAt.phoneAuto', { defaultValue: 'Reorder at ~{{qty}} {{unit}} (auto)', qty: formatStock(auto), unit })}</span>
-        : <button type="button" onClick={(e) => { e.stopPropagation(); onEdit(); }} style={{ background: 'none', border: 'none', padding: '12px 0', margin: '-12px 0', minHeight: 44, color: '#635BFF', fontSize: 12, fontWeight: 600, cursor: 'pointer', textDecoration: 'underline' }}>
+        : (canWrite && <button type="button" onClick={(e) => { e.stopPropagation(); onEdit(); }} style={{ background: 'none', border: 'none', padding: '12px 0', margin: '-12px 0', minHeight: 44, color: '#635BFF', fontSize: 12, fontWeight: 600, cursor: 'pointer', textDecoration: 'underline' }}>
             {t('inventory:reorderAt.setNumber', 'Set reorder number')}
-          </button>
+          </button>)
   );
   const stockEditor = (id: number, value: number, unit: string, type: StockItemType) => (
     inlineEdit.editingStockId === id && inlineEdit.editingStockType === type ? (
@@ -360,7 +364,7 @@ const StockListSection: React.FC<Props> = ({
         <span style={{ fontSize: '13px', color: '#4B5563' }}>{unit}</span>
       </div>
     ) : (
-      <EditableStock onClick={() => inlineEdit.start(id, value, type)}>
+      <EditableStock style={canWrite ? undefined : { pointerEvents: 'none' }} onClick={() => inlineEdit.start(id, value, type)}>
         <span style={{ fontWeight: 600, color: '#0A2540' }}>{formatStock(value)}</span>
         <span style={{ fontSize: '13px', color: '#4B5563' }}>{unit}</span>
       </EditableStock>
@@ -388,7 +392,7 @@ const StockListSection: React.FC<Props> = ({
             <MobileDetailLine><span>{t('inventory:stockList.colUnitCost', 'Unit Cost')}</span><span>{formatCurrency(item.unit_cost, selectedCurrency)}</span></MobileDetailLine>
             <MobileDetailLine><span>{t('inventory:stockList.colSupplier', 'Supplier')}</span><span>{item.supplier_name || '-'}</span></MobileDetailLine>
             <MobileDetailLine><span>{t('inventory:stockList.colLastStockTake', 'Last Stock Take')}</span><span>{formatDate(item.last_stock_take_at)}</span></MobileDetailLine>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            {canOrder && (<div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <span style={{ fontSize: 13, color: '#4B5563', whiteSpace: 'nowrap' }}>{t('inventory:phone.orderQty', 'Order qty')}</span>
               <OrderInput
                 type="number" min="0" step="1"
@@ -399,8 +403,8 @@ const StockListSection: React.FC<Props> = ({
                 style={{ minHeight: 44, height: 44, boxSizing: 'border-box' }}
               />
               <OrderButton onClick={() => orderGeneral(item)} style={{ minHeight: 44, height: 44 }}>{t('inventory:stockList.order', 'Order')}</OrderButton>
-            </div>
-            <MobileButtonRow style={{ flexWrap: 'nowrap' }}>
+            </div>)}
+            {canWrite && (<MobileButtonRow style={{ flexWrap: 'nowrap' }}>
               <Button variant="primary" onClick={() => onGeneralStockReceive(item)} style={{ flex: 1, minWidth: 0 }}>{t('inventory:stockList.receive', 'Receive')}</Button>
               <Button variant="secondary" onClick={() => onEditGeneralStock(item)} style={{ flex: 1 }}>{t('inventory:stockList.edit', 'Edit')}</Button>
               <OverflowMenu
@@ -408,7 +412,7 @@ const StockListSection: React.FC<Props> = ({
                 sheetTitle={item.name} closeLabel={menuClose}
                 items={[{ id: 'delete', label: t('inventory:phone.delete', 'Delete') as string, variant: 'destructive', onClick: () => onDelete({ type: 'general_stock', id: item.id, name: item.name }) }]}
               />
-            </MobileButtonRow>
+            </MobileButtonRow>)}
           </>
         )}
       >
@@ -431,7 +435,7 @@ const StockListSection: React.FC<Props> = ({
   const renderIngredientCard = (item: IngredientStock) => {
     const sugg = suggestionsById?.get(item.id);
     const hasMapping = item.has_seller_source !== undefined ? item.has_seller_source : (!!sugg && !!sugg.seller_type);
-    const canBulkSelect = !!sugg && !!sugg.seller_type;
+    const canBulkSelect = canOrder && !!sugg && !!sugg.seller_type;
     const isChecked = selectedIds?.has(item.id) || false;
     const v = verdictOfIngredient(item);
     const key = `in_${item.id}`;
@@ -482,7 +486,7 @@ const StockListSection: React.FC<Props> = ({
             {item.is_active === false ? (
               <span style={{ fontSize: 12, color: '#6B7280' }}>{t('inventory:verdict.offHint', 'Turn it on in Product & Recipe › Stock Items to order')}</span>
             ) : needsLink ? (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+              canWrite && <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                 <OrderButton
                   onClick={() => { if (onLinkSupplier) onLinkSupplier(item); else window.location.href = '/pos/purchase-orders'; }}
                   style={{ background: '#F1F4F8', color: '#374151', borderColor: '#C7CED6', minHeight: 44, height: 44 }}
@@ -497,7 +501,7 @@ const StockListSection: React.FC<Props> = ({
                 )}
               </div>
             ) : (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              canOrder && <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 {canBulkSelect && onToggleSelect && (
                   <label style={{ display: 'flex', alignItems: 'center', gap: 6, minHeight: 44, fontSize: 12, color: '#4B5563' }}>
                     <input type="checkbox" checked={isChecked} onChange={() => onToggleSelect(item.id)}
@@ -517,7 +521,7 @@ const StockListSection: React.FC<Props> = ({
                 <OrderButton onClick={() => orderIngredient(item, sugg)} style={{ minHeight: 44, height: 44 }}>{t('inventory:stockList.order', 'Order')}</OrderButton>
               </div>
             )}
-            <MobileButtonRow style={{ flexWrap: 'nowrap' }}>
+            {canWrite && (<MobileButtonRow style={{ flexWrap: 'nowrap' }}>
               {item.source_recipe_id ? (
                 <Button variant="primary" onClick={() => onProduce && onProduce(item)} style={{ flex: 1, minWidth: 0, padding: '0 6px' }}>{t('inventory:produce.title', '만들기')}</Button>
               ) : (
@@ -532,7 +536,7 @@ const StockListSection: React.FC<Props> = ({
                   items={[{ id: 'delete', label: t('inventory:phone.delete', 'Delete') as string, variant: 'destructive', onClick: () => onDelete({ type: 'ingredient', id: item.id, name: item.name }) }]}
                 />
               )}
-            </MobileButtonRow>
+            </MobileButtonRow>)}
           </>
         )}
       >
@@ -633,7 +637,7 @@ const StockListSection: React.FC<Props> = ({
             {statusSelect}
             {untrackedToggle}
           </FilterSheetButton>
-          <Button
+          {canWrite && (<Button
             variant="primary"
             onClick={onAddGeneralStock}
             aria-label={t('inventory:stockList.addGeneralStock', 'Add General Stock') as string}
@@ -641,7 +645,7 @@ const StockListSection: React.FC<Props> = ({
             style={{ minHeight: 44, minWidth: 44, padding: 0, fontSize: 22, lineHeight: 1 }}
           >
             +
-          </Button>
+          </Button>)}
         </div>
         <div style={{ fontSize: 14, fontWeight: 700, color: '#0A2540', margin: '2px 0 6px' }}>
           {showIngredients
@@ -723,13 +727,13 @@ const StockListSection: React.FC<Props> = ({
           <option value="fs_soon">{t('inventory:statusFilter.soon', 'Running low')}</option>
           <option value="fs_no_basis">{t('inventory:statusFilter.noLevel', 'No reorder number')}</option>
         </FilterSelect>
-        <Button
+        {canWrite && (<Button
           variant="primary"
           onClick={onAddGeneralStock}
           style={{ marginLeft: 'auto' }}
         >
           {t('inventory:stockList.addGeneralStock', 'Add General Stock')}
-        </Button>
+        </Button>)}
       </FilterBar>
 
       {(stockTypeFilter === 'all' || stockTypeFilter === 'general_stock') && generalStockInventory.length > 0 && (
@@ -819,7 +823,7 @@ const StockListSection: React.FC<Props> = ({
                           <span style={{ fontSize: '13px', color: '#4B5563' }}>{item.stock_unit}</span>
                         </div>
                       ) : (
-                        <EditableStock onClick={() => inlineEdit.start(item.id, item.current_stock, 'general_stock')}>
+                        <EditableStock style={canWrite ? undefined : { pointerEvents: 'none' }} onClick={() => inlineEdit.start(item.id, item.current_stock, 'general_stock')}>
                           <span style={{ fontWeight: 600, color: '#0A2540' }}>{formatStock(item.current_stock)}</span>
                           <span style={{ fontSize: '13px', color: '#4B5563' }}>{item.stock_unit}</span>
                         </EditableStock>
@@ -852,7 +856,7 @@ const StockListSection: React.FC<Props> = ({
                       </div>
                     </MobileValue>
                   </MobileGrid>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  {canOrder && (<div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                     <OrderInput
                       type="number"
                       min="0"
@@ -867,8 +871,8 @@ const StockListSection: React.FC<Props> = ({
                     <OrderButton onClick={() => orderGeneral(item)}>
                       {t('inventory:stockList.order', 'Order')}
                     </OrderButton>
-                  </div>
-                  <ActionButtons>
+                  </div>)}
+                  {canWrite && (<ActionButtons>
                     <Button
                       variant="primary"
                       onClick={() => onGeneralStockReceive(item)}
@@ -884,7 +888,7 @@ const StockListSection: React.FC<Props> = ({
                         <path d="M18 6L6 18M6 6l12 12" />
                       </svg>
                     </DeleteButton>
-                  </ActionButtons>
+                  </ActionButtons>)}
                 </InventoryTableRow>
               ))}
           </Table>
@@ -922,7 +926,7 @@ const StockListSection: React.FC<Props> = ({
                   : t('inventory:stockList.emptyHintFilter', 'Try adjusting your search or filter.')}
               </div>
               {inventory.length === 0 && (
-                <Button
+                canWrite && <Button
                   variant="primary"
                   onClick={() => window.location.href = mode === 'brand'
                     ? '/brand/product-recipe?tab=ingredients'
@@ -957,7 +961,7 @@ const StockListSection: React.FC<Props> = ({
                   ? item.has_seller_source
                   : (!!sugg && !!sugg.seller_type);
                 // 일괄발주 체크박스는 **부족분 담기** 기능이라 제안이 있어야 의미가 있다 — 그대로 둔다.
-                const canBulkSelect = !!sugg && !!sugg.seller_type;
+                const canBulkSelect = canOrder && !!sugg && !!sugg.seller_type;
                 const isChecked = selectedIds?.has(item.id) || false;
                 return (
                 <InventoryTableRow
@@ -1051,7 +1055,7 @@ const StockListSection: React.FC<Props> = ({
                           <span style={{ fontSize: '13px', color: '#4B5563' }}>{item.unit}</span>
                         </div>
                       ) : (
-                        <EditableStock onClick={() => inlineEdit.start(item.id, item.current_stock, 'ingredient')}>
+                        <EditableStock style={canWrite ? undefined : { pointerEvents: 'none' }} onClick={() => inlineEdit.start(item.id, item.current_stock, 'ingredient')}>
                           <span style={{ fontWeight: 600, color: '#0A2540' }}>{formatStock(item.current_stock)}</span>
                           <span style={{ fontSize: '13px', color: '#4B5563' }}>{item.unit}</span>
                         </EditableStock>
@@ -1145,7 +1149,7 @@ const StockListSection: React.FC<Props> = ({
                           {t('inventory:supplierFilter.none', 'No supplier linked')}
                         </span>
                       )}
-                      <OrderButton
+                      {canWrite && (<OrderButton
                         onClick={() => {
                           if (onLinkSupplier) onLinkSupplier(item);
                           else window.location.href = '/pos/purchase-orders';
@@ -1153,9 +1157,9 @@ const StockListSection: React.FC<Props> = ({
                         style={{ background: '#F1F4F8', color: '#374151', borderColor: '#C7CED6' }}
                       >
                         {t('inventory:linkSupplier', 'Link')}
-                      </OrderButton>
+                      </OrderButton>)}
                       {onCreateSupplierProduct && (
-                        <button
+                        canWrite && <button
                           type="button"
                           onClick={() => onCreateSupplierProduct(item)}
                           style={{ background: 'transparent', border: 'none', color: '#635BFF', fontSize: 12,
@@ -1166,7 +1170,7 @@ const StockListSection: React.FC<Props> = ({
                       )}
                     </div>
                   ) : (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  canOrder && <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                     <OrderInput
                       type="number"
                       min="0"
@@ -1183,7 +1187,7 @@ const StockListSection: React.FC<Props> = ({
                     </OrderButton>
                   </div>
                   )}
-                  <ActionButtons>
+                  {canWrite && (<ActionButtons>
                     {/* 준비 재료(출처 = 레시피)는 사는 게 아니라 만드는 것이라 «입고» 대신 «만들기».
                         2026-09-17 Fable 판정 — 누르면 원재료가 빠지고 이 재료가 들어온다. */}
                     {item.source_recipe_id ? (
@@ -1223,7 +1227,7 @@ const StockListSection: React.FC<Props> = ({
                       </svg>
                     </DeleteButton>
                     )}
-                  </ActionButtons>
+                  </ActionButtons>)}
                 </InventoryTableRow>
                 );
               })}

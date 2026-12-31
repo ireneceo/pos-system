@@ -30,6 +30,7 @@ import {
   Summary,
   ExpiringItem,
 } from '../types';
+import { useManagerAccess } from '../../../hooks/useManagerAccess';
 
 /**
  * 재고 대시보드 — 2026-11-10 Fable 설계 .claude/fable-design-20261110-stock-simple-reorder.md §2-5:
@@ -57,6 +58,7 @@ const DashboardSection: React.FC<Props> = ({
   onGoToHistory,
   onGoToIngredientsPage,
 }) => {
+  const canWrite = useManagerAccess().canEdit('products'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const { t } = useTranslation('inventory');
   return (
   <>
@@ -99,7 +101,7 @@ const DashboardSection: React.FC<Props> = ({
                    item.urgency === 'warning' ? t('inventory:dashboard.daysUpper', '{{days}} DAYS', { days: item.days_until_expiry }) :
                    t('inventory:dashboard.daysLower', '{{days}} days', { days: item.days_until_expiry })}
                 </ExpiryBadge>
-                <Button
+                {canWrite && (<Button
                   variant="danger"
                   onClick={() => {
                     const ing = inventory.find(i => i.id === item.ingredient_id);
@@ -108,7 +110,7 @@ const DashboardSection: React.FC<Props> = ({
                   style={{ padding: '6px 12px', fontSize: '12px' }}
                 >
                   {t('inventory:dashboard.dispose', 'Dispose')}
-                </Button>
+                </Button>)}
               </div>
             </ExpiryAlertCard>
           ))}
@@ -166,7 +168,7 @@ const DashboardSection: React.FC<Props> = ({
     })()}
 
     <QuickActions>
-      <Button
+      {canWrite && (<Button
         variant="primary"
         onClick={() => {
           if (inventory.length === 0) {
@@ -177,8 +179,8 @@ const DashboardSection: React.FC<Props> = ({
         }}
       >
         {t('inventory:dashboard.receiveStock', 'Receive Stock')}
-      </Button>
-      <Button
+      </Button>)}
+      {canWrite && (<Button
         variant="secondary"
         onClick={() => {
           if (inventory.length === 0) {
@@ -189,7 +191,7 @@ const DashboardSection: React.FC<Props> = ({
         }}
       >
         {t('inventory:dashboard.recordWaste', 'Record Waste')}
-      </Button>
+      </Button>)}
       <Button variant="secondary" onClick={onGoToHistory}>
         {t('inventory:dashboard.viewAllTransactions', 'View All Transactions')}
       </Button>

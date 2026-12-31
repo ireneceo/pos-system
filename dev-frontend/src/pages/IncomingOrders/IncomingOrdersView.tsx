@@ -43,6 +43,7 @@ import { MobilePill, MobileSegment, MobileSegmentButton, MobileLineButton } from
 import { MobileTag, MobileTagTone } from '../../components/UI/MobileListCard';
 import IncomingOrdersPhoneList, { toMenuItems, actionLabel } from './IncomingOrdersPhoneList';
 import { sellerOrderButtons, sellerOrderActions, sellerOrderAlerts, sellerPaymentTag, SellerPaymentRow, SellerActionId } from './sellerOrderActions';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 
 // Layout / Form / ModalButton primitives are inlined here on purpose.
 // Importing them across chunks from `components/UI` triggered a TDZ runtime
@@ -625,6 +626,7 @@ function playSellerChime() {
 }
 
 const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i18nNamespace }) => {
+  const canWrite = useManagerAccess().canEdit('operations'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const { user, canAccessRoute } = useAuth();
   // 주문 화면은 «보낼 일», 결제는 청구서 화면 «받을 돈» 보기(2026-12-12 설계 §6-2) — 못 들어가는 역할이면 링크 없음
   const paymentsHref = (() => {
@@ -1186,6 +1188,7 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
     correct: correctBlockedText(row),
     return: returnBlockedText(row.return_blocked),
     cancel: cancelBlockedText(row.cancel_blocked),
+    viewOnly: !canWrite,
   });
   const runAction = (row: IncomingOrderRow, id: SellerActionId, fromDetail = false) => {
     const leave = () => { if (fromDetail) closeDetail(); };
@@ -1758,7 +1761,7 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
                           color: r.status === 'approved' ? '#065F46' : r.status === 'rejected' ? '#991B1B' : r.status === 'withdrawn' ? '#4B5563' : '#92400E'
                         }}>{r.status === 'approved' ? tNs('orders.returns.status.approved', 'Approved') : r.status === 'rejected' ? tNs('orders.returns.status.rejected', 'Rejected') : r.status === 'withdrawn' ? tNs('orders.returns.status.withdrawn', 'Withdrawn by buyer') : tNs('orders.returns.status.requested', 'Requested')}</span>
                         {r.status === 'requested' && (
-                          <>
+                          canWrite && <>
                             <ThemedButton size="small" variant="primary" disabled={detailRow?.can_return === false} title={returnBlockedText(detailRow?.return_blocked)} onClick={() => { setReturnActionError(null); setApproveRid(r.id); }}>
                               {tNs('orders.returns.approve', 'Approve')}
                             </ThemedButton>
@@ -1824,7 +1827,7 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
               </MobileSegmentButton>
             </MobileSegment>
             {audioToggle}
-            <ThemedButton
+            {canWrite && (<ThemedButton
               variant="primary"
               onClick={openCreateModal}
               aria-label={tNs('orders.create.action', 'Add order') as string}
@@ -1833,7 +1836,7 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
               data-testid="incoming-orders-add"
             >
               +
-            </ThemedButton>
+            </ThemedButton>)}
           </div>
         </PhoneTitleRow>
       </Header>
@@ -1853,9 +1856,9 @@ const IncomingOrdersView: React.FC<IncomingOrdersViewProps> = ({ sellerScope, i1
             </ThemedButton>
           </div>
           {/* 판매자가 구매자 대신 주문을 넣는다 — 전화·메신저로 받은 주문을 여기서 올린다. */}
-          <ThemedButton variant="primary" onClick={openCreateModal}>
+          {canWrite && (<ThemedButton variant="primary" onClick={openCreateModal}>
             {tNs('orders.create.action', 'Add order')}
-          </ThemedButton>
+          </ThemedButton>)}
         </div>
         {audioToggle}
       </Header>

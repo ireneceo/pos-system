@@ -30,6 +30,7 @@ import { readInvoiceText } from '../../utils/invoiceOcr';
 import { lineQtyText } from '../../utils/unitConversion';
 import DateField from '../../components/Common/DateField';
 import ReceivePayModal from '../../components/PurchaseOrders/ReceivePayModal';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 
 interface ReconcileItem extends PoLine {
   quantity_received: string | number;
@@ -308,6 +309,7 @@ const num = (v: unknown): number => {
 };
 
 const InvoiceReconcilePage: React.FC = () => {
+  const canWrite = useManagerAccess().canEdit('operations'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const location = useLocation();
@@ -839,9 +841,9 @@ const InvoiceReconcilePage: React.FC = () => {
               {t('reconcile.taxNotInUnitPrice', '세금·배송·할인은 품목 단가에 섞지 않습니다. 따로 기록해 두어야 원가가 부풀지 않습니다.')}
             </Muted>
             <Actions style={{ justifyContent: 'flex-start', flexWrap: 'wrap' }}>
-              <Button onClick={onConfirmTotal} disabled={saving || header.total === ''}>
+              {canWrite && (<Button onClick={onConfirmTotal} disabled={saving || header.total === ''}>
                 {saving ? t('reconcile.saving', '저장 중…') : t('reconcile.step1.confirm', 'Confirm this total (lines later)')}
-              </Button>
+              </Button>)}
               <Muted style={{ alignSelf: 'center' }}>
                 {header.total === ''
                   ? t('reconcile.step1.needTotal', 'Enter the invoice total to confirm it.')
@@ -877,9 +879,9 @@ const InvoiceReconcilePage: React.FC = () => {
                   || po.invoice_total == null || Math.abs(Number(header.total) - Number(po.invoice_total)) >= 0.005);
                 return (
                   <>
-                    <Button variant="success" onClick={() => setPayOpen(true)} disabled={saving}>
+                    {canWrite && (<Button variant="success" onClick={() => setPayOpen(true)} disabled={saving}>
                       {t('reconcile.pay.button', 'Record payment')}
-                    </Button>
+                    </Button>)}
                     {unconfirmed && (
                       <Muted style={{ alignSelf: 'center', color: '#B45309' }}>
                         {t('reconcile.pay.confirmFirst', 'Confirm the total first so the payment uses the invoice amount.')}
@@ -1212,7 +1214,7 @@ const InvoiceReconcilePage: React.FC = () => {
                 )}
               </Muted>
               <Button variant="secondary" onClick={goBack}>{t('reconcile.cancel', '취소')}</Button>
-              <Button onClick={() => save()} disabled={saving || totals.blocked}>{saving ? t('reconcile.saving', '저장 중…') : t('reconcile.save', '대조 저장')}</Button>
+              {canWrite && (<Button onClick={() => save()} disabled={saving || totals.blocked}>{saving ? t('reconcile.saving', '저장 중…') : t('reconcile.save', '대조 저장')}</Button>)}
             </Actions>
             {/* 줄 합계가 총액과 1 넘게 다르면 줄 저장은 잠긴다(서버 TOTAL_MISMATCH 와 같은 기준 — 서버는 안전망).
                 예비 버튼은 두지 않는다 — 길은 위 ① «이 총액으로 확정» 하나다(§8-6 A-2). */}

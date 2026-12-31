@@ -23,6 +23,7 @@ import { useTranslation } from 'react-i18next';
 import { getAuthToken } from '../../utils/auth';
 import { formatDate as tzFormatDate } from '../../utils/timezone';
 import { formatEntityAddress, AppLocale } from '../../utils/formatAddress';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 // ============================================
 // Types
 // ============================================
@@ -502,6 +503,7 @@ const REVENUE_BASE_LABELS: Record<string, string> = {
 // ============================================
 
 const BrandPlansPage: React.FC = () => {
+  const canWrite = useManagerAccess().canEdit('plans_payments'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const { t, i18n } = useTranslation('brand');
   const { user } = useAuth();
 
@@ -1086,7 +1088,7 @@ const BrandPlansPage: React.FC = () => {
         <Header>
           <Title>{t('brand:brandPlansPage.brandPlans')}</Title>
           <ActionSection>
-            <Button variant="primary" onClick={handleCreatePlan}>{t('brand:brandPlansPage.createPlan')}</Button>
+            {canWrite && (<Button variant="primary" onClick={handleCreatePlan}>{t('brand:brandPlansPage.createPlan')}</Button>)}
           </ActionSection>
         </Header>
         <Content>
@@ -1249,9 +1251,9 @@ const BrandPlansPage: React.FC = () => {
                 </PlanStats>
 
                 <ActionButtons>
-                  <PlanButton variant="primary" onClick={() => handleEditPlan(plan)}>{t('brand:brandPlansPage.edit')}</PlanButton>
+                  {canWrite && (<PlanButton variant="primary" onClick={() => handleEditPlan(plan)}>{t('brand:brandPlansPage.edit')}</PlanButton>)}
                   {plan.charge_type === 'fixed' && (
-                    <PlanButton variant="secondary" onClick={() => handlePlanPrices(plan)}>{t('brand:brandPlansPage.prices')}</PlanButton>
+                    canWrite && <PlanButton variant="secondary" onClick={() => handlePlanPrices(plan)}>{t('brand:brandPlansPage.prices')}</PlanButton>
                   )}
                   <PlanButton variant="secondary" onClick={() => handleViewDetails(plan)}>{t('brand:brandPlansPage.view')}</PlanButton>
                 </ActionButtons>
@@ -1494,9 +1496,9 @@ const BrandPlansPage: React.FC = () => {
                   ) : (
                     <p style={{color: '#4B5563', fontSize: '14px'}}>{t('brand:brandPlansPage.noRestaurantsAssignedToThisPlan')}</p>
                   )}
-                  <Button variant="secondary" style={{marginTop: '12px', width: '100%'}} onClick={() => handleManageRestaurants(selectedPlan)}>
+                  {canWrite && (<Button variant="secondary" style={{marginTop: '12px', width: '100%'}} onClick={() => handleManageRestaurants(selectedPlan)}>
                     Manage Restaurant Assignments
-                  </Button>
+                  </Button>)}
                 </DetailSection>
 
                 {/* Phase 2-F: Originating Contracts */}

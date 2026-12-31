@@ -23,6 +23,7 @@ import { formatAddress, AppLocale } from '../../utils/formatAddress';
 import { formatCurrency } from '../../utils/currency';
 import DeliveryTermsText from '../../components/Common/DeliveryTermsText';
 import OrderOnlineLink from '../../components/Common/OrderOnlineLink';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 
 interface ProductRow {
   id: number;
@@ -330,6 +331,7 @@ function initialsOf(name: string | null | undefined): string {
 }
 
 const SupplierProfilePage: React.FC = () => {
+  const canWrite = useManagerAccess().canEdit('products'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const { t, i18n } = useTranslation(['supplierDirectory', 'common', 'supplier']);
   const { supplierId } = useParams<{ supplierId: string }>();
   const navigate = useNavigate();
@@ -465,7 +467,7 @@ const SupplierProfilePage: React.FC = () => {
     && myEntityId != null && Number(profile.registered_by_entity_id) === Number(myEntityId);
   // 오너 공통 업체(소유 매장들이 같이 씀) — 매장은 상품 추가·가격 수정만, 이름·삭제는 오너만 (2026-12-26 Irene)
   const isShared = !!profile && profile.is_system_registered === false && profile.registered_by_entity_type === 'owner';
-  const canEditProducts = isOwnedExternal || (isShared && !!profile?.can_edit_owner_products);
+  const canEditProducts = canWrite && (isOwnedExternal || (isShared && !!profile?.can_edit_owner_products));
   const [priceJump, setPriceJump] = useState<PriceJump | null>(null);
   const [historyKey, setHistoryKey] = useState(0);
 
@@ -693,7 +695,7 @@ const SupplierProfilePage: React.FC = () => {
         ? t('profile.requestAgain')
         : t('profile.requestContract');
       return (
-        <ThemedButton
+        canWrite && <ThemedButton
           variant="primary"
           onClick={() => { setRequestMessage(''); setRequestError(null); setRequestOpen(true); }}
         >
@@ -771,7 +773,7 @@ const SupplierProfilePage: React.FC = () => {
           {isOwnedExternal ? (
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
               <SectionTitle>{t('profile.about')}</SectionTitle>
-              <ThemedButton variant="secondary" onClick={openDetails}>{t('common:button.edit', { defaultValue: 'Edit' })}</ThemedButton>
+              {canWrite && (<ThemedButton variant="secondary" onClick={openDetails}>{t('common:button.edit', { defaultValue: 'Edit' })}</ThemedButton>)}
             </div>
           ) : (
             <SectionTitle>{t('profile.about')}</SectionTitle>
@@ -820,7 +822,7 @@ const SupplierProfilePage: React.FC = () => {
                   ? t('billing.monthlyLine', { defaultValue: 'Monthly statement — issued on day {{issue}} of each month, due on day {{due}}', issue: billing.soa_issue_day, due: billing.payment_due_day })
                   : t('billing.immediateLine', { defaultValue: 'Per invoice — each delivery invoice is marked paid on its own' })}
               </div>
-              <ThemedButton variant="secondary" onClick={openBilling}>{t('common:button.edit', { defaultValue: 'Edit' })}</ThemedButton>
+              {canWrite && (<ThemedButton variant="secondary" onClick={openBilling}>{t('common:button.edit', { defaultValue: 'Edit' })}</ThemedButton>)}
             </div>
             {billing?.invoice_cycle === 'monthly_soa' && (
               <div style={{ fontSize: 12, color: '#4B5563', marginTop: 8 }}>
@@ -837,7 +839,7 @@ const SupplierProfilePage: React.FC = () => {
               <div style={{ fontSize: 14, color: '#0A2540', flex: 1, minWidth: 220 }}>
                 <DeliveryTermsText terms={{ min_order_amount: numOrNull(profile.min_order_amount), delivery_fee: numOrNull(profile.delivery_fee), currency: profile.currency || undefined }} />
               </div>
-              <ThemedButton variant="secondary" onClick={openDelivery}>{t('common:button.edit', { defaultValue: 'Edit' })}</ThemedButton>
+              {canWrite && (<ThemedButton variant="secondary" onClick={openDelivery}>{t('common:button.edit', { defaultValue: 'Edit' })}</ThemedButton>)}
             </div>
             <OrderScheduleEditor value={profile.order_schedule || null} onCommit={saveOrderSchedule} />
           </Section>

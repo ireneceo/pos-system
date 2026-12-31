@@ -42,6 +42,27 @@ describe('② 대표 분류', () => {
     ['POST', '/api/purchase-orders/schedules/preview', 'read'],
     ['PUT', '/api/brands/10/staff/4/permissions', 'pass'],
     ['POST', '/api/supplier-products', 'pass'],
+    // 매장 쪽 저장(2026-12-31) — management
+    ['PUT', '/api/store/settings', ['management']],
+    ['POST', '/api/reservations/restaurant/38', ['management']],
+    ['PATCH', '/api/reservations/5/status', ['management']],
+    ['PUT', '/api/membership/settings/38', ['management']],
+    ['POST', '/api/membership/points/adjust', ['management']],
+    ['POST', '/api/customers/38/5/points', ['management']],
+    ['POST', '/api/import/execute-menu', ['management']],
+    ['POST', '/api/cash/drawers', ['management']],
+    ['POST', '/api/ai-serving/38/recognize', ['management']],
+    ['POST', '/api/membership/points/calculate-discount', 'read'],
+    ['POST', '/api/import/preview', 'read'],
+    // 🔒 인쇄 길은 이 표가 막지 않는다
+    ['POST', '/api/print-events', 'pass'],
+    ['POST', '/api/consolidated-print/1', 'pass'],
+    ['POST', '/api/print-diagnostics', 'pass'],
+    ['POST', '/api/qz-tray/sign', 'pass'],
+    ['POST', '/api/diagnostic', 'pass'],
+    ['POST', '/api/store/printer-setup-device', 'pass'],
+    ['POST', '/api/store/printer-station-seed', 'pass'],
+    ['POST', '/api/store/printer-emergency', 'pass'],
   ])('%s %s', (m, p, want) => {
     expect(classify(m, p)).toEqual(want);
   });

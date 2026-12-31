@@ -7,6 +7,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import styled from 'styled-components';
 import { getAuthToken } from '../../utils/auth';
 import { getCurrencySymbol } from '../../utils/currency';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 
 interface LinkedPlansSectionProps {
   contractId: number;
@@ -208,6 +209,7 @@ interface LinkedPlansSectionPropsExt extends LinkedPlansSectionProps {
 const LinkedPlansSection: React.FC<LinkedPlansSectionPropsExt> = ({
   contractId, plans, currency, entityType, canManage, onChanged, t, financialTerms, entityId
 }) => {
+  const canWrite = useManagerAccess().canEditAny(['plans_payments', 'management']); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const symbol = getCurrencySymbol(currency || 'MYR');
   const [preview, setPreview] = useState<any>(null);
   const [loadingPreview, setLoadingPreview] = useState(false);
@@ -315,13 +317,13 @@ const LinkedPlansSection: React.FC<LinkedPlansSectionPropsExt> = ({
             >
               {t('detail.viewAllPlans', 'View all plans')}
             </ActionBtn>
-            <ActionBtn
+            {canWrite && (<ActionBtn
               $variant="primary"
               onClick={openPicker}
               type="button"
             >
               {t('detail.linkExistingPlan', 'Link existing plan')}
-            </ActionBtn>
+            </ActionBtn>)}
           </div>
         )}
       </SectionTitle>
@@ -371,7 +373,7 @@ const LinkedPlansSection: React.FC<LinkedPlansSectionPropsExt> = ({
                   )}
                 </div>
                 {canManage && (
-                  <ActionBtn $variant="danger" onClick={() => handleUnlink(p.id)} type="button">
+                  canWrite && <ActionBtn $variant="danger" onClick={() => handleUnlink(p.id)} type="button">
                     {t('detail.unlink', 'Unlink')}
                   </ActionBtn>
                 )}

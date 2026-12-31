@@ -36,6 +36,7 @@ import BuyerRefundCard from './BuyerRefundCard';
 import { getCurrencySymbol } from '../../utils/currency';
 import { reconcileGap, formatGap, gapColor } from '../../utils/reconcileGap';
 import OrderOnlineLink from '../../components/Common/OrderOnlineLink';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 
 // Icon-only buttons (matches PurchaseOrdersPage pattern)
 const HeaderIconBtn = styled.button`
@@ -397,6 +398,8 @@ interface PurchaseOrderDetailPageProps {
 }
 
 const PurchaseOrderDetailPage: React.FC<PurchaseOrderDetailPageProps> = ({ embeddedId, embedded, onClose }) => {
+  const canWrite = useManagerAccess().canEdit('operations'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
+  const canOrder = useManagerAccess().canEditAny(['operations', 'products']); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const { t } = useTranslation(['purchaseOrders', 'common']);
   const navigate = useNavigate();
   const { id: routeId } = useParams<{ id: string }>();
@@ -946,69 +949,69 @@ const PurchaseOrderDetailPage: React.FC<PurchaseOrderDetailPageProps> = ({ embed
         {/* 결제 (P4-5) — 받으면서 내는 것이 주 경로다. 이미 냈으면 되돌리기만 남긴다.
             "수령만"은 기존 [receive] 버튼이 그대로 맡는다(부분수령·차이 처리가 붙어 있다). */}
         {RECEIVABLE_STATUSES.includes(s) && !paid && (
-          <ThemedButton variant="primary" onClick={() => setPayModal({ mode: 'receive_and_pay' })}>
+          canWrite && <ThemedButton variant="primary" onClick={() => setPayModal({ mode: 'receive_and_pay' })}>
             {t('detail.actions.receiveAndPay', 'Receive + pay')}
           </ThemedButton>
         )}
         {!paid && s !== 'draft' && s !== 'cancelled' && s !== 'pending_approval' && (
-          <ThemedButton variant="secondary" onClick={() => setPayModal({ mode: 'pay' })}>
+          canWrite && <ThemedButton variant="secondary" onClick={() => setPayModal({ mode: 'pay' })}>
             {t('detail.actions.pay', 'Record payment')}
           </ThemedButton>
         )}
         {paid && (
-          <ThemedButton variant="danger-outline" onClick={() => setPayModal({ mode: 'refund' })}>
+          canWrite && <ThemedButton variant="danger-outline" onClick={() => setPayModal({ mode: 'refund' })}>
             {t('detail.actions.refund', 'Reverse payment')}
           </ThemedButton>
         )}
         {s === 'draft' && (
           <>
-            <ThemedButton
+            {canWrite && (<ThemedButton
               variant="primary"
               onClick={handleSubmit}
               disabled={submitting}
             >
               {submitting ? t('common.submitting') : t('detail.actions.submit')}
-            </ThemedButton>
-            <ThemedButton variant="danger-outline" onClick={openCancel}>
+            </ThemedButton>)}
+            {canWrite && (<ThemedButton variant="danger-outline" onClick={openCancel}>
               {t('detail.actions.cancel')}
-            </ThemedButton>
+            </ThemedButton>)}
           </>
         )}
         {s === 'confirmed' && (
           <>
-            <ThemedButton variant="primary" onClick={openShipped}>
+            {canWrite && (<ThemedButton variant="primary" onClick={openShipped}>
               {t('detail.actions.markShipped')}
-            </ThemedButton>
-            <ThemedButton variant="danger-outline" onClick={openCancel}>
+            </ThemedButton>)}
+            {canWrite && (<ThemedButton variant="danger-outline" onClick={openCancel}>
               {t('detail.actions.cancel')}
-            </ThemedButton>
+            </ThemedButton>)}
           </>
         )}
         {RECEIVABLE_STATUSES.includes(s) && (
-          <ThemedButton variant="primary" onClick={() => setReceiveOpen(true)}>
+          canOrder && <ThemedButton variant="primary" onClick={() => setReceiveOpen(true)}>
             {t('detail.actions.receive')}
           </ThemedButton>
         )}
         {detail.can_amend === true && (
-          <ThemedButton variant="outline" onClick={() => setEditItemsOpen(true)}>
+          canWrite && <ThemedButton variant="outline" onClick={() => setEditItemsOpen(true)}>
             {t('detail.actions.editItems', 'Edit items')}
           </ThemedButton>
         )}
         {(s === 'submitted') && (
-          <ThemedButton variant="danger-outline" onClick={openCancel}>
+          canWrite && <ThemedButton variant="danger-outline" onClick={openCancel}>
             {t('detail.actions.cancel')}
           </ThemedButton>
         )}
         {/* 오너 승인 대기 — 작성자가 철회할 수 있다(오너 반려를 기다리며 묶이지 않게) */}
         {s === 'pending_approval' && (
-          <ThemedButton variant="danger-outline" onClick={openCancel}>
+          canWrite && <ThemedButton variant="danger-outline" onClick={openCancel}>
             {t('detail.actions.cancel')}
           </ThemedButton>
         )}
         {shareActions}
         {/* 반품 — 노출·가능 여부는 서버 판정(utils/poAmend.returnMoneyBlock) 그대로. 결제된 주문은 이유를 띄운 채 비활성 (2026-11-17) */}
         {(detail as any).return_blocked?.code !== 'BAD_STATUS' && (detail as any).can_return !== undefined && (
-          <ThemedButton
+          canWrite && <ThemedButton
             variant="outline"
             disabled={!(detail as any).can_return}
             onClick={() => setShowReturnsModal(true)}
@@ -1019,7 +1022,7 @@ const PurchaseOrderDetailPage: React.FC<PurchaseOrderDetailPageProps> = ({ embed
         )}
         {/* 브랜드 발주 승인취소 — 승인자(브랜드 제너럴)만. 매니저가 눌러도 서버가 403 (2026-12-30) */}
         {poRole === 'Brand General' && (detail as any).entity_type === 'brand' && detail.approval_revocable === true && (
-          <ThemedButton variant="danger-outline" onClick={() => setRevokeOpen(true)}>
+          canWrite && <ThemedButton variant="danger-outline" onClick={() => setRevokeOpen(true)}>
             {t('ownerApprovals.revoke')}
           </ThemedButton>
         )}
@@ -1028,23 +1031,23 @@ const PurchaseOrderDetailPage: React.FC<PurchaseOrderDetailPageProps> = ({ embed
             오너가 제출하면 승인 생략(서버 applySubmitGate). «삭제» 가 아니라 취소다: 행은 cancelled 로 남는다. 조건은 서버 cancel 과 같다(초안·발주됨·승인 대기). */}
         {ownerView && (<>
           {s === 'draft' && (
-            <ThemedButton variant="primary" onClick={handleSubmit} disabled={submitting}>
+            canWrite && <ThemedButton variant="primary" onClick={handleSubmit} disabled={submitting}>
               {submitting ? t('common.submitting') : t('detail.actions.submit')}
             </ThemedButton>
           )}
           {shareActions}
           {detail.can_amend === true && (
-            <ThemedButton variant="outline" onClick={() => setEditItemsOpen(true)}>
+            canWrite && <ThemedButton variant="outline" onClick={() => setEditItemsOpen(true)}>
               {t('detail.actions.editItems', 'Edit items')}
             </ThemedButton>
           )}
           {detail.approval_revocable === true && (
-            <ThemedButton variant="danger-outline" onClick={() => setRevokeOpen(true)}>
+            canWrite && <ThemedButton variant="danger-outline" onClick={() => setRevokeOpen(true)}>
               {t('ownerApprovals.revoke')}
             </ThemedButton>
           )}
           {['draft', 'submitted', 'pending_approval'].includes(s) && (
-            <ThemedButton variant="danger-outline" onClick={openCancel}>
+            canWrite && <ThemedButton variant="danger-outline" onClick={openCancel}>
               {t('detail.actions.cancel')}
             </ThemedButton>
           )}
@@ -1056,7 +1059,7 @@ const PurchaseOrderDetailPage: React.FC<PurchaseOrderDetailPageProps> = ({ embed
             ↻ {t('recurring.fromSchedule')} · {t('recurring.manage')}
           </ThemedButton>
         ) : (detail.seller_type === 'supplier' && s !== 'cancelled' && (
-          <ThemedButton variant="outline" onClick={() => setRepeatOpen(true)}>
+          canWrite && <ThemedButton variant="outline" onClick={() => setRepeatOpen(true)}>
             ↻ {t('recurring.repeat')}
           </ThemedButton>
         ))}
@@ -1139,7 +1142,7 @@ const PurchaseOrderDetailPage: React.FC<PurchaseOrderDetailPageProps> = ({ embed
           </div>
           <HeaderActionBar>
             {!ownerView && (
-              <ThemedButton variant="outline" onClick={() => navigate('/pos/purchase-orders/new')}>
+              canOrder && <ThemedButton variant="outline" onClick={() => navigate('/pos/purchase-orders/new')}>
                 {t('detail.orderMore', '+ Order More')}
               </ThemedButton>
             )}
@@ -1591,7 +1594,7 @@ const PurchaseOrderDetailPage: React.FC<PurchaseOrderDetailPageProps> = ({ embed
       {embedded && detail && (
         <EmbeddedFooter>
           {!ownerView && (
-            <ThemedButton variant="outline" onClick={() => navigate('/pos/purchase-orders/new')}>
+            canOrder && <ThemedButton variant="outline" onClick={() => navigate('/pos/purchase-orders/new')}>
               {t('detail.orderMore', '+ Order More')}
             </ThemedButton>
           )}
@@ -1659,7 +1662,7 @@ const PurchaseOrderDetailPage: React.FC<PurchaseOrderDetailPageProps> = ({ embed
           kind="invoice"
           fileUrl={(detail as any).external_invoice_url}
           fileName={(detail as any).external_invoice_filename}
-          canEdit={!ownerView}
+          canEdit={!ownerView && canWrite}
           onClose={() => setInvoiceFileOpen(false)}
           onChanged={fetchDetail}
           scopeUrl={(u) => withOwnerPoScope(u, poRole)}
@@ -1831,9 +1834,9 @@ const PurchaseOrderDetailPage: React.FC<PurchaseOrderDetailPageProps> = ({ embed
                   {/* 가입 판매자에게 낸 신청은 승인 전이면 거둘 수 있다 (2026-11-23) */}
                   {!isExternalSupplier && r.status === 'requested' && r.initiated_by !== 'seller' && (
                     <div style={{ marginTop: 6 }}>
-                      <ThemedButton size="small" variant="outline" onClick={() => setWithdrawRet(r)}>
+                      {canWrite && (<ThemedButton size="small" variant="outline" onClick={() => setWithdrawRet(r)}>
                         {t('detail.returns.withdraw', 'Withdraw request')}
-                      </ThemedButton>
+                      </ThemedButton>)}
                     </div>
                   )}
 
@@ -1841,7 +1844,7 @@ const PurchaseOrderDetailPage: React.FC<PurchaseOrderDetailPageProps> = ({ embed
                       "외부공급업체는 발주처럼 왓츠앱 메일, pdf 로 보내게 해줘야지").
                       → 반품서를 밖으로 보내고, 시스템 기록은 구매자가 닫는다. */}
                   {isExternalSupplier && r.status === 'requested' && (
-                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8, alignItems: 'center' }}>
+                    canWrite && <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8, alignItems: 'center' }}>
                       <ThemedButton size="small" variant="outline" onClick={() => sendReturnTo(r, 'whatsapp')}>
                         {t('detail.returns.sendWhatsapp', 'WhatsApp')}
                       </ThemedButton>

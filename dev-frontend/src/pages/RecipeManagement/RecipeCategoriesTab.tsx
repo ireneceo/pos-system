@@ -9,6 +9,7 @@ import ConfirmModal from '../../components/ConfirmModal';
 import { useTranslation } from 'react-i18next';
 
 import { getAuthToken } from '../../utils/auth';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 interface RecipeCategoriesTabProps {
   brandId: number | null;
   restaurantId?: number | null;
@@ -236,6 +237,7 @@ const BrandCategoriesHeader = styled.div`
 `;
 
 const RecipeCategoriesTab: React.FC<RecipeCategoriesTabProps> = ({ brandId, restaurantId: propsRestaurantId, onCountChange, onCategoryChange }) => {
+  const canWrite = useManagerAccess().canEdit('management'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const { t } = useTranslation('recipes');
   const { user } = useAuth();
   // URL 파라미터의 restaurantId가 우선, 없으면 user.restaurant_id 사용
@@ -499,7 +501,7 @@ const RecipeCategoriesTab: React.FC<RecipeCategoriesTabProps> = ({ brandId, rest
   const renderCategoryCard = (category: Category, index: number, categoryList: Category[], readOnly: boolean = false) => {
     return (
       <CategoryCard key={category.id} isActive={category.is_active} readOnly={readOnly}>
-        {!readOnly && (
+        {!readOnly && canWrite && (
           <OrderControls
             onMoveUp={() => handleReorder(index, 'up')}
             onMoveDown={() => handleReorder(index, 'down')}
@@ -523,17 +525,17 @@ const RecipeCategoriesTab: React.FC<RecipeCategoriesTabProps> = ({ brandId, rest
         </CategoryInfo>
         {!readOnly && (
           <CategoryActions>
-            <IconButton onClick={() => handleOpenModal(category)} title={(t('recipes:categoryTabCommon.edit', 'Edit') as string)}>
+            {canWrite && (<IconButton onClick={() => handleOpenModal(category)} title={(t('recipes:categoryTabCommon.edit', 'Edit') as string)}>
               <svg viewBox="0 0 24 24" fill="none">
                 <path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
                 <path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
               </svg>
-            </IconButton>
-            <IconButton onClick={() => handleDeleteClick(category)} title={(t('recipes:categoryTabCommon.delete', 'Delete') as string)}>
+            </IconButton>)}
+            {canWrite && (<IconButton onClick={() => handleDeleteClick(category)} title={(t('recipes:categoryTabCommon.delete', 'Delete') as string)}>
               <svg viewBox="0 0 24 24" fill="none">
                 <path d="M3 6h18M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2m3 0v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6h14zM10 11v6M14 11v6" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
               </svg>
-            </IconButton>
+            </IconButton>)}
           </CategoryActions>
         )}
       </CategoryCard>
@@ -552,9 +554,9 @@ const RecipeCategoriesTab: React.FC<RecipeCategoriesTabProps> = ({ brandId, rest
     <Container>
       <HeaderRow>
         <SectionTitle>{t('recipes:recipeCategoriesTab.recipeCategories')}</SectionTitle>
-        <ThemedButton variant="primary" onClick={() => handleOpenModal()}>
+        {canWrite && (<ThemedButton variant="primary" onClick={() => handleOpenModal()}>
           {t('recipes:categoryTabCommon.addCategory', 'Add Category')}
-        </ThemedButton>
+        </ThemedButton>)}
       </HeaderRow>
 
       {isRestaurantAdmin && brandCategories.length > 0 && (
@@ -574,9 +576,9 @@ const RecipeCategoriesTab: React.FC<RecipeCategoriesTabProps> = ({ brandId, rest
           <EmptyDescription>
             {t('recipes:categoryTabCommon.organizeRecipes', 'Create categories to organize your recipes')}
           </EmptyDescription>
-          <ThemedButton variant="primary" onClick={() => handleOpenModal()}>
+          {canWrite && (<ThemedButton variant="primary" onClick={() => handleOpenModal()}>
             {t('recipes:categoryTabCommon.addCategory', 'Add Category')}
-          </ThemedButton>
+          </ThemedButton>)}
         </EmptyState>
       ) : (
         <CategoryGrid>

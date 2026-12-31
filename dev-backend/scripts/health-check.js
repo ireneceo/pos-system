@@ -1156,6 +1156,19 @@ function defineSecurityTests({ customerToken, member, restId, adminToken }) {
       await setPerms(bmId, ['dashboard', 'products:view']);
       r = await request('PUT', '/users/language', { language: 'en' }, auth(bmId)); chk('본인 언어', r.status === 200, r);
       r = await request('POST', '/inbox/mark-all-read', {}, auth(bmId)); chk('본인 알림 읽음', !isGate(r), r);
+      // ④-2 매장 쪽 저장도 management 를 따른다(2026-12-31) — 없는 매장·없는 번호·빈 본문이라 넘어가도 저장되지 않는다. 인쇄 길은 안 막힘.
+      const STORE = [
+        ['PUT', `/store/settings?restaurantId=${NOPE}`, {}], ['PATCH', `/reservations/${NOPE}/status`, {}], ['POST', `/reservations/restaurant/${NOPE}`, {}],
+        ['PUT', `/membership/settings/${NOPE}`, {}], ['POST', '/membership/points/adjust', {}], ['POST', `/customers/${NOPE}/${NOPE}/points`, {}],
+        ['DELETE', `/import/undo/${NOPE}`, {}],
+      ];
+      const PRINT = [['POST', '/print-events', { outcome: 'zz' }], ['POST', '/store/printer-emergency', {}]];
+      for (const [perms, blocked] of [[['dashboard', 'products', 'operations'], true], [['dashboard', 'management:view'], true], [['dashboard', 'management'], false]]) {
+        await setPerms(bmId, perms);
+        for (const [m, u, b] of STORE) { r = await request(m, u, b, auth(bmId)); chk(`매장 쪽 ${m} ${u} [${perms}]`, isGate(r) === blocked && r.status >= 400, r); }
+        for (const [m, u, b] of PRINT) { r = await request(m, u, b, auth(bmId)); chk(`인쇄 길 ${u} [${perms}]`, !isGate(r), r); }
+      }
+      r = await request('PUT', `/store/settings?restaurantId=${NOPE}`, {}, auth(raId)); chk('RA 매장 설정은 게이트 무접촉', !isGate(r), r);
       // ⑤ 연결 매니저(모자) — 같은 판정
       const hatH = () => auth(raId, { role: 'Brand Manager', brand_id: home, restaurant_id: null, ctx: { v: 1, t: 'brand', id: home, r: 'Brand Manager' } });
       await sequelize.query(`INSERT INTO user_contexts (user_id, entity_type, entity_id, role, permissions, granted_by, created_at, updated_at)

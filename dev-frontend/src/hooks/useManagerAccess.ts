@@ -15,5 +15,7 @@ export function useManagerAccess() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [isBM, perms.join(',')]);
   const canEdit = useCallback((key: string) => levelOf(key) === 'edit', [levelOf]);
-  return { isBrandManager: isBM, levelOf, canEdit };
+  // 한 단추의 저장을 여러 묶음이 허락할 때(서버 managerRouteMap 의 배열과 같은 묶음) — 하나라도 수정까지면 true
+  const canEditAny = useCallback((keys: string[]) => keys.some(k => levelOf(k) === 'edit'), [levelOf]);
+  return { isBrandManager: isBM, levelOf, canEdit, canEditAny };
 }

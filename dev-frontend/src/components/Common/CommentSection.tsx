@@ -5,6 +5,7 @@ import { linkifyText } from '../../utils/linkify';
 
 import { getAuthToken } from '../../utils/auth';
 import { formatDate as formatDateTz } from '../../utils/timezone';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 interface AttachmentFile {
   url: string;
   originalName: string;
@@ -290,6 +291,7 @@ const InternalToggle = styled.label`
 const ALLOWED_EXTENSIONS = '.jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,.zip';
 
 const CommentSection: React.FC<CommentSectionProps> = ({ entityType, entityId, currentUserId, canModerate, onMarkRead, titleText }) => {
+  const canWrite = useManagerAccess().canEditAny(['communication', 'management']); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const [comments, setComments] = useState<Comment[]>([]);
   const [newComment, setNewComment] = useState('');
   const [isInternal, setIsInternal] = useState(false);
@@ -494,7 +496,7 @@ const CommentSection: React.FC<CommentSectionProps> = ({ entityType, entityId, c
                   )}
                   <CommentDate>{formatDate(comment.createdAt)}</CommentDate>
                   {((currentUserId && comment.author_id === Number(currentUserId)) || canModerate) && (
-                    <DeleteButton onClick={() => handleDelete(comment.id)}>Delete</DeleteButton>
+                    canWrite && <DeleteButton onClick={() => handleDelete(comment.id)}>Delete</DeleteButton>
                   )}
                 </CommentHeader>
                 {comment.content && <CommentText>{comment.content.split('\n').map((line, i) => (
@@ -511,7 +513,7 @@ const CommentSection: React.FC<CommentSectionProps> = ({ entityType, entityId, c
         <EmptyText>No comments yet</EmptyText>
       )}
       {deleteError && <ErrorText>{deleteError}</ErrorText>}
-      <InputArea>
+      {canWrite && (<InputArea>
         <InputRow>
           <CommentInput
             value={newComment}
@@ -554,7 +556,7 @@ const CommentSection: React.FC<CommentSectionProps> = ({ entityType, entityId, c
             ))}
           </PendingFiles>
         )}
-      </InputArea>
+      </InputArea>)}
       <HiddenInput
         ref={fileInputRef}
         type="file"

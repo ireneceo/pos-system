@@ -29,6 +29,7 @@ import MergeSuppliersSection from './MergeSuppliersSection';
 import { formatDate } from '../../utils/dateFormat';
 import DeliveryTermsText from '../../components/Common/DeliveryTermsText';
 import { ownerSupplierActingRid, withOwnerSupplierScope } from '../../utils/ownerPoScope';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 
 export type SourceKey = 'own' | 'brand_shared' | 'owner_shared' | 'contract' | 'brand_parent' | 'foodcourt_parent' | 'external';
 interface Row {
@@ -170,6 +171,7 @@ interface Props {
 const DEFAULT_SOURCES: SourceKey[] = ['own', 'external', 'owner_shared', 'brand_shared', 'contract', 'brand_parent', 'foodcourt_parent'];
 
 export default function AllSuppliersView({ sources = DEFAULT_SOURCES }: Props) {
+  const canWrite = useManagerAccess().canEdit('products'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const { t } = useTranslation(['supplier', 'suppliers', 'supplierDirectory', 'common']);
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -508,9 +510,9 @@ export default function AllSuppliersView({ sources = DEFAULT_SOURCES }: Props) {
             {/* 새 업체는 **외부 공급업체(EXTERNAL)** 로 등록 — 예전 방식(OWN, `suppliers`)은 상품을 못 담는다
                 (2026-09-21 Irene 「OWN이 왜있냐고」). 등록 직후 그 업체 프로필(상품 등록)로 간다. */}
             {/* 브랜드가 등록한 업체는 매장에 자동 공유되지 않는다(서버 shared_with_stores=false, 2026-09-22) — 역할 구분 없이 EXTERNAL 등록. */}
-            <ThemedButton variant="primary" onClick={() => { setExtRegError(null); setExtReg({ name: '', contact_person: '', phone: '', email: '', min_order_amount: '', delivery_fee: '' }); }}>
+            {canWrite && (<ThemedButton variant="primary" onClick={() => { setExtRegError(null); setExtReg({ name: '', contact_person: '', phone: '', email: '', min_order_amount: '', delivery_fee: '' }); }}>
               {t('supplier:directory.addSupplier', 'Add Supplier')}
-            </ThemedButton>
+            </ThemedButton>)}
           </div>
         )}
       </FilterBar>
@@ -568,7 +570,7 @@ export default function AllSuppliersView({ sources = DEFAULT_SOURCES }: Props) {
               <CardActions>
                 <ActionButton onClick={() => setViewing(r)}>{t('common:view', 'View')}</ActionButton>
                 {r.source === 'own' && (
-                  <>
+                  canWrite && <>
                     <ActionButton variant="primary" disabled={bridging === r.id} onClick={() => openOwnProducts(r)}>
                       {bridging === r.id ? '…' : t('supplier:card.manageProducts', 'Products')}
                     </ActionButton>
@@ -597,20 +599,20 @@ export default function AllSuppliersView({ sources = DEFAULT_SOURCES }: Props) {
                     <ActionButton variant="primary" onClick={() => navigate(`/pos/suppliers/directory/${r.id}`)}>
                       {t('supplier:card.manageProducts', 'Products')}{r.raw?.product_count ? ` (${r.raw.product_count})` : ''}
                     </ActionButton>
-                    <ActionButton onClick={() => navigate(`/pos/suppliers/directory/${r.id}`)}>{t('common:edit', 'Edit')}</ActionButton>
-                    <ActionButton variant="danger" onClick={() => setDeleting(r)}>{t('common:delete', 'Delete')}</ActionButton>
+                    {canWrite && (<ActionButton onClick={() => navigate(`/pos/suppliers/directory/${r.id}`)}>{t('common:edit', 'Edit')}</ActionButton>)}
+                    {canWrite && (<ActionButton variant="danger" onClick={() => setDeleting(r)}>{t('common:delete', 'Delete')}</ActionButton>)}
                     {isBrandRole && (
-                      <ActionButton onClick={() => openShare(r)}>{t('supplier:share.button', 'Share to stores')}</ActionButton>
+                      canWrite && <ActionButton onClick={() => openShare(r)}>{t('supplier:share.button', 'Share to stores')}</ActionButton>
                     )}
                     {actingRid && (
-                      <ActionButton style={{ flexBasis: '100%' }} onClick={() => setPromoting(r)}>{t('supplier:promote.button', 'Share to all my restaurants')}</ActionButton>
+                      canWrite && <ActionButton style={{ flexBasis: '100%' }} onClick={() => setPromoting(r)}>{t('supplier:promote.button', 'Share to all my restaurants')}</ActionButton>
                     )}
                   </>
                 )}
                 {/* 켜기/끄기는 늘 **자기 줄 전체 폭** — 버튼 2개 카드에 끼우면 «View Products (3)» 가 세 줄로 접혀
                     카드마다 버튼 높이가 달라진다(실브라우저 확인). 어느 카드에서나 같은 자리에 둔다. */}
                 {isExternalRow(r) && (
-                  <ActionButton style={{ flexBasis: '100%' }} onClick={() => setToggling(r)}>
+                  canWrite && <ActionButton style={{ flexBasis: '100%' }} onClick={() => setToggling(r)}>
                     {isOff(r) ? t('supplier:active.turnOn', 'Turn on') : t('supplier:active.turnOff', 'Turn off')}
                   </ActionButton>
                 )}

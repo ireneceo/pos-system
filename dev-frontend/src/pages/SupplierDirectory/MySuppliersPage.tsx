@@ -17,6 +17,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { withOwnerSupplierScope } from '../../utils/ownerPoScope';
 import { formatDate } from '../../utils/timezone';
 import { getCurrencySymbol } from '../../utils/currency';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 
 type ContractStatus = 'requested' | 'active' | 'rejected' | 'terminated';
 
@@ -154,6 +155,7 @@ function formatPaymentTerms(t: PaymentTerms | null | undefined): string {
 }
 
 const MySuppliersPage: React.FC = () => {
+  const canWrite = useManagerAccess().canEdit('products'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const { t } = useTranslation(['supplierDirectory', 'common']);
   // 오너가 공급업체 화면에서 소유 매장을 골랐으면 그 매장 자격으로 부른다(2026-10-22 Fable 설계 owner-supplier-management §3-E)
   const { user: scopeUser } = useAuth();
@@ -444,7 +446,7 @@ const MySuppliersPage: React.FC = () => {
                           {t('myContracts.view')}
                         </ThemedButton>
                         {row.status === 'active' && (
-                          <ThemedButton
+                          canWrite && <ThemedButton
                             size="small"
                             variant="danger-outline"
                             onClick={() => openTerminate(row)}
@@ -474,7 +476,7 @@ const MySuppliersPage: React.FC = () => {
               {t('common.close')}
             </ModalButton>
             {detail?.status === 'active' && (
-              <ModalButton
+              canWrite && <ModalButton
                 type="button"
                 variant="danger"
                 onClick={() => openTerminate(detail)}

@@ -15,6 +15,7 @@ import { useRoleDisplayName } from '../../utils/roleDisplay';
 import { getAuthToken } from '../../utils/auth';
 import { formatDate as formatDateTz } from '../../utils/timezone';
 import { getErrorMessage } from '../../utils/apiError';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 interface Staff {
   id: number;
   username: string;
@@ -229,6 +230,7 @@ const ErrorMessage = styled.div`
 `;
 
 const ManagerAdminManagementPage: React.FC = () => {
+  const canWrite = useManagerAccess().canEdit('management'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const { t } = useTranslation('admin');
   const displayRole = useRoleDisplayName();
   const { user } = useAuth();
@@ -496,7 +498,7 @@ const ManagerAdminManagementPage: React.FC = () => {
       <Header>
         <Title>{t('admin:adminManagementPage.restaurantAdmin')}</Title>
         <ActionSection>
-          <Button variant="primary" onClick={handleOpenCreate}>{t('admin:adminManagementPage.addAdmin')}</Button>
+          {canWrite && (<Button variant="primary" onClick={handleOpenCreate}>{t('admin:adminManagementPage.addAdmin')}</Button>)}
         </ActionSection>
       </Header>
 
@@ -586,13 +588,13 @@ const ManagerAdminManagementPage: React.FC = () => {
                     <DataTableCell data-label="" align="right" mobileFullWidth>
                       <ActionButtons>
                         <ActionButton onClick={() => handleView(staff)}>{t('admin:adminManagementPage.view')}</ActionButton>
-                        <ActionButton onClick={() => handleOpenEdit(staff)}>{t('admin:adminManagementPage.edit')}</ActionButton>
-                        <ActionButton
+                        {canWrite && (<ActionButton onClick={() => handleOpenEdit(staff)}>{t('admin:adminManagementPage.edit')}</ActionButton>)}
+                        {canWrite && (<ActionButton
                           variant="danger"
                           onClick={() => setDeactivateConfirm({ isOpen: true, staff })}
                         >
                           {staff.is_active ? t('brand:categoryTabCommon.deactivate') : t('brand:categoryTabCommon.activate')}
-                        </ActionButton>
+                        </ActionButton>)}
                       </ActionButtons>
                     </DataTableCell>
                   </DataTableRow>

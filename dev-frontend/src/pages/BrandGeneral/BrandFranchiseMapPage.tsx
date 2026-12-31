@@ -16,6 +16,7 @@ import { useAllowedRoutes } from '../../hooks/useAllowedRoutes';
 import { getCurrencySymbol } from '../../utils/currency';
 import { Button } from '../../components/Button';
 import FranchiseMapLocationForm, { PlacedNote } from './FranchiseMapLocationForm';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 
 delete (L.Icon.Default.prototype as any)._getIconUrl;
 L.Icon.Default.mergeOptions({
@@ -359,6 +360,7 @@ const ClusterLayer: React.FC<{
 // ============ Main ============
 
 const BrandFranchiseMapPage: React.FC<BrandFranchiseMapPageProps> = ({ brandId }) => {
+  const canWrite = useManagerAccess().canEdit('management'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const navigate = useNavigate();
   const { user } = useAuth();
   const canEdit = user?.role === 'System Admin' || user?.role === 'Brand General';
@@ -661,7 +663,7 @@ const BrandFranchiseMapPage: React.FC<BrandFranchiseMapPageProps> = ({ brandId }
                   <PlacedNote>{t('map.location.found', 'Saved and placed on the map.')}</PlacedNote>
                 )}
                 {!selectedHasCoords && (
-                  <FranchiseMapLocationForm
+                  canWrite && <FranchiseMapLocationForm
                     restaurant={selected as any}
                     reloadAndCheck={() => reloadAndCheck(selected.id)}
                   />

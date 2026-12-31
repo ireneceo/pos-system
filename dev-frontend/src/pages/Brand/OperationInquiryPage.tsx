@@ -14,6 +14,7 @@ import { statusLabel } from '../../utils/statusLabel';
 
 import { getAuthToken } from '../../utils/auth';
 import { formatDateTime as formatDateTimeTz } from '../../utils/timezone';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 interface OperationTicket {
   id: string;
   ticketNumber: string;
@@ -341,6 +342,7 @@ const DetailDescription = styled.div`
 `;
 
 const OperationInquiryPage: React.FC = () => {
+  const canWrite = useManagerAccess().canEdit('communication'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const { t } = useTranslation('common');
   const { user } = useAuth();
   const [tickets, setTickets] = useState<OperationTicket[]>([]);
@@ -553,7 +555,7 @@ const OperationInquiryPage: React.FC = () => {
                     </span>
                   )}
                   {activeTab === 'active' && (
-                    <CloseTicketButton
+                    canWrite && <CloseTicketButton
                       onClick={(e) => {
                         e.stopPropagation();
                         (async () => {
@@ -636,6 +638,7 @@ const OperationInquiryPage: React.FC = () => {
                       <FormSelect
                         value={detailStatus}
                         onChange={(e) => setDetailStatus(e.target.value as OperationTicket['status'])}
+                        disabled={!canWrite}
                         style={{ flex: 1 }}
                       >
                         <option value="open">{t('common:operationInquiryPage.open')}</option>

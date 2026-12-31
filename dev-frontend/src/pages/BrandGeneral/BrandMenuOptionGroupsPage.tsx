@@ -12,6 +12,7 @@ import { ThemedButton } from '../../components/Theme/ThemedButton';
 import ConfirmModal from '../../components/ConfirmModal';
 import ListControlsBar from '../../components/Common/ListControlsBar';
 import { getAuthToken } from '../../utils/auth';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 
 const Wrapper = styled.div``;
 const GroupCard = styled.div` background: white; border: 1px solid #C7CED6; border-radius: 12px; padding: 16px; margin-bottom: 12px; `;
@@ -57,6 +58,7 @@ const authHeaders = () => {
 interface Props { brandId: number | null; }
 
 const BrandMenuOptionGroupsPage: React.FC<Props> = ({ brandId }) => {
+  const canWrite = useManagerAccess().canEdit('management'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const { t } = useTranslation(['brand', 'common']);
   const [groups, setGroups] = useState<BMGroup[]>([]);
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
@@ -144,9 +146,9 @@ const BrandMenuOptionGroupsPage: React.FC<Props> = ({ brandId }) => {
     <Wrapper>
       <ListControlsBar>
         <div data-controls-trailing>
-          <ThemedButton variant="primary" onClick={openCreate} disabled={!brandId}>
+          {canWrite && (<ThemedButton variant="primary" onClick={openCreate} disabled={!brandId}>
             {t('brand:brandMenuOptionGroupsPage.addGroup', 'Add Option Group')}
-          </ThemedButton>
+          </ThemedButton>)}
         </div>
       </ListControlsBar>
         {groups.length === 0 ? (
@@ -172,8 +174,8 @@ const BrandMenuOptionGroupsPage: React.FC<Props> = ({ brandId }) => {
                 v{g.version}
               </GroupMeta>
               <Actions onClick={(e) => e.stopPropagation()}>
-                <IconBtn type="button" onClick={() => openEdit(g)} title={t('common:button.edit')}><Edit2 /></IconBtn>
-                <IconBtn type="button" onClick={() => askRemove(g)} title={t('common:button.delete')}><Trash2 /></IconBtn>
+                {canWrite && (<IconBtn type="button" onClick={() => openEdit(g)} title={t('common:button.edit')}><Edit2 /></IconBtn>)}
+                {canWrite && (<IconBtn type="button" onClick={() => askRemove(g)} title={t('common:button.delete')}><Trash2 /></IconBtn>)}
               </Actions>
             </GroupHeader>
             {expanded.has(g.id) && (

@@ -6,6 +6,7 @@ import { ThemedButton } from '../../components/Theme/ThemedButton';
 import { StandardSelect as Select } from '../../components/UI/SelectComponents';
 import { getAuthToken } from '../../utils/auth';
 import { formatDateTime } from '../../utils/timezone';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 
 /**
  * 구매자 환불 카드 — 결제된 주문의 반품 (2026-11-23 · Fable 설계 .claude/fable-design-20261123-seller-order-cancel-edit-refund.md §5-2)
@@ -43,6 +44,7 @@ const NoteInput = styled.textarea`
 `;
 
 const BuyerRefundCard: React.FC<Props> = ({ poId, formatMoney, reloadKey, onChanged }) => {
+  const canWrite = useManagerAccess().canEdit('operations'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const { t } = useTranslation(['purchaseOrders', 'common']);
   const [rows, setRows] = useState<any[]>([]);
   const [external, setExternal] = useState(false);
@@ -121,12 +123,12 @@ const BuyerRefundCard: React.FC<Props> = ({ poId, formatMoney, reloadKey, onChan
               </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 {canConfirm && (
-                  <ThemedButton size="small" variant="primary" onClick={() => { setMethod(r.method === 'cash' ? 'cash' : 'bank_transfer'); setError(null); setConfirmFor(r); }}>
+                  canWrite && <ThemedButton size="small" variant="primary" onClick={() => { setMethod(r.method === 'cash' ? 'cash' : 'bank_transfer'); setError(null); setConfirmFor(r); }}>
                     {t('detail.refunds.received', 'Refund received')}
                   </ThemedButton>
                 )}
                 {r.status === 'sent' && (
-                  <ThemedButton size="small" variant="outline" onClick={() => { setNote(''); setError(null); setDisputeFor(r); }}>
+                  canWrite && <ThemedButton size="small" variant="outline" onClick={() => { setNote(''); setError(null); setDisputeFor(r); }}>
                     {t('detail.refunds.notReceived', 'Not received')}
                   </ThemedButton>
                 )}

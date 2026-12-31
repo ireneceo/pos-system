@@ -20,6 +20,7 @@ import { Button } from '../UI/Button';
 import { Modal, ModalButton } from '../UI/Modal';
 import SupplierInvoiceTotalFix, { TotalFixInvoice, isExternalTradeInvoice, withTradeInvoiceScope } from './SupplierInvoiceTotalFix';
 import { attachPoFile, removePoFile, poAttachmentErrorText, PoAttachmentError } from '../../utils/poAttachment';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 
 interface Props {
   invoice: TotalFixInvoice;
@@ -28,6 +29,7 @@ interface Props {
 }
 
 export default function TradeInvoiceActions({ invoice, onChanged }: Props) {
+  const canWrite = useManagerAccess().canEdit('operations'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const { t } = useTranslation(['settings', 'common']);
   const navigate = useNavigate();
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -97,7 +99,7 @@ export default function TradeInvoiceActions({ invoice, onChanged }: Props) {
         </Button>
       )}
       {canUpload && (
-        <Button variant="secondary" disabled={busy} onClick={() => (fileUrl ? setConfirmReplace(true) : pickFile())}>
+        canWrite && <Button variant="secondary" disabled={busy} onClick={() => (fileUrl ? setConfirmReplace(true) : pickFile())}>
           {busy
             ? t('settings:invoicesPage.uploadingSupplierInvoice', 'Uploading...')
             : fileUrl
@@ -106,7 +108,7 @@ export default function TradeInvoiceActions({ invoice, onChanged }: Props) {
         </Button>
       )}
       {canUpload && fileUrl && (
-        <Button variant="danger" disabled={busy} onClick={() => setConfirmDelete(true)}>
+        canWrite && <Button variant="danger" disabled={busy} onClick={() => setConfirmDelete(true)}>
           {t('settings:invoicesPage.tradeActions.delete', 'Delete invoice file')}
         </Button>
       )}
@@ -116,7 +118,7 @@ export default function TradeInvoiceActions({ invoice, onChanged }: Props) {
           ? t('settings:invoicesPage.viewReconcile', 'View price check')
           : t('settings:invoicesPage.reconcileNow', 'Check prices against invoice')}
       </Button>
-      <SupplierInvoiceTotalFix
+      {canWrite && (<SupplierInvoiceTotalFix
         invoice={invoice}
         onSaved={onChanged}
         renderTrigger={(open) => (
@@ -124,7 +126,7 @@ export default function TradeInvoiceActions({ invoice, onChanged }: Props) {
             {t('settings:invoicesPage.totalFix.button', 'Correct total')}
           </Button>
         )}
-      />
+      />)}
 
       {confirmReplace && (
         <Modal isOpen onClose={() => setConfirmReplace(false)} size="small" zIndex={1100}

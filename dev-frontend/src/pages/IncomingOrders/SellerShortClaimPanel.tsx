@@ -4,6 +4,7 @@ import { Modal } from '../../components/UI';
 import { ThemedButton } from '../../components/Theme/ThemedButton';
 import { getAuthToken } from '../../utils/auth';
 import { formatQuantity } from '../../utils/unitConversion';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 
 /**
  * 판매자 «매장이 덜 받았다고 알렸어요» 구역 (2026-12-25 D63 · Fable 설계 .claude/fable-design-20261225-po-short-seller-confirm.md §4)
@@ -83,6 +84,7 @@ const ReasonInput = styled.textarea`
 `;
 
 const SellerShortClaimPanel: React.FC<Props> = ({ poId, claim, currency, shipped, invoiceStatus, onDone, tNs, formatMoney }) => {
+  const canWrite = useManagerAccess().canEdit('operations'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const [open, setOpen] = useState<'accept' | 'decline' | null>(null);
   const [restore, setRestore] = useState(claim.restore_default !== false);
   const [reason, setReason] = useState('');
@@ -150,10 +152,10 @@ const SellerShortClaimPanel: React.FC<Props> = ({ poId, claim, currency, shipped
         ))}
       </div>
       <p style={{ margin: '8px 0 12px', fontSize: 13, color: claim.blocked ? '#B91C1C' : '#4B5563' }} data-testid="seller-short-effect">{effect}</p>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+      {canWrite && (<div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
         <ThemedButton type="button" variant="primary" disabled={!!claim.blocked} onClick={() => { setError(null); setRestore(claim.restore_default !== false); setOpen('accept'); }}>{k('accept')}</ThemedButton>
         <ThemedButton type="button" variant="outline" onClick={() => { setError(null); setReason(''); setOpen('decline'); }}>{k('decline')}</ThemedButton>
-      </div>
+      </div>)}
 
       <Modal
         isOpen={!!open}

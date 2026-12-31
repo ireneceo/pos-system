@@ -2,7 +2,7 @@
 /**
  * 브랜드 매니저 메뉴 권한 «끔 / 보기만 / 수정까지» (2026-12-30 · .claude/fable-design-20261214-brand-manager-read-write.md §5-5)
  *   주인: 매니저 수정 창에서 단계를 고르고 저장 → 저장 값·목록 태그
- *   매니저: 보기만 메뉴가 사이드바에 보임 · 안내 줄 · 저장은 서버가 막고 안내 1회 · 수정까지면 저장됨 · 끈 메뉴는 안 보임
+ *   매니저: 보기만 메뉴가 사이드바에 보임 · 안내 줄 · 저장 단추 없음 · 직접 저장해도 서버가 막고 안내 1회 · 수정까지면 저장됨 · 끈 메뉴는 안 보임
  * 임시 is_test 사용자·임시 브랜드만 만들고 끝에 지운다(실매장·실브랜드 무접촉).
  */
 const { test, expect } = require('@playwright/test');
@@ -42,7 +42,7 @@ test.afterAll(async () => {
   if (us.length) await Q('UPDATE users SET brand_id = NULL WHERE id IN (?)', [us]);
   if (brand) await Q('DELETE FROM brands WHERE id = ?', [brand]);
   if (us.length) await Q('DELETE FROM users WHERE id IN (?)', [us]);
-  await sequelize.close().catch(() => {});
+  // 연결은 닫지 않는다 — 같은 일꾼이 다른 시험 파일과 나눠 쓴다(일꾼이 끝나면 닫힘)
 });
 
 async function open(browser, id, role, path, width = 1366) {
@@ -91,7 +91,11 @@ for (const width of [1366, 390]) {
       await expect(page.getByText('Communication', { exact: true })).toHaveCount(0);
     }
     const before = await cats();
-    await addCategory(page, 'ZZ blocked');
+    // 저장 단추는 아예 없고(2026-12-31), 직접 불러도 서버가 막고 안내가 뜬다
+    await expect(page.getByRole('button', { name: /Add Category/i })).toHaveCount(0);
+    expect(await page.evaluate(async () => (await fetch('/api/brand-product-categories', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('auth_token')}` }, body: JSON.stringify({ name: 'ZZ blocked' }),
+    })).status)).toBe(403);
     await expect(pop(page)).toHaveText('You have view-only access to this menu. Ask the brand owner for edit access.');
     await page.screenshot({ path: `${process.env.SHOT_DIR || '/tmp'}/bm-view-blocked-${width}.png` });
     expect(await cats()).toBe(before);

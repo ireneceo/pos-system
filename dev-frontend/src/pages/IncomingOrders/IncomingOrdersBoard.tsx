@@ -18,6 +18,7 @@ import { MobileTag } from '../../components/UI/MobileListCard';
 import { MobilePill } from '../../components/UI/MobileControls';
 import { sellerOrderAlerts } from './sellerOrderActions';
 import { formatCurrency } from '../../utils/currency';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 
 // 화면이 읽는 칸만(목록 화면의 자료형과 같은 응답)
 export interface BoardItem {
@@ -93,6 +94,7 @@ const IncomingOrdersBoard: React.FC<Props> = ({
   tNs, reloadKey, search, newPoIds, timeZone, timeAgo,
   onOpenDetail, onOpenLinked, onConfirm, onReject, onShip, onEditTracking, onDeliver, onComplete, onChanged,
 }) => {
+  const canWrite = useManagerAccess().canEdit('operations'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const [orders, setOrders] = useState<BoardOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -235,7 +237,8 @@ const IncomingOrdersBoard: React.FC<Props> = ({
     const shippedN = goods.filter(it => !!it.shipped_at).length;
     // 오너 승인 대기(hold · 2026-11-17) — «새 주문» 칸에 흐린 카드 · 확인·거절·준비 없음(서버도 409)
     const hold = !!o.seller_hold;
-    const canPrepare = !hold && (col === 'preparing' || col === 'ready');
+    const inPrep = !hold && (col === 'preparing' || col === 'ready');
+    const canPrepare = canWrite && inPrep;
     const isNew = newPoIds.has(o.id);
     const busy = busyOrders.has(o.id);
     return (
@@ -290,7 +293,7 @@ const IncomingOrdersBoard: React.FC<Props> = ({
                     ? tNs('orders.board.noDelivery', 'No delivery')
                     : shipped
                       ? `${tNs('orders.board.shipped', 'Shipped')} ✓ ${formatDate(it.shipped_at as string, { timeZone })}`
-                      : prepared && canPrepare
+                      : prepared && inPrep
                         ? tNs('orders.board.prepared', 'Prepared')
                         : ''}
                 </LineState>
@@ -301,7 +304,7 @@ const IncomingOrdersBoard: React.FC<Props> = ({
 
         {!!o.notes && <Note>{o.notes}</Note>}
 
-        <Actions>
+        {canWrite && (<Actions>
           {col === 'new' && !hold && (
             <>
               <ThemedButton variant="primary" onClick={() => onConfirm(o)}>{tNs('orders.actions.confirm', 'Confirm')}</ThemedButton>
@@ -324,7 +327,7 @@ const IncomingOrdersBoard: React.FC<Props> = ({
               <ThemedButton variant="outline" onClick={() => onEditTracking(o)} title={tNs('orders.actions.editTracking', 'Edit tracking') as string}>✎</ThemedButton>
             </>
           )}
-        </Actions>
+        </Actions>)}
       </Card>
     );
   };

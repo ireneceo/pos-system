@@ -10,6 +10,7 @@ import ConfirmModal from '../../components/ConfirmModal';
 import { useAuth } from '../../contexts/AuthContext';
 import { formatCurrency } from '../../utils/currency';
 import { getAuthToken } from '../../utils/auth';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 
 // 다매장 쿠폰 발행(Foodcourt General / Brand General) — "전 매장 / 선택 매장" 타게팅.
 // 백엔드 /api/coupon-groups 가 대상 매장마다 쿠폰을 1행씩 materialize 하고 scope_group_id 로 묶어 관리.
@@ -71,6 +72,7 @@ const emptyForm = {
 };
 
 const ManagerPromotionsPage: React.FC = () => {
+  const canWrite = useManagerAccess().canEdit('management'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const { t } = useTranslation('promotions');
   const { user } = useAuth();
   const isBrand = user?.role === 'Brand General' || user?.role === 'Brand Manager';
@@ -193,7 +195,7 @@ const ManagerPromotionsPage: React.FC = () => {
             {brands.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
           </BrandSelect>
         )}
-        <PrimaryBtn type="button" onClick={openCreate} disabled={!ownerId}>{t('addCoupon')}</PrimaryBtn>
+        {canWrite && (<PrimaryBtn type="button" onClick={openCreate} disabled={!ownerId}>{t('addCoupon')}</PrimaryBtn>)}
       </PageHeader>
 
       <Content>
@@ -228,12 +230,12 @@ const ManagerPromotionsPage: React.FC = () => {
                   <DataTableCell data-label={t('table.used')} align="right">{g.usage_count_total}</DataTableCell>
                   <DataTableCell data-label={t('table.actions')} align="center">
                     <div style={{ display: 'inline-flex', gap: 6 }}>
-                      <IconBtn type="button" title={t('actions.edit')} onClick={() => openEdit(g)}>
+                      {canWrite && (<IconBtn type="button" title={t('actions.edit')} onClick={() => openEdit(g)}>
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z" /></svg>
-                      </IconBtn>
-                      <IconBtn type="button" title={t('actions.delete')} onClick={() => setDelTarget(g)}>
+                      </IconBtn>)}
+                      {canWrite && (<IconBtn type="button" title={t('actions.delete')} onClick={() => setDelTarget(g)}>
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
-                      </IconBtn>
+                      </IconBtn>)}
                     </div>
                   </DataTableCell>
                 </DataTableRow>

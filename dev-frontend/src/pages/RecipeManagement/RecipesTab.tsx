@@ -26,6 +26,7 @@ import {
   DataTableStatus, DataTableActions, DataTableAmount, IconButton
 } from '../../components/UI';
 import { getErrorMessage } from '../../utils/apiError';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 interface RecipesTabProps {
   brandId: number | null;
   restaurantId?: number | null;
@@ -925,6 +926,7 @@ const RecipeDetailText = styled.div`
 `;
 
 const RecipesTab: React.FC<RecipesTabProps> = ({ brandId, restaurantId: propsRestaurantId, onCountChange, categoryRefreshKey }) => {
+  const canWrite = useManagerAccess().canEdit('management'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const { t } = useTranslation(['recipes', 'common']);
   const { user } = useAuth();
   const { defaultCurrency } = useBrandCurrency();
@@ -1063,7 +1065,7 @@ const RecipesTab: React.FC<RecipesTabProps> = ({ brandId, restaurantId: propsRes
 
   const isRestaurantAdmin = user?.role === 'Restaurant Admin';
   // Restaurant Admin은 자신의 레시피만 수정/삭제 가능 (브랜드 레시피는 읽기전용)
-  const isItemReadOnly = (item: Recipe) => isRestaurantAdmin && item.owner_type === 'brand';
+  const isItemReadOnly = (item: Recipe) => !canWrite || (isRestaurantAdmin && item.owner_type === 'brand');
   // 뷰 모달에서 브랜드 레시피 코스트 비교 표시 여부
   const isBrandRecipeView = isRestaurantAdmin && selectedRecipe?.owner_type === 'brand';
 
@@ -1976,13 +1978,13 @@ const RecipesTab: React.FC<RecipesTabProps> = ({ brandId, restaurantId: propsRes
             {t('recipes:recipesTab.downloadCsv', 'Download CSV')}
           </ThemedButton>
           {importApiBase && (
-            <ThemedButton variant="outline" onClick={() => setShowImport(true)}>
+            canWrite && <ThemedButton variant="outline" onClick={() => setShowImport(true)}>
               {t('recipes:recipeImport.uploadBtn', 'Upload CSV')}
             </ThemedButton>
           )}
-          <ThemedButton variant="primary" onClick={() => handleOpenModal(null)}>
+          {canWrite && (<ThemedButton variant="primary" onClick={() => handleOpenModal(null)}>
             {t('recipes:recipesTab.newRecipe', 'New Recipe')}
-          </ThemedButton>
+          </ThemedButton>)}
         </div>
       </ListControlsBar>
 
@@ -1999,7 +2001,7 @@ const RecipesTab: React.FC<RecipesTabProps> = ({ brandId, restaurantId: propsRes
               : t('recipes:recipesTab.createFirstHint', 'Create your first recipe to get started')}
           </EmptyDescription>
           {!searchTerm && selectedCategory === 'all' && (
-            <ThemedButton
+            canWrite && <ThemedButton
               variant="primary"
               onClick={() => handleOpenModal(null)}
             >

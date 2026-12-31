@@ -33,6 +33,7 @@ import SearchableSelect from '../../components/Common/SearchableSelect';
 import DeleteSupplierProductFlow from './DeleteSupplierProductFlow';
 import PriceChangeConfirm, { priceJumpOf, isSpecOwnerOnly, type PriceJump } from '../../components/Suppliers/PriceChangeConfirm';
 import ExternalSupplierProductFields, { EMPTY_EXT_PRODUCT, extProductFormFrom, extProductPayload, extProductError, type ExtProductForm } from '../../components/Common/ExternalSupplierProductFields';
+import { useManagerAccess } from '../../hooks/useManagerAccess';
 
 type SellerType = 'supplier' | 'brand' | 'foodcourt';
 interface CatalogRow {
@@ -62,6 +63,7 @@ const newItemPreview = (r: CatalogRow): string => {
 };
 
 export default function AllSupplierProductsView() {
+  const canWrite = useManagerAccess().canEdit('products'); // 매니저 «보기만» 이면 false · 다른 역할은 늘 true
   const { t } = useTranslation(['supplier', 'supplierDirectory', 'common']);
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -339,9 +341,9 @@ export default function AllSupplierProductsView() {
             {pkgOptions.map(u => <option key={u} value={u}>{u}</option>)}
           </FilterSelect>
         )}
-        <Button variant="primary" onClick={openAdd} style={{ marginLeft: 'auto' }}>
+        {canWrite && (<Button variant="primary" onClick={openAdd} style={{ marginLeft: 'auto' }}>
           {t('supplierDirectory:extProduct.add', { defaultValue: 'Add Product' })}
-        </Button>
+        </Button>)}
       </FilterBar>
 
       {toast && <div style={{ ...INFO_BOX, background: '#ECFDF5', borderColor: '#A7F3D0', color: '#065F46' }} role="status">{toast}</div>}
@@ -406,14 +408,14 @@ export default function AllSupplierProductsView() {
                   <DataTableCell align="right" mobileFullWidth data-label="">
                     <DataTableActions>
                       {buyer && !linked && (
-                        <Button size="small" variant="primary" onClick={() => openStock(r)}>{t('allProducts.addToItems', { defaultValue: 'Add to my items' })}</Button>
+                        canWrite && <Button size="small" variant="primary" onClick={() => openStock(r)}>{t('allProducts.addToItems', { defaultValue: 'Add to my items' })}</Button>
                       )}
                       {canEdit(r) && (
-                        <Button size="small" variant="outline" onClick={() => openEdit(r)}>{t('common:button.edit', { defaultValue: 'Edit' })}</Button>
+                        canWrite && <Button size="small" variant="outline" onClick={() => openEdit(r)}>{t('common:button.edit', { defaultValue: 'Edit' })}</Button>
                       )}
                       {/* 삭제 — 내가 등록한 외부 업체 상품만(Edit 과 같은 문). 연결이 있으면 «다른 상품으로 바꾸고 삭제» 창으로 잇는다 (2026-10-23 Fable D5) */}
                       {isMine(r) && (
-                        <Button size="small" variant="danger-outline" onClick={() => setDeleting(r)}>{t('common:button.delete', { defaultValue: 'Delete' })}</Button>
+                        canWrite && <Button size="small" variant="danger-outline" onClick={() => setDeleting(r)}>{t('common:button.delete', { defaultValue: 'Delete' })}</Button>
                       )}
                       {st === 'supplier' && r.supplier && (
                         <Button size="small" variant="outline" onClick={() => navigate(`/pos/suppliers/directory/${r.supplier!.id}`)}>
