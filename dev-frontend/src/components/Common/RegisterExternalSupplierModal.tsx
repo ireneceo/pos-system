@@ -21,7 +21,7 @@ import { getAuthToken } from '../../utils/auth';
 import { sellerOrderUnitOf, defaultLinkConversion } from '../../utils/unitConversion';
 import ExternalSupplierProductFields, { EMPTY_EXT_PRODUCT, extProductPayload, extProductError, type ExtProductForm } from './ExternalSupplierProductFields';
 
-export type ExternalSupplierTargetKind = 'ingredient' | 'product_ingredient' | 'product' | 'brand_product';
+export type ExternalSupplierTargetKind = 'ingredient' | 'product_ingredient' | 'brand_product';   // 'product'(매장 메뉴)는 2026-12-15 닫음
 
 interface Props {
   /** 연결할 우리 쪽 재고 — id 는 targetKind 가 가리키는 테이블의 id 다.
@@ -29,7 +29,7 @@ interface Props {
    *  Irene «우리가 바꾼 프로덕트나 재료에 사용한대로 안나와»). */
   target: { id: number; name: string; unit?: string | null; base_quantity?: number | string | null; package_unit?: string | null; package_quantity?: number | string | null } | null;
   targetKind?: ExternalSupplierTargetKind;
-  /** '/api/restaurants/5' | '/api/brands/1' — ingredient·product 대상일 때 쓰인다. */
+  /** '/api/restaurants/5' | '/api/brands/1' — ingredient 대상일 때 쓰인다. */
   buyerApiBase: string;
   /** BG 가 primary 아닌 자기 브랜드로 작업할 때의 buyer 스코프 ('?entity_type=brand&entity_id=2'). */
   buyerScopeQS?: string;
@@ -108,8 +108,7 @@ export default function RegisterExternalSupplierModal({
         ? '/api/product-ingredients/from-catalog'
         : `${buyerApiBase}/ingredients/from-catalog`;
       const targetBodyKey =
-        targetKind === 'product' ? 'existing_product_id'
-        : targetKind === 'brand_product' ? 'existing_brand_product_id'
+        targetKind === 'brand_product' ? 'existing_brand_product_id'
         : targetKind === 'product_ingredient' ? 'existing_product_ingredient_id'
         : 'existing_ingredient_id';
       const mr = await fetch(linkUrl, {

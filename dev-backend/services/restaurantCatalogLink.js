@@ -45,6 +45,14 @@ async function brandProductVisibleToRestaurant(bp, rid, transaction) {
 }
 
 async function linkCatalogProductToRestaurant(rid, body = {}) {
+  // 2026-12-15: 매장 메뉴에 공급처를 붙이는 길은 닫았다(.claude/fable-design-20261215-ra-menu-not-stock.md D1) — 판매자 판정보다 먼저 거절.
+  //   그대로 파는 물건은 재고아이템에 붙이고 메뉴가 그 재고아이템을 가리킨다(TRADE_STRUCTURE §2-1).
+  if (body.existing_product_id != null && body.existing_product_id !== '') {
+    return __r(400, {
+      success: false, code: 'MENU_NOT_STOCK_ITEM',
+      message: 'Menu items cannot be linked to a supplier — link the stock item the menu uses instead'
+    });
+  }
   const t = await Ingredient.sequelize.transaction();
   try {
     const FoodcourtProduct = require('../models/FoodcourtProduct');
@@ -101,27 +109,6 @@ async function linkCatalogProductToRestaurant(rid, body = {}) {
     //   P1 에서 서버·컬럼은 열렸는데 입구(화면·라우트)가 재료만 받아 프로덕트를 고를 수 없었다.
     //   ⛔ 판매가를 공급가로 채우지 않는다 — 예전에 스크립트로 원가를 판매가에 복사해
     //      마진 0 을 운영에 박은 사고가 있었다([[reference_supplier_cost_copied_as_price]]).
-    const existingProductId = parseInt(body.existing_product_id, 10);
-    if (Number.isFinite(existingProductId)) {
-      const { Product } = require('../models');
-      const prod = await Product.findByPk(existingProductId, { transaction: t });
-      if (!prod || parseInt(prod.restaurant_id, 10) !== rid) {
-        await t.rollback();
-        return __r(404, { success: false, message: 'Target product not found in this restaurant' });
-      }
-      if (prod.recipe_id || prod.product_recipe_id || prod.is_set_menu) {
-        await t.rollback();
-        return __r(400, {
-          success: false, code: 'PRODUCT_HAS_RECIPE',
-          message: 'This product has a recipe — its stock comes from ingredients, not from purchases'
-        });
-      }
-      const r = await catalogLink.connectExisting({
-        target: prod, seller, unitConversion: convFor(prod), targetKey: 'product_id', transaction: t
-      });
-      await t.commit();
-      return __r(r.status, r.body);
-    }
 
     // «Add as menu»(body.new_product) = 재고아이템(아래 흐름 그대로 — 있으면 재사용) + 그 재고아이템을 그대로 파는 메뉴.
     //   2026-10-15 Fable 설계 D1(.claude/fable-design-20261015-catalog-add-menu.md) · Irene «권고대로 진행해 줘».

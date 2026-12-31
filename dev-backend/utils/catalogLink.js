@@ -327,9 +327,8 @@ async function linkedSellerProductMap(buyerEntity, { transaction } = {}) {
         or.push({ ingredient_id: { [Op.in]: brandIngs }, buyer_restaurant_id: null, seller_type: 'brand', seller_entity_id: parentBrandId });
       }
     }
-    const Product = require('../models/Product');
-    const myProdIds = (await Product.findAll({ where: { restaurant_id: rid }, attributes: ['id'], transaction })).map((p) => p.id);
-    if (myProdIds.length) or.push({ product_id: { [Op.in]: myProdIds } });
+    // 매장 메뉴에 붙은 연결(product_id)은 «담음» 으로 보지 않는다 — 2026-12-15 매장 메뉴는 발주 대상이 아니다
+    //   (.claude/fable-design-20261215-ra-menu-not-stock.md D1·D4). 메뉴 줄로는 살 수 없으니 «이미 연결됨» 이면 살 길이 없어진다.
   } else if (buyerEntity.type === 'brand') {
     const myIngIds = (await Ingredient.findAll({ where: { brand_id: buyerEntity.id }, attributes: ['id'], transaction })).map((i) => i.id);
     if (myIngIds.length) or.push({ ingredient_id: { [Op.in]: myIngIds } });
@@ -350,11 +349,11 @@ async function linkedSellerProductMap(buyerEntity, { transaction } = {}) {
   }
   if (!or.length) return out;
 
-  const rows = await IngredientSellerProduct.findAll({
+  const rows = (await IngredientSellerProduct.findAll({
     where: { [Op.or]: or, is_active: true },
     attributes: ['ingredient_id', 'product_ingredient_id', 'product_id', 'brand_product_id', 'seller_type', 'seller_product_id', 'buyer_restaurant_id'],
     transaction
-  });
+  })).filter((m) => !(buyerEntity.type === 'restaurant' && m.product_id));   // buyer_restaurant_id 로 들어온 메뉴 연결도 뺀다
   const targetOf = (m) => (m.ingredient_id ? { kind: 'ingredient', id: m.ingredient_id }
     : m.product_ingredient_id ? { kind: 'product_ingredient', id: m.product_ingredient_id }
     : m.product_id ? { kind: 'product', id: m.product_id }

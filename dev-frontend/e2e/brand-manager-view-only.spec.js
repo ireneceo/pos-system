@@ -85,6 +85,9 @@ for (const width of [1366, 390]) {
     await setPerms(['dashboard', 'products:view', 'operations']);
     const { ctx, page, errors } = await open(browser, bm, 'Brand Manager', '/pos/brand-products?tab=categories', width);
     await expect(line(page)).toHaveText("View only — you can't make changes in this menu.");
+    // 안내 줄은 본문 맨 위 — 커밋본 MainLayout 에서 본문 아래로 밀렸던 것(2026-12-31)
+    expect((await line(page).boundingBox()).y, '안내 줄이 본문 위가 아님').toBeLessThan(200);
+    expect(await line(page).evaluate((el) => !el.previousElementSibling && !!el.nextElementSibling), '안내 줄 다음에 본문이 와야 함').toBe(true);
     if (width === 1366) {
       // 보기만 메뉴는 사이드바에 남고, 끈 메뉴(소통)는 없다
       await expect(page.getByText('Products', { exact: true }).first()).toBeVisible();

@@ -101,11 +101,10 @@ interface Props {
    * 2026-09-02(P3-②): 레시피 없는 프로덕트도 재고아이템이라 공급처를 붙일 수 있어야 한다.
    * 종류에 따라 **보내는 키와 엔드포인트가 다르다** — 여기 한 곳에서만 갈라진다.
    *   ingredient          → `${buyerApiBase}/ingredients/from-catalog` + existing_ingredient_id
-   *   product             → 같은 엔드포인트 + existing_product_id           (RA products)
    *   product_ingredient  → /api/product-ingredients/from-catalog + existing_product_ingredient_id (BG)
    *   brand_product       → /api/product-ingredients/from-catalog + existing_brand_product_id      (BG)
    */
-  targetKind?: 'ingredient' | 'product_ingredient' | 'product' | 'brand_product';
+  targetKind?: 'ingredient' | 'product_ingredient' | 'brand_product';   // 'product'(매장 메뉴)는 2026-12-15 닫음
   buyerApiBase: string; // e.g. '/api/restaurants/5'
   /** BG 가 primary 가 아닌 자기 브랜드로 작업할 때 buyer 스코프를 명시 ('?entity_type=brand&entity_id=2').
    *  없으면 서버가 primary 브랜드 카탈로그(=다른 계약)를 돌려준다. */
@@ -171,14 +170,13 @@ export default function ConnectSellerModal({ open, ingredient, targetKind = 'ing
   }, [open, buyerScopeQS, ownerWide]);
 
   // Fetch already-mapped seller_product ids of this target.
-  // 종류마다 "내 목록" 이 다르다 — 재료는 ingredients, 프로덕트는 stock-products.
+  // 종류마다 "내 목록" 이 다르다 — 재료는 ingredients, 브랜드 프로덕트는 stock-products.
   // 목록을 잘못 고르면 **이미 연결된 상품이 다시 후보로 뜬다**(중복 링크).
   useEffect(() => {
     if (!open || !ingredient?.id) return;
     const token = getAuthToken();
     const listUrl =
-      targetKind === 'product' ? `${buyerApiBase}/stock-products`
-      : targetKind === 'brand_product' ? '/api/product-ingredients/stock-products'
+      targetKind === 'brand_product' ? '/api/product-ingredients/stock-products'
       : targetKind === 'product_ingredient' ? '/api/product-ingredients?include=sellers'
       : `${buyerApiBase}/ingredients?include=sellers`;
     fetch(listUrl, { headers: { Authorization: `Bearer ${token}` } })
@@ -236,8 +234,7 @@ export default function ConnectSellerModal({ open, ingredient, targetKind = 'ing
       if (!asSeparate) {
         // 연결 대상 키 — 넷 중 하나만 보낸다(서버 stockTarget 이 둘 이상이면 400).
         const targetBodyKey =
-          targetKind === 'product' ? 'existing_product_id'
-          : targetKind === 'brand_product' ? 'existing_brand_product_id'
+          targetKind === 'brand_product' ? 'existing_brand_product_id'
           : targetKind === 'product_ingredient' ? 'existing_product_ingredient_id'
           : 'existing_ingredient_id';
         body[targetBodyKey] = ingredient.id;

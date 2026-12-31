@@ -1,5 +1,13 @@
 ## 현재 작업 상태
 
+### ✅ 완료(개발서버): 매장 «메뉴» 이름 + 매장 발주·재고 목록에서 메뉴 빼기 (작업방 4066f4a2 · 2026-12-31 · 8d9b6959 이어받음) [Claude Code]
+- 매장 메뉴는 발주 줄·공급처 연결 모두 서버가 400 `MENU_NOT_STOCK_ITEM` · 재고 목록에서 빠짐 · 메뉴 폼 «Stock for this item» 숨김 · 브랜드는 그대로 (결정 D24)
+- MainLayout 커밋본 = 작업 폴더 `d3af73a5…` (안내 줄 자리 + «Menu» 2줄) · 앞 절들의 «지문이 둘» 은 끝남
+- 커밋본 바로잡음: 5a40d06bc 가 줄을 골라 담다 NewPurchaseOrderPage 의 canOrder·canStock 선언이 엉뚱한 함수 안에 들어감(나갔으면 새 발주 화면이 깨짐). **여러 방 변경이 섞인 파일은 줄 골라 커밋한 뒤 커밋본을 따로 확인한다**
+- 검사: health 전체·인스펙션·mount 크래시 0·새 e2e 3회 연속 12/12·고장주입 잡힘 · Fable PASS `.claude/fable-gate-20261231-ra-menu-not-stock.md`
+- 넘김: 발주 수정 옆문(poAmend mappingUsableBy) → 대기열 myb5uq7m
+- 배포 때: 이 커밋이 꼭 같이 · 배포 기록 화면 버전 6.59 · 마이그가 운영 메뉴 연결 3건 끔 → 배포 뒤 읽기 확인(켜진 메뉴 연결 0)
+
 ### ✅ 완료(개발서버): 매니저 «보기만» 2차 — 저장 단추 숨김 · 매장 쪽 저장도 메뉴 권한 (작업방 5d9f8b39 · 2026-12-31) [Claude Code]
 - 화면: `useManagerAccess` 의 canEdit/canEditAny 로 단추·칸을 감쌈(60여 파일 · 다른 역할은 늘 true). **새 저장 단추를 매니저 화면에 넣을 땐 같은 식으로 감싼다** — 안 감싸면 e2e `brand-manager-view-only-buttons` 가 잡음
 - 서버: `utils/managerRouteMap` — store·reservations·membership·customers·import·cash·ai-serving = management. 인쇄 길 8개는 pass 그대로 · 운영에서 막히는 매니저 0명(읽기로 확인)
@@ -1559,7 +1567,7 @@
 - 운영 반영: 다음 배포 때 · Fable 안 씀 — 기기 화면 스위치 묶기(되돌리기 쉬움, 돈·보안·보호영역 아님)
 
 
-### 🔧 진행 중: 매장 «메뉴» 이름 + 매장 발주·재고 목록에서 메뉴 빼기 (작업방 8d9b6959 · 2026-12-15) [Claude Code]
+### (이전) 매장 «메뉴» 이름 + 매장 발주·재고 목록에서 메뉴 빼기 — 4066f4a2 가 마무리 (작업방 8d9b6959 · 2026-12-15) [Claude Code]
 - Irene 답 2026-12-15: 빼기 «권고대로 진행» · 연결 3건 끄기 «권고대로 진행»
 - 구현 끝(개발서버): 서버 발주 줄 product_id → 400 MENU_NOT_STOCK_ITEM(purchase-orders-crud) · 카탈로그 existing_product_id → 400(restaurantCatalogLink 맨 앞) · GET /restaurants/:id/stock-products 와 stockProductWhere 삭제 · 오너 승인 예외 product 후보 제거 · catalogLink «이미 연결됨» 이 매장 메뉴 연결 안 읽음 · 발주 화면(매장 stock-products 안 부름·저장된 장바구니 메뉴 줄 버림·product 갈래 정리)·ConnectSellerModal·OwnerApprovalRulesPanel · 메뉴 폼 «Stock for this item» 숨김(SHOW_MENU_SELF_STOCK=false) · 문서 TRADE_STRUCTURE §5-7·PURCHASE_ORDER_SYSTEM §5-1
 - 연결 끄기: scripts/migrate-deactivate-menu-supplier-links.js(레지스트리 deploy · 멱등 · 끄기만) — 개발 실행 4건 끔(시험 데이터) → 두 번째 0건 · 운영은 다음 배포 때 3건

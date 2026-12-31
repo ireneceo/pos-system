@@ -1052,6 +1052,14 @@ async function createPurchaseOrderCore({ buyerEntity, userId, payload, transacti
     // → 같은 물건이 프로덕트와 따로 만든 재고아이템으로 갈라졌다(GIT 포장재).
     if (raw.product_id || raw.brand_product_id) {
       const isBrandSide = !!raw.brand_product_id;
+      // 2026-12-15 Irene·Fable(.claude/fable-design-20261215-ra-menu-not-stock.md): 매장 메뉴는 발주 대상이 아니다.
+      //   그대로 파는 물건은 재고아이템을 사고 메뉴가 그것을 가리킨다(TRADE_STRUCTURE §2-1). 브랜드 쪽은 그대로.
+      if (!isBrandSide) {
+        return {
+          ok: false, status: 400,
+          body: { success: false, code: 'MENU_NOT_STOCK_ITEM', message: 'Menu items cannot be ordered — order the stock item the menu uses instead' }
+        };
+      }
       const targetKey = isBrandSide ? 'brand_product_id' : 'product_id';
       const pid = parseInt(raw[targetKey], 10);
       const qtyP = parseFloat(raw.quantity_ordered);

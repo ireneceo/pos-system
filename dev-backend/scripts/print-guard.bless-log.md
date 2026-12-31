@@ -64,3 +64,4 @@
 - 이 일 4곳뿐: import 2줄 · `hasManagerPermission` 판정 · 주석 1줄 · `<ManagerViewOnlyNotice />` — `_printPollFn` 블록 무접촉(Fable 직접 대조)
 - 지문 둘: 커밋본 `8af125b9…`(이 일의 줄만) · 작업 폴더 `d3af73a5…`(8d9b6959 방의 메뉴 이름 «Menu» 2줄 포함). 8d9b6959 방이 그 2줄을 커밋할 때 커밋본 manifest 의 MainLayout 줄을 그 방이 다시 맞춘다
 - 종이 확인 대상 아님(인쇄 동작 변경 없음 — 선례 12-14 · 12-17). 판정문 `.claude/fable-gate-20261230-manager-view-edit.md`
+- **커밋본 = 작업 폴더로 맞춤 (2026-12-31 · 작업방 4066f4a2 · 8d9b6959 마무리)**: 커밋본 `8af125b9…` → `d3af73a5…`. 달라진 곳 = 안내 줄 자리 1곳 포함 3곳 — ① 매장 섹션 이름 `nav.section.menu`(레일 items) ② 같은 이름(옛 NavSection) ③ `<ManagerViewOnlyNotice />` 를 `{children}` 위로(1차 커밋이 줄을 골라 담다 아래로 들어간 것). 이미 등록·기록된 지문이라 새 bless 가 아니다 · `_printPollFn` 무접촉. 근거 `.claude/fable-gate-20261231-manager-view-edit-2.md` «남은 일 1»

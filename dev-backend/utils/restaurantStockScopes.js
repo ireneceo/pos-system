@@ -1,6 +1,6 @@
 /**
  * 매장이 보는 재료·재료 카테고리·재고 프로덕트의 범위 — 단일 소스 (2026-11-01 §G-7-5 에서 추출).
- * 기존 라우트(ingredient-categories · ingredients brand-ingredients · restaurants-ingredients stock-products)와
+ * 기존 라우트(ingredient-categories · ingredients brand-ingredients · (옛 stock-products 는 2026-12-15 지움))와
  * 오너 승인 예외 «고를 후보»(utils/poApprovalExemptions)가 같은 조건을 쓴다 — 갈라지지 않게.
  */
 
@@ -20,17 +20,6 @@ function ownIngredientWhere(restaurant) {
 function brandIngredientWhere(restaurant) {
   return restaurant.brand_id ? { brand_id: restaurant.brand_id, owner_type: 'brand', is_active: true } : null;
 }
-/** 발주로 살 수 있는 매장 재고 프로덕트 — 레시피·재료 직결·세트가 아닌 것 (createPurchaseOrderCore product_id 분기와 같은 뜻) */
-function stockProductWhere(restaurantId) {
-  return {
-    restaurant_id: restaurantId,
-    is_active: true,
-    is_set_menu: false,
-    recipe_id: null,
-    product_recipe_id: null,
-    // 재료(재고아이템)를 그대로 가리키는 메뉴는 그 재료 줄이 곧 이 물건이다 — BG 쪽과 같은 규칙.
-    ingredient_id: null,
-  };
-}
+// stockProductWhere(매장 재고 프로덕트) — 2026-12-15 지움: 매장 메뉴는 발주·재고 대상이 아니다(.claude/fable-design-20261215-ra-menu-not-stock.md)
 
-module.exports = { ownCategoryWhere, brandCategoryWhere, ownIngredientWhere, brandIngredientWhere, stockProductWhere };
+module.exports = { ownCategoryWhere, brandCategoryWhere, ownIngredientWhere, brandIngredientWhere };

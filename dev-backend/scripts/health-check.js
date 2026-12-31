@@ -1686,6 +1686,7 @@ function defineSecurityTests({ customerToken, member, restId, adminToken }) {
   });
   // 2026-12-26 오너 공급업체 합치기 · 가격은 앞으로의 발주에만 · 30% 재확인 · 기록 · 되돌리기 — 부품 파일
   require('./hc-owner-supplier-merge')({ test, request, cleanupOrders: hcCleanupPurchaseOrders });
+  require('./hc-card-terminal-request')({ test, request });
   // 2026-10-29 오너 다매장 점검 — 오너 공통 업체 상품을 매장이 «내 아이템에 추가»(from-catalog) 하면 상속 계약으로 통과(예전 403 NO_ACTIVE_CONTRACT)
   //   · 오너가 가격을 고치면 소유 매장의 다음 발주 가격(연결)만 바뀌고 이미 있는 원가는 그대로(2026-12-26 — 원가는 입고 때 바뀐다) · 오너가 매장 주소로 연결 403(연결은 매장 관리자 몫).
   //   임시 오너(데모 매장 38 소유) · 임시 업체·상품 · RA38 이 만든 재고아이템을 finally 로 전부 지운다.
@@ -3915,7 +3916,6 @@ function defineAdminSearchDiscountTests({ adminToken }) {
 // 카테고리 3: POS 핵심 API
 // ============================================
 function definePosTests({ adminToken }) {
-  require('./hc-card-terminal-request')({ test, request });
   const auth = { Authorization: `Bearer ${adminToken}` };
 
   test('pos', 'admin /dashboard/restaurant/1/stats → 200', async () => (await request('GET', '/dashboard/restaurant/1/stats', null, auth)).status === 200);
@@ -8311,58 +8311,62 @@ function defineInventoryTests({ demoRestId, demoRaToken, demoBgUserId, demoBgTok
     }
   });
 
-  // 입고가 프로덕트로 들어온다 — 이게 없어서 사온 물건이 따로 만든 재고아이템에 쌓였다(GIT).
-  // **실제 라우트를 탄다.** 스크립트 안에서 "더한다"를 재현하면 코드가 아니라 산수를 재는 것이라,
-  // receiveIntoProduct 를 지워도 통과해 버린다(반증력 0). POST /purchase-orders → mark-received 로 잰다.
-  test('inventory', '발주 수령이 레시피 없는 프로덕트 재고를 올린다 (실제 라우트)', async () => {
+  // 매장 메뉴는 발주·재고 대상이 아니다 (2026-12-15 Irene · .claude/fable-design-20261215-ra-menu-not-stock.md).
+  //   옛 계약(«발주 수령이 레시피 없는 프로덕트 재고를 올린다»)을 대신한다 — 그대로 파는 물건은 재고아이템을 산다.
+  //   **실제 라우트를 탄다** — ① 메뉴 줄 발주 400·발주 0건 ② 카탈로그 연결 existing_product_id 400·연결 0건 ③ stock-products 목록 없음
+  //   ④ 옛 메뉴 연결만 남은 공급업체 상품은 카탈로그에서 «안 담음».
+  test('inventory', '매장 메뉴는 발주·공급처 연결·재고 목록 대상이 아니다 (실제 라우트)', async () => {
     const { sequelize } = require('../config/database');
-    if (!demoRaToken || !demoRestId) { console.log(c.gray('      (건너뜀: 데모 매장 관리자 없음 — 계약 미검증)')); return true; }
+    if (!demoRaToken || !demoRestId) { console.log(c.gray('      (건너뜀: 데모 매장 관리자 없음 — 계약 미검증)')); return false; }
     const q = (s2, r) => sequelize.query(s2, { replacements: r, type: sequelize.QueryTypes.SELECT });
-    const { Product, PurchaseOrder, PurchaseOrderItem, InventoryTransaction } = require('../models');
+    const { Product, PurchaseOrderItem, IngredientSellerProduct } = require('../models');
     const cat = (await q('SELECT name FROM categories WHERE restaurant_id = :r LIMIT 1', { r: demoRestId }))[0];
-    if (!cat) { console.log(c.gray('      (건너뜀: 데모 매장 카테고리 없음)')); return true; }
-
+    if (!cat) { console.log(c.gray('      (데모 매장 카테고리 없음 — 계약 미검증)')); return false; }
+    const sp = (await q("SELECT id FROM supplier_products WHERE is_active = 1 ORDER BY id LIMIT 1"))[0];
     const auth = { Authorization: `Bearer ${demoRaToken}` };
-    let prod = null, poId = null;
+    let prod = null; const createdPoIds = [];
     try {
-      // 옛 스위치가 꺼진 프로덕트로 만든다 — 게이트가 되살아나면 입고도 막혀야 잡힌다
       prod = await Product.create({
-        restaurant_id: demoRestId, name: 'ZZ-HC-Q5-RECEIVE-PROBE-' + Date.now(), category: cat.name,
-        price: 3, is_active: true, current_stock: 1, stock_unit: 'pack', track_stock: false
+        restaurant_id: demoRestId, name: 'ZZ-HC-MENU-NOT-STOCK-' + Date.now(), category: cat.name,
+        price: 3, is_active: true, current_stock: 0, stock_unit: 'pack'
       });
-
-      // system_admin 판매자 = 계약 없이 발주 가능(공급처 매핑 불필요)
+      // ① 메뉴 줄 발주 → 400 MENU_NOT_STOCK_ITEM · 발주 줄 0
       const created = await request('POST', '/purchase-orders', {
         seller_type: 'system_admin', seller_entity_id: null,
         items: [{ product_id: prod.id, quantity_ordered: 6, unit: 'pack', unit_price: 0, unit_conversion: 1 }]
       }, auth);
-      poId = created.body?.data?.id;
-      if (!poId) { console.log(c.gray(`      (발주 생성 실패: ${created.status} ${JSON.stringify(created.body).slice(0, 160)})`)); return false; }
-
-      // 라인이 프로덕트를 가리키는지 — 여기가 비면 "입고 경로"가 아예 안 열린 것이다
-      const item = await PurchaseOrderItem.findOne({ where: { purchase_order_id: poId } });
-      if (!item || Number(item.product_id) !== Number(prod.id)) {
-        console.log(c.gray(`      (발주 라인이 product_id 를 안 담았다: ${item && item.product_id})`)); return false;
+      if (created.body?.data?.id) createdPoIds.push(created.body.data.id);
+      const lines = await PurchaseOrderItem.count({ where: { product_id: prod.id } });
+      if (created.status !== 400 || created.body?.code !== 'MENU_NOT_STOCK_ITEM' || lines !== 0) {
+        console.log(c.gray(`      (① 메뉴 발주가 막히지 않음: ${created.status} ${created.body?.code} 줄 ${lines})`)); return false;
       }
-
-      await PurchaseOrder.update({ status: 'shipped' }, { where: { id: poId } });
-      const before = Number((await Product.findByPk(prod.id)).current_stock);
-      const recv = await request('POST', `/purchase-orders/${poId}/mark-received`, {}, auth);
-      if (recv.status !== 200) { console.log(c.gray(`      (수령 실패: ${recv.status} ${JSON.stringify(recv.body).slice(0, 160)})`)); return false; }
-
-      const after = Number((await Product.findByPk(prod.id)).current_stock);
-      const rows = await InventoryTransaction.count({ where: { product_id: prod.id, purchase_order_id: poId } });
-      if (Math.abs(after - (before + 6)) > 0.001) {
-        console.log(c.gray(`      (수령 후 재고가 안 올랐다: ${before} → ${after}, 기대 ${before + 6})`)); return false;
-      }
-      return rows === 1;
+      // ② 카탈로그에서 메뉴에 공급처 연결 → 400 · 연결 0
+      if (sp) {
+        const link = await request('POST', `/restaurants/${demoRestId}/ingredients/from-catalog`, { supplier_product_id: sp.id, existing_product_id: prod.id }, auth);
+        const links = await IngredientSellerProduct.count({ where: { product_id: prod.id } });
+        if (link.status !== 400 || link.body?.code !== 'MENU_NOT_STOCK_ITEM' || links !== 0) {
+          console.log(c.gray(`      (② 메뉴 공급처 연결이 막히지 않음: ${link.status} ${link.body?.code} 연결 ${links})`)); return false;
+        }
+      } else { console.log(c.gray('      (② 공급업체 상품 없음 — 연결 계약 미검증)')); return false; }
+      // ③ 메뉴를 재고아이템처럼 내주던 목록은 없다
+      const list = await request('GET', `/restaurants/${demoRestId}/stock-products`, null, auth);
+      if (list.status === 200) { console.log(c.gray('      (③ stock-products 목록이 아직 열려 있음)')); return false; }
+      // ④ 옛 메뉴 연결만 남은 공급업체 상품은 «이미 연결됨» 이 아니다 — 연결됨으로 보이면 살 줄도 없고 담을 단추도 없다
+      const { linkedSellerProductMap } = require('../utils/catalogLink');
+      const buyer = { type: 'restaurant', id: demoRestId };
+      const linkedBefore = (await linkedSellerProductMap(buyer)).supplier;
+      const free = (await q('SELECT id, supplier_company_id sc FROM supplier_products WHERE is_active = 1 ORDER BY id DESC LIMIT 200')).find((x) => !linkedBefore[x.id]);
+      if (!free) { console.log(c.gray('      (④ 안 담은 공급업체 상품 없음 — 미검증)')); return false; }
+      await IngredientSellerProduct.create({ product_id: prod.id, buyer_restaurant_id: demoRestId, seller_type: 'supplier', seller_entity_id: free.sc, seller_product_id: free.id, unit_price: 1, unit_conversion: 1, is_active: true });
+      const mark = (await linkedSellerProductMap(buyer)).supplier[free.id];
+      if (mark) { console.log(c.gray(`      (④ 메뉴 연결이 «이미 연결됨» 으로 보임: ${JSON.stringify(mark)})`)); return false; }
+      return true;
     } catch (e) {
       console.log(c.gray(`      (예외: ${e.message})`));
       return false;
     } finally {
-      try { if (prod) await InventoryTransaction.destroy({ where: { product_id: prod.id } }); } catch {}
-      try { if (poId) await PurchaseOrderItem.destroy({ where: { purchase_order_id: poId }, force: true }); } catch {}
-      try { if (poId) await hcCleanupPurchaseOrders(poId); } catch {}
+      try { if (prod) await IngredientSellerProduct.destroy({ where: { product_id: prod.id }, force: true }); } catch {}
+      for (const id of createdPoIds) { try { await PurchaseOrderItem.destroy({ where: { purchase_order_id: id }, force: true }); await hcCleanupPurchaseOrders(id); } catch {} }
       try { if (prod) await prod.destroy({ force: true }); } catch {}
     }
   });
@@ -12944,7 +12948,6 @@ function defineInventoryTests({ demoRestId, demoRaToken, demoBgUserId, demoBgTok
       if (![200, 201].includes(c3.status) || Number(mapT?.unit_conversion) !== 1) return fail(`M1 tray↔kg ${c3.status} ${mapT?.unit_conversion} (기대 1)`);
       const st = conversionStatusFor({ unit_conversion: mapT.unit_conversion, seller_unit: 'tray', base_quantity: 1, order_mode: 'pack' }, { unit: 'kg' });
       if (st.conversion_status !== 'needs_confirm') return fail(`M1 tray↔kg 상태 ${st.conversion_status} (기대 needs_confirm)`);
-
       // M1-d 같은 단위인데 여러 개들이(14 kg/box) — 표시만(H), 기계가 고치는 D 가 아니어야 한다 (2026-12-30 Irene «띄우기»)
       const { classifyConversion } = require('../utils/unitConversionRule');
       const { linkConversionOf } = require('../services/sellerLinkConversion');
@@ -14702,16 +14705,17 @@ function definePaymentTests() {
     };
   }
 
-  /** 발주 1건 생성(system_admin 판매자 = 계약 불필요) → shipped 로 올려 수령 가능 상태. */
+  /** 발주 1건 생성(system_admin 판매자 = 계약 불필요) → shipped 로 올려 수령 가능 상태.
+   *  줄 = 매장 재고아이템(ingredients). 매장 메뉴(products)는 2026-12-15 부터 발주 대상이 아니다(MENU_NOT_STOCK_ITEM 400). */
   async function makeCashPo(fx, { stock = 0, qty = 3, price = 5 } = {}) {
-    const { Product, PurchaseOrder } = require('../models');
-    const prod = await Product.create({
+    const { Ingredient, PurchaseOrder } = require('../models');
+    const prod = await Ingredient.create({
       restaurant_id: fx.demoId, name: 'ZZ-HC-CASH-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
-      category: fx.catName, price: 9, is_active: true, current_stock: stock, stock_unit: 'pack',
+      unit: 'pack', base_quantity: 1, unit_cost: price, current_stock: stock, min_stock: 0, is_active: true,
     });
     const created = await request('POST', '/purchase-orders', {
       seller_type: 'system_admin', seller_entity_id: null,
-      items: [{ product_id: prod.id, quantity_ordered: qty, unit: 'pack', unit_price: price, unit_conversion: 1 }],
+      items: [{ ingredient_id: prod.id, quantity_ordered: qty, unit: 'pack', unit_price: price, unit_conversion: 1 }],
     }, fx.auth);
     const poId = created.body && created.body.data && created.body.data.id;
     if (poId) await PurchaseOrder.update({ status: 'shipped' }, { where: { id: poId } });
@@ -14741,9 +14745,9 @@ function definePaymentTests() {
       try { await PurchaseOrderItem.destroy({ where: { purchase_order_id: id }, force: true }); } catch {}
       try { await hcCleanupPurchaseOrders(id); } catch {}
     }
-    for (const id of made.prods || []) {
-      try { await InventoryTransaction.destroy({ where: { product_id: id } }); } catch {}
-      try { await Product.destroy({ where: { id }, force: true }); } catch {}
+    for (const id of made.prods || []) {   // makeCashPo 가 만든 재고아이템(ingredients)
+      try { await InventoryTransaction.destroy({ where: { ingredient_id: id } }); } catch {}
+      try { await require('../models').Ingredient.destroy({ where: { id }, force: true }); } catch {}
     }
     for (const id of made.shifts || []) {
       try { await CashMovement.destroy({ where: { shift_id: id }, force: true }); } catch {}
@@ -15239,7 +15243,7 @@ function definePaymentTests() {
       // ① 정상 — 재고 1 → 7, received/paid, 출금 1행
       const a = await makeCashPo(fx, { stock: 1, qty: 6, price: 2 }); made.pos.push(a.poId); made.prods.push(a.prodId);
       const r1 = await request('POST', `/purchase-orders/${a.poId}/receive-and-pay`, { payment_method: 'cash' }, fx.auth);
-      const st1 = (await sequelize.query('SELECT current_stock FROM products WHERE id = :i',
+      const st1 = (await sequelize.query('SELECT current_stock FROM ingredients WHERE id = :i',
         { replacements: { i: a.prodId }, type: sequelize.QueryTypes.SELECT }))[0];
       const p1 = (await sequelize.query('SELECT status, payment_status FROM purchase_orders WHERE id = :i',
         { replacements: { i: a.poId }, type: sequelize.QueryTypes.SELECT }))[0];
@@ -15251,7 +15255,7 @@ function definePaymentTests() {
       // ② 결제가 실패하면 **수령까지 롤백**돼야 한다 — 이 라우트가 존재하는 이유다
       const b = await makeCashPo(fx, { stock: 1, qty: 6, price: 2 }); made.pos.push(b.poId); made.prods.push(b.prodId);
       const r2 = await request('POST', `/purchase-orders/${b.poId}/receive-and-pay`, { payment_method: 'not_a_method' }, fx.auth);
-      const st2 = (await sequelize.query('SELECT current_stock FROM products WHERE id = :i',
+      const st2 = (await sequelize.query('SELECT current_stock FROM ingredients WHERE id = :i',
         { replacements: { i: b.prodId }, type: sequelize.QueryTypes.SELECT }))[0];
       const p2 = (await sequelize.query('SELECT status, payment_status FROM purchase_orders WHERE id = :i',
         { replacements: { i: b.poId }, type: sequelize.QueryTypes.SELECT }))[0];
@@ -15280,7 +15284,7 @@ function definePaymentTests() {
         { replacements: { p: a.poId }, type: sequelize.QueryTypes.SELECT });
       const row = (await sequelize.query('SELECT status, payment_status FROM purchase_orders WHERE id = :i',
         { replacements: { i: a.poId }, type: sequelize.QueryTypes.SELECT }))[0];
-      const st = (await sequelize.query('SELECT current_stock FROM products WHERE id = :i',
+      const st = (await sequelize.query('SELECT current_stock FROM ingredients WHERE id = :i',
         { replacements: { i: a.prodId }, type: sequelize.QueryTypes.SELECT }))[0];
       const net = (await sequelize.query(
         "SELECT SUM(CASE WHEN type='out' THEN -amount ELSE amount END) n FROM cash_movements WHERE purchase_order_id = :p",
@@ -17045,6 +17049,36 @@ function definePreflightSecurityTests() {
     }
     return n429 === 0 || say(`429 ${n429}건`);
   });
+
+  test('security', '점검 amxwpssvd69-11 — 손님 영수증·증빙 다시 내기는 주문 열쇠(또는 그 주문 회원)로만 · 번호만 → 404', async () => {
+    await sweep();
+    try {
+      const m = await hcMenuItem(38);
+      if (!m) return say('데모 38 에 단순 상품을 못 찾음 — 검사 도구 고장(건너뛰면 헛통과)');
+      const r = await request('POST', '/orders', orderBody({ payment_method: 'counter', order_items: [{ name: m.name, quantity: 1, price: m.price }] }));
+      const id = r.body?.data?.id;
+      const key = r.body?.data?.view_key;
+      if (r.status >= 300 || !id) return say(`생성 ${r.status} ${JSON.stringify(r.body).slice(0, 120)}`);
+      if (typeof key !== 'string' || key.length !== 32) return say(`생성 응답에 열쇠 없음 (${typeof key})`);
+      const H = (k) => ({ 'X-Order-View-Key': k });
+      const otherCust = { Authorization: `Bearer ${jwtLib.sign({ type: 'customer', customerId: 999999999 }, process.env.JWT_SECRET, { expiresIn: '5m' })}` };
+      const checks = [
+        ['번호만', await request('GET', `/mobile/order/${id}`), 404],
+        ['ORD 번호만', await request('GET', `/mobile/order/ORD${id}`), 404],
+        ['틀린 열쇠', await request('GET', `/mobile/order/${id}`, null, H(key.slice(0, 31) + (key[31] === 'A' ? 'B' : 'A'))), 404],
+        ['남의 주문 열쇠', await request('GET', `/mobile/order/${id + 1}`, null, H(key)), 404],
+        ['다른 회원 토큰', await request('GET', `/mobile/order/${id}`, null, otherCust), 404],
+        ['열쇠 머리말', await request('GET', `/mobile/order/${id}`, null, H(key)), 200],
+        ['열쇠 주소', await request('GET', `/mobile/order/ORD${id}?k=${encodeURIComponent(key)}`), 200],
+        ['증빙 다시 내기 번호만', await request('PATCH', `/mobile/order/${id}/retry-payment`, { payment_proof: { reference: 'HC' } }), 404],
+        ['증빙 다시 내기 열쇠(거절 상태 아님)', await request('PATCH', `/mobile/order/${id}/retry-payment`, { payment_proof: { reference: 'HC' } }, H(key)), 400],
+      ];
+      const bad = checks.filter(([, res, want]) => res.status !== want).map(([n, res, want]) => `${n} ${res.status}≠${want}`);
+      if (bad.length) return say(bad.join(' · '));
+      const ok = checks[5][1].body?.data;
+      return (ok && ok.id === 'ORD' + id) || say(`열쇠 조회 본문 id=${ok && ok.id}`);
+    } finally { await sweep().catch(() => {}); }
+  });
 }
 
 function defineSettingsTests() {
@@ -17253,36 +17287,6 @@ function defineAdminSetsHatPinTests() {
       const cX = await hat(X, 'restaurant', A, 'Restaurant Admin');
       await hat(Y, 'restaurant', A, 'Restaurant Admin');
       const cYstaff = await hat(Y, 'restaurant', B, 'Staff');
-
-  test('security', '점검 amxwpssvd69-11 — 손님 영수증·증빙 다시 내기는 주문 열쇠(또는 그 주문 회원)로만 · 번호만 → 404', async () => {
-    await sweep();
-    try {
-      const m = await hcMenuItem(38);
-      if (!m) return say('데모 38 에 단순 상품을 못 찾음 — 검사 도구 고장(건너뛰면 헛통과)');
-      const r = await request('POST', '/orders', orderBody({ payment_method: 'counter', order_items: [{ name: m.name, quantity: 1, price: m.price }] }));
-      const id = r.body?.data?.id;
-      const key = r.body?.data?.view_key;
-      if (r.status >= 300 || !id) return say(`생성 ${r.status} ${JSON.stringify(r.body).slice(0, 120)}`);
-      if (typeof key !== 'string' || key.length !== 32) return say(`생성 응답에 열쇠 없음 (${typeof key})`);
-      const H = (k) => ({ 'X-Order-View-Key': k });
-      const otherCust = { Authorization: `Bearer ${jwtLib.sign({ type: 'customer', customerId: 999999999 }, process.env.JWT_SECRET, { expiresIn: '5m' })}` };
-      const checks = [
-        ['번호만', await request('GET', `/mobile/order/${id}`), 404],
-        ['ORD 번호만', await request('GET', `/mobile/order/ORD${id}`), 404],
-        ['틀린 열쇠', await request('GET', `/mobile/order/${id}`, null, H(key.slice(0, 31) + (key[31] === 'A' ? 'B' : 'A'))), 404],
-        ['남의 주문 열쇠', await request('GET', `/mobile/order/${id + 1}`, null, H(key)), 404],
-        ['다른 회원 토큰', await request('GET', `/mobile/order/${id}`, null, otherCust), 404],
-        ['열쇠 머리말', await request('GET', `/mobile/order/${id}`, null, H(key)), 200],
-        ['열쇠 주소', await request('GET', `/mobile/order/ORD${id}?k=${encodeURIComponent(key)}`), 200],
-        ['증빙 다시 내기 번호만', await request('PATCH', `/mobile/order/${id}/retry-payment`, { payment_proof: { reference: 'HC' } }), 404],
-        ['증빙 다시 내기 열쇠(거절 상태 아님)', await request('PATCH', `/mobile/order/${id}/retry-payment`, { payment_proof: { reference: 'HC' } }, H(key)), 400],
-      ];
-      const bad = checks.filter(([, res, want]) => res.status !== want).map(([n, res, want]) => `${n} ${res.status}≠${want}`);
-      if (bad.length) return say(bad.join(' · '));
-      const ok = checks[5][1].body?.data;
-      return (ok && ok.id === 'ORD' + id) || say(`열쇠 조회 본문 id=${ok && ok.id}`);
-    } finally { await sweep().catch(() => {}); }
-  });
       const brandRow = (await Q('SELECT brand_id FROM restaurants WHERE id = ?', [A]))[0];
       const cXbrand = brandRow && brandRow.brand_id ? await hat(X, 'brand', brandRow.brand_id, 'Brand Manager') : null;
       const url = (u, c) => `/users/${u}/contexts/${c}/pin`;
@@ -21060,16 +21064,18 @@ test('pos', '오너 승인 예외 — 규칙 0 회귀·공급업체·카테고�
     r = await submitAndCompare(d);
     ok('3 한 줄 다른 카테고리 → pending · 막은 줄 = 그 줄 하나', r.po.status === 'pending_approval' && r.pv && r.pv.blocking_line_ids.length === 1 && r.pv.blocking_line_ids[0] === bLine.id, JSON.stringify(r.pv));
 
-    // 4. 품목 규칙 (재료 + 프로덕트) — 판정 함수 직접(같은 함수를 게이트가 부른다)
+    // 4. 품목 규칙 (재료) — 판정 함수 직접(같은 함수를 게이트가 부른다)
+    //   매장 메뉴(product) 규칙은 2026-12-15 닫음(매장 메뉴는 발주 대상 아님 · .claude/fable-design-20261215-ra-menu-not-stock.md)
+    //   → 새 규칙 400 · 옛 메뉴 줄은 예외가 될 수 없어 승인 대상으로 남는다(fail-closed)
     const ri = await addRule({ scope: 'ingredient', target_id: b1.id });
     const rp = await addRule({ scope: 'product', target_id: prod.id });
-    ok('4 품목 규칙 201×2', ri.status === 201 && rp.status === 201, `${ri.status} ${rp.status} ${rp.body?.message || ''}`);
+    ok('4 재료 규칙 201 · 메뉴 규칙 400', ri.status === 201 && rp.status === 400, `${ri.status} ${rp.status} ${rp.body?.message || ''}`);
+    if (rp.status === 201 && rp.body?.data?.id) await delRule(rp.body.data.id);
     const restNow = await Restaurant.findByPk(2, { attributes: ['id', 'operation_settings'] });
-    let v = await evaluateApproval({ restaurant: restNow, seller_type: 'supplier', seller_entity_id: Y, lines: [{ id: 1, ingredient_id: b1.id }, { id: 2, product_id: prod.id }] });
-    ok('4 재료+프로덕트 둘 다 규칙 → 예외', !v.required && v.reason === 'exempt_lines');
-    await delRule(rp.body.data.id);
+    let v = await evaluateApproval({ restaurant: restNow, seller_type: 'supplier', seller_entity_id: Y, lines: [{ id: 1, ingredient_id: b1.id }] });
+    ok('4 재료 규칙 줄만 → 예외', !v.required && v.reason === 'exempt_lines');
     v = await evaluateApproval({ restaurant: restNow, seller_type: 'supplier', seller_entity_id: Y, lines: [{ id: 1, ingredient_id: b1.id }, { id: 2, product_id: prod.id }] });
-    ok('4 프로덕트 규칙 지우면 → 승인 · 막은 줄 2', v.required && v.blocking_line_ids.join() === '2');
+    ok('4 옛 메뉴 줄 섞이면 → 승인 · 막은 줄 2', v.required && v.blocking_line_ids.join() === '2');
     v = await evaluateApproval({ restaurant: restNow, seller_type: 'supplier', seller_entity_id: Y, lines: [{ id: 3, product_ingredient_id: 5 }] });
     ok('4 다른 타깃(BG 재고아이템) → 예외 아님(fail-closed)', v.required);
     d = await draft(Y, [b1, a2]);
@@ -21576,6 +21582,182 @@ function defineDirectDeductUnitTests() {
       return true;
     } finally { await teardown(r); }
   });
+
+  // ── 1 kg 상품 ↔ 14 kg 재고아이템 (2026-12-30 Irene «우리 스톡은 14키로야 … 팔 때마다 줄어드는 거야» · Fable 판정 §1) ──
+  test('inventory', '14 kg 재고아이템에서 1 kg 상품 2개 출고 −2 kg · 반품 1개 +1 kg · g/14000 이면 −2000 g', async () => {
+    const fx = await fixture(); if (!fx) { console.log(c.gray('      (건너뜀: 데모 브랜드/매장 픽스처 없음)')); return false; }
+    let r = null, g = null;
+    try {
+      r = await setup(fx, { stockUnit: 'kg', stockBase: 14, stockQty: 14, cost: 150, sellUnit: 'kg', sellBase: 1, qty: 2 });
+      const { InventoryTransaction } = require('../models');
+      const ship = await request('POST', `/seller-orders/${r.po.id}/ship`, { tracking_info: { carrier: 'HC' } }, fx.bgAuth);
+      const afterShip = await stockOf(r.si.id);
+      const led = await InventoryTransaction.findOne({ where: { product_ingredient_id: r.si.id, purchase_order_id: r.po.id } });
+      await r.po.update({ status: 'delivered' });
+      const created = await request('POST', `/purchase-orders/${r.po.id}/returns`,
+        { items: [{ purchase_order_item_id: r.item.id, quantity: 1, reason: 'damaged' }] }, fx.raAuth);
+      const appr = await request('POST', `/seller-orders/${r.po.id}/returns/${created.body?.data?.[0]?.id}/approve`, {}, fx.bgAuth);
+      const afterReturn = await stockOf(r.si.id);
+      await new Promise((ok) => setTimeout(ok, 5));
+      g = await setup(fx, { stockUnit: 'g', stockBase: 14000, stockQty: 14000, cost: 150, sellUnit: 'kg', sellBase: 1, qty: 2 });
+      const shipG = await request('POST', `/seller-orders/${g.po.id}/ship`, { tracking_info: { carrier: 'HC' } }, fx.bgAuth);
+      const afterG = await stockOf(g.si.id);
+      const cost = led ? Number(led.cost_value) : null;
+      if (ship.status !== 200 || afterShip !== 12 || Math.abs(cost + 21.43) > 0.011 || appr.status !== 200 || afterReturn !== 13 || shipG.status !== 200 || afterG !== 12000) {
+        console.log(c.gray(`      (출고 ${ship.status} ${afterShip} 금액 ${cost} · 반품 ${created.status}/${appr.status} ${afterReturn} · g ${shipG.status} ${afterG})`));
+        return false;
+      }
+      return true;
+    } finally { await teardown(r); await teardown(g); }
+  });
+
+  test('inventory', '기준양만 바꾸면 원가도 따라감 (1 kg RM10.7143 → 14 kg RM150) — 재고아이템·브랜드 재료·매장 재료 · 이력 1줄 · 공급업체 가격 무접촉', async () => {
+    const fx = await fixture(); if (!fx) { console.log(c.gray('      (건너뜀: 데모 브랜드/매장 픽스처 없음)')); return false; }
+    const { ProductIngredient, Ingredient, IngredientSellerProduct, SupplierProduct } = require('../models');
+    const db = ProductIngredient.sequelize;
+    const made = []; const links = []; const bad = [];
+    const logs = async (kind, id) => (await db.query('SELECT old_value o, new_value n, source, note FROM cost_change_logs WHERE subject_type = :k AND subject_id = :i ORDER BY id',
+      { type: db.QueryTypes.SELECT, replacements: { k: kind, i: id } }));
+    const KINDS = [
+      { kind: 'product_ingredient', M: ProductIngredient, own: { owner_user_id: fx.bg.id }, url: (id) => `/product-ingredients/${id}`, auth: fx.bgAuth },
+      { kind: 'ingredient', M: Ingredient, own: { owner_type: 'brand', brand_id: fx.brand.id }, url: (id) => `/brands/${fx.brand.id}/ingredients/${id}`, auth: fx.bgAuth },
+      { kind: 'ingredient', M: Ingredient, own: { owner_type: 'restaurant', restaurant_id: fx.rest.id }, url: (id) => `/restaurants/${fx.rest.id}/ingredients/${id}`, auth: fx.raAuth },
+    ];
+    const expect = (what, got, want) => { if (Math.abs(Number(got) - want) > 0.00001) bad.push(`${what}: ${got} (기대 ${want})`); };
+    try {
+      for (const [n, K] of KINDS.entries()) {
+        const mk = async (unit, base, cost) => {
+          const row = await K.M.create({ ...K.own, name: `[hc] 기준양원가 ${n} ${Date.now()}${Math.floor(Math.random() * 1000)}`, unit, base_quantity: base, unit_cost: cost, current_stock: 0, min_stock: 0, is_active: true });
+          made.push([K, row.id]); return row;
+        };
+        const put = async (row, body) => {
+          const res = await request('PUT', K.url(row.id), body, K.auth);
+          if (res.status !== 200) bad.push(`#${n} PUT ${JSON.stringify(body)} → ${res.status} ${JSON.stringify(res.body).slice(0, 120)}`);
+          await row.reload(); return Number(row.unit_cost);
+        };
+        // ① 1 → 14 → 1 · 이력 1줄씩(manual + note)
+        const a = await mk('kg', 1, 10.7143);
+        expect(`#${n}① 14`, await put(a, { base_quantity: 14 }), 150.0002);
+        const l1 = await logs(K.kind, a.id);
+        if (l1.length !== 1 || l1[0].source !== 'manual' || !/^spec_change: base 1 kg → 14 kg$/.test(l1[0].note || '')) bad.push(`#${n}① 이력 ${JSON.stringify(l1)}`);
+        expect(`#${n}③ 1`, await put(a, { base_quantity: 1 }), 10.7143);
+        // ⑤ 다른 칸만 — 원가·이력 그대로
+        expect(`#${n}⑤`, await put(a, { min_stock: 3 }), 10.7143);
+        if ((await logs(K.kind, a.id)).length !== 2) bad.push(`#${n}⑤ 이력이 늘었다`);
+        // ② 연결 없음 · ④ 원가를 같이 보내면 그 값 · 단위까지 바꿔도 kg 당 값 보존
+        const b = await mk('kg', 1, 24);
+        expect(`#${n}②`, await put(b, { base_quantity: 14 }), 336);
+        expect(`#${n}④`, await put(b, { base_quantity: 10, unit_cost: 200 }), 200);
+        expect(`#${n} kg→g`, await put(b, { unit: 'g', base_quantity: 20000 }), 400);
+        // 넘치는 값은 저장하지 않고 400
+        const big = await request('PUT', K.url(b.id), { base_quantity: 99999999 }, K.auth);
+        await b.reload();
+        if (big.status !== 400 || Number(b.base_quantity) !== 20000) bad.push(`#${n} 넘침 ${big.status} base ${b.base_quantity}`);
+      }
+      // ⑥ 공급업체 현재가가 달라도 원가를 새로 매기지 않는다(D67) — 연결 가격 무접촉
+      const sp = await SupplierProduct.findOne({ where: { is_active: true, unit_price: { [require('sequelize').Op.gt]: 0 } } });
+      if (sp) {
+        const s = await ProductIngredient.create({ owner_user_id: fx.bg.id, name: `[hc] 기준양원가 연결 ${Date.now()}`, unit: sp.unit && ['kg', 'g', 'L', 'ml', 'piece', 'pack'].includes(sp.unit) ? sp.unit : 'piece',
+          base_quantity: 1, unit_cost: 10, current_stock: 0, min_stock: 0, is_active: true });
+        made.push([KINDS[0], s.id]);
+        const link = await IngredientSellerProduct.create({ product_ingredient_id: s.id, seller_type: 'supplier', seller_entity_id: sp.supplier_company_id,
+          seller_product_id: sp.id, unit_price: Number(sp.unit_price) + 7, unit_conversion: 1, is_active: true });
+        links.push(link.id);
+        await request('PUT', `/product-ingredients/${s.id}`, { base_quantity: 14 }, fx.bgAuth);
+        await s.reload(); await link.reload();
+        expect('⑥ 원가', s.unit_cost, 140);
+        expect('⑥ 연결 가격', link.unit_price, Number(sp.unit_price) + 7);
+      } else bad.push('⑥ 공급업체 상품 픽스처 없음');
+      if (bad.length) { console.log(c.gray(`      (${bad.join(' · ')})`)); return false; }
+      return true;
+    } finally {
+      if (links.length) await IngredientSellerProduct.destroy({ where: { id: links }, force: true });
+      for (const [K, id] of made) {
+        await db.query('DELETE FROM cost_change_logs WHERE subject_type = :k AND subject_id = :i', { replacements: { k: K.kind, i: id } });
+        await K.M.destroy({ where: { id }, force: true });
+      }
+    }
+  });
+
+  test('inventory', '기준양을 바꾸면 매장별 원가도 같은 배수 — 브랜드 재료 · 원가를 같이 보내도 · 재고아이템 → 거울 · 넘치면 전부 그대로', async () => {
+    const fx = await fixture(); if (!fx) { console.log(c.gray('      (건너뜀: 데모 브랜드/매장 픽스처 없음)')); return false; }
+    const { ProductIngredient, Ingredient, RestaurantIngredientCost: RIC, Recipe, RecipeIngredient } = require('../models');
+    const db = ProductIngredient.sequelize;
+    const ings = []; const pis = []; const recipes = []; const bad = [];
+    const eq = (what, got, want) => { if (Math.abs(Number(got) - want) > 0.00001) bad.push(`${what}: ${got} (기대 ${want})`); };
+    const nm = (x) => `[hc] 매장별원가 ${x} ${Date.now()}`;
+    const mkIng = async (x, extra = {}) => {
+      const g = await Ingredient.create({ owner_type: 'brand', brand_id: fx.brand.id, name: nm(x), unit: 'kg', base_quantity: 1, unit_cost: 10, current_stock: 0, min_stock: 0, is_active: true, ...extra });
+      ings.push(g.id);
+      const o = await RIC.create({ restaurant_id: fx.rest.id, ingredient_id: g.id, unit_cost: 12 });
+      return { g, o };
+    };
+    const mkPi = async (x) => { const p = await ProductIngredient.create({ owner_user_id: fx.bg.id, name: nm(x), unit: 'kg', base_quantity: 1, unit_cost: 10, current_stock: 0, min_stock: 0, is_active: true }); pis.push(p.id); return p; };
+    const put = (url, body) => request('PUT', url, body, fx.bgAuth);
+    const bUrl = (id) => `/brands/${fx.brand.id}/ingredients/${id}`;
+    try {
+      const a = await mkIng('a');
+      const r1 = await put(bUrl(a.g.id), { base_quantity: 14 });
+      await a.g.reload(); await a.o.reload();
+      eq(`① 본행 ${r1.status}`, a.g.unit_cost, 140); eq('① 매장별', a.o.unit_cost, 168);
+      const logs = await db.query("SELECT note FROM cost_change_logs WHERE subject_type = 'ingredient' AND subject_id = :i", { type: db.QueryTypes.SELECT, replacements: { i: a.g.id } });
+      if (logs.length !== 1 || !/store costs 1$/.test(logs[0].note || '')) bad.push(`① 이력 ${JSON.stringify(logs)}`);
+      await put(bUrl(a.g.id), { min_stock: 2 }); await a.o.reload(); eq('① 다른 칸만', a.o.unit_cost, 168);
+
+      const b = await mkIng('b');
+      await put(bUrl(b.g.id), { base_quantity: 14, unit_cost: 200 });
+      await b.g.reload(); await b.o.reload();
+      eq('② 본행', b.g.unit_cost, 200); eq('② 매장별', b.o.unit_cost, 168);
+
+      const p = await mkPi('p');
+      const m = await mkIng('m', { source_product_ingredient_id: p.id });
+      const r3 = await put(`/product-ingredients/${p.id}`, { base_quantity: 14 });
+      await m.g.reload(); await m.o.reload();
+      eq(`③ 거울 기준 ${r3.status}`, m.g.base_quantity, 14); eq('③ 거울 원가', m.g.unit_cost, 140); eq('③ 매장별', m.o.unit_cost, 168);
+
+      // ④ 단위가 어긋난 채 레시피가 붙은 거울 — 규격 동기화가 막히므로 매장별 원가도 그대로
+      const p2 = await mkPi('p2');
+      const m2 = await mkIng('m2', { source_product_ingredient_id: p2.id, unit: 'g', base_quantity: 1000 });
+      const rc = await Recipe.create({ brand_id: fx.brand.id, name: nm('r'), is_active: true }); recipes.push(rc.id);
+      await RecipeIngredient.create({ recipe_id: rc.id, ingredient_id: m2.g.id, quantity: 20, unit: 'g' });
+      await put(`/product-ingredients/${p2.id}`, { base_quantity: 14 });
+      await m2.g.reload(); await m2.o.reload();
+      eq('④ 거울 기준', m2.g.base_quantity, 1000); eq('④ 매장별', m2.o.unit_cost, 12);
+
+      // ⑤ 매장별 원가가 칸을 넘으면 400 · 본행까지 전부 그대로
+      const d = await mkIng('d'); await d.o.update({ unit_cost: 900000 });
+      const r5 = await put(bUrl(d.g.id), { base_quantity: 14 });
+      await d.g.reload(); await d.o.reload();
+      eq('⑤ 상태', r5.status, 400); eq('⑤ 기준', d.g.base_quantity, 1); eq('⑤ 본행', d.g.unit_cost, 10); eq('⑤ 매장별', d.o.unit_cost, 900000);
+      if (bad.length) { console.log(c.gray(`      (${bad.join(' · ')})`)); return false; }
+      return true;
+    } finally {
+      const del = (sql, ids) => (ids.length ? db.query(sql, { replacements: { ids } }) : null);
+      await del('DELETE FROM recipe_ingredients WHERE recipe_id IN (:ids)', recipes);
+      await del('DELETE FROM recipes WHERE id IN (:ids)', recipes);
+      await del('DELETE FROM restaurant_ingredient_costs WHERE ingredient_id IN (:ids)', ings);
+      await del("DELETE FROM cost_change_logs WHERE subject_type = 'ingredient' AND subject_id IN (:ids)", ings);
+      await del("DELETE FROM cost_change_logs WHERE subject_type = 'product_ingredient' AND subject_id IN (:ids)", pis);
+      await del('DELETE FROM ingredients WHERE id IN (:ids)', ings);
+      await del('DELETE FROM product_ingredients WHERE id IN (:ids)', pis);
+    }
+  });
+
+  test('inventory', '재고 연결 없이 팔린 상품 — 상품 목록에 sold_without_stock · 연결하면 꺼짐', async () => {
+    const fx = await fixture(); if (!fx) { console.log(c.gray('      (건너뜀: 데모 브랜드/매장 픽스처 없음)')); return false; }
+    let r = null;
+    try {
+      r = await setup(fx, { stockUnit: 'kg', stockBase: 14, stockQty: 14, cost: 150, sellUnit: 'kg', sellBase: 1, qty: 1, link: false });
+      const flag = async () => ((await request('GET', '/brand-products', null, fx.bgAuth)).body?.data || []).find((p) => p.id === r.bp.id)?.sold_without_stock;
+      const before = await flag();
+      const ship = await request('POST', `/seller-orders/${r.po.id}/ship`, { tracking_info: { carrier: 'HC' } }, fx.bgAuth);
+      const sold = await flag();
+      await r.bp.update({ product_ingredient_id: r.si.id });
+      const linked = await flag();
+      if (before !== false || ship.status !== 200 || sold !== true || linked !== false) { console.log(c.gray(`      (전 ${before} 출고 ${ship.status} 뒤 ${sold} 연결 ${linked})`)); return false; }
+      return true;
+    } finally { await teardown(r); }
+  });
 }
 
 // ============================================
@@ -21832,182 +22014,6 @@ function defineEvidenceExportTests() {
     const long = await request('GET', M('kind=receipt&start=2026-08-01&end=2026-11-30'), null, ra);
     return anon.status === 401 && anonF.status === 401 && st.status === 403 && b.status === 403 && s.status === 403
       && notOwned.status === 403 && ownMine.status === 200 && cross.status === 404 && saNo.status === 400 && bad.status === 400 && long.status === 400;
-
-  // ── 1 kg 상품 ↔ 14 kg 재고아이템 (2026-12-30 Irene «우리 스톡은 14키로야 … 팔 때마다 줄어드는 거야» · Fable 판정 §1) ──
-  test('inventory', '14 kg 재고아이템에서 1 kg 상품 2개 출고 −2 kg · 반품 1개 +1 kg · g/14000 이면 −2000 g', async () => {
-    const fx = await fixture(); if (!fx) { console.log(c.gray('      (건너뜀: 데모 브랜드/매장 픽스처 없음)')); return false; }
-    let r = null, g = null;
-    try {
-      r = await setup(fx, { stockUnit: 'kg', stockBase: 14, stockQty: 14, cost: 150, sellUnit: 'kg', sellBase: 1, qty: 2 });
-      const { InventoryTransaction } = require('../models');
-      const ship = await request('POST', `/seller-orders/${r.po.id}/ship`, { tracking_info: { carrier: 'HC' } }, fx.bgAuth);
-      const afterShip = await stockOf(r.si.id);
-      const led = await InventoryTransaction.findOne({ where: { product_ingredient_id: r.si.id, purchase_order_id: r.po.id } });
-      await r.po.update({ status: 'delivered' });
-      const created = await request('POST', `/purchase-orders/${r.po.id}/returns`,
-        { items: [{ purchase_order_item_id: r.item.id, quantity: 1, reason: 'damaged' }] }, fx.raAuth);
-      const appr = await request('POST', `/seller-orders/${r.po.id}/returns/${created.body?.data?.[0]?.id}/approve`, {}, fx.bgAuth);
-      const afterReturn = await stockOf(r.si.id);
-      await new Promise((ok) => setTimeout(ok, 5));
-      g = await setup(fx, { stockUnit: 'g', stockBase: 14000, stockQty: 14000, cost: 150, sellUnit: 'kg', sellBase: 1, qty: 2 });
-      const shipG = await request('POST', `/seller-orders/${g.po.id}/ship`, { tracking_info: { carrier: 'HC' } }, fx.bgAuth);
-      const afterG = await stockOf(g.si.id);
-      const cost = led ? Number(led.cost_value) : null;
-      if (ship.status !== 200 || afterShip !== 12 || Math.abs(cost + 21.43) > 0.011 || appr.status !== 200 || afterReturn !== 13 || shipG.status !== 200 || afterG !== 12000) {
-        console.log(c.gray(`      (출고 ${ship.status} ${afterShip} 금액 ${cost} · 반품 ${created.status}/${appr.status} ${afterReturn} · g ${shipG.status} ${afterG})`));
-        return false;
-      }
-      return true;
-    } finally { await teardown(r); await teardown(g); }
-  });
-
-  test('inventory', '기준양만 바꾸면 원가도 따라감 (1 kg RM10.7143 → 14 kg RM150) — 재고아이템·브랜드 재료·매장 재료 · 이력 1줄 · 공급업체 가격 무접촉', async () => {
-    const fx = await fixture(); if (!fx) { console.log(c.gray('      (건너뜀: 데모 브랜드/매장 픽스처 없음)')); return false; }
-    const { ProductIngredient, Ingredient, IngredientSellerProduct, SupplierProduct } = require('../models');
-    const db = ProductIngredient.sequelize;
-    const made = []; const links = []; const bad = [];
-    const logs = async (kind, id) => (await db.query('SELECT old_value o, new_value n, source, note FROM cost_change_logs WHERE subject_type = :k AND subject_id = :i ORDER BY id',
-      { type: db.QueryTypes.SELECT, replacements: { k: kind, i: id } }));
-    const KINDS = [
-      { kind: 'product_ingredient', M: ProductIngredient, own: { owner_user_id: fx.bg.id }, url: (id) => `/product-ingredients/${id}`, auth: fx.bgAuth },
-      { kind: 'ingredient', M: Ingredient, own: { owner_type: 'brand', brand_id: fx.brand.id }, url: (id) => `/brands/${fx.brand.id}/ingredients/${id}`, auth: fx.bgAuth },
-      { kind: 'ingredient', M: Ingredient, own: { owner_type: 'restaurant', restaurant_id: fx.rest.id }, url: (id) => `/restaurants/${fx.rest.id}/ingredients/${id}`, auth: fx.raAuth },
-    ];
-    const expect = (what, got, want) => { if (Math.abs(Number(got) - want) > 0.00001) bad.push(`${what}: ${got} (기대 ${want})`); };
-    try {
-      for (const [n, K] of KINDS.entries()) {
-        const mk = async (unit, base, cost) => {
-          const row = await K.M.create({ ...K.own, name: `[hc] 기준양원가 ${n} ${Date.now()}${Math.floor(Math.random() * 1000)}`, unit, base_quantity: base, unit_cost: cost, current_stock: 0, min_stock: 0, is_active: true });
-          made.push([K, row.id]); return row;
-        };
-        const put = async (row, body) => {
-          const res = await request('PUT', K.url(row.id), body, K.auth);
-          if (res.status !== 200) bad.push(`#${n} PUT ${JSON.stringify(body)} → ${res.status} ${JSON.stringify(res.body).slice(0, 120)}`);
-          await row.reload(); return Number(row.unit_cost);
-        };
-        // ① 1 → 14 → 1 · 이력 1줄씩(manual + note)
-        const a = await mk('kg', 1, 10.7143);
-        expect(`#${n}① 14`, await put(a, { base_quantity: 14 }), 150.0002);
-        const l1 = await logs(K.kind, a.id);
-        if (l1.length !== 1 || l1[0].source !== 'manual' || !/^spec_change: base 1 kg → 14 kg$/.test(l1[0].note || '')) bad.push(`#${n}① 이력 ${JSON.stringify(l1)}`);
-        expect(`#${n}③ 1`, await put(a, { base_quantity: 1 }), 10.7143);
-        // ⑤ 다른 칸만 — 원가·이력 그대로
-        expect(`#${n}⑤`, await put(a, { min_stock: 3 }), 10.7143);
-        if ((await logs(K.kind, a.id)).length !== 2) bad.push(`#${n}⑤ 이력이 늘었다`);
-        // ② 연결 없음 · ④ 원가를 같이 보내면 그 값 · 단위까지 바꿔도 kg 당 값 보존
-        const b = await mk('kg', 1, 24);
-        expect(`#${n}②`, await put(b, { base_quantity: 14 }), 336);
-        expect(`#${n}④`, await put(b, { base_quantity: 10, unit_cost: 200 }), 200);
-        expect(`#${n} kg→g`, await put(b, { unit: 'g', base_quantity: 20000 }), 400);
-        // 넘치는 값은 저장하지 않고 400
-        const big = await request('PUT', K.url(b.id), { base_quantity: 99999999 }, K.auth);
-        await b.reload();
-        if (big.status !== 400 || Number(b.base_quantity) !== 20000) bad.push(`#${n} 넘침 ${big.status} base ${b.base_quantity}`);
-      }
-      // ⑥ 공급업체 현재가가 달라도 원가를 새로 매기지 않는다(D67) — 연결 가격 무접촉
-      const sp = await SupplierProduct.findOne({ where: { is_active: true, unit_price: { [require('sequelize').Op.gt]: 0 } } });
-      if (sp) {
-        const s = await ProductIngredient.create({ owner_user_id: fx.bg.id, name: `[hc] 기준양원가 연결 ${Date.now()}`, unit: sp.unit && ['kg', 'g', 'L', 'ml', 'piece', 'pack'].includes(sp.unit) ? sp.unit : 'piece',
-          base_quantity: 1, unit_cost: 10, current_stock: 0, min_stock: 0, is_active: true });
-        made.push([KINDS[0], s.id]);
-        const link = await IngredientSellerProduct.create({ product_ingredient_id: s.id, seller_type: 'supplier', seller_entity_id: sp.supplier_company_id,
-          seller_product_id: sp.id, unit_price: Number(sp.unit_price) + 7, unit_conversion: 1, is_active: true });
-        links.push(link.id);
-        await request('PUT', `/product-ingredients/${s.id}`, { base_quantity: 14 }, fx.bgAuth);
-        await s.reload(); await link.reload();
-        expect('⑥ 원가', s.unit_cost, 140);
-        expect('⑥ 연결 가격', link.unit_price, Number(sp.unit_price) + 7);
-      } else bad.push('⑥ 공급업체 상품 픽스처 없음');
-      if (bad.length) { console.log(c.gray(`      (${bad.join(' · ')})`)); return false; }
-      return true;
-    } finally {
-      if (links.length) await IngredientSellerProduct.destroy({ where: { id: links }, force: true });
-      for (const [K, id] of made) {
-        await db.query('DELETE FROM cost_change_logs WHERE subject_type = :k AND subject_id = :i', { replacements: { k: K.kind, i: id } });
-        await K.M.destroy({ where: { id }, force: true });
-      }
-    }
-  });
-
-  test('inventory', '기준양을 바꾸면 매장별 원가도 같은 배수 — 브랜드 재료 · 원가를 같이 보내도 · 재고아이템 → 거울 · 넘치면 전부 그대로', async () => {
-    const fx = await fixture(); if (!fx) { console.log(c.gray('      (건너뜀: 데모 브랜드/매장 픽스처 없음)')); return false; }
-    const { ProductIngredient, Ingredient, RestaurantIngredientCost: RIC, Recipe, RecipeIngredient } = require('../models');
-    const db = ProductIngredient.sequelize;
-    const ings = []; const pis = []; const recipes = []; const bad = [];
-    const eq = (what, got, want) => { if (Math.abs(Number(got) - want) > 0.00001) bad.push(`${what}: ${got} (기대 ${want})`); };
-    const nm = (x) => `[hc] 매장별원가 ${x} ${Date.now()}`;
-    const mkIng = async (x, extra = {}) => {
-      const g = await Ingredient.create({ owner_type: 'brand', brand_id: fx.brand.id, name: nm(x), unit: 'kg', base_quantity: 1, unit_cost: 10, current_stock: 0, min_stock: 0, is_active: true, ...extra });
-      ings.push(g.id);
-      const o = await RIC.create({ restaurant_id: fx.rest.id, ingredient_id: g.id, unit_cost: 12 });
-      return { g, o };
-    };
-    const mkPi = async (x) => { const p = await ProductIngredient.create({ owner_user_id: fx.bg.id, name: nm(x), unit: 'kg', base_quantity: 1, unit_cost: 10, current_stock: 0, min_stock: 0, is_active: true }); pis.push(p.id); return p; };
-    const put = (url, body) => request('PUT', url, body, fx.bgAuth);
-    const bUrl = (id) => `/brands/${fx.brand.id}/ingredients/${id}`;
-    try {
-      const a = await mkIng('a');
-      const r1 = await put(bUrl(a.g.id), { base_quantity: 14 });
-      await a.g.reload(); await a.o.reload();
-      eq(`① 본행 ${r1.status}`, a.g.unit_cost, 140); eq('① 매장별', a.o.unit_cost, 168);
-      const logs = await db.query("SELECT note FROM cost_change_logs WHERE subject_type = 'ingredient' AND subject_id = :i", { type: db.QueryTypes.SELECT, replacements: { i: a.g.id } });
-      if (logs.length !== 1 || !/store costs 1$/.test(logs[0].note || '')) bad.push(`① 이력 ${JSON.stringify(logs)}`);
-      await put(bUrl(a.g.id), { min_stock: 2 }); await a.o.reload(); eq('① 다른 칸만', a.o.unit_cost, 168);
-
-      const b = await mkIng('b');
-      await put(bUrl(b.g.id), { base_quantity: 14, unit_cost: 200 });
-      await b.g.reload(); await b.o.reload();
-      eq('② 본행', b.g.unit_cost, 200); eq('② 매장별', b.o.unit_cost, 168);
-
-      const p = await mkPi('p');
-      const m = await mkIng('m', { source_product_ingredient_id: p.id });
-      const r3 = await put(`/product-ingredients/${p.id}`, { base_quantity: 14 });
-      await m.g.reload(); await m.o.reload();
-      eq(`③ 거울 기준 ${r3.status}`, m.g.base_quantity, 14); eq('③ 거울 원가', m.g.unit_cost, 140); eq('③ 매장별', m.o.unit_cost, 168);
-
-      // ④ 단위가 어긋난 채 레시피가 붙은 거울 — 규격 동기화가 막히므로 매장별 원가도 그대로
-      const p2 = await mkPi('p2');
-      const m2 = await mkIng('m2', { source_product_ingredient_id: p2.id, unit: 'g', base_quantity: 1000 });
-      const rc = await Recipe.create({ brand_id: fx.brand.id, name: nm('r'), is_active: true }); recipes.push(rc.id);
-      await RecipeIngredient.create({ recipe_id: rc.id, ingredient_id: m2.g.id, quantity: 20, unit: 'g' });
-      await put(`/product-ingredients/${p2.id}`, { base_quantity: 14 });
-      await m2.g.reload(); await m2.o.reload();
-      eq('④ 거울 기준', m2.g.base_quantity, 1000); eq('④ 매장별', m2.o.unit_cost, 12);
-
-      // ⑤ 매장별 원가가 칸을 넘으면 400 · 본행까지 전부 그대로
-      const d = await mkIng('d'); await d.o.update({ unit_cost: 900000 });
-      const r5 = await put(bUrl(d.g.id), { base_quantity: 14 });
-      await d.g.reload(); await d.o.reload();
-      eq('⑤ 상태', r5.status, 400); eq('⑤ 기준', d.g.base_quantity, 1); eq('⑤ 본행', d.g.unit_cost, 10); eq('⑤ 매장별', d.o.unit_cost, 900000);
-      if (bad.length) { console.log(c.gray(`      (${bad.join(' · ')})`)); return false; }
-      return true;
-    } finally {
-      const del = (sql, ids) => (ids.length ? db.query(sql, { replacements: { ids } }) : null);
-      await del('DELETE FROM recipe_ingredients WHERE recipe_id IN (:ids)', recipes);
-      await del('DELETE FROM recipes WHERE id IN (:ids)', recipes);
-      await del('DELETE FROM restaurant_ingredient_costs WHERE ingredient_id IN (:ids)', ings);
-      await del("DELETE FROM cost_change_logs WHERE subject_type = 'ingredient' AND subject_id IN (:ids)", ings);
-      await del("DELETE FROM cost_change_logs WHERE subject_type = 'product_ingredient' AND subject_id IN (:ids)", pis);
-      await del('DELETE FROM ingredients WHERE id IN (:ids)', ings);
-      await del('DELETE FROM product_ingredients WHERE id IN (:ids)', pis);
-    }
-  });
-
-  test('inventory', '재고 연결 없이 팔린 상품 — 상품 목록에 sold_without_stock · 연결하면 꺼짐', async () => {
-    const fx = await fixture(); if (!fx) { console.log(c.gray('      (건너뜀: 데모 브랜드/매장 픽스처 없음)')); return false; }
-    let r = null;
-    try {
-      r = await setup(fx, { stockUnit: 'kg', stockBase: 14, stockQty: 14, cost: 150, sellUnit: 'kg', sellBase: 1, qty: 1, link: false });
-      const flag = async () => ((await request('GET', '/brand-products', null, fx.bgAuth)).body?.data || []).find((p) => p.id === r.bp.id)?.sold_without_stock;
-      const before = await flag();
-      const ship = await request('POST', `/seller-orders/${r.po.id}/ship`, { tracking_info: { carrier: 'HC' } }, fx.bgAuth);
-      const sold = await flag();
-      await r.bp.update({ product_ingredient_id: r.si.id });
-      const linked = await flag();
-      if (before !== false || ship.status !== 200 || sold !== true || linked !== false) { console.log(c.gray(`      (전 ${before} 출고 ${ship.status} 뒤 ${sold} 연결 ${linked})`)); return false; }
-      return true;
-    } finally { await teardown(r); }
-  });
   });
 
   test('security', '증빙 자료 — 업로드 폴더 밖을 가리키는 주소는 404 · 목록에서도 «파일 없음»', async () => {
@@ -22342,6 +22348,139 @@ function defineStoreTaskTests() {
     return bad.length === 0;
   });
 
+  test('security', '학습 미션 — 만들기·고치기·닫기·누가 읽었나는 관리 자격만(직원 403) · 다른 매장 매뉴얼 거부 · 다른 매장 미션 404 · 익명 401', async () => {
+    const { StoreTask, User, WorkManual } = require('../models');
+    const ra = await authFor(RA); const u = await User.findOne({ where: { username: 'r38:chk-att-a' } }); if (!ra || !u) return false;
+    const staff = { Authorization: `Bearer ${jwtLib.sign({ userId: u.id }, process.env.JWT_SECRET, { expiresIn: '5m' })}` };
+    const before = u.permissions; const bad = []; const tasks = []; const manuals = [];
+    const man = async (restaurant_id, over) => { const m = await WorkManual.create({ title: '[Check] manual', content: 'read me', author_id: u.id, author_name: 'Check', author_role: 'Staff', restaurant_id, ...over }); manuals.push(m.id); return m; };
+    try {
+      await u.update({ permissions: ['access_pos'] });
+      const own = await man(38); const other = await man(39); const draft = await man(38, { status: 'draft' });
+      const mk = async (restaurant_id, over) => { const t = await StoreTask.create({ restaurant_id, title: '[Check] mission', audience: 'each', ...over }); tasks.push(t.id); return t; };
+      const m38 = await mk(38, { manual_id: own.id }); const m39 = await mk(39, { manual_id: other.id }); const team = await mk(38, { audience: 'team' });
+      const cross = await mk(38, { manual_id: other.id });   // 다른 매장 매뉴얼 번호가 박혀 있어도 글을 안 준다
+      const calls = [
+        ['직원 만들기', 403, 'POST', BASE_T, { title: 'x', audience: 'each' }, staff], ['직원 팀→미션', 403, 'PUT', `${BASE_T}/${team.id}`, { title: 'x', audience: 'each' }, staff],
+        ['직원 고치기', 403, 'PUT', `${BASE_T}/${m38.id}`, { title: 'x' }, staff], ['직원 닫기', 403, 'POST', `${BASE_T}/${m38.id}/done`, {}, staff], ['직원 삭제', 403, 'POST', `${BASE_T}/${m38.id}/cancel`, {}, staff],
+        ['직원 누가 읽었나', 403, 'GET', `${BASE_T}/${m38.id}/checks`, null, staff], ['직원 매뉴얼 목록', 403, 'GET', `${BASE_T}/manuals`, null, staff], ['직원 글 읽기', 200, 'GET', `${BASE_T}/${m38.id}/manual`, null, staff],
+        ['남의 매뉴얼', 400, 'POST', BASE_T, { title: 'x', audience: 'each', manual_id: other.id }, ra], ['초안 매뉴얼', 400, 'POST', BASE_T, { title: 'x', audience: 'each', manual_id: draft.id }, ra],
+        ['남의 매뉴얼 글', 404, 'GET', `${BASE_T}/${cross.id}/manual`, null, ra],
+        ['남의 미션 확인', 404, 'POST', `${BASE_T}/${m39.id}/check`, { pin_code: u.pin_code }, ra], ['남의 미션 글', 404, 'GET', `${BASE_T}/${m39.id}/manual`, null, ra], ['남의 미션 명단', 404, 'GET', `${BASE_T}/${m39.id}/checks`, null, ra],
+        ['팀 업무 확인', 404, 'POST', `${BASE_T}/${team.id}/check`, { pin_code: u.pin_code }, ra],
+        ['익명 확인', 401, 'POST', `${BASE_T}/${m38.id}/check`, { pin_code: u.pin_code }, {}], ['익명 글', 401, 'GET', `${BASE_T}/${m38.id}/manual`, null, {}],
+        ['관리자 명단', 200, 'GET', `${BASE_T}/${m38.id}/checks`, null, ra], ['관리자 닫기', 200, 'POST', `${BASE_T}/${m38.id}/done`, {}, ra], ['닫힌 미션 확인', 409, 'POST', `${BASE_T}/${m38.id}/check`, { pin_code: u.pin_code }, staff],
+      ];
+      for (const [n, want, m, path, body, auth] of calls) { const r = await request(m, path, body, auth); if (r.status !== want) bad.push(`${n} ${r.status}≠${want}`); if (m === 'POST' && path === BASE_T && r.body?.data?.id) tasks.push(r.body.data.id); }
+      const list = (await request('GET', `${BASE_T}/today`, null, staff)).body.data.tasks.find(t => t.id === cross.id);
+      if (!list || !list.mission || list.mission.unread || list.manual) bad.push(`직원에게 이름이 샘/남의 매뉴얼 제목 ${JSON.stringify(list?.mission)} ${JSON.stringify(list?.manual)}`);
+    } finally { await u.update({ permissions: before }); await StoreTask.destroy({ where: { id: tasks } }); await WorkManual.destroy({ where: { id: manuals } }); }
+    if (bad.length) console.log('      ' + bad.join(' · '));
+    return bad.length === 0;
+  });
+
+  test('pos', '학습 미션 — PIN 으로 각자 확인(두 번 = 한 줄·처음 시각) · 새 직원은 안 읽음 · 그만두면 분모에서 빠짐 · PIN 없는 직원은 따로 · 모두 읽으면 숫자에서 빠짐 · 틀린 PIN 막힘', async () => {
+    const { StoreTask, StoreTaskCheck, User } = require('../models');
+    const ra = await authFor(RA); const boss = await User.findOne({ where: { username: 'r38:chk-att-m' } }); if (!ra || !boss) return false;
+    const as = (x) => ({ Authorization: `Bearer ${jwtLib.sign({ userId: x.id }, process.env.JWT_SECRET, { expiresIn: '5m' })}` });
+    const bad = []; const people = []; let id = null;
+    const used = new Set((await User.findAll({ where: { restaurant_id: 38 }, attributes: ['pin_code'] })).map(x => x.pin_code));
+    const freePin = () => { let p; do { p = String(1000 + require('crypto').randomInt(9000)); } while (used.has(p)); used.add(p); return p; };
+    const hire = async (n, over) => { const x = await User.create({ username: `r38:chk-ms-${n}-${Date.now()}`, full_name: `Check mission ${n}`, role: 'Staff', permissions: ['access_pos'], restaurant_id: 38, is_active: true, is_test: true, email_verified: false, pin_code: freePin(), password: `Hc${require('crypto').randomBytes(8).toString('hex')}9A`, ...over }); people.push(x); return x; };
+    try {
+      const a = await hire('a'); const kitchen = await hire('k', { permissions: ['access_kitchen'] }); const nopin = await hire('n', { pin_code: null });
+      const c0 = (await request('GET', `${BASE_T}/count`, null, ra)).body.data;
+      const made = await request('POST', BASE_T, { title: '[Check] mission flow', note: 'read', audience: 'each', due_date: '2099-01-01' }, ra); id = made.body?.data?.id;
+      const who = async () => (await request('GET', `${BASE_T}/${id}/checks`, null, ra)).body.data; const has = (l, x) => l.some(y => y.id === x.id);
+      let w = await who();
+      if (made.status !== 201 || !has(w.unread, a) || !has(w.no_pin, nopin) || has(w.unread, nopin) || has(w.unread, boss) || w.total !== w.read.length + w.unread.length) bad.push(`처음 ${made.status} ${JSON.stringify(w)}`);
+      if ((await request('GET', `${BASE_T}/count`, null, ra)).body.data.open !== c0.open + 1) bad.push('숫자 +1 아님');
+      const check = (x, auth, over) => request('POST', `${BASE_T}/${id}/check`, { pin_code: x.pin_code, ...over }, auth);
+      const cv = async (x) => (await request('POST', `${BASE_T}/clock-view`, { pin_code: x.pin_code, user_id: x.id }, ra)).body?.data;
+      const v = await cv(a); if (!v?.missions.some(m => m.id === id) || v.tasks.some(t => t.id === id)) bad.push('출근 화면에 안 보임');
+      const one = await check(a, as(a)); const at1 = (await StoreTaskCheck.findOne({ where: { task_id: id, user_id: a.id } }))?.checked_at;
+      await new Promise(r => setTimeout(r, 1100));
+      const two = await check(a, as(a)); const rows = await StoreTaskCheck.findAll({ where: { task_id: id, user_id: a.id } });
+      if (one.status !== 200 || two.status !== 200 || rows.length !== 1 || String(rows[0].checked_at) !== String(at1)) bad.push(`두 번 확인 ${one.status} ${two.status} ${rows.length}줄`);
+      if ((await cv(a))?.missions.some(m => m.id === id)) bad.push('읽은 뒤에도 출근 화면에 뜸');
+      // 공용 기기 로그인이 아닌 직원은 본인 PIN 만
+      const peek = await check(boss, as(kitchen)); const steal = await check(a, as(kitchen)); const self = await check(kitchen, as(kitchen));
+      if (peek.body?.code !== 'INVALID_PIN' || steal.body?.code !== 'INVALID_PIN' || self.status !== 200) bad.push(`본인 PIN 만 ${peek.body?.code} ${steal.body?.code} ${self.status}`);
+      const adm = await check(boss, ra); if (adm.status !== 400 || adm.body?.code !== 'NOT_A_READER') bad.push(`관리자 PIN ${adm.status} ${adm.body?.code}`);
+      // 같은 PIN 두 사람 — 이름을 골라야 저장된다
+      const twin = await hire('t', { pin_code: a.pin_code }); const amb = await check(twin, as(a));
+      if (amb.status !== 409 || amb.body?.data?.candidates?.length !== 2 || await StoreTaskCheck.count({ where: { task_id: id, user_id: twin.id } })) bad.push(`같은 PIN ${amb.status}`);
+      if ((await check(twin, as(a), { user_id: twin.id })).status !== 200) bad.push('이름 고른 뒤');
+      const late = await hire('new'); if (!has((await who()).unread, late)) bad.push('새 직원이 안 읽은 사람에 없음');
+      await late.update({ is_active: false }); await a.update({ is_active: false }); w = await who();
+      if (has(w.unread, late) || has(w.read, a)) bad.push('그만둔 직원이 남음');
+      const board = (await request('GET', `${BASE_T}/board`, null, ra)).body.data; const bm = board.missions.find(m => m.id === id);
+      if (!bm || bm.mission.unread.length !== w.unread.length || board.unread_people < w.unread.length || board.tasks.some(t => t.id === id)) bad.push(`현황 ${JSON.stringify(bm?.mission)} ${board.unread_people}`);
+      await StoreTaskCheck.bulkCreate(w.unread.map(x => ({ task_id: id, user_id: x.id, checked_at: new Date() })));
+      const c1 = (await request('GET', `${BASE_T}/count`, null, ra)).body.data.open; const seen = (await request('GET', `${BASE_T}/today`, null, ra)).body.data.tasks.some(t => t.id === id);
+      const still = (await request('GET', BASE_T, null, ra)).body.data.find(t => t.id === id);
+      if (c1 !== c0.open || seen || still?.status !== 'open' || still.mission.read !== still.mission.total) bad.push(`모두 읽은 뒤 ${c1}/${c0.open} ${seen} ${JSON.stringify(still?.mission)}`);
+      await hire('after'); if ((await request('GET', `${BASE_T}/count`, null, ra)).body.data.open !== c0.open + 1) bad.push('새 직원이 오면 다시 떠야 함');
+      const guess = await hire('g'); const wrong = []; for (let i = 0; i < 6; i++) wrong.push((await request('POST', `${BASE_T}/${id}/check`, { pin_code: '0001' }, as(guess))).status);
+      if (wrong.slice(0, 5).some(x => x !== 400) || wrong[5] !== 429) bad.push(`틀린 PIN 횟수 ${wrong}`);
+    } finally { if (id) { await StoreTaskCheck.destroy({ where: { task_id: id } }); await StoreTask.destroy({ where: { id } }); } for (const x of people) await x.destroy({ force: true }); }
+    if (bad.length) console.log('      ' + bad.join(' · '));
+    return bad.length === 0;
+  });
+
+  test('security', '여러 매장 주인 — 자기 매장만(남의 매장이 섞이면 전체 거부·0줄) · 다른 역할 403 · 익명 401 · 남의 일정표 복사 404', async () => {
+    const { StoreTask, StoreDayPlan } = require('../models');
+    const { resolveOwnerRestaurantIds } = require('../utils/poOwnerApproval'); const { User } = require('../models');
+    const own = await authFor('demo-owner@purplehere.com'); const ra = await authFor(RA); const ou = await User.findOne({ where: { email: 'demo-owner@purplehere.com' } }); if (!own || !ra) return false;
+    const mine = await resolveOwnerRestaurantIds(ou); if (mine.length < 2 || mine.includes(38)) return false;
+    const title = `[Check] owner ${Date.now()}`; const bad = [];
+    const p38 = await StoreDayPlan.create({ restaurant_id: 38, name: title, weekdays: '0', valid_from: '2099-01-01', is_active: false });
+    const pm = await StoreDayPlan.create({ restaurant_id: mine[0], name: title, weekdays: '0', valid_from: '2099-01-01', is_active: false });
+    try {
+      const T = '/owner/tasks'; const C = '/owner/plans/copy'; const body = { title, audience: 'team' };
+      const calls = [
+        ['익명 현황', 401, 'GET', `${T}/overview`, null, {}], ['매장 관리자 현황', 403, 'GET', `${T}/overview`, null, ra], ['매장 관리자 보내기', 403, 'POST', T, { ...body, restaurant_ids: [38] }, ra], ['매장 관리자 복사', 403, 'POST', C, { plan_id: p38.id, restaurant_ids: [39] }, ra],
+        ['남의 매장 섞임', 403, 'POST', T, { ...body, restaurant_ids: [mine[0], 38] }, own], ['매장 없음', 400, 'POST', T, { ...body, restaurant_ids: [] }, own], ['글자 번호', 400, 'POST', T, { ...body, restaurant_ids: [`${mine[0]}`] }, own],
+        ['한 매장만 되는 근무', 400, 'POST', T, { ...body, audience: 'shift', shift_id: 'nope', restaurant_ids: mine }, own],
+        ['남의 일정표', 404, 'POST', C, { plan_id: p38.id, restaurant_ids: [mine[0]] }, own], ['남의 매장으로', 403, 'POST', C, { plan_id: pm.id, restaurant_ids: [38] }, own], ['같은 매장으로', 400, 'POST', C, { plan_id: pm.id, restaurant_ids: [mine[0]] }, own],
+      ];
+      for (const [n, want, m, path, b, auth] of calls) { const r = await request(m, path, b, auth); if (r.status !== want) bad.push(`${n} ${r.status}≠${want}`); }
+      if (await StoreTask.count({ where: { title } })) bad.push('거부했는데 업무가 생김');
+      if (await StoreDayPlan.count({ where: { name: title } }) !== 2) bad.push('거부했는데 일정표가 생김');
+    } finally { await StoreTask.destroy({ where: { title } }); await StoreDayPlan.destroy({ where: { name: title } }); }
+    if (bad.length) console.log('      ' + bad.join(' · '));
+    return bad.length === 0;
+  });
+
+  test('pos', '여러 매장 주인 — 매장마다 한 줄씩 보내기 · 현황 숫자 = 그 매장 Board · 일정표 복사는 꺼진 채 · 근무는 이름으로 맞춤(없으면 함께)', async () => {
+    const { StoreTask, StoreDayPlan, StoreDayPlanRow } = require('../models'); const O = require('../services/storeTasks/owner');
+    const own = await authFor('demo-owner@purplehere.com'); if (!own) return false;
+    const title = `[Check] owner ${Date.now()}`; const bad = []; const S = 990041;
+    try {
+      const o0 = (await request('GET', '/owner/tasks/overview', null, own)).body.data; const ids = o0.map(x => x.id);
+      const r = await request('POST', '/owner/tasks', { title, audience: 'managers', restaurant_ids: ids }, own);
+      const m = await request('POST', '/owner/tasks', { title, audience: 'each', restaurant_ids: ids }, own);
+      if (r.status !== 201 || m.status !== 201 || await StoreTask.count({ where: { title } }) !== ids.length * 2) bad.push(`보내기 ${r.status} ${m.status}`);
+      for (const x of (await request('GET', '/owner/tasks/overview', null, own)).body.data) {
+        const b = (await request('GET', `/restaurants/${x.id}/tasks/board`, null, own)).body.data; const was = o0.find(y => y.id === x.id);
+        if (x.manager_tasks !== was.manager_tasks + 1 || x.missions !== was.missions + 1) bad.push(`${x.id} 늘지 않음`);
+        if (x.checks_done !== b.checks_done || x.checks_total !== b.checks_total || x.late_tasks !== b.late_tasks || x.manager_tasks !== b.manager_tasks || x.unread_people !== b.unread_people || x.missions !== b.missions.length) bad.push(`${x.id} Board 와 다름`);
+      }
+      const p = await StoreDayPlan.create({ restaurant_id: S, name: title, weekdays: '1,2', valid_from: '2026-01-01' });
+      const row = (sort, over) => StoreDayPlanRow.create({ plan_id: p.id, sort, row_type: 'task', title: `r${sort}`, start_time: '09:00', end_time: '10:00', needs_check: true, ...over });
+      await row(0, { who: 'shift', shift_id: 's1' }); await row(1, { who: 'shift', shift_id: 's2' }); await row(2, { who: 'team' });
+      const store = (name, presets) => ({ row: { name }, settings: { shift_presets: presets.map(([id, label]) => ({ id, label })) } });
+      const [c] = await O.copyPlan(p, store('a', [['s1', 'Open'], ['s2', 'Close']]), [{ id: S + 1, store: store('b', [['s1', 'Mid'], ['x9', 'OPEN']]) }], null);
+      const q = await StoreDayPlan.findByPk(c.plan_id); const rows = await StoreDayPlanRow.findAll({ where: { plan_id: q.id }, order: [['sort', 'ASC']] });
+      if (q.restaurant_id !== S + 1 || q.is_active || q.weekdays !== '1,2' || c.to_team !== 1 || rows.map(x => `${x.who}:${x.shift_id}:${x.needs_check}`).join() !== 'shift:x9:true,team:null:true,team:null:true') bad.push(`복사 ${JSON.stringify(c)} ${rows.map(x => `${x.who}:${x.shift_id}`)}`);
+    } finally {
+      await StoreTask.destroy({ where: { title } }); const ps = await StoreDayPlan.findAll({ where: { name: title } });
+      await StoreDayPlanRow.destroy({ where: { plan_id: ps.map(x => x.id) } }); await StoreDayPlan.destroy({ where: { name: title } });
+    }
+    if (bad.length) console.log('      ' + bad.join(' · '));
+    return bad.length === 0;
+  });
+
   test('pos', '매장 업무 정기 작업 — 아무도 안 연 날도 줄이 생기고 다음 날 «안 함» · 한 번짜리 업무는 그대로 · 매장 시간 기준 · 실행 기록', async () => {
     const { StoreTask, StoreDayPlan, StoreDayPlanRow, SchedulerRun } = require('../models');
     const J = require('../services/storeTaskScheduler'); const D = require('../services/storeTasks/day');
@@ -22548,139 +22687,6 @@ function defineTodosTests() {
       eq('SA 심각 경고', T('system_alerts').count, (await get('/system-logs/alerts-summary', who.sa)).data.criticalCount);
     } catch (e) { bad.push(e.message); }
     if (bad.length) console.log('      ' + bad.join(' · '));
-  test('security', '학습 미션 — 만들기·고치기·닫기·누가 읽었나는 관리 자격만(직원 403) · 다른 매장 매뉴얼 거부 · 다른 매장 미션 404 · 익명 401', async () => {
-    const { StoreTask, User, WorkManual } = require('../models');
-    const ra = await authFor(RA); const u = await User.findOne({ where: { username: 'r38:chk-att-a' } }); if (!ra || !u) return false;
-    const staff = { Authorization: `Bearer ${jwtLib.sign({ userId: u.id }, process.env.JWT_SECRET, { expiresIn: '5m' })}` };
-    const before = u.permissions; const bad = []; const tasks = []; const manuals = [];
-    const man = async (restaurant_id, over) => { const m = await WorkManual.create({ title: '[Check] manual', content: 'read me', author_id: u.id, author_name: 'Check', author_role: 'Staff', restaurant_id, ...over }); manuals.push(m.id); return m; };
-    try {
-      await u.update({ permissions: ['access_pos'] });
-      const own = await man(38); const other = await man(39); const draft = await man(38, { status: 'draft' });
-      const mk = async (restaurant_id, over) => { const t = await StoreTask.create({ restaurant_id, title: '[Check] mission', audience: 'each', ...over }); tasks.push(t.id); return t; };
-      const m38 = await mk(38, { manual_id: own.id }); const m39 = await mk(39, { manual_id: other.id }); const team = await mk(38, { audience: 'team' });
-      const cross = await mk(38, { manual_id: other.id });   // 다른 매장 매뉴얼 번호가 박혀 있어도 글을 안 준다
-      const calls = [
-        ['직원 만들기', 403, 'POST', BASE_T, { title: 'x', audience: 'each' }, staff], ['직원 팀→미션', 403, 'PUT', `${BASE_T}/${team.id}`, { title: 'x', audience: 'each' }, staff],
-        ['직원 고치기', 403, 'PUT', `${BASE_T}/${m38.id}`, { title: 'x' }, staff], ['직원 닫기', 403, 'POST', `${BASE_T}/${m38.id}/done`, {}, staff], ['직원 삭제', 403, 'POST', `${BASE_T}/${m38.id}/cancel`, {}, staff],
-        ['직원 누가 읽었나', 403, 'GET', `${BASE_T}/${m38.id}/checks`, null, staff], ['직원 매뉴얼 목록', 403, 'GET', `${BASE_T}/manuals`, null, staff], ['직원 글 읽기', 200, 'GET', `${BASE_T}/${m38.id}/manual`, null, staff],
-        ['남의 매뉴얼', 400, 'POST', BASE_T, { title: 'x', audience: 'each', manual_id: other.id }, ra], ['초안 매뉴얼', 400, 'POST', BASE_T, { title: 'x', audience: 'each', manual_id: draft.id }, ra],
-        ['남의 매뉴얼 글', 404, 'GET', `${BASE_T}/${cross.id}/manual`, null, ra],
-        ['남의 미션 확인', 404, 'POST', `${BASE_T}/${m39.id}/check`, { pin_code: u.pin_code }, ra], ['남의 미션 글', 404, 'GET', `${BASE_T}/${m39.id}/manual`, null, ra], ['남의 미션 명단', 404, 'GET', `${BASE_T}/${m39.id}/checks`, null, ra],
-        ['팀 업무 확인', 404, 'POST', `${BASE_T}/${team.id}/check`, { pin_code: u.pin_code }, ra],
-        ['익명 확인', 401, 'POST', `${BASE_T}/${m38.id}/check`, { pin_code: u.pin_code }, {}], ['익명 글', 401, 'GET', `${BASE_T}/${m38.id}/manual`, null, {}],
-        ['관리자 명단', 200, 'GET', `${BASE_T}/${m38.id}/checks`, null, ra], ['관리자 닫기', 200, 'POST', `${BASE_T}/${m38.id}/done`, {}, ra], ['닫힌 미션 확인', 409, 'POST', `${BASE_T}/${m38.id}/check`, { pin_code: u.pin_code }, staff],
-      ];
-      for (const [n, want, m, path, body, auth] of calls) { const r = await request(m, path, body, auth); if (r.status !== want) bad.push(`${n} ${r.status}≠${want}`); if (m === 'POST' && path === BASE_T && r.body?.data?.id) tasks.push(r.body.data.id); }
-      const list = (await request('GET', `${BASE_T}/today`, null, staff)).body.data.tasks.find(t => t.id === cross.id);
-      if (!list || !list.mission || list.mission.unread || list.manual) bad.push(`직원에게 이름이 샘/남의 매뉴얼 제목 ${JSON.stringify(list?.mission)} ${JSON.stringify(list?.manual)}`);
-    } finally { await u.update({ permissions: before }); await StoreTask.destroy({ where: { id: tasks } }); await WorkManual.destroy({ where: { id: manuals } }); }
-    if (bad.length) console.log('      ' + bad.join(' · '));
-    return bad.length === 0;
-  });
-
-  test('pos', '학습 미션 — PIN 으로 각자 확인(두 번 = 한 줄·처음 시각) · 새 직원은 안 읽음 · 그만두면 분모에서 빠짐 · PIN 없는 직원은 따로 · 모두 읽으면 숫자에서 빠짐 · 틀린 PIN 막힘', async () => {
-    const { StoreTask, StoreTaskCheck, User } = require('../models');
-    const ra = await authFor(RA); const boss = await User.findOne({ where: { username: 'r38:chk-att-m' } }); if (!ra || !boss) return false;
-    const as = (x) => ({ Authorization: `Bearer ${jwtLib.sign({ userId: x.id }, process.env.JWT_SECRET, { expiresIn: '5m' })}` });
-    const bad = []; const people = []; let id = null;
-    const used = new Set((await User.findAll({ where: { restaurant_id: 38 }, attributes: ['pin_code'] })).map(x => x.pin_code));
-    const freePin = () => { let p; do { p = String(1000 + require('crypto').randomInt(9000)); } while (used.has(p)); used.add(p); return p; };
-    const hire = async (n, over) => { const x = await User.create({ username: `r38:chk-ms-${n}-${Date.now()}`, full_name: `Check mission ${n}`, role: 'Staff', permissions: ['access_pos'], restaurant_id: 38, is_active: true, is_test: true, email_verified: false, pin_code: freePin(), password: `Hc${require('crypto').randomBytes(8).toString('hex')}9A`, ...over }); people.push(x); return x; };
-    try {
-      const a = await hire('a'); const kitchen = await hire('k', { permissions: ['access_kitchen'] }); const nopin = await hire('n', { pin_code: null });
-      const c0 = (await request('GET', `${BASE_T}/count`, null, ra)).body.data;
-      const made = await request('POST', BASE_T, { title: '[Check] mission flow', note: 'read', audience: 'each', due_date: '2099-01-01' }, ra); id = made.body?.data?.id;
-      const who = async () => (await request('GET', `${BASE_T}/${id}/checks`, null, ra)).body.data; const has = (l, x) => l.some(y => y.id === x.id);
-      let w = await who();
-      if (made.status !== 201 || !has(w.unread, a) || !has(w.no_pin, nopin) || has(w.unread, nopin) || has(w.unread, boss) || w.total !== w.read.length + w.unread.length) bad.push(`처음 ${made.status} ${JSON.stringify(w)}`);
-      if ((await request('GET', `${BASE_T}/count`, null, ra)).body.data.open !== c0.open + 1) bad.push('숫자 +1 아님');
-      const check = (x, auth, over) => request('POST', `${BASE_T}/${id}/check`, { pin_code: x.pin_code, ...over }, auth);
-      const cv = async (x) => (await request('POST', `${BASE_T}/clock-view`, { pin_code: x.pin_code, user_id: x.id }, ra)).body?.data;
-      const v = await cv(a); if (!v?.missions.some(m => m.id === id) || v.tasks.some(t => t.id === id)) bad.push('출근 화면에 안 보임');
-      const one = await check(a, as(a)); const at1 = (await StoreTaskCheck.findOne({ where: { task_id: id, user_id: a.id } }))?.checked_at;
-      await new Promise(r => setTimeout(r, 1100));
-      const two = await check(a, as(a)); const rows = await StoreTaskCheck.findAll({ where: { task_id: id, user_id: a.id } });
-      if (one.status !== 200 || two.status !== 200 || rows.length !== 1 || String(rows[0].checked_at) !== String(at1)) bad.push(`두 번 확인 ${one.status} ${two.status} ${rows.length}줄`);
-      if ((await cv(a))?.missions.some(m => m.id === id)) bad.push('읽은 뒤에도 출근 화면에 뜸');
-      // 공용 기기 로그인이 아닌 직원은 본인 PIN 만
-      const peek = await check(boss, as(kitchen)); const steal = await check(a, as(kitchen)); const self = await check(kitchen, as(kitchen));
-      if (peek.body?.code !== 'INVALID_PIN' || steal.body?.code !== 'INVALID_PIN' || self.status !== 200) bad.push(`본인 PIN 만 ${peek.body?.code} ${steal.body?.code} ${self.status}`);
-      const adm = await check(boss, ra); if (adm.status !== 400 || adm.body?.code !== 'NOT_A_READER') bad.push(`관리자 PIN ${adm.status} ${adm.body?.code}`);
-      // 같은 PIN 두 사람 — 이름을 골라야 저장된다
-      const twin = await hire('t', { pin_code: a.pin_code }); const amb = await check(twin, as(a));
-      if (amb.status !== 409 || amb.body?.data?.candidates?.length !== 2 || await StoreTaskCheck.count({ where: { task_id: id, user_id: twin.id } })) bad.push(`같은 PIN ${amb.status}`);
-      if ((await check(twin, as(a), { user_id: twin.id })).status !== 200) bad.push('이름 고른 뒤');
-      const late = await hire('new'); if (!has((await who()).unread, late)) bad.push('새 직원이 안 읽은 사람에 없음');
-      await late.update({ is_active: false }); await a.update({ is_active: false }); w = await who();
-      if (has(w.unread, late) || has(w.read, a)) bad.push('그만둔 직원이 남음');
-      const board = (await request('GET', `${BASE_T}/board`, null, ra)).body.data; const bm = board.missions.find(m => m.id === id);
-      if (!bm || bm.mission.unread.length !== w.unread.length || board.unread_people < w.unread.length || board.tasks.some(t => t.id === id)) bad.push(`현황 ${JSON.stringify(bm?.mission)} ${board.unread_people}`);
-      await StoreTaskCheck.bulkCreate(w.unread.map(x => ({ task_id: id, user_id: x.id, checked_at: new Date() })));
-      const c1 = (await request('GET', `${BASE_T}/count`, null, ra)).body.data.open; const seen = (await request('GET', `${BASE_T}/today`, null, ra)).body.data.tasks.some(t => t.id === id);
-      const still = (await request('GET', BASE_T, null, ra)).body.data.find(t => t.id === id);
-      if (c1 !== c0.open || seen || still?.status !== 'open' || still.mission.read !== still.mission.total) bad.push(`모두 읽은 뒤 ${c1}/${c0.open} ${seen} ${JSON.stringify(still?.mission)}`);
-      await hire('after'); if ((await request('GET', `${BASE_T}/count`, null, ra)).body.data.open !== c0.open + 1) bad.push('새 직원이 오면 다시 떠야 함');
-      const guess = await hire('g'); const wrong = []; for (let i = 0; i < 6; i++) wrong.push((await request('POST', `${BASE_T}/${id}/check`, { pin_code: '0001' }, as(guess))).status);
-      if (wrong.slice(0, 5).some(x => x !== 400) || wrong[5] !== 429) bad.push(`틀린 PIN 횟수 ${wrong}`);
-    } finally { if (id) { await StoreTaskCheck.destroy({ where: { task_id: id } }); await StoreTask.destroy({ where: { id } }); } for (const x of people) await x.destroy({ force: true }); }
-    if (bad.length) console.log('      ' + bad.join(' · '));
-    return bad.length === 0;
-  });
-
-  test('security', '여러 매장 주인 — 자기 매장만(남의 매장이 섞이면 전체 거부·0줄) · 다른 역할 403 · 익명 401 · 남의 일정표 복사 404', async () => {
-    const { StoreTask, StoreDayPlan } = require('../models');
-    const { resolveOwnerRestaurantIds } = require('../utils/poOwnerApproval'); const { User } = require('../models');
-    const own = await authFor('demo-owner@purplehere.com'); const ra = await authFor(RA); const ou = await User.findOne({ where: { email: 'demo-owner@purplehere.com' } }); if (!own || !ra) return false;
-    const mine = await resolveOwnerRestaurantIds(ou); if (mine.length < 2 || mine.includes(38)) return false;
-    const title = `[Check] owner ${Date.now()}`; const bad = [];
-    const p38 = await StoreDayPlan.create({ restaurant_id: 38, name: title, weekdays: '0', valid_from: '2099-01-01', is_active: false });
-    const pm = await StoreDayPlan.create({ restaurant_id: mine[0], name: title, weekdays: '0', valid_from: '2099-01-01', is_active: false });
-    try {
-      const T = '/owner/tasks'; const C = '/owner/plans/copy'; const body = { title, audience: 'team' };
-      const calls = [
-        ['익명 현황', 401, 'GET', `${T}/overview`, null, {}], ['매장 관리자 현황', 403, 'GET', `${T}/overview`, null, ra], ['매장 관리자 보내기', 403, 'POST', T, { ...body, restaurant_ids: [38] }, ra], ['매장 관리자 복사', 403, 'POST', C, { plan_id: p38.id, restaurant_ids: [39] }, ra],
-        ['남의 매장 섞임', 403, 'POST', T, { ...body, restaurant_ids: [mine[0], 38] }, own], ['매장 없음', 400, 'POST', T, { ...body, restaurant_ids: [] }, own], ['글자 번호', 400, 'POST', T, { ...body, restaurant_ids: [`${mine[0]}`] }, own],
-        ['한 매장만 되는 근무', 400, 'POST', T, { ...body, audience: 'shift', shift_id: 'nope', restaurant_ids: mine }, own],
-        ['남의 일정표', 404, 'POST', C, { plan_id: p38.id, restaurant_ids: [mine[0]] }, own], ['남의 매장으로', 403, 'POST', C, { plan_id: pm.id, restaurant_ids: [38] }, own], ['같은 매장으로', 400, 'POST', C, { plan_id: pm.id, restaurant_ids: [mine[0]] }, own],
-      ];
-      for (const [n, want, m, path, b, auth] of calls) { const r = await request(m, path, b, auth); if (r.status !== want) bad.push(`${n} ${r.status}≠${want}`); }
-      if (await StoreTask.count({ where: { title } })) bad.push('거부했는데 업무가 생김');
-      if (await StoreDayPlan.count({ where: { name: title } }) !== 2) bad.push('거부했는데 일정표가 생김');
-    } finally { await StoreTask.destroy({ where: { title } }); await StoreDayPlan.destroy({ where: { name: title } }); }
-    if (bad.length) console.log('      ' + bad.join(' · '));
-    return bad.length === 0;
-  });
-
-  test('pos', '여러 매장 주인 — 매장마다 한 줄씩 보내기 · 현황 숫자 = 그 매장 Board · 일정표 복사는 꺼진 채 · 근무는 이름으로 맞춤(없으면 함께)', async () => {
-    const { StoreTask, StoreDayPlan, StoreDayPlanRow } = require('../models'); const O = require('../services/storeTasks/owner');
-    const own = await authFor('demo-owner@purplehere.com'); if (!own) return false;
-    const title = `[Check] owner ${Date.now()}`; const bad = []; const S = 990041;
-    try {
-      const o0 = (await request('GET', '/owner/tasks/overview', null, own)).body.data; const ids = o0.map(x => x.id);
-      const r = await request('POST', '/owner/tasks', { title, audience: 'managers', restaurant_ids: ids }, own);
-      const m = await request('POST', '/owner/tasks', { title, audience: 'each', restaurant_ids: ids }, own);
-      if (r.status !== 201 || m.status !== 201 || await StoreTask.count({ where: { title } }) !== ids.length * 2) bad.push(`보내기 ${r.status} ${m.status}`);
-      for (const x of (await request('GET', '/owner/tasks/overview', null, own)).body.data) {
-        const b = (await request('GET', `/restaurants/${x.id}/tasks/board`, null, own)).body.data; const was = o0.find(y => y.id === x.id);
-        if (x.manager_tasks !== was.manager_tasks + 1 || x.missions !== was.missions + 1) bad.push(`${x.id} 늘지 않음`);
-        if (x.checks_done !== b.checks_done || x.checks_total !== b.checks_total || x.late_tasks !== b.late_tasks || x.manager_tasks !== b.manager_tasks || x.unread_people !== b.unread_people || x.missions !== b.missions.length) bad.push(`${x.id} Board 와 다름`);
-      }
-      const p = await StoreDayPlan.create({ restaurant_id: S, name: title, weekdays: '1,2', valid_from: '2026-01-01' });
-      const row = (sort, over) => StoreDayPlanRow.create({ plan_id: p.id, sort, row_type: 'task', title: `r${sort}`, start_time: '09:00', end_time: '10:00', needs_check: true, ...over });
-      await row(0, { who: 'shift', shift_id: 's1' }); await row(1, { who: 'shift', shift_id: 's2' }); await row(2, { who: 'team' });
-      const store = (name, presets) => ({ row: { name }, settings: { shift_presets: presets.map(([id, label]) => ({ id, label })) } });
-      const [c] = await O.copyPlan(p, store('a', [['s1', 'Open'], ['s2', 'Close']]), [{ id: S + 1, store: store('b', [['s1', 'Mid'], ['x9', 'OPEN']]) }], null);
-      const q = await StoreDayPlan.findByPk(c.plan_id); const rows = await StoreDayPlanRow.findAll({ where: { plan_id: q.id }, order: [['sort', 'ASC']] });
-      if (q.restaurant_id !== S + 1 || q.is_active || q.weekdays !== '1,2' || c.to_team !== 1 || rows.map(x => `${x.who}:${x.shift_id}:${x.needs_check}`).join() !== 'shift:x9:true,team:null:true,team:null:true') bad.push(`복사 ${JSON.stringify(c)} ${rows.map(x => `${x.who}:${x.shift_id}`)}`);
-    } finally {
-      await StoreTask.destroy({ where: { title } }); const ps = await StoreDayPlan.findAll({ where: { name: title } });
-      await StoreDayPlanRow.destroy({ where: { plan_id: ps.map(x => x.id) } }); await StoreDayPlan.destroy({ where: { name: title } });
-    }
-    if (bad.length) console.log('      ' + bad.join(' · '));
-    return bad.length === 0;
-  });
-
     return bad.length === 0;
   });
 

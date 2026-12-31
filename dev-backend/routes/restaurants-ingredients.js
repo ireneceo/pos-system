@@ -4,7 +4,6 @@
 const express = require('express');
 const { menuCategoryError } = require('../utils/menuCategoryTree');
 const router = express.Router();
-const { stockProductWhere } = require('../utils/restaurantStockScopes');
 require('../models'); // Load associations
 const { readableIngredient, writableIngredient } = require('../utils/brandStockAccess');
 const { conversionStatusFor } = require('../services/sellerLinkConversion');
@@ -450,59 +449,9 @@ router.post('/:restaurantId/ingredients/:ingredientId/register-as-product', auth
 });
 
 // ============================================
-// GET /api/restaurants/:restaurantId/stock-products
-// 레시피 없는 프로덕트 = 그 자체가 재고아이템. 발주 화면·재고 목록이 재료와 **같은 모양**으로 받아
-// 한 목록에 섞어 보여줄 수 있게 한다(프론트가 분기하지 않도록 필드명을 재료 쪽에 맞춘다).
-// 2026-09-02(P3): P1 에서 서버·컬럼은 열렸는데 이 목록이 없어 화면에서 프로덕트를 고를 수 없었다.
-router.get('/:restaurantId/stock-products', authenticateToken, checkRestaurantAccess, async (req, res) => {
-  try {
-    const rid = parseInt(req.params.restaurantId, 10);
-    const { Product, IngredientSellerProduct } = require('../models');
-    const rows = await Product.findAll({
-      where: stockProductWhere(rid),   // utils/restaurantStockScopes — 승인 예외 후보와 같은 조건
-      // ⚠ products 는 createdAt(카멜)이다 — 다른 테이블과 달리 underscored 가 아니다
-      attributes: ['id', 'name', 'stock_unit', 'current_stock', 'min_stock', 'category', 'createdAt'],
-      order: [['name', 'ASC']],
-    });
-    const ids = rows.map((r) => r.id);
-    const links = ids.length
-      ? await IngredientSellerProduct.findAll({ where: { product_id: ids, is_active: true } })
-      : [];
-    const bySource = links.reduce((m, l) => {
-      (m[l.product_id] = m[l.product_id] || []).push(l);
-      return m;
-    }, {});
-    const { attachSellerProductIdentity } = require('../utils/sellerProductIdentity');
-    const data = rows.map((r) => ({
-      id: r.id,
-      kind: 'product',          // 재료 행과 구분하는 유일한 필드
-      name: r.name,
-      unit: r.stock_unit || null,
-      current_stock: r.current_stock != null ? Number(r.current_stock) : null,
-      min_stock: r.min_stock != null ? Number(r.min_stock) : null,
-      category: r.category || null,
-      created_at: r.createdAt || null,
-      sellerSources: (bySource[r.id] || []).map((s) => ({
-        id: s.id,
-        seller_product_id: s.seller_product_id,
-        seller_type: s.seller_type,
-        seller_entity_id: s.seller_entity_id,
-        unit_price: Number(s.unit_price) || 0,
-        unit_conversion: Number(s.unit_conversion) || 1,
-        min_order_quantity: Number(s.min_order_quantity) || 1,
-        lead_time_days: Number(s.lead_time_days) || 0,
-        is_preferred: !!s.is_preferred,
-      })),
-    }));
-    try { await attachSellerProductIdentity(data.flatMap((d) => d.sellerSources)); } catch { /* 표시용 — 실패해도 목록은 준다 */ }
-    try { await attachSellerProductActive(data.flatMap((d) => d.sellerSources)); } catch (e) { console.error('[seller-active] attach failed:', e.message); }
-    try { await require('../utils/sellerStockPool').attachBrandSellerStock(data.flatMap((d) => d.sellerSources)); } catch (e) { console.error('[seller-stock] attach failed:', e.message); }   // 브랜드 재고 안내(phase2 §5-1)
-    res.json({ success: true, data });
-  } catch (err) {
-    console.error('GET /restaurants/:restaurantId/stock-products error:', err);
-    res.status(500).json({ success: false, message: 'Failed to load stock products' });
-  }
-});
+// GET /api/restaurants/:restaurantId/stock-products — 2026-12-15 지움: 매장 메뉴는 발주·재고 대상이 아니다
+//   (.claude/fable-design-20261215-ra-menu-not-stock.md · Irene «레스토랑관리자는 프로덕트(메뉴)가 발주대상이 될 수 없고 재고대상이 될 수 없는데»).
+
 
 // POST /api/restaurants/:restaurantId/ingredients/from-catalog
 // — Cart drawer "카탈로그" tab 에서 supplier_product 클릭 시 호출.

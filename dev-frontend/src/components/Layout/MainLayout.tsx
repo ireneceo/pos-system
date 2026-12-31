@@ -2124,7 +2124,8 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
       // 꺼져 있으면 설정 › Kiosk(사용 스위치)로 보낸다. 실제 키오스크 결제는 그 태블릿을 «등록» 해야 열린다(docs/KIOSK_MODE.md).
       { id: 'kiosk', label: t('nav.kiosk', 'Kiosk'), icon: <Tablet />, path: '/mobile', openInNewTab: true, mobileOrder: true, kiosk: true, visible: isRouteAllowed('/mobile/:slug/menu') && hasMenuPermission('settings') },
       {
-        id: 'products', label: t('nav.section.products'), icon: <Package />,
+        // 매장은 «Menu» — 브랜드 «Products»(판매 상품)와 헷갈리지 않게(2026-12-15 Irene)
+        id: 'products', label: t('nav.section.menu', 'Menu'), icon: <Package />,
         items: [
           // 잠금 기준은 ProtectedRoute.RESTAURANT_MODULE_GATED 와 **같은 모듈**이다 — 화면 문과 사이드바가 어긋나면
           // 「보이는데 눌러도 안 열리는」 칸이 생긴다(2026-09-12 · 발주 전용 무료 등급).
@@ -3802,7 +3803,7 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
             isRouteAllowed(`/restaurant/${restaurantId}/ingredients`)
           ) && (
             <NavSection>
-              <NavTitle>{t("nav.section.products")}</NavTitle>
+              <NavTitle>{t("nav.section.menu", "Menu")}</NavTitle>
               {isRouteAllowed(`/restaurant/${restaurantId}/menu`) && (
                 <NavItem data-tour="sidebar-ra-menu" to={`/restaurant/${restaurantId}/menu`} active={isActive(`/restaurant/${restaurantId}/menu`)} onClick={closeSidebar}>
                   <NavIcon>≡</NavIcon>
@@ -4327,8 +4328,8 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
         $extraLeft={(showSecondaryPanel && !isSecondaryCollapsed) ? SECONDARY_PANEL_W : 0}
       >
         <MobileContent>
-          {children}
           <ManagerViewOnlyNotice />
+          {children}
         </MobileContent>
       </MainContent>
 

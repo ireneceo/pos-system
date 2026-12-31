@@ -1340,7 +1340,6 @@
     "typeItem": "物品",
     "subBrand": "品牌",
     "subExternal": "外部",
-    "subProduct": "产品",
     "empty": "没有豁免 — 此餐厅的所有采购订单都需要您审批。",
     "deleted": "（已删除）",
     "hintSupplier": "发往此供应商的所有采购订单无需您审批。",

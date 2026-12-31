@@ -303,6 +303,7 @@
     "contactSupport": "문의하기",
     "logout": "로그아웃",
     "section": {
+      "menu": "메뉴",
       "management": "관리",
       "operations": "운영",
       "communication": "소통",
@@ -1246,7 +1247,6 @@
   "ui.workManuals.uncategorized": "미분류",
   "ui.managers.searchPh": "이름·이메일 검색...",
   "ui.managers.resetPw": "비밀번호 재설정",
-  "ui.brandManagerPerm.dashboard": "대시보드",
   "brandStaffPage.alwaysOn": "(항상 켜짐)",
   "brandStaffPage.levelHint": "보기만: 열어서 볼 수 있어요. 수정까지: 추가·수정·삭제도 할 수 있어요.",
   "brandStaffPage.viewOnly": "보기만",
@@ -1254,6 +1254,7 @@
   "brandStaffPage.viewTag": "보기",
   "managerAccess.viewOnlyLine": "보기만 — 이 메뉴에서는 수정할 수 없습니다.",
   "managerAccess.viewOnlyBlocked": "이 메뉴는 보기만 할 수 있습니다. 수정 권한은 브랜드 소유자에게 요청하세요.",
+  "ui.brandManagerPerm.dashboard": "대시보드",
   "ui.brandManagerPerm.management": "브랜드·가맹",
   "ui.brandManagerPerm.products": "상품·재고",
   "ui.brandManagerPerm.operations": "주문·청구",

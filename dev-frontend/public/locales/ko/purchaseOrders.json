@@ -1340,7 +1340,6 @@
     "typeItem": "품목",
     "subBrand": "브랜드",
     "subExternal": "외부",
-    "subProduct": "상품",
     "empty": "예외 없음 — 이 매장의 모든 발주에 내 승인이 필요합니다.",
     "deleted": "(삭제됨)",
     "hintSupplier": "이 공급업체로 가는 발주는 모두 내 승인 없이 나갑니다.",

@@ -196,6 +196,10 @@ interface CartRow {
   brand_product_id?: number;
 }
 
+// 저장된 장바구니의 매장 메뉴 줄(product_id)은 버린다 — 2026-12-15 매장 메뉴는 발주 대상이 아니다(서버도 400 MENU_NOT_STOCK_ITEM).
+//   product_id 는 매장 메뉴만 쓴다(브랜드는 brand_product_id). 옛 줄 하나 때문에 장바구니 전체가 막히지 않게.
+const dropMenuCartRow = (r: CartRow | null | undefined): boolean => !!r && !r.product_id;
+
 const PageWrap = styled.div`
   height: 100vh;
   display: flex;
@@ -1199,14 +1203,14 @@ const NewPurchaseOrderPage: React.FC = () => {
   //   서버(middleware/buyerScope)가 매 요청 ownership 을 확인한다. 고른 매장은 목록·대기·상세와 같은 값(utils/ownerPoScope).
   //   오너는 매장이 이미 연결해 둔 재고 품목으로만 발주한다 — 재료 연결·카탈로그 등록은 매장 몫(카탈로그 탭·연결 버튼 숨김).
   const isOwner = isOwnerRole(user?.role);
-  const [ownerRestaurants, setOwnerRestaurants] = useState<Array<{ id: number; name: string }>>([]);
-  const [ownerRid, setOwnerRidState] = useState<number | null>(() => (isOwner ? getOwnerPoRestaurantId() : null));
-  const setOwnerRid = useCallback((id: number | null) => {
-    if (id) setOwnerPoRestaurantId(id);
   // 매니저 «보기만» 이면 false(목록만 봄) · 다른 역할은 늘 true. 서버 표와 같은 묶음(발주=operations|products · 재고 등록=products)
   const { canEdit, canEditAny } = useManagerAccess();
   const canOrder = canEditAny(['operations', 'products']);
   const canStock = canEdit('products');
+  const [ownerRestaurants, setOwnerRestaurants] = useState<Array<{ id: number; name: string }>>([]);
+  const [ownerRid, setOwnerRidState] = useState<number | null>(() => (isOwner ? getOwnerPoRestaurantId() : null));
+  const setOwnerRid = useCallback((id: number | null) => {
+    if (id) setOwnerPoRestaurantId(id);
     setOwnerRidState(id);
   }, []);
   useEffect(() => {
@@ -1316,7 +1320,7 @@ const NewPurchaseOrderPage: React.FC = () => {
       cartLoadedKeyRef.current = cartStorageKey; // 마운트 시 user 준비됐으면 즉시 로드
       const raw = localStorage.getItem(cartStorageKey);
       const parsed = raw ? JSON.parse(raw) : [];
-      return Array.isArray(parsed) ? parsed : [];
+      return Array.isArray(parsed) ? parsed.filter(dropMenuCartRow) : [];
     } catch { return []; }
   });
   // key 가 첫 렌더엔 없다가 (user 늦게 로딩) 나중에 생기면 그때 로드.
@@ -1327,7 +1331,7 @@ const NewPurchaseOrderPage: React.FC = () => {
     try {
       const raw = localStorage.getItem(cartStorageKey);
       const parsed = raw ? JSON.parse(raw) : [];
-      setCart(Array.isArray(parsed) ? parsed : []);
+      setCart(Array.isArray(parsed) ? parsed.filter(dropMenuCartRow) : []);
     } catch { /* keep current */ }
   }, [cartStorageKey]);
   // 저장: 로드 완료된 key 에 한해서만. 로드 직후 1회는 skip (wipe 방지).
@@ -1413,7 +1417,7 @@ const NewPurchaseOrderPage: React.FC = () => {
   const [connectTarget, setConnectTarget] = useState<{
     id: number; name: string; unit?: string;
     product_ingredient_id?: number;
-    kind?: 'ingredient' | 'product_ingredient' | 'product' | 'brand_product';
+    kind?: 'ingredient' | 'product_ingredient' | 'brand_product';   // 'product'(매장 메뉴)는 2026-12-15 닫음
   } | null>(null);
   // unit_conversion 입력 modal — connect 시 1 seller_unit = ? ingredient_unit
   const [conversionModal, setConversionModal] = useState<{
@@ -1583,9 +1587,8 @@ const NewPurchaseOrderPage: React.FC = () => {
       //   서버가 재료 목록과 **같은 모양**(+kind)으로 내려주므로 여기서 필드명을 바꾸지 않는다.
       //   푸드코트는 이 타깃이 없다(프로덕트 재고 개념이 매장·BG 에만 있다) → 부르지 않는다.
       let stockProductRows: MyIngredientRow[] = [];
-      const stockProductsUrl = buyerEntity?.type === 'restaurants'
-        ? `${buyerApiBase}/stock-products`
-        : buyerEntity?.type === 'brands' ? '/api/product-ingredients/stock-products' : null;
+      //   2026-12-15: 매장은 부르지 않는다 — 매장 메뉴는 발주·재고 대상이 아니다(Irene · .claude/fable-design-20261215-ra-menu-not-stock.md).
+      const stockProductsUrl = buyerEntity?.type === 'brands' ? '/api/product-ingredients/stock-products' : null;
       if (stockProductsUrl) {
         try {
           const spRes = await fetch(stockProductsUrl, { headers: { Authorization: `Bearer ${token}` } });
@@ -2040,9 +2043,7 @@ const NewPurchaseOrderPage: React.FC = () => {
       if (connectTarget?.id) {
         // 레시피 없는 프로덕트가 대상이면 프로덕트 키로 보낸다(P3-②).
         //   재료 키로 보내면 엉뚱한 재료에 붙거나 새 재료가 생겨 같은 물건이 또 갈라진다.
-        if (connectTarget.kind === 'product') {
-          body.existing_product_id = connectTarget.id;
-        } else if (connectTarget.kind === 'brand_product') {
+        if (connectTarget.kind === 'brand_product') {
           body.existing_brand_product_id = connectTarget.id;
         } else if (isBG) {
           body.existing_product_ingredient_id = connectTarget.product_ingredient_id;
@@ -2069,7 +2070,7 @@ const NewPurchaseOrderPage: React.FC = () => {
           }
         }
       }
-      const isProductTarget = connectTarget?.kind === 'product' || connectTarget?.kind === 'brand_product';
+      const isProductTarget = connectTarget?.kind === 'brand_product';
       const fromCatalogUrl = (isBG || connectTarget?.kind === 'brand_product')
         ? '/api/product-ingredients/from-catalog'
         : `${buyerApiBase}/ingredients/from-catalog`;
@@ -2122,7 +2123,7 @@ const NewPurchaseOrderPage: React.FC = () => {
       // BG: ProductIngredient 패밀리 → mine-tab 과 동일하게 cart_key 를 pi-{id} 로 namespace + row 에 product_ingredient_id 부착.
       // RA/FC: 기존 ingredient 기반 cart_key 유지 (변경 없음).
       const cart_key = (isProductTarget && optionIds.length === 0)
-        ? (connectTarget?.kind === 'product' ? `prod-${ing.id}` : `bprod-${ing.id}`)
+        ? `bprod-${ing.id}`
         : (isBG && optionIds.length === 0)
           ? `pi-${ing.id}`
           : buildCartKey(ing.id, optionIds);
@@ -2143,8 +2144,7 @@ const NewPurchaseOrderPage: React.FC = () => {
           available_sellers: [seller],
           selected_options: selectedOptions.length ? selectedOptions : undefined,
           adjusted_unit_price: selectedOptions.length ? adjustedUnitPrice : undefined,
-          ...(connectTarget?.kind === 'product' ? { product_id: ing.id }
-             : connectTarget?.kind === 'brand_product' ? { brand_product_id: ing.id }
+          ...(connectTarget?.kind === 'brand_product' ? { brand_product_id: ing.id }
              : isBG ? { product_ingredient_id: ing.id } : {})
         }]);
       }
@@ -2778,9 +2778,7 @@ const NewPurchaseOrderPage: React.FC = () => {
                         if (isOwner || !canStock) return;
                         // 발주처 미연결 — inline modal 띄움 (페이지 이동 X, catalog 탭 자동 검색 X)
                         setConnectTarget(
-                          row.product_id
-                            ? { id: row.product_id, name: row.name, unit: row.unit || '', kind: 'product' }
-                            : row.brand_product_id
+                          row.brand_product_id
                               ? { id: row.brand_product_id, name: row.name, unit: row.unit || '', kind: 'brand_product' }
                               : { id: row.id, name: row.name, unit: row.unit || '', product_ingredient_id: row.product_ingredient_id }
                         );

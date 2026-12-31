@@ -6,6 +6,7 @@
     "migrate-source-link-conversion-20261226.js",
     "migrate-po480-portion-stock-20261226.js",
     "migrate-product-price-rule.js",
+    "migrate-deactivate-menu-supplier-links.js",
     "migrate-brand-manager-scope-20261011.js",
     "migrate-staff-purchasing-permission.js",
     "20260628_add_option_sold_out.js",

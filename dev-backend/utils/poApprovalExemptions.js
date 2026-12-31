@@ -22,7 +22,7 @@ async function listCandidates(restaurantId, scope, q) {
   const restaurant = await loadRestaurant(restaurantId);
   if (!restaurant) return [];
   const S = require('./restaurantStockScopes');
-  const { IngredientCategory, Ingredient, Product } = require('../models');
+  const { IngredientCategory, Ingredient } = require('../models');
   const term = typeof q === 'string' ? q.trim() : '';
 
   if (scope === 'seller') {
@@ -54,14 +54,7 @@ async function listCandidates(restaurantId, scope, q) {
     });
     return rows.map(r => ({ scope, seller_type: 'none', target_id: r.id, name: r.name, sub: r.owner_type === 'brand' ? 'brand' : 'store' }));
   }
-  if (scope === 'product') {
-    if (term.length < 2) return [];
-    const rows = await Product.findAll({
-      where: { ...S.stockProductWhere(restaurant.id), name: { [Op.like]: `%${term}%` } },
-      attributes: ['id', 'name'], order: [['name', 'ASC']], limit: SEARCH_LIMIT
-    });
-    return rows.map(r => ({ scope, seller_type: 'none', target_id: r.id, name: r.name, sub: 'product' }));
-  }
+  // scope 'product'(매장 메뉴) 후보는 2026-12-15 닫음 — 매장 메뉴는 발주 대상이 아니다(.claude/fable-design-20261215-ra-menu-not-stock.md)
   return [];
 }
 
@@ -70,7 +63,7 @@ async function findCandidate(restaurantId, scope, sellerType, targetId) {
   const restaurant = await loadRestaurant(restaurantId);
   if (!restaurant) return null;
   const S = require('./restaurantStockScopes');
-  const { IngredientCategory, Ingredient, Product } = require('../models');
+  const { IngredientCategory, Ingredient } = require('../models');
   const id = Number(targetId);
   if (scope === 'seller') {
     const list = await listCandidates(restaurantId, 'seller');
@@ -86,10 +79,6 @@ async function findCandidate(restaurantId, scope, sellerType, targetId) {
     const ors = [S.ownIngredientWhere(restaurant)];
     const bw = S.brandIngredientWhere(restaurant); if (bw) ors.push(bw);
     const r = await Ingredient.findOne({ where: { [Op.and]: [{ id }, { [Op.or]: ors }] }, attributes: ['id', 'name'] });
-    return r ? { name: r.name } : null;
-  }
-  if (scope === 'product') {
-    const r = await Product.findOne({ where: { ...S.stockProductWhere(restaurant.id), id }, attributes: ['id', 'name'] });
     return r ? { name: r.name } : null;
   }
   return null;

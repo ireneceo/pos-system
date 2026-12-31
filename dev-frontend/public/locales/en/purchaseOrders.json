@@ -1340,7 +1340,6 @@
     "typeItem": "Item",
     "subBrand": "brand",
     "subExternal": "external",
-    "subProduct": "product",
     "empty": "No exemptions — every purchase order of this restaurant needs your approval.",
     "deleted": "(deleted)",
     "hintSupplier": "Every purchase order to this supplier is sent without your approval.",

@@ -813,6 +813,11 @@ const MenuItemImageWithFallback: React.FC<{ src?: string | null; alt?: string; e
   );
 };
 
+// 매장 메뉴의 «Stock for this item»(메뉴 자체 수량) 칸 — 2026-12-15 숨김: 매장 메뉴는 재고 대상이 아니다
+//   (Irene · .claude/fable-design-20261215-ra-menu-not-stock.md). 그대로 파는 물건은 «Stock Item (direct)» 로 재고아이템을 가리킨다.
+//   저장은 불러온 값을 그대로 보내므로 데이터는 안 바뀐다.
+const SHOW_MENU_SELF_STOCK = false;
+
 const MenuManagementPage: React.FC = () => {
   const { t } = useTranslation('menu');
   const { categories, allCategories, menuItems, optionGroups, updateMenuItem, addMenuItem, removeMenuItem, toggleItemSoldOut, reloadMenu } = useMenu();
@@ -2077,7 +2082,7 @@ const MenuManagementPage: React.FC = () => {
               레시피를 연결하면 재료가 빠지므로 이 칸은 나타나지 않는다(둘 중 하나다).
               2026-09-01(Q5): 켜고 끄는 체크박스를 없앴다 — 스위치가 꺼져 있으면 팔려도
               재고가 안 빠졌고, 그게 결함의 직접 원인이었다. 레시피가 없으면 항상 이 수량이 재고다. */}
-          {!formData.recipe_id && (
+          {SHOW_MENU_SELF_STOCK && !formData.recipe_id && (
             <UIFormGroup>
               <FormLabel>{t('menu:menuManagementPage.trackStock', 'Stock for this item')}</FormLabel>
               <div style={{ fontSize: '13px', color: '#4B5563', marginBottom: '8px' }}>
@@ -2473,7 +2478,7 @@ const MenuManagementPage: React.FC = () => {
               레시피를 연결하면 재료가 빠지므로 이 칸은 나타나지 않는다(둘 중 하나다).
               2026-09-01(Q5): 켜고 끄는 체크박스를 없앴다 — 스위치가 꺼져 있으면 팔려도
               재고가 안 빠졌고, 그게 결함의 직접 원인이었다. 레시피가 없으면 항상 이 수량이 재고다. */}
-          {!formData.recipe_id && (
+          {SHOW_MENU_SELF_STOCK && !formData.recipe_id && (
             <UIFormGroup>
               <FormLabel>{t('menu:menuManagementPage.trackStock', 'Stock for this item')}</FormLabel>
               <div style={{ fontSize: '13px', color: '#4B5563', marginBottom: '8px' }}>

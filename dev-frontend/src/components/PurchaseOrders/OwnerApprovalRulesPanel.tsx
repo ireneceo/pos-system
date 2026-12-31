@@ -98,7 +98,7 @@ const OwnerApprovalRulesPanel: React.FC<Props> = ({ restaurantId, readOnly = fal
 
   useEffect(() => { load(); }, [load]);
 
-  // 후보 — 공급업체·카테고리는 전체, 품목은 검색(재료 + 재고 프로덕트)
+  // 후보 — 공급업체·카테고리는 전체, 품목은 검색(재료)
   useEffect(() => {
     if (!addOpen || !rid) return;
     let alive = true;
@@ -110,8 +110,8 @@ const OwnerApprovalRulesPanel: React.FC<Props> = ({ restaurantId, readOnly = fal
       let list: Candidate[] = [];
       if (addKind === 'item') {
         if (query.trim().length >= 2) {
-          const [a, b] = await Promise.all([get('ingredient', query.trim()), get('product', query.trim())]);
-          list = [...a, ...b];
+          // 매장 메뉴(product) 후보는 2026-12-15 닫음 — 매장 메뉴는 발주 대상이 아니다
+          list = await get('ingredient', query.trim());
         }
       } else {
         list = await get(addKind);
@@ -133,7 +133,6 @@ const OwnerApprovalRulesPanel: React.FC<Props> = ({ restaurantId, readOnly = fal
   const subLabel = (c: Candidate) => {
     if (c.sub === 'brand') return ` (${t('approvalRules.subBrand', 'brand')})`;
     if (c.sub === 'external') return ` (${t('approvalRules.subExternal', 'external')})`;
-    if (c.sub === 'product') return ` (${t('approvalRules.subProduct', 'product')})`;
     return '';
   };
 
