@@ -117,7 +117,8 @@ test('발주내역에서 «Approved» 탭 다시 누르면 승인 완료만 켜�
   const listCalls = [];
   page.on('request', (r) => { if (/\/api\/purchase-orders\?/.test(r.url())) listCalls.push(r.url()); });
   await page.goto('/pos/purchase-orders/history', { waitUntil: 'networkidle' });
-  expect(listCalls.length).toBeGreaterThan(0);
+  // 화면 조각이 늦게 오면 networkidle 이 목록 요청보다 먼저 끝난다 — 요청이 올 때까지 본다(2026-12-31)
+  await expect.poll(() => listCalls.length, { timeout: 15000 }).toBeGreaterThan(0);
   expect(listCalls.every(u => !/approved=1/.test(u))).toBe(true);
   const approvedReq = page.waitForRequest(r => /\/api\/purchase-orders\?.*approved=1/.test(r.url()), { timeout: 8000 });
   await page.getByRole('button', { name: 'Approved', exact: true }).first().click();
