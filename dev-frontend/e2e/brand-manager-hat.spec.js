@@ -58,6 +58,10 @@ for (const vp of [{ w: 1440, h: 900 }, { w: 390, h: 844 }]) {
     await typeSel.selectOption('brand');
     const targetSel = saPage.locator(`select:has(option[value="${BRAND}"])`).last();
     await targetSel.selectOption(String(BRAND));
+    // 메뉴 권한 — 이 시험은 브랜드 메뉴를 고치므로 «Brands & Franchise» 를 수정까지로(2026-12-30 끔/보기만/수정까지 · 새로 켜면 보기만)
+    const brandsPerm = saPage.getByRole('checkbox', { name: /^Brands & Franchise/ }).last();
+    if (!(await brandsPerm.isChecked())) await brandsPerm.check();
+    await saPage.getByRole('radiogroup', { name: 'Brands & Franchise' }).last().getByText('Can edit').click();
     await typeSel.locator('xpath=..').getByRole('button').first().click();
     await expect(typeSel.locator('xpath=../..').getByText('K-Dine').first()).toBeVisible({ timeout: 10000 });
     expect(bodyLooksCrashed(await saPage.locator('body').innerText())).toBeFalsy();
@@ -97,7 +101,7 @@ for (const vp of [{ w: 1440, h: 900 }, { w: 390, h: 844 }]) {
     expect(bodyLooksCrashed(await page.locator('body').innerText()), '브랜드 메뉴 화면 크래시').toBeFalsy();
     // dev 브랜드 17 에는 브랜드 메뉴가 없다 — 관리자 모자로 임시 메뉴를 만들고(생성도 관리 권한) 수정·원복·삭제한다
     const NAME = `E2E-BM-${vp.w}-${Date.now()}`;
-    const mk = await request.post(`${api}/brand-menus`, { headers: authHeaders(bmToken), data: { brand_id: BRAND, name: NAME, recommended_price: 1, distribution_mode: 'manual' } });  // manual — 매장에 상품이 생기지 않게
+    const mk = await request.post(`${api}/brand-menus`, { headers: authHeaders(bmToken), data: { brand_id: BRAND, name: NAME, code: `E2E${vp.w}${Date.now() % 1000000}`, recommended_price: 1, distribution_mode: 'manual' } });  // manual — 매장에 상품이 생기지 않게
     expect(mk.ok(), 'BM 메뉴 생성').toBeTruthy();
     const mkBody = await mk.json();
     const m0 = mkBody.data?.menu || mkBody.data || mkBody;
@@ -134,6 +138,6 @@ for (const vp of [{ w: 1440, h: 900 }, { w: 390, h: 844 }]) {
     expect(after.status(), '회수 뒤 브랜드 메뉴 403').toBe(403);
 
     await saCtx.close(); await raCtx.close();
-    expect(errors.filter(e => !/favicon|ERR_ABORTED|net::/.test(e)), 'console.error 0').toEqual([]);
+    expect(errors.filter(e => !/favicon|ERR_ABORTED|net::|x-board-gate-test/.test(e)), 'console.error 0').toEqual([]);
   });
 }

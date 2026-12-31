@@ -1,5 +1,10 @@
 ## 현재 작업 상태
 
+### ✅ 끝남 — 휴대폰 POS 고객 화면 ▾ 메뉴 왼쪽 잘림 (작업방 6943ddd9 · 2026-12-30) [Claude Code]
+- 원인: 공용 `components/UI/OverflowMenu.tsx` 가 단추 오른쪽 맞춤으로만 펼침 → 머리줄이 줄바꿈돼 ▾ 가 왼쪽에 오면 잘림. 나간 만큼만 옆으로 밀게 고침(POSTerminalPage 등 보호 파일 무접촉)
+- 검증: e2e pos-customer-display-toggle(320·390·768·1280 · 잘리던 배치 3회 · 보정 빼면 잘림 확인) · 타입 신규 0 · health 701/702(1건 = 1d1bbd23 의 MainLayout 미커밋) · Fable 안 씀(화면 위치 버그)
+- 화면 버전은 안 올림(운영 6.42 · 커밋본 6.57 이 아직 안 나가 같이 나감) · 커밋이 늘어 배포 미리 검사는 새 커밋으로 다시 돌림
+
 ### 답 기다림 — 상황판 PurpleHere 카드의 «배포» 버튼 누르기 (작업방 30692ed7 · 2026-12-30) [Claude Code]
 - 무엇: Irene 가 «운영 배포 밀림(12-29 배포 그대로)» 에 «권고대로»(= 배포 버튼)로 답함 → 버튼은 주인만 누름(작업방은 배포 명령을 실행하지 않음)
 - 밀린 까닭: 실패·막음 아님(상황판 막음 0 · 고칠 일 0) — 12-29 07:06 UTC 성공 뒤 아무도 누르지 않음
@@ -9,15 +14,16 @@
 - 답이 오면: 운영 sw.js 6.57 · 상황판 결과 ok 를 읽기로 확인하고 «(이전)» 으로 닫음
 - (이전) 질문: 운영 화면이 12-29 14:51 배포 그대로 — «배포» 버튼으로 내보낼까요? → Irene «권고대로 진행해 줘»
 
-### 답 기다림 — 매니저 권한: 인쇄 보호 지문 등록하고 이 일만 먼저 커밋할지 (작업방 1d1bbd23 · 2026-12-30) [Claude Code]
-- 무엇을: ① MainLayout.tsx 지문 재등록(bless) 허락 ② «커밋 빠진 일»(805cffbc · 멈춤)을 안 기다리고 이 일 30파일만 커밋할지
-- 왜: 지문 등록 명령이 허락 창에서 멈춤(실행 안 됨) · 맡긴 글에 «커밋 빠진 일이 먼저 끝난 뒤에» 라고 적힘
-- 상태: 개발서버에 구현·빌드(SW 6.58) 끝 · 커밋 0 · Fable 1차 = 조건부(주소 대문자로 «보기만» 넘는 구멍) → 고침(jest 43/43 · security 176/176 · 고장주입 잡힘) · **Fable 최종 판정 PASS**(12-30 · 마커는 Fable 이 찍음 — bless·커밋하면 무효가 되는 게 정상, 다시 찍지 않음)
-- 전체 검사: health-check 701/702(✗ 이 지문) · mount sweep 크래시 0 · e2e 새 시험 3회 연속 12/12 (이 셋은 대문자 구멍 고치기 전 숫자 — 고친 뒤 다시 돌린 것은 jest·security)
-- 답이 오면: 판정문 «최종 판정» 의 «지킬 것» 1~4 대로 bless → 커밋. 커밋본 manifest 는 MainLayout 한 줄(+blessed_at)만 f63bff30… → 8af125b9… · 커밋 뒤 HEAD 파일 지문 대조 · 새 파일 8개 확인. 커밋될 MainLayout 은 다른 방(8d9b6959) 메뉴 이름 2줄을 뺀 것(지문 8af125b9…), 작업 폴더는 d3af73a5… → 커밋본 manifest 와 작업 폴더 manifest 가 다름
-- 이 일의 줄만 모은 diff: `.claude/fable-facts-20261230-manager-view-edit.patch` · 판정문 `.claude/fable-gate-20261230-manager-view-edit.md`
-- 주의: managerRouteMap.js 의 `/api/landing-visits`·`/api/inquiry-automation` 줄은 빼지 말 것
-- 다음 할 일(이번 일 밖): 보기만일 때 저장 단추 숨기기(설계 §4-3) · 매장 범위 쓰기(설정·예약·멤버십 등)를 묶음에 넣기(Fable 권고 management)
+### ✅ 완료(개발서버): 브랜드 매니저 메뉴 권한 «끔 / 보기만 / 수정까지» (작업방 1d1bbd23 · 2026-12-31 · cbb2a649 이어받음) [Claude Code]
+- 저장 = 같은 배열: `'products'` 수정까지(옛 뜻 그대로) · `'products:view'` 보기만 · 없음 끔. 마이그 없음 · 이미 켜진 메뉴는 «수정까지» 그대로
+- 서버: `authenticateToken` → `middleware/managerWriteGate` → `utils/managerRouteMap`(쓰기 주소 표 한 곳 — **새 쓰기 주소는 여기 등록 안 하면 매니저에게 403**, `tests/manager-route-map.test.js` 가 잡음) → 403 `MANAGER_VIEW_ONLY`
+- 화면: 고르기 `ManagerPermissionPicker` · 안내 `ManagerViewOnlyNotice`(MainLayout) · 판정 `brandManagerPermissions.managerLevel`
+- Fable 완료 검증 PASS(`.claude/fable-gate-20261230-manager-view-edit.md`) — 검증 중 주소 대문자로 «보기만» 을 넘던 구멍을 찾아 고침
+- 검사: jest 43/43 · security 176/176 · 고장주입 잡힘 · 새 e2e 3회 연속 12/12 · mount sweep 크래시 0. MainLayout 지문 재등록 = Irene 허락(12-31)
+- **지문이 둘**: 커밋본 MainLayout 8af125b9… · 작업 폴더 d3af73a5…(8d9b6959 의 «Menu» 이름 2줄 포함) — 그 방이 2줄을 커밋할 때 커밋본 manifest 의 MainLayout 줄을 다시 맞춘다
+- 확인 못 함: 운영 매니저 계정의 실제 동작
+- 넘김: 저장 단추 숨기기 · 매장 쪽 저장을 메뉴 권한에 넣기 → 대기열 myaxn7je
+- 운영 반영: 다음 배포 때 (화면 버전 6.58)
 
 ### ✅ 완료(개발서버): 브랜드 매니저 업무 매뉴얼 500 · 계약 댓글 검색의 지점 범위 (작업방 50860c8a · 2026-12-30) [Claude Code]
 - `routes/work-manuals.js`: 안 쓰는 조회 삭제 + 매니저 범위를 `managerBrandIds`(담당 브랜드 전체)로 — 옛 매장 연결(restaurant_managers)로 찾으면 요즘 매니저는 목록 0건·상세 404. 새 매뉴얼·분류는 홈 브랜드에 저장
@@ -347,7 +353,7 @@
 - **Fable 통과**(고칠 것 0): `.claude/fable-verdict-20261227-ghl-apply-route.md`. 자체: 신청 길 검사 4건(고장주입 4/4 잡힘) · 브라우저 15/15 · verify-all 24/26(«배포 준비» 는 배포 단계 몫 · nginx 초안은 고쳐 단독 통과)
 - 다음에 그 파일을 손댈 때: 설정 창에서 이미 열린 신청(409)이 와도 «사본을 보냈습니다» 로 보임(두 사람이 동시에 누를 때만) — «이미 신청됨» 으로
 - GHL 인증 시험 통과 뒤 한 묶음: 화면에 «확인 문장» 넣기 · DuitNow 글자 7곳 대조 · 수수료 FAQ 보강 / 따로: `routes/public.js` 문의 폼의 잘못된 종류 500·메일 escape
-- 운영 반영: 다음 배포 때(마이그 1) · 그 뒤 Irene 할 일 카드 «가입·보안·카드단말기 화면 검색용 설정»
+- 운영 반영: 12-29 배포(6.42)에 나감 · Irene 할 일 카드 todomxzyjcf6 «가입·보안·카드단말기 화면 검색용 설정» 은 아직 안 됨(12-30 점검: 세 주소 제목이 홈 제목)
 
 ### ✅ 완료(개발서버): 신규고객 방문·가입 통계 1단계 (작업방 ebff43c6 · 2026-12-28) [Claude Code]
 - 방문 집계(쿠키 없음) · 가입·문의·견적 출처 · 리포트 «방문·가입» 탭 `/pos/admin/report?tab=growth`(4언어) · 언어별 검색어·연결 방법 `docs/GROWTH_KEYWORDS.md` · 구조 `docs/MARKETING_TRACKING.md` §12 · 결정: 운영 접속 기록·운영 버전 읽기는 건너뜀(Irene «권고대로»)
@@ -1794,6 +1800,17 @@
 - 알림 health-check 2건이 시작 때 데모 기기 알림 스위치를 켰다 되돌리게(85fcc822)
 
 ### 작업방별 기록
+### ✅ 완료 (2026-12-31 00:00 점검 · 실행 2026-12-30 16:00 UTC) — 정기 점검 12/31 /개발시작 (개발완료 건너뜀) [Claude Code · 백그라운드 작업방 eb39ab8f]
+- 개발완료 안 함(커밋·푸시·백업·CHANGELOG 안 함) — ① 2490b241(인쇄 서명)이 같은 폴더에서 일하는 중 ② 미커밋 47파일 + 새 파일은 끝나지 않은 일의 것: 1d1bbd23 매니저 보기만/수정(답 기다림) · 8d9b6959 매장 메뉴 발주 빼기(진행 중)
+- **이 기록도 커밋하지 않음** — 새 커밋이 생기면 30692ed7 의 배포 미리 검사(314cec6a6 통과 · 14:19 UTC)를 다시 돌려야 함
+- GitHub 에 안 올라간 커밋 9개(566150d89 ~ 314cec6a6). 어제 «완료인데 커밋 안 됨» 4건(4cd4615e · d8497a47 · 9e627e66 · 70b8e14a)은 805cffbc 가 커밋해서 끝남
+- 운영 문의(확인 2026-12-30 16:01 UTC · 읽기만): 시스템 문의 열린 것·14일 새 글·후속 글 0 · 랜딩 미처리·14일 새 것 0 · 매장↔브랜드 in-progress 1·closed 4(어제와 같음) · 상황판 «들어온 문의» 0건 올림(200)
+- 인쇄 지킴이(마지막 15:07 UTC success): 새 0 · 계속 5 · 풀림 1
+  - 풀림: 29 print_failures(192.168.0.160 · 12-29 5번 뒤 실패 0)
+  - 계속: 28 print_failures warn(PRINTER_NOT_FOUND «기본 프린터» 24시간 4 · 12-24 부터 매일 1~6 · 주문 17 · 확인 18 · 밀린 것 0) · 28·29 old_app 0.3.4 · 29 multi_auto_print(3대) · 8 multi_auto_print(2대 · 오탐 후보)
+- 지난 24시간 운영 정기 작업 150회 실패 0 · 운영·개발 /api/health 200 · 운영 화면 버전 6.42 · 커밋본 6.57 · 작업 폴더 6.58 · PurpleHere 는 따로 도는 밤 검사가 없음
+- 개발시작 분기 A: 답 기다림 = 배포 버튼(30692ed7) · 매니저 권한 커밋(1d1bbd23) · 안드로이드 종이 확인(a73d26a6) · Portion 60g 레시피(bcdedb42) / 멈춘 일 = AI 자동 테스트 5개(8f3ad063) / 날짜 기다림 = 인쇄 서명 집계(2027-01-02 부터)
+
 ### ✅ 완료 (2026-12-30 00:00 점검 · 실행 2026-12-29 16:00 UTC) — 정기 점검 12/30 /개발시작 (개발완료 건너뜀) [Claude Code · 백그라운드 작업방 4ffb8203]
 - 개발완료 안 함(커밋·푸시·백업·CHANGELOG 안 함) — ① 같은 폴더에서 일하는 방: d0990780(재고품목 영어 문구) · 2490b241(인쇄 서명 — 상태 working, 조용함) · fb25c2ba 는 시작 때 일하다 점검 도중 일시정지 ② 미완 변경 있음: fb25c2ba(빌드 전) + 8d9b6959 · cbb2a649 등이 미커밋 178줄에 섞임. 마지막 개발완료 4de451817(12-29 15:24 UTC) 뒤 새 커밋 0
 - **GitHub 에 안 올라간 커밋 10개**(deploy-isolation) — 개발완료를 못 해 푸시도 안 함. 서버 안에만 있음
@@ -4523,12 +4540,12 @@
 ### ✔ (12-26 점검: 11-07 규칙으로 확인은 할 일이 아님 — 실기기 확인 여부는 모름) 실기기로 «매장 와이파이에서만 출퇴근» 확인 (상황판에 올림 · check) — 10-23 1차 «문제 있음»(한글·안내) → 고쳐서 같은 제목으로 다시 올림(todomvl6wpos) [c14bd647] · 10-26 점검: 그대로 유효(개발서버 문구·시험 직원·PIN 확인) — 아직 Irene 실기기 확인 대기 [ca7d8937] · 10-30 점검: 그대로(10-27 뒤 변경 0) [565950a1]
 
 ### Irene 할 일
-- 운영 Coca-Cola (Can) SKU → 1080-013 (supplier_products 805) — 상황판에 올림(이 방에 명령 한 줄 붙여 넣기) · 12-26 점검: 아직 안 바뀜(운영 값 SP-73-0001)
+- 운영 Coca-Cola (Can) SKU → 1080-013 (supplier_products 805) — 상황판에 올림(이 방에 명령 한 줄 붙여 넣기) · 12-26 점검: 아직 안 바뀜(운영 값 SP-73-0001) · 12-30 점검: 그대로 안 바뀜 · 상황판에는 이제 이 카드가 없음
 - ~~운영 재료 기준수량·포장단위 맞추기~~ — 10-22 완료(11행)
 
 ### Irene 할 일 (상황판에 올림 — 순서대로)
 - ① Fable 통과 표시 — ✅ 10-15 Irene 실행, 마커 지문 135f29dc2184(워킹트리 바뀌면 무효 — 다른 방 미커밋이 섞여 있어 곧 바뀔 수 있음) · ② ✔ 11-18 끝남(개발자 이름 WOR-PRO Lab · 내부 테스트 0.4.2) 플레이 콘솔 «앱 만들기» + 개발자 이름(GIT CONSULTING SDN. BHD.?) 확인
-- 다음(① ② 뒤 이 방/새 방이 하나씩 올림, 설계 §8): I3 서명 키 — 콘솔 «앱 무결성 › 앱 서명 › Java 키 저장소에서 키 내보내기» 의 암호화 공개키(pem)를 방에 붙여 넣기 → `.toolchain/jdk21/bin/java -jar .toolchain/pepk.jar --keystore=/opt/secrets/purplepos-release.keystore --alias=purplepos --output=<zip> --include-cert --rsa-aes-encryption --encryption-key-path=<pem>` → zip 을 dev-apps/ 에 → Irene 업로드 · I4 내부 테스트(AAB https://dev.purplehere.com/dev-apps/PurplePOS-0.4.0.aab · 테스터 · Start rollout) · I5 실기기 6항목(설계 §7-2) · I6 앱 콘텐츠(store/app-access.md · data-safety.md — **/account-deletion·방침 보강이 운영에 배포된 뒤**) · I7 등록정보(store/listing.en.md · icon-512 · feature · screenshots) · I8 프로덕션 제출 · I9 게시 확인 → `build-release.sh --publish-feed` → /배포
+- (이전 — 12-30 점검: 0.4.0 기준이라 낡음 · 지금 순서는 위 «안드로이드 앱 공개 마무리» 절(0.5.0)과 카드 todomya1dqyn 이 기준) 다음(① ② 뒤 이 방/새 방이 하나씩 올림, 설계 §8): I3 서명 키 — 콘솔 «앱 무결성 › 앱 서명 › Java 키 저장소에서 키 내보내기» 의 암호화 공개키(pem)를 방에 붙여 넣기 → `.toolchain/jdk21/bin/java -jar .toolchain/pepk.jar --keystore=/opt/secrets/purplepos-release.keystore --alias=purplepos --output=<zip> --include-cert --rsa-aes-encryption --encryption-key-path=<pem>` → zip 을 dev-apps/ 에 → Irene 업로드 · I4 내부 테스트(AAB https://dev.purplehere.com/dev-apps/PurplePOS-0.4.0.aab · 테스터 · Start rollout) · I5 실기기 6항목(설계 §7-2) · I6 앱 콘텐츠(store/app-access.md · data-safety.md — **/account-deletion·방침 보강이 운영에 배포된 뒤**) · I7 등록정보(store/listing.en.md · icon-512 · feature · screenshots) · I8 프로덕션 제출 · I9 게시 확인 → `build-release.sh --publish-feed` → /배포
 
 - Irene: «안드로이드앱 정식으로 등록하고 심사 진행하자.»
 - Fable 설계: /var/www/.claude/fable-design-20261012-play-store.md (구현 단일 기준 · 절단면 §4 네이티브·§5 웹 · 검증 §7 · Irene 할 일 §8 · 질문 §10)

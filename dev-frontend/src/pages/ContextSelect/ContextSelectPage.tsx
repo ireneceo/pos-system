@@ -12,6 +12,7 @@ import ContextRequestModal from './ContextRequestModal';
 import { Modal, ModalButton, FormGroup, FormLabel, FormTextArea, FormInput } from '../../components/UI/Modal';
 import { MENU_GROUPS, WORK_ACCESS } from '../../components/Staff/StaffPermissionPicker';
 import { DEMO_BUNDLE, DemoBundleAccount, isDemoBundleUser, switchToDemoAccount } from '../../utils/demoAccountSwitch';
+import { managerPermissionTagLabel } from '../../components/Brand/ManagerPermissionPicker';
 
 /**
  * 컨텍스트 선택 화면 ("어느 자격으로 들어갈까").
@@ -651,7 +652,7 @@ const ContextSelectPage: React.FC = () => {
                 : t('context.invite.line', { who: inv.invited_by_name || '—', count: inv.permissions.length });
             const typeKey = isAdminInvite ? 'context.request.typeStoreAdmin'
               : isBrandInvite ? 'context.request.typeBrandManager' : 'context.request.typeStoreStaff';
-            const permText = (k: string) => (isBrandInvite ? t(`common:ui.brandManagerPerm.${k}`, { defaultValue: k }) : permLabel(k));
+            const permText = (k: string) => (isBrandInvite ? managerPermissionTagLabel(k, t) : permLabel(k));  // 'products:view' → «Products · View»
             return (
               <InviteRow key={`inv-${inv.id}`}>
                 <CardGlyph aria-hidden="true">{isBrandInvite ? '◐' : '▦'}</CardGlyph>

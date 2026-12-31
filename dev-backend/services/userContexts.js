@@ -109,12 +109,19 @@ function normalizeStaffPermissions(arr) {
  */
 function normalizeBrandManagerPermissions(arr) {
   if (!Array.isArray(arr)) return { error: 'permissions must be an array' };
+  // 단계(2026-12-15 · fable-design-20261214-brand-manager-read-write §2-1): 'k' = 수정까지 · 'k:view' = 보기만.
+  //   같은 묶음에 둘 다 오면 조용히 고르지 않고 거부. 'dashboard:view' 없음. 일반 매니저 저장 2곳(brands-core)도 이 함수.
+  const { isAllowedPermissionValue, baseKey } = require('../utils/managerAccess');
   const out = ['dashboard'];
   for (const k of arr) {
-    if (typeof k !== 'string' || !BRAND_MANAGER_PERMISSION_KEYS.includes(k)) {
+    if (!isAllowedPermissionValue(k)) {
       return { error: `Unknown permission: ${String(k).slice(0, 40)}` };
     }
-    if (!out.includes(k)) out.push(k);
+    if (out.includes(k)) continue;
+    if (out.some(o => o !== k && baseKey(o) === baseKey(k))) {
+      return { error: `Pick either view-only or edit for ${baseKey(k)}, not both` };
+    }
+    out.push(k);
   }
   return { permissions: out };
 }

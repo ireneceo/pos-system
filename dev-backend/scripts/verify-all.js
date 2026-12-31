@@ -74,6 +74,8 @@ const GATES = [
   //   cashup-expected = 마감 기대금액(주문 행에만 기록된 결제도 잡히는지 + 취소 제외 + 이중계상 0)
   //   order-payment-ledger = 결제 원장 일원화(전이 1회만 기록·유령결제 방지·이중계상 0·staffMeal 제외)
   { id: 'contract-tests', tier: 'runtime', label: '📜 계약 테스트 (금액공식·설정wipe·소켓경계·마감기대금액·결제원장)', cwd: BACKEND, cmd: ['npx', 'jest', 'tests/order-totals.test.js', 'tests/settings-guard.test.js', 'tests/socket-auth.test.js', 'tests/cashup-expected.test.js', 'tests/order-payment-ledger.test.js', '--forceExit', '--silent'], timeout: 300000 },
+  // 브랜드 매니저 쓰기 경로 표 전수(분류 없는 쓰기 라우트 0) + 보기만/수정까지 판정 (2026-12-15 · fable-design-20261214-brand-manager-read-write §3-3)
+  { id: 'manager-route-map', tier: 'static', label: '🔐 브랜드 매니저 쓰기 경로 표 전수 + 권한 단계 판정', cwd: BACKEND, cmd: ['npx', 'jest', 'tests/manager-route-map.test.js', 'tests/brand-manager-hat-permissions.test.js', '--forceExit', '--silent'], timeout: 180000 },
   { id: 'inspection', tier: 'runtime', label: '🔎 인스펙션 하니스 (구조 불변식, 신규 위반 0)', cwd: BACKEND, cmd: ['node', 'scripts/inspection/run.js'] },
   { id: 'health', tier: 'runtime', label: '❤️ health-check 전체 회귀 (인쇄 계약+보안+API)', cwd: BACKEND, cmd: ['node', 'scripts/health-check.js', '--quiet'], timeout: 300000 },
   { id: 'print-routes', tier: 'runtime', label: '🖨️ 인쇄 라우트 가드 (자동인쇄 전 루트 실제 실행)', cwd: FRONTEND, cmd: ['node', 'scripts/print-route-guard/run.js', '--quiet'], timeout: 600000, slot: 'purple-chrome' },  // 300s→600s (2026-08-20): e2e·빌드와 겹치면 34/34 정상인데도 타임아웃으로 거짓 실패했다. 게이트를 느슨하게 한 게 아니라 부하 여유만 준 것.

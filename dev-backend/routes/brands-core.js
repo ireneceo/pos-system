@@ -8,6 +8,7 @@ const { sequelize } = require('../config/database');
 const bcrypt = require('bcrypt');
 const { deleteOldImages } = require('../utils/imageProcessor');
 const brandAccountSettings = require('../utils/brandAccountSettings');
+const userContexts = require('../services/userContexts');
 
 // brand 자체 CRUD + company-info + payment-settings + restaurants + franchise-map + staff + allowed-routes + franchise-dashboard
 // split from brands.js (2026-05-03)
@@ -1089,7 +1090,14 @@ router.post('/:id/staff', authenticateToken, async (req, res) => {
       return res.status(403).json({ success: false, message: 'Access denied. Only the Brand General who owns this brand can create managers.' });
     }
 
-    const { username, email, full_name, phone, permissions } = req.body;
+    const { username, email, full_name, phone } = req.body;
+    // 메뉴 권한 — 모자 쪽과 같은 정규화(2026-12-15 · 보기만/수정까지). 안 보내면 종전처럼 빈 배열.
+    let permissions = '[]';
+    if (req.body.permissions !== undefined && req.body.permissions !== null) {
+      const norm = userContexts.normalizeBrandManagerPermissions(req.body.permissions);
+      if (norm.error) return res.status(400).json({ success: false, code: 'INVALID_PERMISSIONS', message: norm.error });
+      permissions = norm.permissions;
+    }
     // 맡을 브랜드 범위(2026-10-11) — brand_scope_all=true 면 회사 브랜드 전체, 아니면 brand_ids(홈 = 이 주소의 브랜드는 항상 포함).
     //   둘 다 안 보내면(옛 화면) 종전처럼 이 브랜드 하나 — 넓히지 않는다.
     const scopeAll = req.body.brand_scope_all === true;
@@ -1163,7 +1171,7 @@ router.post('/:id/staff', authenticateToken, async (req, res) => {
         full_name,
         phone: phone || null,
         brand_id: parseInt(brandId),
-        permissions: permissions || '[]'
+        permissions
       }, { transaction: t });
       scopeSaved = await saveManagerBrandScope(manager.id, parseInt(brandId, 10), scopeAll, scopeIds, t);
       if (!scopeSaved.ok) { await t.rollback(); return res.status(400).json({ success: false, message: scopeSaved.message }); }
@@ -1322,8 +1330,11 @@ router.put('/:id/staff/:userId/permissions', authenticateToken, async (req, res)
     if (!Array.isArray(permissions)) {
       return res.status(400).json({ success: false, message: 'Permissions must be an array' });
     }
+    // 모자 쪽과 같은 정규화(2026-12-15) — 모르는 키·같은 묶음 보기만+수정까지 동시 = 400.
+    const norm = userContexts.normalizeBrandManagerPermissions(permissions);
+    if (norm.error) return res.status(400).json({ success: false, code: 'INVALID_PERMISSIONS', message: norm.error });
 
-    await manager.update({ permissions: JSON.stringify(permissions) });
+    await manager.update({ permissions: JSON.stringify(norm.permissions) });
 
     const { password: _, ...managerData } = manager.toJSON();
     res.json({ success: true, data: managerData });

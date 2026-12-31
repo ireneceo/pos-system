@@ -1110,6 +1110,81 @@ function defineSecurityTests({ customerToken, member, restId, adminToken }) {
       await sequelize.query(`DELETE FROM users WHERE id IN (?, ?)`, { replacements: [bmId, bgId] });
     }
   });
+  // 2026-12-15 fable-design-20261214-brand-manager-read-write §5-3 — 매니저 메뉴 «보기만/수정까지» 서버 강제.
+  //   임시 BM(일반) · 임시 RA 에 BM 모자(연결 매니저) 를 데모 소유 브랜드에 만들어 finally 로 지운다. 쓰기는 없는 번호(404)로만 — 데이터 무변경.
+  test('security', '매니저 보기만/수정까지 — 보기만 쓰기 403 MANAGER_VIEW_ONLY · 수정까지 통과 · 옛 모양 · 모자 · 본인 일 · BG 무접촉 · 저장 왕복', async () => {
+    const { sequelize } = require('../config/database');
+    const jwt = require('jsonwebtoken');
+    const tag = 'zzhcbmrw' + Date.now().toString(36);
+    const [[owner]] = await sequelize.query(`SELECT u.id FROM users u JOIN brands b ON b.owner_id = u.id
+      WHERE u.role = 'Brand General' AND u.username = 'demo-brand' GROUP BY u.id LIMIT 1`);
+    if (!owner) { console.log(c.red('      ↳ 데모 브랜드 총괄 없음')); return false; }
+    const [[brand]] = await sequelize.query('SELECT id FROM brands WHERE owner_id = ? ORDER BY id LIMIT 1', { replacements: [owner.id] });
+    const home = brand.id;
+    const mk = async (suffix, role, perms, brandId) => (await sequelize.query(`INSERT INTO users (username, email, password, role, brand_id, permissions, is_active, email_verified, is_test, createdAt, updatedAt)
+      VALUES (?, ?, 'x', ?, ?, ?, 1, 1, 1, NOW(), NOW())`, { replacements: [tag + suffix, `${tag}${suffix}@example.com`, role, brandId, JSON.stringify(perms)] }))[0];
+    const setPerms = (id, perms) => sequelize.query('UPDATE users SET permissions = ? WHERE id = ?', { replacements: [JSON.stringify(perms), id] });
+    const auth = (id, extra = {}) => ({ Authorization: `Bearer ${jwt.sign({ userId: id, ...extra }, process.env.JWT_SECRET, { expiresIn: '5m' })}` });
+    const NOPE = 999999999;
+    const W = h => request('PUT', `/product-ingredients/${NOPE}`, {}, h);          // products 묶음 쓰기(없는 번호)
+    const WC = h => request('PUT', `/notices/${NOPE}`, {}, h);                    // communication 묶음 쓰기(없는 번호)
+    const isGate = r => r.status === 403 && r.body && r.body.code === 'MANAGER_VIEW_ONLY';
+    const bmId = await mk('m', 'Brand Manager', ['dashboard', 'products:view'], home);
+    const raId = await mk('r', 'Restaurant Admin', [], null);
+    const bgId = await mk('g', 'Brand General', [], home);
+    const fails = [];
+    const chk = (label, ok, r) => { if (!ok) fails.push(`${label}: ${r ? r.status + ' ' + JSON.stringify(r.body).slice(0, 120) : ''}`); };
+    try {
+      await sequelize.query('INSERT INTO brand_manager_brands (user_id, brand_id) VALUES (?, ?)', { replacements: [bmId, home] });
+      // ① 보기만: 읽기 200 · 쓰기 403
+      let r = await request('GET', '/product-ingredients', null, auth(bmId));
+      chk('보기만 GET', r.status === 200, r);
+      r = await W(auth(bmId)); chk('보기만 쓰기', isGate(r), r);
+      // ①-2 주소 대소문자를 섞어도 같은 판정(management 수정까지로 짧은 규칙에 떨어지지 않게 · 빈 본문이라 넘어가도 400)
+      await setPerms(bmId, ['dashboard', 'management', 'plans_payments:view', 'products:view']);
+      r = await request('POST', `/brands/${home}/PLANS`, {}, auth(bmId)); chk('대문자 섞은 PLANS', isGate(r), r);
+      r = await request('POST', `/brands/${home}/Suppliers`, {}, auth(bmId)); chk('대문자 섞은 Suppliers', isGate(r), r);
+      // ② 수정까지: 게이트에 안 걸림(없는 번호 → 기존 응답)
+      await setPerms(bmId, ['dashboard', 'products']);
+      r = await W(auth(bmId)); chk('수정까지 쓰기', !isGate(r), r);
+      // ③ 옛 모양(평범한 키): 켜진 묶음 통과 · 꺼진 묶음(communication) 403
+      await setPerms(bmId, ['dashboard', 'operations', 'reports']);
+      r = await WC(auth(bmId)); chk('옛 모양 꺼진 묶음', isGate(r), r);
+      await setPerms(bmId, ['dashboard', 'communication']);
+      r = await WC(auth(bmId)); chk('옛 모양 켜진 묶음', !isGate(r), r);
+      // ④ 본인 일은 보기만이어도 됨
+      await setPerms(bmId, ['dashboard', 'products:view']);
+      r = await request('PUT', '/users/language', { language: 'en' }, auth(bmId)); chk('본인 언어', r.status === 200, r);
+      r = await request('POST', '/inbox/mark-all-read', {}, auth(bmId)); chk('본인 알림 읽음', !isGate(r), r);
+      // ⑤ 연결 매니저(모자) — 같은 판정
+      const hatH = () => auth(raId, { role: 'Brand Manager', brand_id: home, restaurant_id: null, ctx: { v: 1, t: 'brand', id: home, r: 'Brand Manager' } });
+      await sequelize.query(`INSERT INTO user_contexts (user_id, entity_type, entity_id, role, permissions, granted_by, created_at, updated_at)
+        VALUES (?, 'brand', ?, 'Brand Manager', ?, ?, NOW(), NOW())`, { replacements: [raId, home, JSON.stringify(['dashboard', 'products:view']), owner.id] });
+      r = await W(hatH()); chk('모자 보기만 쓰기', isGate(r), r);
+      await sequelize.query("UPDATE user_contexts SET permissions = ? WHERE user_id = ? AND entity_type = 'brand'", { replacements: [JSON.stringify(['dashboard', 'products']), raId] });
+      r = await W(hatH()); chk('모자 수정까지 쓰기', !isGate(r), r);
+      r = await WC(hatH()); chk('모자 꺼진 묶음', isGate(r), r);
+      // ⑥ BG·RA 는 게이트 무접촉
+      r = await W(auth(bgId)); chk('BG 쓰기', !isGate(r), r);
+      r = await W(auth(raId)); chk('RA 쓰기', !isGate(r), r);
+      // ⑦ 저장 왕복(소유자) — products:view 저장 → 다시 읽어 같은 값 · 둘 다 = 400 · 모르는 키 400
+      r = await request('PUT', `/brands/${home}/staff/${bmId}/permissions`, { permissions: ['dashboard', 'reports:view', 'products'] }, auth(owner.id));
+      const [[back]] = await sequelize.query('SELECT permissions FROM users WHERE id = ?', { replacements: [bmId] });
+      const saved = JSON.parse(back.permissions || '[]');
+      chk('저장 왕복', r.status === 200 && JSON.stringify(saved) === JSON.stringify(['dashboard', 'reports:view', 'products']), { status: r.status, body: saved });
+      r = await request('PUT', `/brands/${home}/staff/${bmId}/permissions`, { permissions: ['products', 'products:view'] }, auth(owner.id));
+      chk('둘 다 400', r.status === 400, r);
+      r = await request('PUT', `/brands/${home}/staff/${bmId}/permissions`, { permissions: ['dashboard:view'] }, auth(owner.id));
+      chk('모르는 키 400', r.status === 400, r);
+      if (fails.length) console.log(c.red('      ↳ ' + fails.join(' | ')));
+      return fails.length === 0;
+    } finally {
+      await sequelize.query('DELETE FROM user_contexts WHERE user_id IN (?, ?, ?)', { replacements: [bmId, raId, bgId] });
+      await sequelize.query('DELETE FROM brand_manager_brands WHERE user_id IN (?, ?, ?)', { replacements: [bmId, raId, bgId] });
+      await sequelize.query('DELETE FROM activity_logs WHERE user_id IN (?, ?, ?)', { replacements: [bmId, raId, bgId] }).catch(() => {});
+      await sequelize.query('DELETE FROM users WHERE id IN (?, ?, ?)', { replacements: [bmId, raId, bgId] });
+    }
+  });
   // 2026-09-24 Fable «오너=슈퍼바이저» §2-A: 오너는 소유 매장 발주를 «보기만». ownership 확인 · GET 만 · 남의 매장 403.
   //   데모 매장 38 에 임시 오너를 붙여 재고 finally 로 지운다(실매장 무접촉).
   //   (2026-10-04 Fable owner-po-on-behalf ①: 소유 매장 «으로» 작성은 열렸다 — 여기선 남의 매장 쓰기·열지 않은 라우트만 403 확인)
@@ -1770,7 +1845,8 @@ function defineSecurityTests({ customerToken, member, restId, adminToken }) {
     if (!bm) return true;
     const tk = jwt.sign({ userId: bm.id }, process.env.JWT_SECRET, { expiresIn: '5m' });
     const r = await request('POST', '/restaurants', { name: 'x' }, { Authorization: `Bearer ${tk}` });
-    return r.status === 403 && /Insufficient permissions/i.test(JSON.stringify(r.body));
+    // 2026-12-15: 매니저 «보기만» 쓰기 막기(managerWriteGate, authenticateToken 안)가 역할 검사보다 먼저 거절할 수 있다 — 둘 다 거절이면 통과
+    return r.status === 403 && /Insufficient permissions|MANAGER_VIEW_ONLY/i.test(JSON.stringify(r.body));
   });
 
   test('security', 'Foodcourt Manager가 POST /restaurants → 403', async () => {

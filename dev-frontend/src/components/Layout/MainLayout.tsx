@@ -23,6 +23,8 @@ import { isNativeDesktop } from '../../utils/nativeDesktop';
 import { LayoutDashboard, Users, Truck, Briefcase, MessageSquare, CreditCard, Settings as SettingsIcon, ChevronsLeft, ChevronsRight, LogOut, Activity, Store, Package, ShoppingCart, FileText, Monitor, LayoutGrid, ChefHat, Tv, Smartphone, Tablet, TrendingUp, HelpCircle, BookOpen, Download, RotateCw, Building2, MapPin, Gift, Bell, Target, Clock, PieChart, ListChecks } from 'lucide-react';
 import { appDownloadTarget } from '../../utils/nativeAppUpdate';
 import { usePwaInstall } from '../../contexts/PwaInstallContext';
+import { managerLevel } from '../../utils/brandManagerPermissions';
+import ManagerViewOnlyNotice from '../Brand/ManagerViewOnlyNotice';
 
 // System Admin 2-tier sidebar widths
 const SIDEBAR_ADMIN_EXPANDED = 180;
@@ -1625,7 +1627,7 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
   const hasManagerPermission = (permissionKey: string): boolean => {
     if (user?.role === 'Brand General' || user?.role === 'Foodcourt General') return true;
     if (user?.role !== 'Brand Manager' && user?.role !== 'Foodcourt Manager') return false;
-    return user?.permissions?.includes(permissionKey) || false;
+    return managerLevel(user?.permissions, permissionKey) !== 'none';  // «보기만»('k:view')도 켜진 메뉴
   };
 
   // ========== 2-tier sidebar (role-aware) ==========
@@ -1744,7 +1746,7 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
   // 매니저 메뉴 키 = 기능 묶음 7개(2026-10-11 Fable 판정 fable-verdict-20261011-brand-manager-scope.md §2-4 — 매니저 화면
   //   BrandStaffPage PERMISSION_GROUPS 와 같은 표). dashboard / management(브랜드·가맹) / products(상품·재고) /
   //   operations(주문·청구) / reports(리포트·실적) / communication / plans_payments. BG 는 hasManagerPermission 이 항상 true.
-  //   ⚠ 표시 전용 — 서버 강제는 2단계. 브랜드 범위(회사 전체/고른 브랜드)는 서버 판정이 따로 거른다.
+  //   쓰기는 서버가 막는다(middleware/managerWriteGate) · 읽기는 표시 전용. 화면 주소 → 묶음 = utils/brandManagerPermissions BRAND_MANAGER_MENU_PATHS(테스트가 대조). 브랜드 범위(회사 전체/고른 브랜드)는 서버 판정이 따로 거른다.
   const brandCategories: AdminCategory[] = useMemo(() => {
     if (!isBrand) return [];
     const items: AdminCategory[] = [
@@ -4326,6 +4328,7 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
       >
         <MobileContent>
           {children}
+          <ManagerViewOnlyNotice />
         </MobileContent>
       </MainContent>
 

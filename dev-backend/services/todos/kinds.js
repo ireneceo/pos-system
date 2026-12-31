@@ -28,7 +28,9 @@ const SA = ['System Admin'];
 
 // 화면 메뉴와 같은 권한식 — MainLayout.hasMenuPermission / hasManagerPermission 과 같은 규칙
 const staffPerm = (u, key) => u.role !== 'Staff' || (Array.isArray(u.permissions) && u.permissions.includes(key));
-const mgrPerm = (u, key) => !['Brand Manager', 'Foodcourt Manager'].includes(u.role) || (Array.isArray(u.permissions) && u.permissions.includes(key));
+// 매니저 메뉴 묶음이 켜져 있는지 — «보기만»('k:view')도 켜짐(2026-12-15 · 판정 = utils/managerAccess.levelFor 하나).
+const { levelFor } = require('../../utils/managerAccess');
+const mgrPerm = (u, key) => !['Brand Manager', 'Foodcourt Manager'].includes(u.role) || levelFor(u.permissions, key) !== 'none';
 // 직원 운영 화면 게이트 — AuthContext.STAFF_ROUTE_ACCESS 와 같은 키
 const staffAccess = (u, keys) => u.role !== 'Staff' || keys.some(k => Array.isArray(u.permissions) && u.permissions.includes(k));
 
@@ -143,7 +145,7 @@ const KINDS = [
   // ===== 발주·재고 =====
   {
     kind: 'reorder_needed', group: 'stock', roles: [...R, ...BRAND], heavy: true,
-    applies: (ctx) => (R.includes(ctx.user.role) ? staffPerm(ctx.user, 'purchasing') : mgrPerm(ctx.user, 'products')),
+    applies: (ctx) => (R.includes(ctx.user.role) ? staffPerm(ctx.user, 'purchasing') : mgrPerm(ctx.user, 'operations')),  // 발주 = 사이드바 Orders & Billing(2026-12-15)
     guard: buyerGuard('/api/purchase-orders/suggestions'),
     async run(ctx, g, { preview }) {
       const be = g.buyerEntity;
@@ -166,7 +168,7 @@ const KINDS = [
   },
   {
     kind: 'po_drafts', group: 'stock', roles: [...R, ...BRAND],
-    applies: (ctx) => (R.includes(ctx.user.role) ? staffPerm(ctx.user, 'purchasing') : mgrPerm(ctx.user, 'products')),
+    applies: (ctx) => (R.includes(ctx.user.role) ? staffPerm(ctx.user, 'purchasing') : mgrPerm(ctx.user, 'operations')),  // 발주 = 사이드바 Orders & Billing(2026-12-15)
     guard: buyerGuard('/api/purchase-orders'),
     async run(ctx, g, { preview }) {
       const bw = buyerWhere(g); if (!bw) return null;

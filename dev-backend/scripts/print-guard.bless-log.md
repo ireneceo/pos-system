@@ -58,3 +58,9 @@
 - 조건 «verify-all --full 이 지문 1건 말고 실패 0 · mount 크래시 0» → 2026-12-17 작업방 de2396cd 실행: 24/26 통과 · 실패 2 = 둘 다 이 지문 1건 · mount sweep 크래시 0. 파일은 판정 뒤 무변경(12-16 11:27)
 - `health-check --category=print` 17/17 · `check-print-guard` → 재등록 후 **8/8 변경 없음**
 - 종이 확인 대상 아님(인쇄 동작 변경 없음 — 선례 2026-12-14). 판정문 `.claude/fable-gate-20261216-customer-display-toggle.md`. manifest·기능 커밋은 하지 않음(작업본 manifest 엔 다른 방 미커밋 지문이 섞임 · 기능 커밋은 70b8e14a 몫)
+
+## 2026-12-31T02:10Z — MainLayout.tsx (매니저 «보기만 / 수정까지» — 사이드바 판정·안내 줄) — Fable 게이트 PASS 뒤 bless
+- Irene 원문 「인쇄 보호 지문(MainLayout) 재등록을 허락해. Fable 재확인을 통과하면 등록하고, 커밋 빠진 일을 기다리지 말고 이 일의 줄만 커밋해」(작업방 1d1bbd23)
+- 이 일 4곳뿐: import 2줄 · `hasManagerPermission` 판정 · 주석 1줄 · `<ManagerViewOnlyNotice />` — `_printPollFn` 블록 무접촉(Fable 직접 대조)
+- 지문 둘: 커밋본 `8af125b9…`(이 일의 줄만) · 작업 폴더 `d3af73a5…`(8d9b6959 방의 메뉴 이름 «Menu» 2줄 포함). 8d9b6959 방이 그 2줄을 커밋할 때 커밋본 manifest 의 MainLayout 줄을 그 방이 다시 맞춘다
+- 종이 확인 대상 아님(인쇄 동작 변경 없음 — 선례 12-14 · 12-17). 판정문 `.claude/fable-gate-20261230-manager-view-edit.md`

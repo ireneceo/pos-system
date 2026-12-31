@@ -134,6 +134,11 @@ const authenticateToken = async (req, res, next) => {
     if (req.user.role === 'Brand Manager') {
       const { brandIdsForUser } = require('../utils/managerBrandScope');
       req.user.managed_brand_ids = await brandIdsForUser(req.user);
+      // 메뉴 묶음 «보기만»·«끔» 의 쓰기를 여기 한 곳에서 막는다(2026-12-15 · fable-design-20261214-brand-manager-read-write §3).
+      //   GET·다른 역할은 안 탄다. 판정 = middleware/managerWriteGate + utils/managerRouteMap.
+      const { managerWriteGate } = require('./managerWriteGate');
+      const blocked = managerWriteGate(req);
+      if (blocked) return res.status(blocked.status).json(blocked.body);
     }
 
     next();

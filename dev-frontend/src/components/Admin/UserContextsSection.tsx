@@ -5,7 +5,7 @@ import { Button, ThemedButton } from '../UI';
 import ConfirmModal from '../ConfirmModal';
 import { Modal, ModalButton, ModalWarning, FormGroup, FormLabel, FormInput } from '../UI/Modal';
 import { getAuthToken } from '../../utils/auth';
-import { BRAND_MANAGER_PERMISSION_GROUPS } from '../../utils/brandManagerPermissions';
+import ManagerPermissionPicker from '../Brand/ManagerPermissionPicker';
 
 /**
  * 유저별 컨텍스트("모자") 부여 관리 — System Admin 전용 섹션.
@@ -101,14 +101,6 @@ const PermBox = styled.div`
   border-radius: 0 0 8px 8px;
   font-size: 12px;
   color: var(--pos-text, #0A2540);
-`;
-
-const PermLine = styled.label`
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  line-height: 1.4;
-  cursor: pointer;
 `;
 
 const PermActions = styled.div`
@@ -277,18 +269,8 @@ const UserContextsSection: React.FC<Props> = ({ userId }) => {
   // 7개 메뉴 권한 체크칸 — 대시보드는 항상 켜짐(일반 매니저 화면과 같은 표)
   const renderPermBox = (value: string[], onChange: (next: string[]) => void, footer?: React.ReactNode) => (
     <PermBox>
-      <span>{t('context.admin.menuAccess')}</span>
-      {BRAND_MANAGER_PERMISSION_GROUPS.map((g) => (
-        <PermLine key={g.key}>
-          <input
-            type="checkbox"
-            checked={g.alwaysOn || value.includes(g.key)}
-            disabled={g.alwaysOn || busy}
-            onChange={(e) => onChange(e.target.checked ? [...value, g.key] : value.filter((k) => k !== g.key))}
-          />
-          <span>{g.label}</span>
-        </PermLine>
-      ))}
+      {/* 공용 고르기 부품(2026-12-15 · 끔/보기만/수정까지) — 브랜드 매니저 화면·초대 창과 같은 것 */}
+      <ManagerPermissionPicker value={value} onChange={onChange} disabled={busy} title={t('context.admin.menuAccess')} />
       {footer}
     </PermBox>
   );

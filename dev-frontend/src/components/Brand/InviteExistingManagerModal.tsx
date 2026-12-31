@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Modal, ModalButton, ModalWarning, FormGroup, FormLabel, FormInput, FormTextArea } from '../UI/Modal';
 import { getAuthToken } from '../../utils/auth';
-import { BRAND_MANAGER_PERMISSION_GROUPS } from '../../utils/brandManagerPermissions';
+import ManagerPermissionPicker from './ManagerPermissionPicker';
 
 /**
  * 2026-12-12: 아이디 또는 이메일로 찾는다(.claude/fable-design-20261212-existing-id-manager.md §4.1).
@@ -65,9 +65,6 @@ const InviteExistingManagerModal: React.FC<Props> = ({ isOpen, onClose, brands, 
   const toggleBrand = (id: number, on: boolean) => {
     setBrandIds(prev => on ? Array.from(new Set([...prev, id])) : prev.filter(x => x !== id));
     if (error) setError('');
-  };
-  const togglePerm = (key: string, on: boolean) => {
-    setPermissions(prev => on ? Array.from(new Set([...prev, key])) : prev.filter(p => p !== key));
   };
 
   const handleSend = async () => {
@@ -172,23 +169,8 @@ const InviteExistingManagerModal: React.FC<Props> = ({ isOpen, onClose, brands, 
             </div>
           </div>
 
-          <div style={boxStyle}>
-            <div style={{ fontSize: 14, fontWeight: 600, color: '#0A2540', marginBottom: 12 }}>
-              {t('common:brandStaffPage.menuAccess', 'Menu Access')}
-            </div>
-            <div style={gridStyle}>
-              {BRAND_MANAGER_PERMISSION_GROUPS.map(g => {
-                const on = g.alwaysOn || permissions.includes(g.key);
-                return (
-                  <label key={g.key} style={optionStyle(on, g.alwaysOn)}>
-                    <input type="checkbox" checked={on} disabled={g.alwaysOn} style={{ accentColor: '#635BFF' }}
-                      onChange={(e) => togglePerm(g.key, e.target.checked)} />
-                    {t(`common:ui.brandManagerPerm.${g.key}`, { defaultValue: g.label.split(' (')[0] })}
-                  </label>
-                );
-              })}
-            </div>
-          </div>
+          {/* 공용 고르기 부품(2026-12-15 · 끔/보기만/수정까지) */}
+          <ManagerPermissionPicker value={permissions} onChange={setPermissions} />
 
           <FormGroup style={{ marginTop: 16 }}>
             <FormLabel>{t('common:brandStaffPage.inviteMessage', 'Message (optional)')}</FormLabel>

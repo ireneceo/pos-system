@@ -12,9 +12,9 @@ import { useTranslation } from 'react-i18next';
 
 import { getAuthToken } from '../../utils/auth';
 import { statusLabel } from '../../utils/statusLabel';
-import { BRAND_MANAGER_PERMISSION_GROUPS } from '../../utils/brandManagerPermissions';
 import { formatDate } from '../../utils/dateFormat';
 import InviteExistingManagerModal from '../../components/Brand/InviteExistingManagerModal';
+import ManagerPermissionPicker, { managerPermissionTagLabel } from '../../components/Brand/ManagerPermissionPicker';
 import ConfirmModal from '../../components/ConfirmModal';
 
 // 보낸 초대(대기) — GET /api/context-requests/sent 의 BG 가지 = 내 브랜드의 브랜드 매니저 초대만(2026-11-24)
@@ -52,8 +52,6 @@ interface Manager {
   // 회사 매니저(2026-12-14) — 이 사람이 내 브랜드들에 가진 모자: 브랜드 id → 모자 행 id
   context_ids?: Record<number, number>;
 }
-
-const PERMISSION_GROUPS = BRAND_MANAGER_PERMISSION_GROUPS;
 
 const Container = styled.div`
   min-height: 100vh;
@@ -345,9 +343,9 @@ const BrandStaffPage: React.FC = () => {
     }
   }, [user, brandId, fetchManagers, ownedBrands]);
 
-  const isOwnerGeneral = user?.role === 'Brand General';
+  const isGeneral = user?.role === 'Brand General';
   const fetchPendingInvites = useCallback(async () => {
-    if (!isOwnerGeneral) return;
+    if (!isGeneral) return;
     try {
       const res = await fetch('/api/context-requests/sent', { headers: { Authorization: `Bearer ${getAuthToken()}` } });
       if (!res.ok) return;
@@ -369,7 +367,7 @@ const BrandStaffPage: React.FC = () => {
       }
       setPendingInvites(out);
     } catch (_) { /* silent */ }
-  }, [isOwnerGeneral]);
+  }, [isGeneral]);
 
   useEffect(() => {
     if (user) fetchPendingInvites();
@@ -551,7 +549,7 @@ const BrandStaffPage: React.FC = () => {
         const before = [...(editingManager.managed_brand_ids || [])].sort((a, b) => a - b).join(',');
         const after = [...editForm.brand_ids].sort((a, b) => a - b).join(',');
         const scopeChanged = !!editingManager.brand_scope_all !== editForm.brand_scope_all;
-        if (isOwnerGeneral && (scopeChanged || (!editForm.brand_scope_all && before !== after))) {
+        if (isGeneral && (scopeChanged || (!editForm.brand_scope_all && before !== after))) {
           const br = await fetch(`/api/brands/linked-managers/${editingManager.id}/brands`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${getAuthToken()}` },
@@ -741,36 +739,9 @@ const BrandStaffPage: React.FC = () => {
     permissions: string[],
     onChange: (updated: string[]) => void
   ) => (
-    <div style={{ marginTop: '20px', padding: '16px', background: '#F1F4F8', borderRadius: '8px', border: '1px solid #C7CED6' }}>
-      <div style={{ fontSize: '14px', fontWeight: 600, color: '#0A2540', marginBottom: '4px' }}>{t('common:brandStaffPage.menuAccess')}</div>
-      <div style={{ fontSize: '12px', color: '#4B5563', marginBottom: '12px' }}>
-        Select which menu sections this manager can access:
-      </div>
-      <PermissionGrid>
-        {PERMISSION_GROUPS.map(group => (
-          <PermissionLabel key={group.key} alwaysOn={group.alwaysOn}>
-            <input
-              type="checkbox"
-              checked={group.alwaysOn || permissions.includes(group.key)}
-              disabled={group.alwaysOn}
-              onChange={(e) => {
-                if (group.alwaysOn) return;
-                const updated = e.target.checked
-                  ? [...permissions, group.key]
-                  : permissions.filter(p => p !== group.key);
-                onChange(updated);
-              }}
-              style={{ accentColor: '#635BFF' }}
-            />
-            {group.label}
-            {group.alwaysOn && <AlwaysOnBadge>(Always ON)</AlwaysOnBadge>}
-          </PermissionLabel>
-        ))}
-      </PermissionGrid>
-    </div>
+    // 공용 고르기 부품(2026-12-15 · 끔/보기만/수정까지) — 초대 창·SA 모자 칸과 같은 것
+    <ManagerPermissionPicker value={permissions} onChange={onChange} />
   );
-
-  const isGeneral = user?.role === 'Brand General';
 
   return (
     <Container>
@@ -861,7 +832,7 @@ const BrandStaffPage: React.FC = () => {
                         ) : (
                           manager.permissions.map(p => (
                             <PermissionTag key={p}>
-                              {t(`common:ui.brandManagerPerm.${p}`, { defaultValue: PERMISSION_GROUPS.find(g => g.key === p)?.label.split(' (')[0] || p })}
+                              {managerPermissionTagLabel(p, t)}
                             </PermissionTag>
                           ))
                         )}
@@ -942,7 +913,7 @@ const BrandStaffPage: React.FC = () => {
                         <PermissionTags>
                           {(inv.permissions || []).map(p => (
                             <PermissionTag key={p}>
-                              {t(`common:ui.brandManagerPerm.${p}`, { defaultValue: PERMISSION_GROUPS.find(g => g.key === p)?.label.split(' (')[0] || p })}
+                              {managerPermissionTagLabel(p, t)}
                             </PermissionTag>
                           ))}
                         </PermissionTags>

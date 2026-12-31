@@ -182,6 +182,16 @@ export function installFetchInterceptor(): void {
     // 6) 키오스크 등록 해제(401 KIOSK_REVOKED) — 토큰을 지우고 직원 로그인 화면으로
     if (sentKiosk && response.status === 401) onKioskRevoked();
 
+    // 7) 브랜드 매니저 «보기만» 메뉴의 쓰기가 막혔을 때(403 MANAGER_VIEW_ONLY) — 표준 안내 1회(2026-12-15).
+    //    응답 본문은 복사본에서만 읽는다(호출자는 원본을 그대로 받는다). 안내는 ManagerViewOnlyNotice 가 띄운다.
+    if (response.status === 403 && includesApi && method !== 'GET' && method !== 'HEAD') {
+      response.clone().json().then((b) => {
+        if (b && b.code === 'MANAGER_VIEW_ONLY') {
+          try { window.dispatchEvent(new CustomEvent('manager-view-only')); } catch { /* noop */ }
+        }
+      }).catch(() => { /* 본문이 JSON 이 아니면 무시 */ });
+    }
+
     noteReach(response);
     return response;
   };

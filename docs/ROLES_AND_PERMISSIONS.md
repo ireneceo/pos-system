@@ -104,7 +104,11 @@ System Admin (최고 관리자)
 > - **2026-12-12 (Fable 설계): 아이디 또는 이메일로 초대.** 매니저 화면 단추 «기존 아이디 추가» · 초대 본문 `identifier`(옛 `email` 도 통함) · 없는 계정은 아이디·이메일 같은 문구 404 · 응답·기록에 상대 이메일 없음 · BG 의 `GET /sent` 는 수락 전 이메일을 가림(`wi•••@g•••.com`)·아이디 안 실음 · 수락·거절 알림도 이름(없으면 가린 이메일)만(`utils/inviteDisplay`). «Add New Manager» 에서 아이디만 겹치면 400 `USERNAME_IN_USE`, 서로 다른 두 계정이면 `IN_USE_CONFLICT` — 화면이 EMAIL/USERNAME 겹침을 «이 아이디를 매니저로 추가하기» 로 잇는다(친 값·브랜드·권한 그대로). 연결 매니저엔 «나중 브랜드 포함» 이 없다(지금 브랜드 전부 체크). 상세 `.claude/fable-design-20261212-existing-id-manager.md`.
 > - **2026-12-22 (Fable 설계 `.claude/fable-design-20261222-linked-manager-all-brands.md`): 연결 매니저도 «회사 브랜드 전체(나중 브랜드 포함)» 를 고를 수 있다.** 매니저 화면 수정 창의 «Brand Access» 가 자체 계정과 같은 칸 · 저장 `PUT /api/brands/linked-managers/:userId/brands` 의 `brand_scope_all`. 범위의 진실은 그대로 모자 행이고, 표시(`user_contexts.company_all_owner_id` = 그 주인 id)가 있으면 주인이 새 브랜드를 만들 때 행이 자동으로 생긴다. 하나를 떼면 전체가 꺼진다. 초대는 종전대로 브랜드를 골라 보내고 본인이 수락.
 > - 돈 경계 그대로: 결제 설정·은행 · 브랜드 수정/삭제 · 매니저 추가/수정 · 구독은 소유자만.
-> - 메뉴 접근 키 7개(dashboard/management/products/operations/reports/communication/plans_payments)는 **사이드바 표시 전용**(`MainLayout` brandCategories ↔ `BrandStaffPage` PERMISSION_GROUPS 같은 표). 서버 강제는 2단계(미착수).
+> - 메뉴 접근 키 7개(dashboard/management/products/operations/reports/communication/plans_payments) = **끔 / 보기만 / 수정까지** (2026-12-30 · Fable 설계 `.claude/fable-design-20261214-brand-manager-read-write.md`). 저장은 같은 배열 안 글자: `'products'` = 수정까지(옛 값 뜻 그대로) · `'products:view'` = 보기만 · 없음 = 끔. dashboard 는 단계 없음. 판정 = 서버 `utils/managerAccess.levelFor` · 화면 `utils/brandManagerPermissions.managerLevel`(테스트가 대조).
+>   - **쓰기는 서버 강제**: `authenticateToken` → `middleware/managerWriteGate`(Brand Manager 의 쓰기 메서드만) → 경로 표 `utils/managerRouteMap`. 보기만·끔·표에 없는 주소 = 403 `MANAGER_VIEW_ONLY`. **새 쓰기 라우트를 만들면 표에 분류해야** `tests/manager-route-map.test.js`(verify-all) 가 통과한다.
+>   - **매장 범위 쓰기(매장 설정·예약·멤버십·가져오기·현금)는 7묶음 밖** — 맡은 브랜드 매장이면 메뉴 권한과 무관하게 종전대로.
+>   - 꺼진 메뉴의 **읽기(GET)는 아직 표시 전용**(3단계·미착수). 푸드코트 매니저도 표시 전용 그대로.
+>   - 고르는 칸 = 공용 `components/Brand/ManagerPermissionPicker` 하나(매니저 추가·수정 · 기존 계정 초대 · SA). «보기만» 화면 안내 줄·저장 거절 안내 = `ManagerViewOnlyNotice`(MainLayout).
 > - 아래 «권한/접근 가능 페이지» 목록은 옛 기록이다 — 위 규칙이 이긴다.
 
 > **2026-10-04:** 브랜드 메뉴·카테고리·옵션 화면은 **소유자 ∪ Brand Manager**(네이티브 `users.brand_id` · 모자 `user_contexts brand×Brand Manager`)가 편집한다 — 판정 `brandScope.userCanManageBrand`.
