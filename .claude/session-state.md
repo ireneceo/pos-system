@@ -1,5 +1,14 @@
 ## 현재 작업 상태
 
+### ✅ 완료(개발서버): 매니저 «보기만» 2차 — 저장 단추 숨김 · 매장 쪽 저장도 메뉴 권한 (작업방 5d9f8b39 · 2026-12-31) [Claude Code]
+- 화면: `useManagerAccess` 의 canEdit/canEditAny 로 단추·칸을 감쌈(60여 파일 · 다른 역할은 늘 true). **새 저장 단추를 매니저 화면에 넣을 땐 같은 식으로 감싼다** — 안 감싸면 e2e `brand-manager-view-only-buttons` 가 잡음
+- 서버: `utils/managerRouteMap` — store·reservations·membership·customers·import·cash·ai-serving = management. 인쇄 길 8개는 pass 그대로 · 운영에서 막히는 매니저 0명(읽기로 확인)
+- 검사: e2e 3회 연속 5/5 · 고장주입 2건 잡힘 · jest 62/62 · security 176/176 · verify-all 25/26(남은 1 = 배포 기록의 화면 버전 → 배포 준비 때 6.59) · Fable PASS `.claude/fable-gate-20261231-manager-view-edit-2.md`
+- e2e 를 이어서 여러 번 돌리면 요청 한도(한 주소 15분 5,000)에 걸려 로그인 화면으로 튕김 — ratelimit-remaining 을 보고 기다린다
+- 그대로 둔 것: 매니저가 주소를 직접 쳐서 여는 매장 화면은 단추가 보임(누르면 서버가 막고 안내)
+- 넘김: 커밋본 MainLayout 안내 줄 자리 + 8d9b6959 마무리 → 대기열 myb4onhe (배포가 먼저면 운영에서 안내 줄이 맨 아래에 붙음)
+- 운영 반영: 다음 배포 때 (화면 버전 6.59)
+
 ### ✅ 끝남 — 휴대폰 POS 고객 화면 ▾ 메뉴 왼쪽 잘림 (작업방 6943ddd9 · 2026-12-30) [Claude Code]
 - 원인: 공용 `components/UI/OverflowMenu.tsx` 가 단추 오른쪽 맞춤으로만 펼침 → 머리줄이 줄바꿈돼 ▾ 가 왼쪽에 오면 잘림. 나간 만큼만 옆으로 밀게 고침(POSTerminalPage 등 보호 파일 무접촉)
 - 검증: e2e pos-customer-display-toggle(320·390·768·1280 · 잘리던 배치 3회 · 보정 빼면 잘림 확인) · 타입 신규 0 · health 701/702(1건 = 1d1bbd23 의 MainLayout 미커밋) · Fable 안 씀(화면 위치 버그)

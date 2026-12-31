@@ -2,7 +2,8 @@
 
 > **옛 완료 기록(2026-10-31 이전):** [docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md](docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md) — 정리 점검 amxwo1g419f-15 (2026-12-21) 로 옮김. 새 기록은 이 파일에 계속 쓴다.
 
-> **최종 업데이트:** 2026-12-30 — [Claude Code] (작업방 805cffbc): 커밋 빠진 일 6가지 커밋 — 메뉴 할인 · 고객 화면 켜고 끄기 · 공급업체 합치기·링크 안내 · 문의 답글 길 · 스탭밀 푸시 끔 (개발서버만)
+> **최종 업데이트:** 2026-12-31 — [Claude Code] /개발완료(작업방 5d9f8b39): 매니저 «보기만» 2차 — 저장 단추 숨김 · 매장 쪽 저장도 메뉴 권한 (개발서버만)
+> **이전:** 2026-12-30 — [Claude Code] (작업방 805cffbc): 커밋 빠진 일 6가지 커밋 — 메뉴 할인 · 고객 화면 켜고 끄기 · 공급업체 합치기·링크 안내 · 문의 답글 길 · 스탭밀 푸시 끔 (개발서버만)
 > **이전:** 2026-12-30 — [Claude Code] /개발완료(작업방 9a20a5c7): 브랜드 매니저 발주 → 제너럴 승인 (개발서버만)
 > **이전:** 2026-12-30 — [Claude Code] /개발완료(작업방 a4abfe59): 받는 양이 규격과 다른 연결 «확인 필요» 표시 (개발서버만)
 > **이전:** 2026-12-30 — [Claude Code] /개발완료(작업방 a4abfe59): 기준양 바꾸면 원가 따라감 · 연결 없이 팔린 상품 표시 (개발서버만)
@@ -3538,6 +3539,18 @@ Irene «모바일에서 배송관리가 너무 어려워 … 재고관리, 상�
 
 ### 수정된 파일
 - `routes/supplier-directory.js` · `health-check.js` · `ConnectSellerModal.tsx` · `purchaseOrders.json` 4개 · `e2e/connect-seller-search.spec.js`
+
+---
+
+## ✅ 완료: 매니저 «보기만» 2차 (2026-12-31) [Claude Code · 작업방 5d9f8b39]
+
+| 작업 | 설명 | 상태 |
+|------|------|:----:|
+| 저장 단추 숨김 | 브랜드 매니저가 «보기만» 인 메뉴에서 추가·수정·삭제·저장·순서 바꾸기 단추를 숨기고 바로 고치는 칸을 잠금(화면 60여 개). 다른 역할은 그대로 | ✅ 완료 |
+| 매장 쪽 저장 | 매장 설정·예약·멤버십·고객·가져오기·현금 저장이 매장 관리(management) 권한을 따름. 인쇄 길은 그대로 | ✅ 완료 |
+| 검증 | 매니저 화면 전수 시험 3회 연속 · 서버 권한 176/176 · Fable 완료 검증 PASS(`.claude/fable-gate-20261231-manager-view-edit-2.md`) | ✅ 완료 |
+
+- 핵심 파일: `dev-frontend/src/hooks/useManagerAccess.ts` · `dev-backend/utils/managerRouteMap.js` · `dev-frontend/e2e/brand-manager-view-only-buttons.spec.js`
 
 ---
 
