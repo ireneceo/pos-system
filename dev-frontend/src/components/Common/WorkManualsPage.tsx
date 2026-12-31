@@ -82,11 +82,12 @@ const FilterBar = styled.div`
 
 const ManualsGrid = styled.div`
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  /* minmax(0, …) — 1fr 만 쓰면 한 줄 제목 폭만큼 칸이 늘어나 폰에서 카드가 화면 밖으로 나간다 */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
 
   @media (max-width: 968px) {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 `;
 
