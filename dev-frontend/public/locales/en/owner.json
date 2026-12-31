@@ -293,5 +293,13 @@
   "ui.ownerDashboard.noAdmin": "No admin assigned",
   "ui.ownerInvoices.searchPh": "Search invoice, issuer, restaurant...",
   "ui.ownerPerformance.ranking": "Restaurant Ranking ({{period}})",
-  "ownerRestaurantsPage.inviteSent": "Invitation sent to {{email}}. They become this restaurant's admin once they accept."
+  "ownerRestaurantsPage.inviteSent": "Invitation sent to {{email}}. They become this restaurant's admin once they accept.",
+  "ownerReportsPage.ordersInPeriod_one": "{{count}} order in selected period",
+  "ownerReportsPage.ordersInPeriod_other": "{{count}} orders in selected period",
+  "ownerReportsPage.completionRate": "{{percent}}% completion rate",
+  "ownerReportsPage.completedCount": "{{count}} completed",
+  "ownerReportsPage.orderCount_one": "{{count}} order",
+  "ownerReportsPage.orderCount_other": "{{count}} orders",
+  "ownerReportsPage.returnRate": "{{percent}}% return rate",
+  "ownerReportsPage.minutes": "{{value}} min"
 }

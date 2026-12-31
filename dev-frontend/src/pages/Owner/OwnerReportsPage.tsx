@@ -14,7 +14,7 @@ import DatePeriodFilter, { PeriodType, calculatePeriodDateRange } from '../../co
 import { useTranslation } from 'react-i18next';
 import { getAuthToken } from '../../utils/auth';
 // 매출 정의 단일 소스(f44885685) — 이 import 가 빠져 기간에 주문이 있으면 화면이 ErrorBoundary 로 죽었다(2026-10-01 mount sweep 발견)
-import { isSalesOrder, isDeletedOrder, orderRevenueAmount, orderRevenueShare } from '../../utils/orderRevenue';
+import { isSalesOrder, isReceivedOrder, orderRevenueAmount, orderRevenueShare } from '../../utils/orderRevenue';
 import { formatDateTime } from '../../utils/timezone';
 import { localDateKey, localWallDate, inDateRange, restaurantTimeZone, daysBetween, DEFAULT_TZ } from '../../utils/orderLocalTime';
 import { monthLabelFromYM } from '../../components/Common/CalendarPicker';
@@ -556,9 +556,9 @@ const OwnerReportsPage: React.FC = () => {
   const filteredOrders = useMemo(() => {
     if (!orders || orders.length === 0) return [];
 
-    // 기간 안의 «살아 있는 주문 전체» — 주문 수·이행률·시간대 같은 **활동** 지표용.
+    // 기간 안의 «받은 주문»(진행 중 포함 · 취소·삭제·전부 스탭밀 제외) — 주문 수·완료율·시간대용. 실적 화면과 같은 기준(D77).
     //   ⛔ 「결제상태가 completed 면 포함」 금지 — 결제됐다가 취소된 주문이 매출로 샌다(2026-09-17).
-    return orders.filter(order => inDateRange(orderDayKey(order), dateRange.start, dateRange.end) && !isDeletedOrder(order as any));
+    return orders.filter(order => inDateRange(orderDayKey(order), dateRange.start, dateRange.end) && isReceivedOrder(order as any));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orders, tzOf, dateRange.start, dateRange.end]);
 
@@ -941,7 +941,7 @@ const OwnerReportsPage: React.FC = () => {
       <DropdownContainer>
         <DropdownInput
           type="text"
-          placeholder="All Restaurants"
+          placeholder={t('owner:ownerReportsPage.allRestaurants')}
           value={restaurantSearchQuery}
           onChange={(e) => handleRestaurantSearch(e.target.value)}
           onFocus={() => {
@@ -1011,7 +1011,7 @@ const OwnerReportsPage: React.FC = () => {
                   <StatCard color="#059669">
                     <StatLabel>{t('owner:ownerReportsPage.totalRevenue')}</StatLabel>
                     <StatValue>{formatCurrency(revenueTotal)}</StatValue>
-                    <StatDescription>{filteredOrders.length} orders in selected period</StatDescription>
+                    <StatDescription>{t('owner:ownerReportsPage.ordersInPeriod', { count: filteredOrders.length })}</StatDescription>
                   </StatCard>
                   <StatCard color="#2563EB">
                     <StatLabel>{t('owner:ownerReportsPage.totalOrders')}</StatLabel>
@@ -1025,8 +1025,8 @@ const OwnerReportsPage: React.FC = () => {
                   </StatCard>
                   <StatCard color="#7C3AED">
                     <StatLabel>{t('owner:ownerReportsPage.completedOrders')}</StatLabel>
-                    <StatValue>{filteredOrders.filter(o => o.status === 'completed').length}</StatValue>
-                    <StatDescription>{Math.round(filteredOrders.filter(o => o.status === 'completed').length / filteredOrders.length * 100 || 0)}% completion rate</StatDescription>
+                    <StatValue>{revenueOrders.length}</StatValue>
+                    <StatDescription>{t('owner:ownerReportsPage.completionRate', { percent: Math.round(revenueOrders.length / filteredOrders.length * 100 || 0) })}</StatDescription>
                   </StatCard>
                 </StatsRow>
 
@@ -1087,12 +1087,12 @@ const OwnerReportsPage: React.FC = () => {
                   <StatCard color="#059669">
                     <StatLabel>{t('owner:ownerReportsPage.totalRevenue')}</StatLabel>
                     <StatValue>{formatCurrency(revenueTotal)}</StatValue>
-                    <StatDescription>{filteredOrders.length} orders in selected period</StatDescription>
+                    <StatDescription>{t('owner:ownerReportsPage.ordersInPeriod', { count: filteredOrders.length })}</StatDescription>
                   </StatCard>
                   <StatCard color="#2563EB">
                     <StatLabel>{t('owner:ownerReportsPage.totalOrders')}</StatLabel>
                     <StatValue>{filteredOrders.length.toLocaleString()}</StatValue>
-                    <StatDescription>{filteredOrders.filter(o => o.status === 'completed').length} completed</StatDescription>
+                    <StatDescription>{t('owner:ownerReportsPage.completedCount', { count: revenueOrders.length })}</StatDescription>
                   </StatCard>
                   <StatCard color="#DC2626">
                     <StatLabel>{t('owner:ownerReportsPage.averageOrderValue')}</StatLabel>
@@ -1185,7 +1185,7 @@ const OwnerReportsPage: React.FC = () => {
               <StatCard color="#F59E0B">
                 <StatLabel>{t('owner:ownerReportsPage.bestSeller')}</StatLabel>
                 <StatValue>{allMenuData[0]?.name || 'N/A'}</StatValue>
-                <StatDescription>{allMenuData[0]?.orders || 0} orders</StatDescription>
+                <StatDescription>{t('owner:ownerReportsPage.orderCount', { count: allMenuData[0]?.orders || 0 })}</StatDescription>
               </StatCard>
               <StatCard color="#10B981">
                 <StatLabel>{t('owner:ownerReportsPage.totalItemsAnalyzed')}</StatLabel>
@@ -1257,7 +1257,7 @@ const OwnerReportsPage: React.FC = () => {
               <StatCard color="#6FCF97">
                 <StatLabel>{t('owner:ownerReportsPage.repeatCustomers')}</StatLabel>
                 <StatValue>{customers.filter((c: any) => c.total_orders > 1).length}</StatValue>
-                <StatDescription>{customers.length > 0 ? Math.round((customers.filter((c: any) => c.total_orders > 1).length / customers.length) * 100) : 0}% return rate</StatDescription>
+                <StatDescription>{t('owner:ownerReportsPage.returnRate', { percent: customers.length > 0 ? Math.round((customers.filter((c: any) => c.total_orders > 1).length / customers.length) * 100) : 0 })}</StatDescription>
               </StatCard>
               <StatCard color="#FFB800">
                 <StatLabel>{t('owner:ownerReportsPage.averageSpent')}</StatLabel>
@@ -1287,7 +1287,7 @@ const OwnerReportsPage: React.FC = () => {
               </StatCard>
               <StatCard color="#F59E0B">
                 <StatLabel>{t('owner:ownerReportsPage.avgWaitTime')}</StatLabel>
-                <StatValue>{operationsStats.avgWait} min</StatValue>
+                <StatValue>{t('owner:ownerReportsPage.minutes', { value: operationsStats.avgWait })}</StatValue>
                 <StatDescription>{t('owner:ownerReportsPage.estimated')}</StatDescription>
               </StatCard>
               <StatCard color="#EF4444">

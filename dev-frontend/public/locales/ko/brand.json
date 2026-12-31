@@ -1154,5 +1154,14 @@
       "collect": "받을 돈",
       "collectHint": "월 정산 고객의 건별 청구서와 직영 매장은 빠집니다. 월 정산은 정산서로 받습니다."
     }
-  }
+  },
+  "brandReportsPage.ordersInPeriod_one": "선택 기간 주문 {{count}}건",
+  "brandReportsPage.ordersInPeriod_other": "선택 기간 주문 {{count}}건",
+  "brandReportsPage.completionRate": "완료율 {{percent}}%",
+  "brandReportsPage.completedCount": "완료 {{count}}건",
+  "brandReportsPage.orderCount_one": "주문 {{count}}건",
+  "brandReportsPage.orderCount_other": "주문 {{count}}건",
+  "brandReportsPage.returnRate": "재방문율 {{percent}}%",
+  "brandReportsPage.inPeriod": "선택 기간 내",
+  "brandReportsPage.minutes": "{{value}}분"
 }

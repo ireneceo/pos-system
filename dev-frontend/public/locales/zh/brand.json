@@ -1154,5 +1154,14 @@
       "collect": "待收款",
       "collectHint": "不含月结买家的单笔发票和直营门店。月结通过对账单收款。"
     }
-  }
+  },
+  "brandReportsPage.ordersInPeriod_one": "所选期间 {{count}} 笔订单",
+  "brandReportsPage.ordersInPeriod_other": "所选期间 {{count}} 笔订单",
+  "brandReportsPage.completionRate": "完成率 {{percent}}%",
+  "brandReportsPage.completedCount": "已完成 {{count}} 笔",
+  "brandReportsPage.orderCount_one": "{{count}} 笔订单",
+  "brandReportsPage.orderCount_other": "{{count}} 笔订单",
+  "brandReportsPage.returnRate": "回头率 {{percent}}%",
+  "brandReportsPage.inPeriod": "所选期间内",
+  "brandReportsPage.minutes": "{{value}} 分钟"
 }

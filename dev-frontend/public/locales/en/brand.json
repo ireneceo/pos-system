@@ -1154,5 +1154,14 @@
       "collect": "To collect",
       "collectHint": "Per-order invoices of monthly-statement buyers and internal stores are left out. Monthly buyers pay through the statement."
     }
-  }
+  },
+  "brandReportsPage.ordersInPeriod_one": "{{count}} order in selected period",
+  "brandReportsPage.ordersInPeriod_other": "{{count}} orders in selected period",
+  "brandReportsPage.completionRate": "{{percent}}% completion rate",
+  "brandReportsPage.completedCount": "{{count}} completed",
+  "brandReportsPage.orderCount_one": "{{count}} order",
+  "brandReportsPage.orderCount_other": "{{count}} orders",
+  "brandReportsPage.returnRate": "{{percent}}% return rate",
+  "brandReportsPage.inPeriod": "In selected period",
+  "brandReportsPage.minutes": "{{value}} min"
 }

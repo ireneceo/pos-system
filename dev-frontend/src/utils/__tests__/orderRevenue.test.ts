@@ -2,7 +2,7 @@
  * 화면 매출 정의(utils/orderRevenue) — 스탭밀 빼기가 서버 utils/staffMealAllowance.revenuePart 와 같은 값인지 (2026-12-15)
  * 같은 사례를 서버 jest tests/staff-meal-revenue-sql.test.js 가 SQL 과 대조한다.
  */
-import { isSalesOrder, isRevenueOrder, orderRevenueAmount, orderRevenueShare } from '../orderRevenue';
+import { isSalesOrder, isReceivedOrder, isRevenueOrder, orderRevenueAmount, orderRevenueShare } from '../orderRevenue';
 
 const o = (extra: any) => ({ status: 'completed', is_deleted: false, total_amount: '20.00', staff_meal_amount: null, payment_method: 'cash', ...extra });
 
@@ -46,6 +46,16 @@ describe('orderRevenue — 스탭밀 빼기', () => {
     expect(isSalesOrder(o({ is_deleted: true }))).toBe(false);
     expect(isSalesOrder(o({ status: 'pending' }))).toBe(false);
     expect(isSalesOrder(o({ status: 'served' }))).toBe(true);
+  });
+
+  it('받은 주문 = 진행 중 포함 · 취소·삭제·전부 스탭밀 제외 (전체 주문 수)', () => {
+    expect(isReceivedOrder(o({}))).toBe(true);
+    expect(isReceivedOrder(o({ status: 'pending' }))).toBe(true);
+    expect(isReceivedOrder(o({ status: 'cancelled' }))).toBe(false);
+    expect(isReceivedOrder(o({ is_deleted: 1 }))).toBe(false);
+    expect(isReceivedOrder(o({ payment_method: 'staffMeal' }))).toBe(false);
+    expect(isReceivedOrder(o({ status: 'pending', payment_method: 'staffMeal' }))).toBe(false);
+    expect(isReceivedOrder(o({ total_amount: '22.00', staff_meal_amount: '15.00' }))).toBe(true); // 섞인 주문은 1건
   });
 
   it('서버 revenuePart 와 같은 값', () => {

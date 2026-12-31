@@ -235,10 +235,10 @@ const completionRate = allOrders.length > 0
 
 | 카드 | 계산 | 설명 |
 |------|------|------|
-| Total Revenue | `sum(filteredOrders.total_amount)` | 선택 기간 completed 주문 매출 합계 |
-| Total Orders | `filteredOrders.length` | 선택 기간 completed 주문 수 |
-| Average Order Value | `Total Revenue / Total Orders` | 주문당 평균 금액 |
-| Completed Orders | `filteredOrders.length` | (Total Orders와 동일) |
+| Total Revenue | `revenueTotal` | 매출 주문(완료+서빙 · 스탭밀 몫 뺌) 금액 합 |
+| Total Orders | `filteredOrders.length` | 받은 주문 수 `isReceivedOrder` — 진행 중 포함 · 취소·삭제·전부 스탭밀 제외 (실적 화면과 같음 · 오너·브랜드·푸드코트) |
+| Average Order Value | `revenueTotal / revenueOrders.length` | 매출 주문당 평균 금액 |
+| Completed Orders | `revenueOrders.length` | 완료+서빙 주문 수 · 완료율 = ÷ Total Orders |
 
 **차트:**
 - Revenue Trend: 기간별 매출 추이 (Today=시간별, Week=일별, Month=일별, Year=월별)
@@ -253,9 +253,9 @@ const completionRate = allOrders.length > 0
 
 | 카드 | 계산 | 설명 |
 |------|------|------|
-| Total Revenue | `sum(filteredOrders.total_amount)` | 선택 기간 completed 주문 매출 합계 |
-| Total Orders | `filteredOrders.length` | 선택 기간 completed 주문 수 |
-| Average Order Value | `Total Revenue / Total Orders` | 주문당 평균 금액 |
+| Total Revenue | `revenueTotal` | 매출 주문(완료+서빙 · 스탭밀 몫 뺌) 금액 합 |
+| Total Orders | `filteredOrders.length` | 받은 주문 수 `isReceivedOrder` — 진행 중 포함 · 취소·삭제·전부 스탭밀 제외 (실적 화면과 같음 · 오너·브랜드·푸드코트) |
+| Average Order Value | `revenueTotal / revenueOrders.length` | 매출 주문당 평균 금액 |
 | Period | `dateRange.end - dateRange.start` | 선택 기간 일수 |
 
 **드릴다운 테이블 구조:**

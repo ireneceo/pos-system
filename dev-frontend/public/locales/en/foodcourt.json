@@ -498,5 +498,13 @@
   "ui.fcProducts.startAdding": "Start by adding your first product.",
   "ui.fcProducts.title": "Foodcourt Products",
   "ui.fcProducts.nameRequired": "Name is required",
-  "ui.fcProducts.unitRequired": "Unit is required"
+  "ui.fcProducts.unitRequired": "Unit is required",
+  "foodcourtReportsPage.ordersInPeriod_one": "{{count}} order in selected period",
+  "foodcourtReportsPage.ordersInPeriod_other": "{{count}} orders in selected period",
+  "foodcourtReportsPage.completionRate": "{{percent}}% completion rate",
+  "foodcourtReportsPage.completedCount": "{{count}} completed",
+  "foodcourtReportsPage.orderCount_one": "{{count}} order",
+  "foodcourtReportsPage.orderCount_other": "{{count}} orders",
+  "foodcourtReportsPage.returnRate": "{{percent}}% return rate",
+  "foodcourtReportsPage.minutes": "{{value}} min"
 }

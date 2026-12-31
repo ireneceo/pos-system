@@ -1154,5 +1154,14 @@
       "collect": "Perlu dikutip",
       "collectHint": "Invois setiap pesanan bagi pembeli penyata bulanan dan kedai dalaman tidak disertakan. Pembeli bulanan membayar melalui penyata."
     }
-  }
+  },
+  "brandReportsPage.ordersInPeriod_one": "{{count}} pesanan dalam tempoh dipilih",
+  "brandReportsPage.ordersInPeriod_other": "{{count}} pesanan dalam tempoh dipilih",
+  "brandReportsPage.completionRate": "Kadar selesai {{percent}}%",
+  "brandReportsPage.completedCount": "{{count}} selesai",
+  "brandReportsPage.orderCount_one": "{{count}} pesanan",
+  "brandReportsPage.orderCount_other": "{{count}} pesanan",
+  "brandReportsPage.returnRate": "Kadar kunjungan semula {{percent}}%",
+  "brandReportsPage.inPeriod": "Dalam tempoh dipilih",
+  "brandReportsPage.minutes": "{{value}} min"
 }

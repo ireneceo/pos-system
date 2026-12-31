@@ -1,5 +1,20 @@
 ## 현재 작업 상태
 
+### 답 기다림 — 인쇄 보호 파일 «기준 등록» 할까요? (POS 할인가 줄 갈라짐 · 작업방 5096fd34 · 2026-12-31) [Claude Code]
+- 고침(개발서버 빌드 반영됨 · **미커밋**): `POSTerminalPage.tsx`(🔒) 가격 표시 2줄 · `mobile/components/common/DiscountPrice.tsx` · `mobile/components/CartContents.tsx` · 새 시험 `e2e/discount-price-wrap.spec.js`
+- 검사: 새 시험 3회 21/21 · 고장주입 7/7 잡힘 · POS·모바일 e2e 8/8 · 타입 신규 0 · health 701/702(1건 = 기준 미등록) · Fable PASS(조건부) `.claude/fable-gate-20261231-discount-price-wrap.md`
+- 멈춘 곳: `check-print-guard.js --bless` 는 Irene 답이 있어야 함(실행 안 함). 등록 전에 커밋하면 배포가 막히므로 커밋도 안 함
+- «등록» 답이면: 보호 파일 diff 가 2줄 추가·2줄 삭제 그대로인지 확인 → `--bless` → print-guard 8/8 → 이 방 파일·기준 파일·판정/사실 문서만 골라 커밋 → fable-gate pass → ✅
+- «되돌리기» 답이면: POSTerminalPage 2줄과 시험의 POS 4건만 빼고 다시 빌드 → 모바일·키오스크 쪽 커밋
+- 전 화면 mount sweep: 재시작 뒤 `verify-all --full --only mount` 로 돌림(결과는 방 보고)
+- 발견(안 고침 · 요청과 다른 문제): 모바일·키오스크에서 메뉴를 눌러 상세로 가면 할인 표시가 안 나옴(금액은 맞음) — `MenuContext` 목록 변환이 original_price·discount 를 버림
+
+### ✅ 완료(개발서버): 리포트 주문 수에서 스탭밀 빼기 · 남은 영어 번역 (작업방 a2332eaf · 2026-12-31) [Claude Code]
+- «받은 주문» 정의 한 곳 `utils/orderRevenue.ts isReceivedOrder`(진행 중 포함 · 취소·삭제·전부 스탭밀 제외, D77) — 오너·브랜드·푸드코트 `*ReportsPage.tsx` 주문 수·완료율·시간대 건수와 `brandPerformanceMath.ts` 가 같이 씀 · 완료 수 = 매출 주문(완료+서빙)
+- 브랜드 화면 주소는 `/pos/brand/general/performance/stores` (`/reports` 는 브랜드 자기 매출 화면)
+- 확인: 오너 매장 2 12-30 주문 2·완료 1·50% = 실적 화면 · 브랜드·푸드코트 12-02~31 78건·완료 47 = DB · jest 21/21 · health 701/702(빨강 1 = 다른 방 미커밋 `POSTerminalPage.tsx` 인쇄 지문) · 실브라우저 전수 통과 · Fable 안 씀(정해진 D77 정의 적용)
+- 화면 버전 안 올림(6.59 가 아직 운영에 안 나감 · 같이 나감)
+
 ### ✅ 완료(개발서버): 휴대폰 발주 승인 탭 잘림 · 업무 매뉴얼 카드 잘림 (작업방 78649fa1 · 2026-12-31 · mybklsif·mybkm4oy) [Claude Code]
 - 탭: `OwnerPoTabs` 가 공용 `Tabs` 를 씀(연 탭이 보이게 스스로 민다) · `Tabs` 는 글자(건수·번역)가 늦게 바뀌어도 다시 맞춤
 - 카드: 공용 `components/Common/WorkManualsPage` 목록 칸 `minmax(0, 1fr)` — 다섯 역할이 같은 파일

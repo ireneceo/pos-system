@@ -15,7 +15,7 @@
  *     매장 «주문 관리»(Live Orders) Total Sales 와 같은 뜻 — 그쪽은 order_date 라 오프라인으로 늦게 올라온 주문만 날짜가 다를 수 있다.
  *   - Max Fulfillment = createdAt→served_at 분의 최댓값(Avg 와 같은 주문들 · 음수는 0).
  */
-import { isSalesOrder, isDeletedOrder, orderRevenueAmount, orderRevenueShare } from './orderRevenue';
+import { isSalesOrder, isReceivedOrder, orderRevenueAmount } from './orderRevenue';
 import { localDateKey, inDateRange, previousPeriod } from './orderLocalTime';
 
 export interface PerfRestaurant {
@@ -106,7 +106,7 @@ export function computeRestaurantMetrics(
       else if (inDateRange(k, prev.start, prev.end)) prv.push(o);
     }
     // 전체 매출 = 받은 주문 모두(진행 중 포함 · 취소/삭제/전부 스탭밀 제외) — 매출과 같은 주문 묶음(cur)에서 센다
-    const received = cur.filter(o => o.status !== 'cancelled' && !isDeletedOrder(o) && orderRevenueShare(o) > 1e-9);
+    const received = cur.filter(o => isReceivedOrder(o));
     const orderValue = received.reduce((s, o) => s + orderRevenueAmount(o), 0);
     // 매출 주문 = 완료/서빙 · 삭제 아님 · 전부 스탭밀 아님 — 금액은 스탭밀 회사 부담 몫을 뺀 값(2026-12-15 Irene «모든 통계 체크»)
     //   Orders·Avg·Max·Customers·Fulfillment 도 같은 주문들로 센다.

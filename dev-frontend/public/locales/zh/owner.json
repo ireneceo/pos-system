@@ -293,5 +293,13 @@
   "ui.ownerDashboard.noAdmin": "未指派管理员",
   "ui.ownerInvoices.searchPh": "搜索发票、开票方、餐厅...",
   "ui.ownerPerformance.ranking": "餐厅排名（{{period}}）",
-  "ownerRestaurantsPage.inviteSent": "已向 {{email}} 发送邀请。对方接受后即成为此餐厅的管理员。"
+  "ownerRestaurantsPage.inviteSent": "已向 {{email}} 发送邀请。对方接受后即成为此餐厅的管理员。",
+  "ownerReportsPage.ordersInPeriod_one": "所选期间 {{count}} 笔订单",
+  "ownerReportsPage.ordersInPeriod_other": "所选期间 {{count}} 笔订单",
+  "ownerReportsPage.completionRate": "完成率 {{percent}}%",
+  "ownerReportsPage.completedCount": "已完成 {{count}} 笔",
+  "ownerReportsPage.orderCount_one": "{{count}} 笔订单",
+  "ownerReportsPage.orderCount_other": "{{count}} 笔订单",
+  "ownerReportsPage.returnRate": "回头率 {{percent}}%",
+  "ownerReportsPage.minutes": "{{value}} 分钟"
 }

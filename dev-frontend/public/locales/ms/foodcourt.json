@@ -498,5 +498,13 @@
   "ui.fcProducts.startAdding": "Mulakan dengan menambah produk pertama anda.",
   "ui.fcProducts.title": "Produk Medan Selera",
   "ui.fcProducts.nameRequired": "Nama diperlukan",
-  "ui.fcProducts.unitRequired": "Unit diperlukan"
+  "ui.fcProducts.unitRequired": "Unit diperlukan",
+  "foodcourtReportsPage.ordersInPeriod_one": "{{count}} pesanan dalam tempoh dipilih",
+  "foodcourtReportsPage.ordersInPeriod_other": "{{count}} pesanan dalam tempoh dipilih",
+  "foodcourtReportsPage.completionRate": "Kadar selesai {{percent}}%",
+  "foodcourtReportsPage.completedCount": "{{count}} selesai",
+  "foodcourtReportsPage.orderCount_one": "{{count}} pesanan",
+  "foodcourtReportsPage.orderCount_other": "{{count}} pesanan",
+  "foodcourtReportsPage.returnRate": "Kadar kunjungan semula {{percent}}%",
+  "foodcourtReportsPage.minutes": "{{value}} min"
 }

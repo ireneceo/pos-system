@@ -293,5 +293,13 @@
   "ui.ownerDashboard.noAdmin": "관리자 없음",
   "ui.ownerInvoices.searchPh": "청구서·발행처·매장 검색...",
   "ui.ownerPerformance.ranking": "매장 순위 ({{period}})",
-  "ownerRestaurantsPage.inviteSent": "{{email}} 에게 초대를 보냈습니다. 본인이 수락하면 이 매장 관리자가 됩니다."
+  "ownerRestaurantsPage.inviteSent": "{{email}} 에게 초대를 보냈습니다. 본인이 수락하면 이 매장 관리자가 됩니다.",
+  "ownerReportsPage.ordersInPeriod_one": "선택 기간 주문 {{count}}건",
+  "ownerReportsPage.ordersInPeriod_other": "선택 기간 주문 {{count}}건",
+  "ownerReportsPage.completionRate": "완료율 {{percent}}%",
+  "ownerReportsPage.completedCount": "완료 {{count}}건",
+  "ownerReportsPage.orderCount_one": "주문 {{count}}건",
+  "ownerReportsPage.orderCount_other": "주문 {{count}}건",
+  "ownerReportsPage.returnRate": "재방문율 {{percent}}%",
+  "ownerReportsPage.minutes": "{{value}}분"
 }

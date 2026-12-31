@@ -498,5 +498,13 @@
   "ui.fcProducts.startAdding": "첫 상품을 추가해 시작하세요.",
   "ui.fcProducts.title": "푸드코트 상품",
   "ui.fcProducts.nameRequired": "이름을 넣어야 해요",
-  "ui.fcProducts.unitRequired": "단위를 넣어야 해요"
+  "ui.fcProducts.unitRequired": "단위를 넣어야 해요",
+  "foodcourtReportsPage.ordersInPeriod_one": "선택 기간 주문 {{count}}건",
+  "foodcourtReportsPage.ordersInPeriod_other": "선택 기간 주문 {{count}}건",
+  "foodcourtReportsPage.completionRate": "완료율 {{percent}}%",
+  "foodcourtReportsPage.completedCount": "완료 {{count}}건",
+  "foodcourtReportsPage.orderCount_one": "주문 {{count}}건",
+  "foodcourtReportsPage.orderCount_other": "주문 {{count}}건",
+  "foodcourtReportsPage.returnRate": "재방문율 {{percent}}%",
+  "foodcourtReportsPage.minutes": "{{value}}분"
 }

@@ -13,7 +13,7 @@
  *
  * ⚠ 주문 수·이행률·시간대 같은 **활동** 지표는 매출 주문만 보면 안 된다
  *    (이행률 = 끝난 것 ÷ 전체 인데 분모가 매출 주문이면 늘 100% 가 된다).
- *    돈은 `isRevenueOrder`, 활동은 기간 안의 주문 전체를 쓴다.
+ *    돈은 `isSalesOrder`, 활동은 «받은 주문»(`isReceivedOrder` — 진행 중 포함 · 취소·스탭밀 제외)을 쓴다.
  */
 
 export interface RevenueOrderLike {
@@ -64,3 +64,10 @@ export const orderRevenueAmount = (o: StaffMealOrderLike): number => orderTotal(
 /** 매출로 세는 주문인가 — 상태(isRevenueOrder) + 전부 스탭밀 아님 */
 export const isSalesOrder = (o: StaffMealOrderLike): boolean =>
   isRevenueOrder(o) && orderRevenueShare(o) > 1e-9;
+
+/**
+ * «받은 주문»인가 — 전체 주문 수·전체 매출의 단일 정의 (결정 D77 · 2026-12-31 리포트 화면도 같이 씀).
+ *   진행 중 포함 · 취소·삭제·전부 스탭밀 제외. 매출 주문(isSalesOrder)은 늘 이 안에 든다.
+ */
+export const isReceivedOrder = (o: StaffMealOrderLike): boolean =>
+  !!o && o.status !== 'cancelled' && !isDeletedOrder(o) && orderRevenueShare(o) > 1e-9;
