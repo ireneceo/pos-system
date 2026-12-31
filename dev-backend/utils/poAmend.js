@@ -12,7 +12,7 @@
  *   둘 다 이 파일의 `mappingUsableBy` 를 부른다. (메모리 feedback_check_and_fix_same_sql)
  */
 
-const { Ingredient, Product, IngredientSellerProduct } = require('../models');
+const { Ingredient, IngredientSellerProduct } = require('../models');
 const { resolveStockTarget, stockTargetAttrs } = require('./stockTarget');
 const { readableIngredient, sellerLinkVisible } = require('./brandStockAccess');
 const { resolveOrderLine } = require('./poLineSpec');
@@ -67,12 +67,13 @@ async function mappingUsableBy(mapping, po, buyerEntity, transaction) {
     }
     return { ok: true, target, stockRow: ing };
   }
-  if (target.kind === 'product' && buyerEntity.type === 'restaurant') {
-    const prod = await Product.findByPk(target.id, { transaction });
-    if (!prod || parseInt(prod.restaurant_id, 10) !== buyerEntity.id) {
-      return { ok: false, code: 'NOT_LINKED_TO_BUYER', message: 'Buyer has no stock item linked to this product' };
-    }
-    return { ok: true, target, stockRow: prod };
+  // 매장 메뉴는 발주 대상이 아니다(2026-12-15 Irene · DECISIONS D24) — 옛 메뉴 연결이 켜져 있어도 줄이 될 수 없다.
+  //   새 발주(createPurchaseOrderCore)·공급처 연결(restaurantCatalogLink)과 같은 코드. 브랜드 쪽(brand_product)은 아래 그대로.
+  if (target.kind === 'product') {
+    return {
+      ok: false, code: 'MENU_NOT_STOCK_ITEM',
+      message: 'Menu items cannot be ordered — order the stock item the menu uses instead'
+    };
   }
 
   return {
@@ -113,8 +114,7 @@ async function listAmendableProducts(po, buyerEntity, transaction, { keepMapping
   // 같은 판매자 상품이 구매자 재고 자리 둘에 연결돼 있으면(브랜드 공유 재료 + 매장 자기 재료 등) 한 줄만 보인다
   //   (2026-10-12 Irene «같은 이름이 2개씩 나와»). 고르는 순서: 이 주문이 쓰는 연결 → 구매자 자기 재고 자리 →
   //   선호 연결 → 최신 연결. 다른 판매자 상품끼리는 이름이 같아도 그대로 둔다.
-  const ownRow = (c) => (c.check.target.kind === 'product'
-    || parseInt(c.check.stockRow.restaurant_id, 10) === buyerEntity.id) ? 1 : 0;
+  const ownRow = (c) => (parseInt(c.check.stockRow.restaurant_id, 10) === buyerEntity.id) ? 1 : 0;
   const rank = (c) => [keep.has(c.m.id) ? 1 : 0, ownRow(c), c.m.is_preferred ? 1 : 0, c.m.id];
   const better = (a, b) => {
     const ra = rank(a); const rb = rank(b);

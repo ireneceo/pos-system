@@ -1,11 +1,17 @@
 ## 현재 작업 상태
 
+### ✅ 완료(개발서버): 발주 «수정» 옆문 닫기 — 켜진 메뉴 연결도 거절 (작업방 c0c86416 · 2026-12-31 · 대기열 myb5uq7m) [Claude Code]
+- `utils/poAmend.js mappingUsableBy`: 매장 메뉴 연결 → `MENU_NOT_STOCK_ITEM`. 구매자 수정·판매자 수정·판매자 주문 추가·고르는 목록이 같이 씀. 브랜드는 그대로 (D24)
+- `routes/seller-orders.js` 판매자 수정의 400 코드 목록에 새 코드 추가 — 빠지면 거절이 500 으로 나감(**mappingUsableBy 에 코드를 더하면 이 목록에도**)
+- 검사: health inventory «매장 메뉴는 발주…» 계약에 ⑤ · 고장주입 2건(옛 가지 복원·코드 목록 누락) 모두 잡힘
+- 운영 반영: 다음 배포 때 (마이그·화면 변경 없음)
+
 ### ✅ 완료(개발서버): 매장 «메뉴» 이름 + 매장 발주·재고 목록에서 메뉴 빼기 (작업방 4066f4a2 · 2026-12-31 · 8d9b6959 이어받음) [Claude Code]
 - 매장 메뉴는 발주 줄·공급처 연결 모두 서버가 400 `MENU_NOT_STOCK_ITEM` · 재고 목록에서 빠짐 · 메뉴 폼 «Stock for this item» 숨김 · 브랜드는 그대로 (결정 D24)
 - MainLayout 커밋본 = 작업 폴더 `d3af73a5…` (안내 줄 자리 + «Menu» 2줄) · 앞 절들의 «지문이 둘» 은 끝남
 - 커밋본 바로잡음: 5a40d06bc 가 줄을 골라 담다 NewPurchaseOrderPage 의 canOrder·canStock 선언이 엉뚱한 함수 안에 들어감(나갔으면 새 발주 화면이 깨짐). **여러 방 변경이 섞인 파일은 줄 골라 커밋한 뒤 커밋본을 따로 확인한다**
 - 검사: health 전체·인스펙션·mount 크래시 0·새 e2e 3회 연속 12/12·고장주입 잡힘 · Fable PASS `.claude/fable-gate-20261231-ra-menu-not-stock.md`
-- 넘김: 발주 수정 옆문(poAmend mappingUsableBy) → 대기열 myb5uq7m
+- 넘김: 발주 수정 옆문(poAmend mappingUsableBy) → 대기열 myb5uq7m (끝남 · c0c86416)
 - 배포 때: 이 커밋이 꼭 같이 · 배포 기록 화면 버전 6.59 · 마이그가 운영 메뉴 연결 3건 끔 → 배포 뒤 읽기 확인(켜진 메뉴 연결 0)
 
 ### ✅ 완료(개발서버): 매니저 «보기만» 2차 — 저장 단추 숨김 · 매장 쪽 저장도 메뉴 권한 (작업방 5d9f8b39 · 2026-12-31) [Claude Code]

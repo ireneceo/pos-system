@@ -1907,7 +1907,7 @@ router.post('/:id/amend', async (req, res) => {
     }
     if (err.code === 'ALREADY_SHIPPED') return res.status(409).json({ success: false, code: err.code, message: err.message });
     if (['BAD_STATUS', 'ALREADY_RECEIVED', 'ALREADY_INVOICED', 'BAD_ITEM', 'PRODUCT_NOT_FOUND', 'PRODUCT_INACTIVE',
-         'PRODUCT_NOT_YOURS', 'NOT_LINKED_TO_BUYER', 'UNSUPPORTED_STOCK_TARGET',
+         'PRODUCT_NOT_YOURS', 'NOT_LINKED_TO_BUYER', 'MENU_NOT_STOCK_ITEM', 'UNSUPPORTED_STOCK_TARGET',
          'STOCK_TARGET_INVALID'].includes(err.code)) {
       return res.status(400).json({ success: false, code: err.code, message: err.message });
     }

@@ -8315,6 +8315,7 @@ function defineInventoryTests({ demoRestId, demoRaToken, demoBgUserId, demoBgTok
   //   옛 계약(«발주 수령이 레시피 없는 프로덕트 재고를 올린다»)을 대신한다 — 그대로 파는 물건은 재고아이템을 산다.
   //   **실제 라우트를 탄다** — ① 메뉴 줄 발주 400·발주 0건 ② 카탈로그 연결 existing_product_id 400·연결 0건 ③ stock-products 목록 없음
   //   ④ 옛 메뉴 연결만 남은 공급업체 상품은 카탈로그에서 «안 담음».
+  //   ⑤ 켜진 메뉴 연결이 남아 있어도 구매자 수정·판매자 수정·판매자 주문 추가 모두 400 · 고르는 목록에도 없음 (2026-12-31 utils/poAmend).
   test('inventory', '매장 메뉴는 발주·공급처 연결·재고 목록 대상이 아니다 (실제 라우트)', async () => {
     const { sequelize } = require('../config/database');
     if (!demoRaToken || !demoRestId) { console.log(c.gray('      (건너뜀: 데모 매장 관리자 없음 — 계약 미검증)')); return false; }
@@ -8360,6 +8361,37 @@ function defineInventoryTests({ demoRestId, demoRaToken, demoBgUserId, demoBgTok
       await IngredientSellerProduct.create({ product_id: prod.id, buyer_restaurant_id: demoRestId, seller_type: 'supplier', seller_entity_id: free.sc, seller_product_id: free.id, unit_price: 1, unit_conversion: 1, is_active: true });
       const mark = (await linkedSellerProductMap(buyer)).supplier[free.id];
       if (mark) { console.log(c.gray(`      (④ 메뉴 연결이 «이미 연결됨» 으로 보임: ${JSON.stringify(mark)})`)); return false; }
+      // ⑤ 켜진 메뉴 연결로 발주 수정·판매자 주문 추가 → 400 · 목록에 없음 · 메뉴 줄 0
+      const { User, PurchaseOrder } = require('../models');
+      const sup = await User.findOne({ where: { email: 'demo-supplier@purplehere.com' } });
+      const ssp = sup && sup.supplier_company_id
+        && (await q('SELECT id FROM supplier_products WHERE is_active = 1 AND supplier_company_id = :s ORDER BY id LIMIT 1', { s: sup.supplier_company_id }))[0];
+      if (!ssp) { console.log(c.gray('      (⑤ 데모 공급업체·상품 없음 — 미검증)')); return false; }
+      const SID = sup.supplier_company_id;
+      const supAuth = { Authorization: `Bearer ${require('jsonwebtoken').sign({ userId: sup.id }, process.env.JWT_SECRET, { expiresIn: '10m' })}` };
+      const menuMap = await IngredientSellerProduct.create({ product_id: prod.id, buyer_restaurant_id: demoRestId, seller_type: 'supplier', seller_entity_id: SID, seller_product_id: ssp.id, unit_price: 1, unit_conversion: 1, is_active: true });
+      const po = await PurchaseOrder.create({ po_number: 'ZZ-HC-MENU-AMD-' + Date.now(), entity_type: 'restaurant', entity_id: demoRestId,
+        seller_type: 'supplier', seller_entity_id: SID, status: 'submitted', subtotal: 5, tax_amount: 0, total_amount: 5, currency: 'MYR', payment_status: 'unpaid', submitted_at: new Date(), created_by_user_id: sup.id });
+      createdPoIds.push(po.id);
+      const items = [{ ingredient_seller_product_id: menuMap.id, quantity_ordered: 1 }];
+      const tries = [
+        ['구매자 수정', await request('POST', `/purchase-orders/${po.id}/amend`, { items, reason: 'hc' }, auth)],
+        ['판매자 수정', await request('POST', `/seller-orders/${po.id}/amend`, { items, reason: 'hc', confirm_increase: true }, supAuth)],
+        ['판매자 주문 추가', await request('POST', '/seller-orders', { entity_type: 'restaurant', entity_id: demoRestId, items }, supAuth)]
+      ];
+      if (tries[2][1].body?.data?.id) createdPoIds.push(tries[2][1].body.data.id);
+      const open = tries.filter(([, r]) => r.status !== 400 || r.body?.code !== 'MENU_NOT_STOCK_ITEM');
+      const menuLines = await PurchaseOrderItem.count({ where: { product_id: prod.id } });
+      if (open.length || menuLines !== 0) {
+        console.log(c.gray(`      (⑤ 메뉴 연결이 막히지 않음: ${open.map(([n, r]) => `${n} ${r.status} ${r.body?.code}`).join(' · ')} 줄 ${menuLines})`)); return false;
+      }
+      const lists = [
+        ['구매자 목록', await request('GET', `/purchase-orders/${po.id}/amendable-products`, null, auth)],
+        ['판매자 목록', await request('GET', `/seller-orders/${po.id}/amendable-products`, null, supAuth)]
+      ];
+      const shown = lists.filter(([, r]) => r.status !== 200 || !Array.isArray(r.body?.data?.products)
+        || r.body.data.products.some((p) => Number(p.ingredient_seller_product_id) === menuMap.id));
+      if (shown.length) { console.log(c.gray(`      (⑤ 고르는 목록에 메뉴가 보임: ${shown.map(([n, r]) => `${n} ${r.status}`).join(' · ')})`)); return false; }
       return true;
     } catch (e) {
       console.log(c.gray(`      (예외: ${e.message})`));
