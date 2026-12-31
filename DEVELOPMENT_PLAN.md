@@ -2,7 +2,8 @@
 
 > **옛 완료 기록(2026-10-31 이전):** [docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md](docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md) — 정리 점검 amxwo1g419f-15 (2026-12-21) 로 옮김. 새 기록은 이 파일에 계속 쓴다.
 
-> **최종 업데이트:** 2026-12-31 — [Claude Code] /개발완료(작업방 5d9f8b39): 매니저 «보기만» 2차 — 저장 단추 숨김 · 매장 쪽 저장도 메뉴 권한 (개발서버만)
+> **최종 업데이트:** 2026-12-31 — [Claude Code] /개발완료(작업방 78649fa1): 휴대폰 발주 승인 탭 · 업무 매뉴얼 카드 잘림 (개발서버만)
+> **이전:** 2026-12-31 — [Claude Code] /개발완료(작업방 5d9f8b39): 매니저 «보기만» 2차 — 저장 단추 숨김 · 매장 쪽 저장도 메뉴 권한 (개발서버만)
 > **이전:** 2026-12-30 — [Claude Code] (작업방 805cffbc): 커밋 빠진 일 6가지 커밋 — 메뉴 할인 · 고객 화면 켜고 끄기 · 공급업체 합치기·링크 안내 · 문의 답글 길 · 스탭밀 푸시 끔 (개발서버만)
 > **이전:** 2026-12-30 — [Claude Code] /개발완료(작업방 9a20a5c7): 브랜드 매니저 발주 → 제너럴 승인 (개발서버만)
 > **이전:** 2026-12-30 — [Claude Code] /개발완료(작업방 a4abfe59): 받는 양이 규격과 다른 연결 «확인 필요» 표시 (개발서버만)
@@ -3551,6 +3552,17 @@ Irene «모바일에서 배송관리가 너무 어려워 … 재고관리, 상�
 | 검증 | 매니저 화면 전수 시험 3회 연속 · 서버 권한 176/176 · Fable 완료 검증 PASS(`.claude/fable-gate-20261231-manager-view-edit-2.md`) | ✅ 완료 |
 
 - 핵심 파일: `dev-frontend/src/hooks/useManagerAccess.ts` · `dev-backend/utils/managerRouteMap.js` · `dev-frontend/e2e/brand-manager-view-only-buttons.spec.js`
+
+---
+
+## ✅ 완료: 휴대폰 발주 승인 탭 · 업무 매뉴얼 카드 잘림 (2026-12-31) [Claude Code]
+
+| 작업 | 설명 | 상태 |
+|------|------|:----:|
+| 발주 승인 탭 줄 | 연 탭이 390·320px 에서 다 보이게 스스로 밀림(브랜드·오너) | ✅ 완료 |
+| 업무 매뉴얼 목록 | 긴 제목이어도 카드가 양쪽 16px 안(다섯 역할 공용 화면) | ✅ 완료 |
+
+- `components/PurchaseOrders/OwnerPoTabs.tsx` · `components/UI/Tabs.tsx` · `components/Common/WorkManualsPage.tsx` · `e2e/owner-po-approval-revoke.spec.js`
 
 ---
 
