@@ -126,6 +126,8 @@ export const Tabs: React.FC<TabsProps> = ({
 
   const stripRef = useRef<HTMLDivElement>(null);
   const currentKey = useUrlParams ? activeTabKey : tabs.find(t => t.active)?.key;
+  // 글자가 늦게 바뀌면(건수 «(2)»·번역) 줄 폭이 달라져 연 탭이 다시 밀려난다 — 그때도 다시 맞춘다
+  const labelsKey = tabs.map(t => t.label).join('|');
   useEffect(() => {
     const strip = stripRef.current;
     const el = strip?.querySelector<HTMLElement>('[data-active="true"]');
@@ -133,7 +135,7 @@ export const Tabs: React.FC<TabsProps> = ({
     const l = el.offsetLeft - strip.offsetLeft;
     if (l < strip.scrollLeft) strip.scrollLeft = Math.max(0, l - 16);
     else if (l + el.offsetWidth > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = l + el.offsetWidth - strip.clientWidth + 16;
-  }, [currentKey]);
+  }, [currentKey, labelsKey]);
 
   return (
     <TabContainer className={className} ref={stripRef}>

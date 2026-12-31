@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { TabContainer, Tab } from '../UI/Tabs';
+import { Tabs } from '../UI/Tabs';
 import { getAuthToken } from '../../utils/auth';
 import { useAuth } from '../../contexts/AuthContext';
 
@@ -39,23 +39,38 @@ const OwnerPoTabs: React.FC<OwnerPoTabsProps> = ({ active, pendingCount, refresh
   }, [pendingCount, refreshKey]);
 
   const n = pendingCount != null ? pendingCount : badge;
+  // 공용 Tabs — 폰에서 줄이 넘치면 연 탭이 보이게 스스로 민다(2026-12-31 «Approval setting» 이 «A» 만 보이던 것)
   return (
-    <TabContainer>
-      <Tab type="button" active={active === 'pending'} onClick={() => navigate(approvalsPath)}>
-        {t('ownerApprovals.tabPending')}{n != null && n > 0 ? ` (${n})` : ''}
-      </Tab>
-      <Tab type="button" active={active === 'approved'} onClick={() => navigate('/pos/purchase-orders/history?approved=1')}>
-        {t('ownerApprovals.tabApproved')}
-      </Tab>
-      {/* 정기 발주 — 틀 승인·진행 (2026-10-22 recurring-po §8-3) */}
-      <Tab type="button" active={active === 'standing'} onClick={() => navigate('/pos/purchase-orders/recurring')}>
-        {t('recurring.tabStanding')}
-      </Tab>
-      {/* 승인 예외 규칙 — 오너가 «묻지 말고 바로 보내» 를 정한다 (2026-11-01 §G-7-6 ①) */}
-      <Tab type="button" active={active === 'rules'} onClick={() => navigate(`${approvalsPath}?view=rules`)}>
-        {brandMode ? t('brandApproval.tab') : t('approvalRules.tab', 'Approval rules')}
-      </Tab>
-    </TabContainer>
+    <Tabs
+      tabs={[
+        {
+          key: 'pending',
+          label: `${t('ownerApprovals.tabPending')}${n != null && n > 0 ? ` (${n})` : ''}`,
+          active: active === 'pending',
+          onClick: () => navigate(approvalsPath),
+        },
+        {
+          key: 'approved',
+          label: t('ownerApprovals.tabApproved'),
+          active: active === 'approved',
+          onClick: () => navigate('/pos/purchase-orders/history?approved=1'),
+        },
+        // 정기 발주 — 틀 승인·진행 (2026-10-22 recurring-po §8-3)
+        {
+          key: 'standing',
+          label: t('recurring.tabStanding'),
+          active: active === 'standing',
+          onClick: () => navigate('/pos/purchase-orders/recurring'),
+        },
+        // 승인 예외 규칙 — 오너가 «묻지 말고 바로 보내» 를 정한다 (2026-11-01 §G-7-6 ①)
+        {
+          key: 'rules',
+          label: brandMode ? t('brandApproval.tab') : t('approvalRules.tab', 'Approval rules'),
+          active: active === 'rules',
+          onClick: () => navigate(`${approvalsPath}?view=rules`),
+        },
+      ]}
+    />
   );
 };
 
