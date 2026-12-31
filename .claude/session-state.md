@@ -1,12 +1,11 @@
 ## 현재 작업 상태
 
-### 답 기다림 — 인쇄 보호 파일 «기준 등록» 할까요? (POS 할인가 줄 갈라짐 · 작업방 5096fd34 · 2026-12-31) [Claude Code]
-- 고침(개발서버 빌드 반영됨 · **미커밋**): `POSTerminalPage.tsx`(🔒) 가격 표시 2줄 · `mobile/components/common/DiscountPrice.tsx` · `mobile/components/CartContents.tsx` · 새 시험 `e2e/discount-price-wrap.spec.js`
-- 검사: 새 시험 3회 21/21 · 고장주입 7/7 잡힘 · POS·모바일 e2e 8/8 · 타입 신규 0 · health 701/702(1건 = 기준 미등록) · Fable PASS(조건부) `.claude/fable-gate-20261231-discount-price-wrap.md`
-- 멈춘 곳: `check-print-guard.js --bless` 는 Irene 답이 있어야 함(실행 안 함). 등록 전에 커밋하면 배포가 막히므로 커밋도 안 함
-- «등록» 답이면: 보호 파일 diff 가 2줄 추가·2줄 삭제 그대로인지 확인 → `--bless` → print-guard 8/8 → 이 방 파일·기준 파일·판정/사실 문서만 골라 커밋 → fable-gate pass → ✅
-- «되돌리기» 답이면: POSTerminalPage 2줄과 시험의 POS 4건만 빼고 다시 빌드 → 모바일·키오스크 쪽 커밋
-- 전 화면 mount sweep: 재시작 뒤 `verify-all --full --only mount` 로 돌림(결과는 방 보고)
+### ✅ 완료(개발서버): 할인가가 «RM» 과 «13.50» 두 줄로 갈라지던 것 (작업방 5096fd34 · 2026-12-31) [Claude Code]
+- 고침: `POSTerminalPage.tsx`(🔒) 가격 표시 2줄 · `mobile/components/common/DiscountPrice.tsx` · `mobile/components/CartContents.tsx` · 새 시험 `e2e/discount-price-wrap.spec.js`
+- 검사: 새 시험 3회 21/21 · 고장주입 7/7 잡힘 · POS·모바일 e2e 8/8 · 타입 신규 0 · mount sweep 통과 · health 701/702(1건 = 등록 전 기준) · Fable PASS `.claude/fable-gate-20261231-discount-price-wrap.md`
+- 인쇄 보호 파일 기준 등록: Irene «등록하고 마무리» → `--bless` · print-guard 8/8 (가격 표시 2줄 · 인쇄 부분 무접촉 · 실프린터 확인 불필요 판정)
+- 할인가를 새로 그릴 땐 금액마다 `AMOUNT_NOWRAP`(DiscountPrice.tsx) — 안 붙이면 좁은 칸에서 다시 갈라짐
+- 운영 반영: 다음 배포 때 (화면 버전 6.59 그대로 · 마이그 없음)
 - 발견(안 고침 · 요청과 다른 문제): 모바일·키오스크에서 메뉴를 눌러 상세로 가면 할인 표시가 안 나옴(금액은 맞음) — `MenuContext` 목록 변환이 original_price·discount 를 버림
 
 ### ✅ 완료(개발서버): 리포트 주문 수에서 스탭밀 빼기 · 남은 영어 번역 (작업방 a2332eaf · 2026-12-31) [Claude Code]

@@ -3690,7 +3690,7 @@ const POSTerminalPage: React.FC = () => {
                         {item.is_set_menu && <SetBadge>{'SET'}</SetBadge>}
                         <MenuName style={{ marginBottom: 2 }}>{item.code ? `${item.code} ` : ''}{item.name}</MenuName>
                         {(() => { const _sp = shownPrice(item); return _sp ? (
-                        <MenuPrice style={{ fontSize: 14 }}>{_sp.discounted && <span style={{ textDecoration: 'line-through', color: '#9CA3AF', fontWeight: 400, marginRight: 4 }}>{currency} {Number(_sp.original_price).toFixed(2)}</span>}{currency} {_sp.price.toFixed(2)}{_sp.discounted && _sp.percent_off >= 1 && <span style={{ color: '#EF4444', marginLeft: 4, fontSize: '0.85em' }}>−{_sp.percent_off}%</span>}</MenuPrice>
+                        <MenuPrice style={{ fontSize: 14 }}>{_sp.discounted && <span style={{ textDecoration: 'line-through', color: '#9CA3AF', fontWeight: 400, marginRight: 4, display: 'inline-block', whiteSpace: 'nowrap' }}>{currency} {Number(_sp.original_price).toFixed(2)}</span>}<span style={{ display: 'inline-block', whiteSpace: 'nowrap' }}>{currency} {_sp.price.toFixed(2)}</span>{_sp.discounted && _sp.percent_off >= 1 && <span style={{ color: '#EF4444', marginLeft: 4, fontSize: '0.85em', display: 'inline-block', whiteSpace: 'nowrap' }}>−{_sp.percent_off}%</span>}</MenuPrice>
                       ) : <MenuPrice style={{ fontSize: 14 }}>{currency} {item.price.toFixed(2)}</MenuPrice>; })()}
                         {isShownOff(item) && <div style={{ fontSize: 12, color: '#6B7280' }}>{offScheduleLabel(item)}</div>}
                         {hasOptions && (
@@ -3730,7 +3730,7 @@ const POSTerminalPage: React.FC = () => {
                       </MenuImage>
                       <MenuName>{item.code ? `${item.code} ` : ''}{item.name}</MenuName>
                       {(() => { const _sp = shownPrice(item); return _sp ? (
-                        <MenuPrice>{_sp.discounted && <span style={{ textDecoration: 'line-through', color: '#9CA3AF', fontWeight: 400, marginRight: 4 }}>{currency} {Number(_sp.original_price).toFixed(2)}</span>}{currency} {_sp.price.toFixed(2)}{_sp.discounted && _sp.percent_off >= 1 && <span style={{ color: '#EF4444', marginLeft: 4, fontSize: '0.85em' }}>−{_sp.percent_off}%</span>}</MenuPrice>
+                        <MenuPrice>{_sp.discounted && <span style={{ textDecoration: 'line-through', color: '#9CA3AF', fontWeight: 400, marginRight: 4, display: 'inline-block', whiteSpace: 'nowrap' }}>{currency} {Number(_sp.original_price).toFixed(2)}</span>}<span style={{ display: 'inline-block', whiteSpace: 'nowrap' }}>{currency} {_sp.price.toFixed(2)}</span>{_sp.discounted && _sp.percent_off >= 1 && <span style={{ color: '#EF4444', marginLeft: 4, fontSize: '0.85em', display: 'inline-block', whiteSpace: 'nowrap' }}>−{_sp.percent_off}%</span>}</MenuPrice>
                       ) : <MenuPrice>{currency} {item.price.toFixed(2)}</MenuPrice>; })()}
                       {isShownOff(item) && <div style={{ fontSize: 12, color: '#6B7280' }}>{offScheduleLabel(item)}</div>}
                       {item.is_set_menu && item.set_items && item.set_items.length > 0 && (

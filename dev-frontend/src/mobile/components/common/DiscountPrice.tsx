@@ -35,6 +35,9 @@ export function cartLineOriginal(cartItem: any): number | null {
   return Math.round((Number(cartItem.totalPrice) + perUnitOff * Number(cartItem.quantity)) * 100) / 100;
 }
 
+/** An amount never splits between the currency and the number — lines break only between amounts. */
+export const AMOUNT_NOWRAP: React.CSSProperties = { display: 'inline-block', whiteSpace: 'nowrap' };
+
 interface Props extends DiscountFields {
   price: number;
   currency?: string;
@@ -48,13 +51,13 @@ const DiscountPrice: React.FC<Props> = ({ price, original_price, discount, curre
   return (
     <>
       {discounted && (
-        <s style={{ color: '#6B7280', fontWeight: 400, fontSize: '0.85em', marginRight: '6px' }}>
+        <s style={{ color: '#6B7280', fontWeight: 400, fontSize: '0.85em', marginRight: '6px', ...AMOUNT_NOWRAP }}>
           {formatCurrency(original_price as number, currency)}
         </s>
       )}
-      {formatCurrency(price, currency)}
+      <span style={AMOUNT_NOWRAP}>{formatCurrency(price, currency)}</span>
       {discounted && showTag && pct >= 1 && (
-        <span style={{ marginLeft: '6px', fontSize: '0.75em', fontWeight: 700, color: '#EF4444', whiteSpace: 'nowrap' }}>−{pct}%</span>
+        <span style={{ marginLeft: '6px', fontSize: '0.75em', fontWeight: 700, color: '#EF4444', ...AMOUNT_NOWRAP }}>−{pct}%</span>
       )}
     </>
   );
