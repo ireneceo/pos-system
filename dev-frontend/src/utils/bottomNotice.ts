@@ -33,11 +33,12 @@ export const noticeCard = (): NoticeCard | null => {
   return r && r.height > 0 ? { left: Math.round(r.left), lift: Math.ceil(r.height) + STACK_GAP } : null;
 };
 
-/** 지금 떠 있는 안내들(카드 · 프린터 알림)이 화면 바닥에서 차지하는 높이. 없으면 0. */
-export const noticeStackHeight = (): number => {
+/** 지금 떠 있는 안내들(카드 · 프린터 알림)이 화면 바닥에서 차지하는 높이. 없으면 0. span 을 주면 그 가로 자리와 겹치는 것만. */
+export const noticeStackHeight = (span?: { left: number; right: number }): number => {
   let height = 0;
   for (const el of Array.from(document.querySelectorAll('[data-bottom-notice], [data-printer-notice]'))) {
     const r = el.getBoundingClientRect();
+    if (span && (r.right <= span.left || r.left >= span.right)) continue;
     if (r.height > 0) height = Math.max(height, Math.ceil(window.innerHeight - r.top));
   }
   return height;

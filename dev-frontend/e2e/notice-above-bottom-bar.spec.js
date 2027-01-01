@@ -234,3 +234,43 @@ for (const [width, height] of [[390, 844], [360, 640], [768, 1024], [1280, 800]]
     await ctx.close();
   });
 }
+
+// 2027-01-01: 타임클락 — 안내가 떠 있어도 내리지 않고 숫자판 네 줄이 다 보이고 눌린다. 안내를 닫으면 원래 크기로 돌아온다. 숫자 하나만 눌러 본다(출퇴근 기록 없음).
+for (const [width, height] of [[390, 844], [390, 664], [360, 640], [768, 1024], [1024, 768], [1280, 800]]) {
+  test(`타임클락 숫자판을 덮지 않음 — ${width}x${height}`, async ({ browser, baseURL }) => {
+    const ctx = await browser.newContext({ storageState: storageStateFor(baseURL, token, 'Restaurant Admin'), viewport: { width, height }, userAgent: IPHONE, ignoreHTTPSErrors: true, serviceWorkers: 'block' });
+    const page = await ctx.newPage();
+    await page.addInitScript(() => { localStorage.setItem('i18nextLng', 'en'); localStorage.removeItem('printerGapDismissed'); localStorage.removeItem('pos.pwa-install.dismissed_until'); });
+    await page.goto('/restaurant/38/reservations', { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => !!localStorage.getItem('printerSettings'), null, { timeout: 30000 });
+    await page.goto('/restaurant/38/time-clock', { waitUntil: 'domcontentloaded' });
+    const notice = page.getByTestId('printer-gap-banner');
+    const card = page.getByTestId('pwa-install-banner');
+    const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '✕', '0', '⌫'].map((name) => page.getByRole('button', { name, exact: true }).and(page.locator(':not([data-bottom-notice] *)')));
+    const close = page.getByRole('button', { name: 'Close', exact: true });
+    await expect(keys[10]).toBeVisible({ timeout: 40000 });
+    await expect(notice).toBeVisible({ timeout: 30000 });
+    await expect(card).toBeVisible();
+    const covered = async () => {
+      const notes = [await notice.boundingBox(), (await card.count()) ? await card.boundingBox() : null, await close.boundingBox()].filter(Boolean);
+      const bad = [];
+      for (const k of keys) {
+        const b = await k.boundingBox();
+        if (!b || b.y < 0 || b.y + b.height > height || notes.some((n) => overlap(n, b))) bad.push(await k.innerText());
+      }
+      return bad.join();
+    };
+    await expect.poll(covered, { message: '덮이거나 화면 밖', timeout: 5000 }).toBe('');
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/timeclock-${width}x${height}.png` });
+    for (const k of keys) await k.click({ trial: true, timeout: 3000 });
+    await keys[10].click();
+    await keys[11].click();
+    await card.getByRole('button').first().click();
+    await expect(card).toHaveCount(0);
+    // 넓은 화면은 «프린터 미지정» 이 펼친 상자로 남아 계속 비켜 있다
+    if (width <= 1024) await expect.poll(async () => Math.round((await keys[10].boundingBox()).height), { timeout: 3000 }).toBe(68);
+    else await expect.poll(covered, { timeout: 3000 }).toBe('');
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/timeclock-${width}x${height}-closed.png` });
+    await ctx.close();
+  });
+}

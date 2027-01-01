@@ -8,12 +8,13 @@
  * 안 찍은 출퇴근(2026-12-28 · fable-design-20261228-clock-missed §3-2): «Forgot to clock?» → ClockFixPanel(시각 + 사유 → 관리자 승인 요청).
  * 근무지원(2026-11-29 · fable-design-20261129-attendance-support §4): 같은 PIN 이 둘이면 이름 단추로 고름(키보드 없음) · «Support from 매장».
  */
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import styled from 'styled-components';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import styled, { css } from 'styled-components';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/UI/Button';
 import { formatTime } from '../../utils/dateFormat';
+import { noticeStackHeight, watchBottom } from '../../utils/bottomNotice';
 import { attendanceApi, AttendanceRecord, formatMinutes, ShiftInfo, LateNotice, StoreRef, formatSegments, dayText, lateNowMinutes, clockInBlockedByReason, ClockClaim, PinFix, dayLabel, todayIn } from './attendanceApi';
 import ClockFixPanel, { FixRequestBody } from './ClockFixPanel';
 import LateReasonPicker, { DiffNowNote } from './LateReasonPicker';
@@ -22,7 +23,11 @@ import ClockTasks, { hasClockTasks } from './ClockTasks';
 import { ClockView, tasksApi } from '../Todos/storeTasksApi';
 import MissionReader from '../Todos/MissionReader';
 
-const Screen = styled.div<{ $long?: boolean }>`
+const PANEL_MAX = 380;
+const PANEL_HALF = PANEL_MAX / 2 + 29;   // 넓은 화면에선 안쪽 여백 28 + 테두리 1 이 폭에 더해진다
+const NOTICE_CARD_MIN = 100;   // 이보다 높으면 설치·새 버전 카드나 펼친 «프린터 미지정» 상자(접힌 알약만이면 56)
+
+const Screen = styled.div<{ $long?: boolean; $notice: number }>`
   min-height: 100vh;
   background: var(--pos-bg, #F6F9FC);
   color: var(--pos-text, #0A2540);
@@ -32,6 +37,24 @@ const Screen = styled.div<{ $long?: boolean }>`
   justify-content: center;
   padding: ${p => (p.$long ? '64px 16px 72px' : '24px 16px')};   /* 할 일이 떠서 길어지면 위 줄(제목·닫기)·아래 안내 단추와 겹치지 않게 */
   user-select: none;
+  /* 아래 안내가 떠 있는 동안 — 그 높이만큼 비우고(넘치면 스크롤), 낮은 화면은 줄여서 숫자판 네 줄이 안내 위에 다 보이게 */
+  ${p => p.$notice > 0 && css`box-sizing: border-box; padding-top: 64px; padding-bottom: ${Math.max(p.$notice + 8, p.$long ? 72 : 0)}px;`}
+  ${p => p.$notice > NOTICE_CARD_MIN && css`
+    @media (max-height: 900px) {
+      padding-top: 56px;
+      ${Clock} { font-size: 40px; }
+      ${Panel} { padding: 20px; }
+      ${Key} { height: 56px; }
+    }
+    @media (max-height: 700px) {
+      ${Clock} { font-size: 28px; margin-bottom: 6px; }
+      ${Today}, ${PinHelp} { display: none; }
+      ${Panel} { padding: 14px 20px; }
+      ${Dots} { margin: 4px 0 14px; }
+      ${Pad} { gap: 8px; }
+      ${Key} { height: 48px; }
+    }
+  `}
 `;
 const TopBar = styled.div`
   position: fixed;
@@ -56,13 +79,16 @@ const Sub = styled.div`
   text-align: center;
   line-height: 1.5;
 `;
+const Today = styled(Sub)`
+  margin-bottom: 12px;
+`;
 const Panel = styled.div`
   background: var(--pos-surface, #FFFFFF);
   border: 1px solid #E5E7EB;
   border-radius: 20px;
   padding: 28px;
   width: 100%;
-  max-width: 380px;
+  max-width: ${PANEL_MAX}px;
   text-align: center;
   box-shadow: 0 10px 30px rgba(10, 37, 64, 0.08);
 `;
@@ -116,6 +142,8 @@ const Help = styled.div`
   margin: -2px 0 6px;
 `;
 
+const PinHelp = styled(Help)``;
+
 type Step = 'pin' | 'pick' | 'confirm' | 'fix' | 'admin' | 'done';
 
 const NO_FIX: PinFix = { unclosed: [], pending: 0, rejected: null };
@@ -129,6 +157,16 @@ const TimeClockPage: React.FC = () => {
   const [tz, setTz] = useState('Asia/Kuala_Lumpur');
   const [now, setNow] = useState(new Date());
   const [step, setStep] = useState<Step>('pin');
+  // 가운데 칸과 가로로 겹치는 아래 안내(설치 카드 · «프린터 미지정»)의 높이 — 넓은 화면 구석의 안내는 세지 않는다
+  const [noticeHeight, setNoticeHeight] = useState(0);
+  useLayoutEffect(() => {
+    const measure = () => {
+      const mid = window.innerWidth / 2;
+      setNoticeHeight(noticeStackHeight({ left: mid - PANEL_HALF, right: mid + PANEL_HALF }));
+    };
+    measure();
+    return watchBottom(measure);
+  }, []);
   const [pin, setPin] = useState('');
   const [adminPin, setAdminPin] = useState('');
   const [person, setPerson] = useState<{ id: number; name: string; open: AttendanceRecord | null; shift: ShiftInfo | null; notice: LateNotice | null; support: StoreRef | null; fix: PinFix } | null>(null);
@@ -292,13 +330,13 @@ const TimeClockPage: React.FC = () => {
   const value = step === 'admin' ? adminPin : pin;
 
   return (
-    <Screen $long={readTasks || step === 'fix'}>
+    <Screen $long={readTasks || step === 'fix'} $notice={noticeHeight}>
       <TopBar>
         <span>{t('clock.title', 'Time Clock')}</span>
         <Button size="small" variant="secondary" onClick={() => navigate(-1)}>{t('actions.close', 'Close')}</Button>
       </TopBar>
       <Clock>{now.toLocaleTimeString('en-MY', { hour: '2-digit', minute: '2-digit', timeZone: tz })}</Clock>
-      <Sub style={{ marginBottom: 12 }}>{now.toLocaleDateString('en-MY', { weekday: 'long', day: 'numeric', month: 'long', timeZone: tz })}</Sub>
+      <Today>{now.toLocaleDateString('en-MY', { weekday: 'long', day: 'numeric', month: 'long', timeZone: tz })}</Today>
       <NetworkStatus onStoreNetwork={onStoreNetwork} style={{ marginBottom: 16 }} />
 
       <Panel>
@@ -307,7 +345,7 @@ const TimeClockPage: React.FC = () => {
         ) : (
           <>
             {step === 'pin' && <Sub style={{ marginBottom: 8 }}>{t('clock.enterPin', 'Enter your 4-digit PIN')}</Sub>}
-            {step === 'pin' && !pin && !message && <Help>{t('clock.howTo', 'Staff: type your own PIN, then tap Clock in or Clock out. No login needed on this screen.')}</Help>}
+            {step === 'pin' && !pin && !message && <PinHelp>{t('clock.howTo', 'Staff: type your own PIN, then tap Clock in or Clock out. No login needed on this screen.')}</PinHelp>}
             {step === 'admin' && <Sub style={{ marginBottom: 8 }}>{t('clock.enterAdminPin', 'Manager PIN')}</Sub>}
             {step === 'admin' && <Help>{t('clock.adminHow', 'A manager types their own 4-digit PIN and taps Confirm to allow this clock-in/out.')}</Help>}
             {(step === 'confirm' || step === 'fix' || step === 'done') && person && (

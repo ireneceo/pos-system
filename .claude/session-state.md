@@ -1,5 +1,11 @@
 ## 현재 작업 상태
 
+### ✅ 완료(개발서버): 타임클락 숫자판을 아래 안내가 가리던 것 (작업방 b8865ba0 · 2027-01-01) [Claude Code]
+- `TimeClockPage.tsx`: 가운데 칸과 가로로 겹치는 아래 안내 높이를 재서 비움 · 높이 900/700 이하는 시계·키를 줄여 내리지 않아도 네 줄이 다 보임 · 안내를 닫으면 원래 크기. `utils/bottomNotice.ts noticeStackHeight(span)` 는 가로 범위를 받음
+- 시험: `e2e/notice-above-bottom-bar.spec.js` «타임클락» 6크기 — 고치기 전 번들 5/6 빨강(반증) · 고친 뒤 3회 연속 통과 · Fable 안 씀(화면 위치 버그)
+- 화면 버전 6.60-timeclock-notice · 운영 반영: 다음 배포 때 · 마이그 없음
+- 발견(내 변경 아님 · 안 고침): e2e `attendance-fix-request`(12-31 기록을 1월 관리자 화면에서 찾음 — 달이 바뀐 날이라 안 보이는 것으로 추정) · `attendance-roster`(날짜 칸이 주간 창을 엶) 가 관리자 근태 화면에서 빨강 · 타임클락 단계는 통과
+
 ### ✅ 운영 배포 끝 (2026-12-31 18:29 UTC · Irene 버튼 · run depmybviwew · result ok) (작업방 30692ed7) [Claude Code]
 - 나간 커밋 50d35a5b0 · 운영 화면 버전 6.42 → 6.59-manager-view-buttons · 스모크 10/10 · 마이그 4개 완료(수량 16칸 모두 4자리 · price_rule · inquiry_automation_actions · 메뉴 공급처 연결 3건 끔: 2077·2078·1418)
 - 백업 /var/www/backups/20261231_180447
