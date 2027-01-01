@@ -532,7 +532,9 @@ POS 가 저장하는 주문 라인에는 **`product_id` 가 없다.** 상품은 
 
 ### 1. 주문 시 재고 차감
 
-> 2026-12-29 (결정 D73·D74): 주문 1건은 한 번만 차감한다(되돌렸다 다시 완료해도). 실제 코드 = `services/inventoryDeductionService.js` · 수율 규칙 = `utils/recipeYield.js`. 아래는 줄인 예시.
+> 2027-01-01 (결정 D81): 처리할 양 = 주문 요구량 − 이미 처리한 양. 재고가 모자라면 있는 만큼만 빼고 못 뺀 몫은 `stock_shortfalls` 에 적는다(재고·장부는 음수로 안 감). 되돌려 품목을 더하면 늘어난 만큼만 더 처리한다 — 구조는 `docs/TRADE_STRUCTURE.md` §5-13.
+>
+> 2026-12-29 (결정 D73): 같은 몫은 두 번 빼지 않는다. 실제 코드 = `services/inventoryDeductionService.js` · 수율 규칙 = `utils/recipeYield.js`. 아래는 줄인 예시.
 
 ```javascript
 // Order 완료 시 호출

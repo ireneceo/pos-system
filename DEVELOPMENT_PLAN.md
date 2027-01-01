@@ -2,7 +2,8 @@
 
 > **옛 완료 기록(2026-10-31 이전):** [docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md](docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md) — 정리 점검 amxwo1g419f-15 (2026-12-21) 로 옮김. 새 기록은 이 파일에 계속 쓴다.
 
-> **최종 업데이트:** 2027-01-01 — [Claude Code] /개발완료(작업방 b0aba802): 공급업체·푸드코트 상품 규격을 고치면 매장 연결·안 받은 발주가 따라감 (개발서버만)
+> **최종 업데이트:** 2027-01-01 — [Claude Code] /개발완료(작업방 9c9506b6): 재고 0 으로 팔린 몫 기록 · 첫 달 식재료비 음수 고침 · 되돌려 추가한 품목 차감 (개발서버만)
+> **이전:** 2027-01-01 — [Claude Code] /개발완료(작업방 b0aba802): 공급업체·푸드코트 상품 규격을 고치면 매장 연결·안 받은 발주가 따라감 (개발서버만)
 > **이전:** 2026-12-31 — [Claude Code] /개발완료(작업방 a2332eaf): 오너·브랜드·푸드코트 리포트 주문 수에서 스탭밀·취소 제외 · 남은 영어 문구 (개발서버만)
 > **이전:** 2026-12-31 — [Claude Code] /개발완료(작업방 78649fa1): 휴대폰 발주 승인 탭 · 업무 매뉴얼 카드 잘림 (개발서버만)
 > **이전:** 2026-12-31 — [Claude Code] /개발완료(작업방 5d9f8b39): 매니저 «보기만» 2차 — 저장 단추 숨김 · 매장 쪽 저장도 메뉴 권한 (개발서버만)
@@ -578,6 +579,19 @@
 > **이전:** 2026-06-23 (**v3.62 운영 배포 완료** — thefire 실사용 준비 7건: 직원 PIN 전환 수정 · 시재 개시모드(이월/고정) · 마감 폰트 통일 · 통합오더티켓 'Full' 수동인쇄 · 로그인 직원 PIN 우선 · 설정 QR 인쇄버튼 · Windows 7/8 QZ 설치 수정. Backup 20260623_124849, Smoke 9/9, SW=3.95. /검증 통과: health 107/107·print-guard 8/8(billPrint 무수정)·hydration0·timezone0·design0·i18n0·mount(floor-plan/settings/cash-up/pos) crash0.)
 >
 > **이전:** v3.61 발주 UX 대정리 + 외부공급업체 + 플로어플랜 핫픽스. SW=3.90.
+
+## ✅ 완료: 재고 0 으로 팔린 몫 기록 · 첫 달 식재료비 음수 고침 (2027-01-01) [Claude Code]
+
+| 작업 | 설명 | 상태 |
+|------|------|:----:|
+| 부족분 기록 | 재고가 모자란 채 팔린 양을 새 표에 남기고 식재료비 보고서 «재고 없이 팔림» 칸에 표시 | ✅ 완료 |
+| 첫 달 실제 사용 | 처음 등록한 재고를 기초에 더해 음수가 안 나옴 | ✅ 완료 |
+| 되돌려 추가한 품목 | 다시 완료하면 늘어난 만큼만 차감(두 번 빠지지 않음) | ✅ 완료 |
+
+- 핵심 파일: `services/inventoryDeductionService.js` · `services/foodCostReport.js` · `utils/foodCostMath.js` · `utils/reorderMath.js` · `models/StockShortfall.js` · `FoodCostTab.tsx`
+- Fable PASS `.claude/fable-gate-20270101-stock-shortfall-first-month.md` · 결정 D81·D82
+
+---
 
 ## ✅ 완료: 공급업체·푸드코트 상품 규격을 고치면 매장 연결·안 받은 발주가 따라감 (2027-01-01) [Claude Code]
 
