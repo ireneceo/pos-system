@@ -9360,6 +9360,96 @@ function defineInventoryTests({ demoRestId, demoRaToken, demoBgUserId, demoBgTok
     }
   });
 
+  // ── 같은 규칙, 나머지 판매자 (2027-01-01) — 가입 공급업체 · 푸드코트 · 외부 공급업체(구매자가 상품을 고침). 길마다 수정 주소가 다르다.
+  //   고장주입: sellerSpecFollow 의 keepLines 를 false 로 → ④ 실패 · 빈 단위 검사를 빼면 ③ 실패
+  //   고장주입: 각 수정 라우트의 followProductSpec 호출을 빼면 그 길만 실패 · linksFollowingSpec 을 저장 뒤로 옮기면 «매장» 이 20 에 남아 실패
+  for (const kase of ['가입 공급업체', '푸드코트', '외부 공급업체']) {
+    test('inventory', `상품 규격 20 g → 60 g (${kase}): 규격 따르던 연결·안 받은 발주는 60 · 사람이 맞춘 연결·확정·받은 발주·원가는 그대로`, async () => {
+      const { sequelize } = require('../config/database');
+      const M = require('../models');
+      const one = async (sql, r) => (await sequelize.query(sql, { replacements: r || {}, type: sequelize.QueryTypes.SELECT }))[0];
+      const fc = kase === '푸드코트', ext = kase === '외부 공급업체';
+      const user = await one(ext ? "SELECT id FROM users WHERE role = 'Restaurant Admin' AND restaurant_id = 38 AND is_active = 1 ORDER BY id LIMIT 1"
+        : `SELECT id, foodcourt_id, supplier_company_id FROM users WHERE email = 'demo-${fc ? 'foodcourt' : 'supplier'}@purplehere.com' AND is_active = 1 LIMIT 1`);
+      const bg = await one("SELECT id FROM users WHERE email = 'demo-brand@purplehere.com' LIMIT 1");
+      if (!user || !bg || (fc && !user.foodcourt_id) || (!fc && !ext && !user.supplier_company_id)) { console.log(c.gray('      (데모 계정 없음 — 계약 미검증)')); return false; }
+      const auth = { Authorization: `Bearer ${require('jsonwebtoken').sign({ userId: user.id }, process.env.JWT_SECRET, { expiresIn: '10m' })}` };
+      const tag = `ZZ-HC-SPEC2-${Date.now()}`;
+      const sellerType = fc ? 'foodcourt' : 'supplier';
+      let company = null, product = null, item = null; const ings = [], pos = [];
+      try {
+        if (ext) company = await M.SupplierCompany.create({ name: tag, status: 'active', is_system_registered: false, registered_by_entity_type: 'restaurant', registered_by_entity_id: 38 });
+        const entityId = fc ? user.foodcourt_id : ext ? company.id : user.supplier_company_id;
+        const base = { name: tag, unit: 'g', base_quantity: 20, package_unit: 'pack', unit_price: 5, min_order_quantity: 1, is_active: true };
+        product = fc ? await M.FoodcourtProduct.create({ ...base, foodcourt_id: entityId })
+          : await M.SupplierProduct.create({ ...base, supplier_company_id: entityId, order_mode: 'pack', sku: tag });
+        const link = (target, conv, more = {}) => M.IngredientSellerProduct.create({ ...target, seller_type: sellerType, seller_entity_id: entityId, seller_product_id: product.id,
+          unit_price: 5, unit_conversion: conv, min_order_quantity: 1, is_active: true, ...more });
+        // 매장 재료: 규격 그대로 20 · kg 재료라 0.02 · 사람이 15 로 맞춤 · 단위가 달라 환산 불가(piece) / 브랜드 재고아이템 20
+        const own = {}, cost = {};
+        for (const [k, unit, conv] of [['auto', 'g', 20], ['kg', 'kg', 0.02], ['human', 'g', 15], ['piece', 'piece', 1]]) {
+          const ing = await M.Ingredient.create({ owner_type: 'restaurant', restaurant_id: 38, name: `${tag}-${k}`, unit, base_quantity: 1, unit_cost: 0.25, category: 'other', is_active: true });
+          ings.push(ing); cost[k] = ing;
+          own[k] = await link({ ingredient_id: ing.id }, conv);
+        }
+        item = await M.ProductIngredient.create({ owner_user_id: bg.id, name: tag, unit: 'g', base_quantity: 1, unit_cost: 0.25, is_active: true });
+        own.item = await link({ product_ingredient_id: item.id }, 20);
+        const lines = {};
+        for (const [key, status, received, l] of [['submitted', 'submitted', 0, own.auto], ['partial', 'submitted', 3, own.auto], ['confirmed', 'confirmed', 0, own.auto], ['human', 'submitted', 0, own.human]]) {
+          const po = await M.PurchaseOrder.create({ po_number: `${tag}-${key}`.slice(0, 50), entity_type: 'restaurant', entity_id: 38, seller_type: sellerType, seller_entity_id: entityId,
+            status, subtotal: 50, total_amount: 50, created_by_user_id: user.id });
+          pos.push(po.id);
+          lines[key] = await M.PurchaseOrderItem.create({ purchase_order_id: po.id, ingredient_id: l.ingredient_id, ingredient_seller_product_id: l.id, quantity_ordered: 10, quantity_received: received,
+            unit: 'pack', base_quantity: 20, base_unit: 'g', unit_price: 5, unit_conversion: l.unit_conversion, line_total: 50, description: tag });
+        }
+        const put = (body) => (ext ? request('PUT', `/external-suppliers/${company.id}/products/${product.id}`, { name: tag, unit: 'g', package_unit: 'pack', unit_price: 5, base_quantity: 20, ...body }, auth)
+          : request('PUT', `/${sellerType}-products/${product.id}`, body, auth));
+        const L = (l) => [l.unit_conversion, l.base_quantity, l.quantity_ordered, l.unit_price].map(Number).join('/') + ` ${l.base_unit}/${l.unit}`;
+        const check = async (label, want) => {
+          for (const m of [...Object.values(own), ...Object.values(lines), cost.auto]) await m.reload();
+          const got = { 매장: Number(own.auto.unit_conversion), 킬로: Number(own.kg.unit_conversion), 사람: Number(own.human.unit_conversion), 개수: Number(own.piece.unit_conversion), 재고아이템: Number(own.item.unit_conversion),
+            안받음: L(lines.submitted), 일부받음: L(lines.partial), 확정: L(lines.confirmed), 사람발주: L(lines.human) };
+          if (ext) got.원가 = Number(cost.auto.unit_cost);   // 외부 업체는 원가가 입고 때만 바뀐다(D67)
+          const bad = Object.keys(got).filter((k) => got[k] !== want[k]);
+          if (bad.length) console.log(c.gray(`      (${label} — ${bad.map((k) => `${k}: ${got[k]} ≠ ${want[k]}`).join(' · ')})`));
+          return !bad.length;
+        };
+        const before = { 매장: 20, 킬로: 0.02, 사람: 15, 개수: 1, 재고아이템: 20, 안받음: '20/20/10/5 g/pack', 일부받음: '20/20/10/5 g/pack', 확정: '20/20/10/5 g/pack', 사람발주: '15/20/10/5 g/pack', 원가: 0.25 };
+        // ① 규격과 무관한 저장은 아무 연결도 안 건드린다
+        const r0 = await put({ description: 'x' });
+        if (r0.status !== 200) { console.log(c.gray(`      (설명 수정 ${r0.status} ${JSON.stringify(r0.body).slice(0, 160)})`)); return false; }
+        if (!await check('설명만 수정', before)) return false;
+        // ② 20 → 60
+        const r = await put({ base_quantity: 60 });
+        if (r.status !== 200) { console.log(c.gray(`      (규격 수정 ${r.status} ${JSON.stringify(r.body).slice(0, 160)})`)); return false; }
+        const after = { ...before, 매장: 60, 킬로: 0.06, 재고아이템: 60, 안받음: '60/60/10/5 g/pack' };
+        if (!await check('규격 수정', after)) return false;
+        // ③ 단위가 빈칸으로 저장돼도 1 로 떨어지지 않는다 · ④ 주문 수량의 뜻이 바뀌면 연결만 따라가고 발주 줄은 그대로 (Fable 조건 1·2)
+        const steps = [['단위 빈칸', { unit: '', base_quantity: 60 }, after], ['단위 되돌림', { unit: 'g', base_quantity: 60 }, after]];
+        if (!fc) steps.push(   // 푸드코트 상품에는 주문 방식이 없다
+          ['팩 → 무게(g)', { unit: 'g', base_quantity: 1, order_mode: 'measure' }, { ...after, 매장: 1, 킬로: 0.001, 재고아이템: 1 }],
+          ['무게 g → kg', { unit: 'kg', base_quantity: 1, order_mode: 'measure' }, { ...after, 매장: 1000, 킬로: 1, 재고아이템: 1000 }],
+          ['무게(kg) → 팩 500 g', { unit: 'g', base_quantity: 500, order_mode: 'pack' }, { ...after, 매장: 500, 킬로: 0.5, 재고아이템: 500 }],
+          ['이어서 팩 500 → 600 g', { unit: 'g', base_quantity: 600, order_mode: 'pack' }, { ...after, 매장: 600, 킬로: 0.6, 재고아이템: 600 }]);
+        for (const [label, body, want] of steps) {
+          const s = await put(body);
+          if (s.status !== 200) { console.log(c.gray(`      (${label} ${s.status} ${JSON.stringify(s.body).slice(0, 160)})`)); return false; }
+          if (!await check(label, want)) return false;
+        }
+        return true;
+      } catch (e) {
+        console.log(c.gray(`      (예외: ${e.message})`)); return false;
+      } finally {
+        try { if (pos.length) await hcCleanupPurchaseOrders(pos); } catch {}
+        try { if (product) await M.IngredientSellerProduct.destroy({ where: { seller_type: sellerType, seller_product_id: product.id }, force: true }); } catch {}
+        for (const i of ings) { try { await sequelize.query("DELETE FROM cost_change_logs WHERE subject_type = 'ingredient' AND subject_id = :i", { replacements: { i: i.id } }); await i.destroy({ force: true }); } catch {} }
+        try { if (item) { await sequelize.query("DELETE FROM cost_change_logs WHERE subject_type = 'product_ingredient' AND subject_id = :i", { replacements: { i: item.id } }); await item.destroy({ force: true }); } } catch {}
+        try { if (product) { await sequelize.query("DELETE FROM cost_change_logs WHERE subject_type = 'seller_product' AND seller_type = :t AND subject_id = :i", { replacements: { t: sellerType, i: product.id } }); await product.destroy({ force: true }); } } catch {}
+        try { if (company) await company.destroy({ force: true }); } catch {}
+      }
+    });
+  }
+
   // ── 재고아이템 삭제 «사용 중» 기준 (2026-10-09 Fable 판정 fable-verdict-20261009-stock-item-delete-deadend §4-1) ──
   //   Irene 「그냥 이거 아예 필요없어서 삭제할건데 아무곳에서도 삭제를 못하잖아」
   //   매장 재고 0 인 빈 줄은 사용이 아니다(실사 한 번이면 생긴다) · 재고가 있거나 매장이 붙인 연결은 막는다.

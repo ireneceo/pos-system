@@ -14,14 +14,25 @@
  *   - 단위가 환산 안 되는 쌍(g ↔ piece)은 건너뛴다. 기계가 추측하지 않는다.
  *   - 발주 줄: 판매자가 아직 확정하지 않았고 받은 수량 0 인 줄만(`catalogSpecParser.poLineWritableFields`)
  *     환산과 규격 문구를 함께 맞춘다. 수량·단가는 그대로. 확정·발송·입고된 발주는 무접촉.
+ *   - **주문 수량의 뜻이 바뀌는 저장**(주문 방식 팩 ↔ 무게 · 무게 주문의 단위 g → kg)이면 연결만 따라가고 발주 줄은 그대로 둔다
+ *     — «10 pack» 이 «10 g» 이 되면 받을 양이 조용히 틀어진다 (2027-01-01 Fable 조건 1).
+ *   - 저장 뒤 상품 단위가 빈칸이면 아무것도 따라가지 않는다 — 모르는 것을 1 로 읽지 않는다 (같은 판정 조건 2).
  *   - 현재고·지난 장부는 바꾸지 않는다.
  */
 const { linkConversionOf, SELLER_MODEL_BY_TYPE } = require('./sellerLinkConversion');
 const { poLineWritableFields, assertPoLineWrite, sameValue } = require('../utils/catalogSpecParser');
 const { sellerOrderLine } = require('../utils/poLineSpec');
+const { sameUnit } = require('../utils/unitConversionRule');
 
 const same = (a, b) => Math.abs(Number(a) - Number(b)) < 1e-6;
 const specOf = (p) => ({ unit: p.unit, base_quantity: p.base_quantity, order_mode: p.order_mode });
+
+/** 이 저장으로 발주 수량 1 의 뜻이 바뀌었나 — 주문 방식이 바뀜, 또는 무게 주문의 단위가 바뀜. */
+function orderUnitChanged(before, after) {
+  if (!before) return false;
+  const mode = (s) => (s.order_mode === 'measure' ? 'measure' : 'pack');
+  return mode(before) !== mode(after) || (mode(after) === 'measure' && !sameUnit(before.unit, after.unit));
+}
 
 async function stockOf(models, link, transaction) {
   if (link.ingredient_id) return models.Ingredient.findByPk(link.ingredient_id, { transaction });
@@ -36,13 +47,14 @@ const isSourceLink = (link, stock) => link.seller_type === 'brand' && link.buyer
 /**
  * 상품을 고치기 **전**에 부른다 — 지금 규격을 그대로 따르고 있는 연결의 번호.
  * (고친 뒤에는 «기계가 넣은 옛 값» 과 «사람이 맞춘 값» 을 가를 수 없다.)
- * @returns {Promise<Set<number>>}
+ * @returns {Promise<Set<number> & {before: object}>}  before = 고치기 전 규격(발주 줄을 맞춰도 되는지 followProductSpec 이 본다)
  */
 async function linksFollowingSpec({ models, sellerType, product, transaction }) {
   const links = await models.IngredientSellerProduct.findAll({
     where: { seller_type: sellerType, seller_product_id: product.id }, transaction
   });
   const out = new Set();
+  out.before = specOf(product);
   for (const link of links) {
     const stock = await stockOf(models, link, transaction);
     if (!stock) continue;
@@ -53,7 +65,7 @@ async function linksFollowingSpec({ models, sellerType, product, transaction }) 
 }
 
 /** 확정 전·안 받은 발주 줄의 환산과 규격 문구를 새 규격으로. @returns 바뀐 줄 번호 */
-async function alignOpenPoLines({ models, link, stock, product, conversion, transaction }) {
+async function alignOpenPoLines({ models, link, stock, product, from, conversion, transaction }) {
   const lines = await models.PurchaseOrderItem.findAll({
     where: { ingredient_seller_product_id: link.id },
     include: [{ model: models.PurchaseOrder, as: 'order', attributes: ['id', 'status'], required: true }],
@@ -66,6 +78,8 @@ async function alignOpenPoLines({ models, link, stock, product, conversion, tran
   for (const line of lines) {
     const status = line.order.status;
     if (!poLineWritableFields(status, line.quantity_received).includes('unit_conversion')) continue;
+    // 연결의 옛 값과 다른 줄은 예전 주문 방식으로 담긴 것이다(무게로 담고 팩으로 바뀐 뒤 또 저장) — 수량의 뜻이 달라 그대로 둔다
+    if (!same(line.unit_conversion, from)) continue;
     const patch = {};
     for (const [k, v] of Object.entries(want)) if (!sameValue(k, line[k], v)) patch[k] = v;
     if (!Object.keys(patch).length) continue;
@@ -84,7 +98,8 @@ async function alignOpenPoLines({ models, link, stock, product, conversion, tran
  */
 async function followProductSpec({ models, sellerType, productId, following = new Set(), transaction }) {
   const product = await models[SELLER_MODEL_BY_TYPE[sellerType]].findByPk(productId, { transaction });
-  if (!product) return [];
+  if (!product || !String(product.unit || '').trim()) return [];
+  const keepLines = orderUnitChanged(following.before, specOf(product));
   const links = await models.IngredientSellerProduct.findAll({
     where: { seller_type: sellerType, seller_product_id: product.id }, transaction
   });
@@ -98,7 +113,7 @@ async function followProductSpec({ models, sellerType, productId, following = ne
     if (!compatible || same(conv, link.unit_conversion)) continue;
     const from = Number(link.unit_conversion);
     await link.update({ unit_conversion: conv }, { transaction });
-    const po_lines = await alignOpenPoLines({ models, link, stock, product, conversion: conv, transaction });
+    const po_lines = keepLines ? [] : await alignOpenPoLines({ models, link, stock, product, from, conversion: conv, transaction });
     out.push({ link_id: link.id, name: stock.name, from, to: conv, po_lines });
   }
   return out;

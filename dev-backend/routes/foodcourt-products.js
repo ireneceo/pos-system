@@ -714,6 +714,9 @@ router.put('/foodcourt-products/:productId', async (req, res) => {
       }
     }
 
+    // 규격을 고치기 전에 — 지금 규격을 따르는 연결을 적어 둔다 (services/sellerSpecFollow.js · brand-products 와 같은 방식)
+    const { linksFollowingSpec, followProductSpec } = require('../services/sellerSpecFollow');
+    const following = await linksFollowingSpec({ models: require('../models'), sellerType: 'foodcourt', product, transaction: t });
     await product.update({
       name: name !== undefined ? sanitizeString(name).trim() : product.name,
       description: description !== undefined ? (description ? sanitizeString(description) : null) : product.description,
@@ -734,6 +737,8 @@ router.put('/foodcourt-products/:productId', async (req, res) => {
       lead_time_days: lead_time_days !== undefined ? lead_time_days : product.lead_time_days,
       sync_to_ingredients: sync_to_ingredients !== undefined ? !!sync_to_ingredients : product.sync_to_ingredients
     }, { transaction: t });
+    // 규격(1팩에 든 양·단위)이 바뀌면 매장 연결의 환산과 안 받은 발주도 따라간다 — 상품 저장과 같은 트랜잭션
+    const followed = await followProductSpec({ models: require('../models'), sellerType: 'foodcourt', productId: product.id, following, transaction: t });
     if (current_stock !== undefined && Math.round(((parseFloat(current_stock) || 0) - (parseFloat(product.current_stock) || 0)) * 10000) !== 0) {
       await stockLedger.record({
         target: { kind: 'foodcourt_product', row: product }, entity: { type: 'foodcourt', id: product.foodcourt_id },
@@ -764,6 +769,7 @@ router.put('/foodcourt-products/:productId', async (req, res) => {
     }
 
     await t.commit();
+    if (followed.length) console.log(`[spec-follow] 푸드코트 상품 ${product.id} →`, followed.map((f) => `연결 ${f.link_id} ${f.from}→${f.to} (발주 줄 ${f.po_lines.length})`).join(', '));
 
     const updated = await FoodcourtProduct.findByPk(productId, {
       include: [

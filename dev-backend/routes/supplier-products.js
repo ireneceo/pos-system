@@ -881,7 +881,12 @@ router.put('/supplier-products/:productId', ...baseGates, async (req, res) => {
       }
     }
 
+    // 규격을 고치기 전에 — 지금 규격을 따르는 연결을 적어 둔다 (services/sellerSpecFollow.js · brand-products 와 같은 방식)
+    const { linksFollowingSpec, followProductSpec } = require('../services/sellerSpecFollow');
+    const following = await linksFollowingSpec({ models: require('../models'), sellerType: 'supplier', product, transaction: t });
     await product.update(updates, { transaction: t });
+    // 규격(1팩에 든 양·단위)이 바뀌면 매장 연결의 환산과 안 받은 발주도 따라간다 — 상품 저장과 같은 트랜잭션
+    const followed = await followProductSpec({ models: require('../models'), sellerType: 'supplier', productId: product.id, following, transaction: t });
     // 손님 목록 — 모든 거래처로 바꾸면 비우고, 전용이면 보낸 목록으로 통째로 바꾼다
     if (ka.audience_mode === Audience.AUDIENCE_ALL) {
       await Audience.replaceAudienceBuyers(product.id, Audience.AUDIENCE_ALL, [], { transaction: t });
@@ -908,6 +913,7 @@ router.put('/supplier-products/:productId', ...baseGates, async (req, res) => {
     }
 
     await t.commit();
+    if (followed.length) console.log(`[spec-follow] 공급업체 상품 ${product.id} →`, followed.map((f) => `연결 ${f.link_id} ${f.from}→${f.to} (발주 줄 ${f.po_lines.length})`).join(', '));
 
     // 💰 가격 전파 (2026-09-05 Irene: "원가는 원래 공급업체 가격 아니야?")
     //   공급업체가 상품 가격을 고치면, 그 상품을 사는 재고아이템·재료의 원가가 따라간다.

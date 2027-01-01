@@ -1821,7 +1821,12 @@ router.put('/external-suppliers/:id/products/:productId', async (req, res) => {
         await t.rollback();
         return res.status(409).json({ success: false, code: 'PRICE_CONFIRM_REQUIRED', message: 'This is a large price change. Check the old and new price, then confirm.', data: { from, to: newPrice, percent: Math.round(price.changePercent(from, newPrice) * 10) / 10 } });
       }
+      // 규격(1팩에 든 양·단위)이 바뀌면 그 규격을 따르던 연결의 환산과 안 받은 발주도 따라간다 — services/sellerSpecFollow (2027-01-01). 원가는 그대로(D67)
+      const { linksFollowingSpec, followProductSpec } = require('../services/sellerSpecFollow');
+      const following = await linksFollowingSpec({ models: require('../models'), sellerType: 'supplier', product: row, transaction: t });
       change = await price.changePrice({ company: sc, product: row, to: newPrice, extra: rest, buyerEntity: req.buyerEntity, user: req.user, transaction: t });
+      const followed = await followProductSpec({ models: require('../models'), sellerType: 'supplier', productId: row.id, following, transaction: t });
+      if (followed.length) console.log(`[spec-follow] 외부 공급업체 상품 ${row.id} →`, followed.map((f) => `연결 ${f.link_id} ${f.from}→${f.to} (발주 줄 ${f.po_lines.length})`).join(', '));
       if (sc.registered_by_entity_type === 'owner') await price.recordDetailChange({ company: sc, product: row, before: product, buyerEntity: req.buyerEntity, user: req.user, req, transaction: t });
       await t.commit();
     } catch (e) { if (!t.finished) await t.rollback(); throw e; }
