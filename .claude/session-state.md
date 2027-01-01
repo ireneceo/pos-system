@@ -1,5 +1,11 @@
 ## 현재 작업 상태
 
+### ✅ 완료(개발서버): 공급업체·푸드코트 상품 규격도 연결·안 받은 발주가 따라감 (작업방 b0aba802 · 2027-01-01) [Claude Code]
+- `services/sellerSpecFollow.js` 를 `supplier-products`·`foodcourt-products`·`supplier-directory`(외부 공급업체 상품 수정 — 운영 연결 951줄 전부 이 길) 저장 트랜잭션에 연결
+- 브랜드까지 같이 막은 구멍: 주문 방식·무게 단위가 바뀌는 저장은 발주 줄 그대로 · 단위 빈칸이면 안 따라감 · 줄 환산이 연결 옛 값과 다르면 그대로
+- 검사: health 705/705 · 고장주입 7종 잡힘 · Fable PASS `.claude/fable-gate-20270101-supplier-spec-follow.md`(남는 드문 틈 1건 적힘)
+- 운영 반영: 다음 배포 때 (마이그·화면 변경 없음) · 이미 어긋난 운영 연결은 안 고침(D78)
+
 ### ✅ 완료(개발서버): 타임클락 숫자판을 아래 안내가 가리던 것 (작업방 b8865ba0 · 2027-01-01) [Claude Code]
 - `TimeClockPage.tsx`: 가운데 칸과 가로로 겹치는 아래 안내 높이를 재서 비움 · 높이 900/700 이하는 시계·키를 줄여 내리지 않아도 네 줄이 다 보임 · 안내를 닫으면 원래 크기. `utils/bottomNotice.ts noticeStackHeight(span)` 는 가로 범위를 받음
 - 시험: `e2e/notice-above-bottom-bar.spec.js` «타임클락» 6크기 — 고치기 전 번들 5/6 빨강(반증) · 고친 뒤 3회 연속 통과 · Fable 안 씀(화면 위치 버그)
@@ -109,17 +115,20 @@
 ### 답 기다림 — 안드로이드 앱 공개 마무리: 한국에서 0.5.0 종이·알림 확인 (작업방 a73d26a6 · 2026-12-30) [Claude Code]
 - **기준판은 0.5.0(code 11) 하나.** 0.4.2 를 가리키던 아래 «다음 할 일» 은 모두 이 절로 대체
 - 확인(운영 읽기): 방침의 Firebase 문장 실림 · 피드 0.3.4 · Play 공개 주소 404(아직 비공개) · 알림 등록 기기 0대(폰 알림 켠 적 없음) · 0.5.0 기기는 데모 매장 13 에서 12-13 4분, 프린터 이름 빈칸 → 종이 0회 · 매장 28·29 는 오늘도 0.3.4
-- Play «앱 콘텐츠»·«데이터 보안» 제출 = Irene 직접 할 일 카드 todomya1dqyn (종이 확인과 상관없이 먼저 가능)
+- Play Console 설정 끝(2027-01-01 · Irene 전달): 앱 콘텐츠 11개·스토어 설정·등록정보 **저장** — 심사 제출은 아직(프로덕션 릴리스를 만들어야 열림). 답안과 다른 2곳은 `mobile-app/store/app-content.md` «실제로 저장한 답»
+- Play 판매자(Trader) 신고 — Irene «했어요»(카드 todomychx6ba 끝 · Play 화면은 못 읽어 Irene 말 기준)
+- 2027-01-01 운영 읽기: 종이·알림 확인은 아직(0.5.0 기기 마지막 보고 12-13 그대로 · 매장 13 인쇄 기록 0 · 알림 등록 기기 0)
 - Irene 답(12-30): **한국에서 직접 확인**(안드로이드 기기·80mm 프린터 있음) → 순서 7단계를 상황판에 올림(데모 매장 13 · 한글 메모 주문 1건 + 현금 영수증 + 시험 알림)
 - 무엇을: 그 순서를 해 보고 «했어요» · 왜: 실프린터 종이 0회
 - 답이 오면 먼저 운영 읽기로 확인: `print_device_status`(매장 13 · app 0.5.0 · 오늘) · `print_events`(매장 13 success·actual_printer) · `push_subscriptions`(transport fcm) · `push_logs`(sent). 기록은 «보냄» 까지만 증명 — 종이가 괜찮은지는 Irene 말로
-- 종이가 괜찮으면: `mobile-app/scripts/build-release.sh --publish-feed --min-code 10` → 다음 배포 → 스토어 등록정보(`mobile-app/store/listing.en.md`)·프로덕션 출시를 Irene 할 일로. 10-12 설계(§3·§9)는 Play 공개 뒤 피드 순서, 11-02 예외는 0.4.1 기준 — 0.5.0 순서는 그때 Irene 답으로 정함
+- 종이가 괜찮으면: `mobile-app/scripts/build-release.sh --publish-feed --min-code 10` → 다음 배포 → 프로덕션 릴리스 만들기 + Publishing overview 에서 심사 보내기를 Irene 할 일로(등록정보는 끝남). 10-12 설계(§3·§9)는 Play 공개 뒤 피드 순서, 11-02 예외는 0.4.1 기준 — 0.5.0 순서는 그때 Irene 답으로 정함
 
 
 ### ✅ 완료(확인만 · 코드 변경 0): 운영 매장 29 직원 Sam 빼기 확인 (2026-12-30) [Claude Code]
 - 운영 읽기: users 80 `r29:Sam~x80` · is_active 0 · removed_at 2026-12-28 07:50:54(UTC) · 이메일·PIN 비움 — 매장 화면에서 관리자 계정(users 23)이 Remove. 오류 없이 됨(bb658816 의 «운영 반영 뒤 할 일» 끝)
 - 기록 그대로: activity_logs 155 · orders 66 · order_payments 67 · order_actions 79 · cashier_shifts 1 · attendance 3 (12-20 기준과 전부 같음)
 - 같은 계정이 4초 앞서 Nayem(users 87)도 Remove 함 — 출퇴근 기록 4건은 남음
+- 2027-01-01 다시 봄(운영 읽기): 80·87 둘 다 is_active 0 · removed_at 그대로 · 직원 목록 조회는 removed_at 있는 사람을 뺌(routes/users.js:67). 운영 화면은 로그인 필요라 안 열어 봄 — 상황판이 확인 카드를 안 받아 보고 «확인할 곳» 에 둠
 ### ✅ 완료(개발서버): 새 발주 화면 «Order online ↗» · 스탭밀 저장된 이름 미리 채우기 (작업방 699912cd · 2026-12-30) [Claude Code]
 - 링크: 카탈로그·내 재고품목·장바구니. 값은 `utils/poSellerProductActive.attachSellerProductActive` 한 곳이 `seller_product_order_url` 로 실음(매장·브랜드 공유·푸드코트·브랜드 재고품목). 내 품목은 누르면 담길 판매처의 링크 · 옛 장바구니도 지금 목록 값으로 보임
 - 스탭밀: 결제 창이 열릴 때 주문에 저장된 이름으로 빈 칸만 채움(`savedUnitNames`) · 등록 직원이 아니면 «Other» · 분할 창 같음 · 한도 켠 매장은 Other 가 없어(설계 D5) 등록 안 된 이름은 빈 칸 + 결제 잠김
