@@ -9,6 +9,7 @@ import { StandardSelect } from '../../components/UI/SelectComponents';
 import { DataTableEmpty } from '../../components/UI/DataTable';
 import DateField from '../../components/Common/DateField';
 import ConfirmDialog from '../../components/Common/ConfirmDialog';
+import BottomNoticeSpacer from '../../components/Common/BottomNoticeSpacer';
 import { formatCalendarDate } from '../../components/Common/CalendarPicker';
 import { LinkKind, PeopleData, Plan, PlanRow, Priority, RowType, tasksApi } from './storeTasksApi';
 import { Card, Chip, ErrorLine, Hint, PosAlertCheck, SectionHead, SectionTitle, posDefault } from './storeTasksUi';
@@ -256,7 +257,8 @@ const ScheduleEditor: React.FC<Props> = ({ storeId, onBack }) => {
         );
       })}
       <Button type="button" variant="secondary" onClick={() => insert(draft.rows.length)}>{t('row.add')}</Button>
-      <Foot>
+      <BottomNoticeSpacer aboveBar />
+      <Foot data-bottom-bar>
         <Button type="button" variant="secondary" onClick={() => { setDraft(null); setError(''); }}>{t('cancel')}</Button>
         <Button type="button" variant="primary" disabled={busy} onClick={save}>{t('save')}</Button>
       </Foot>

@@ -9,12 +9,15 @@ const { assertDevBaseURL, storageStateFor } = require('./fixtures/demo-guard');
 
 const SHOTS = process.env.SHOTS || '';
 let token;
+let brandToken;
+const tokenFor = (email) => execFileSync('node', ['-e', `(async () => { require('dotenv').config({ path: '/var/www/dev-backend/.env', quiet: true }); console.log = () => {};
+    const M = require('/var/www/dev-backend/models'); const u = await M.User.findOne({ where: { email: '${email}' } });
+    process.stdout.write('@@' + require('/var/www/dev-backend/node_modules/jsonwebtoken').sign({ userId: u.id }, process.env.JWT_SECRET, { expiresIn: '30m' })); process.exit(0); })()`],
+{ encoding: 'utf8', cwd: '/var/www/dev-backend' }).split('@@').pop();
 test.beforeAll(async ({}, info) => {
   assertDevBaseURL(info.project.use.baseURL);
-  token = execFileSync('node', ['-e', `(async () => { require('dotenv').config({ path: '/var/www/dev-backend/.env', quiet: true }); console.log = () => {};
-    const M = require('/var/www/dev-backend/models'); const u = await M.User.findOne({ where: { email: 'demo-restaurant@purplehere.com' } });
-    process.stdout.write('@@' + require('/var/www/dev-backend/node_modules/jsonwebtoken').sign({ userId: u.id }, process.env.JWT_SECRET, { expiresIn: '30m' })); process.exit(0); })()`],
-  { encoding: 'utf8', cwd: '/var/www/dev-backend' }).split('@@').pop();
+  token = tokenFor('demo-restaurant@purplehere.com');
+  brandToken = tokenFor('demo-brand@purplehere.com');
 });
 
 const boxOf = (page, sel) => page.locator(sel).first().boundingBox();
@@ -273,4 +276,86 @@ for (const [width, height] of [[390, 844], [390, 664], [360, 640], [768, 1024], 
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/timeclock-${width}x${height}-closed.png` });
     await ctx.close();
   });
+}
+
+// 2027-01-01: 하루 일정표 고치기(Cancel·Save)와 재고 목록에서 재료를 골랐을 때 나오는 바닥 줄. 저장·발주는 누르지 않는다.
+// 브랜드 화면은 프린터 알림이 없고 설치 안내만 뜬다.
+const toEnd = (page) => page.evaluate(() => document.querySelectorAll('*').forEach((e) => { if (e.scrollHeight > e.clientHeight + 10 && /auto|scroll/.test(getComputedStyle(e).overflowY + (e === document.scrollingElement ? 'auto' : ''))) e.scrollTop = e.scrollHeight; }));
+// open 은 { bar: 바닥 줄 단추들, last: 끝까지 내렸을 때 그 줄 바로 위에 있는 것 } 을 돌려준다.
+const openSchedule = async (page) => {
+  await page.goto('/restaurant/38/todos?tab=today&view=schedule', { waitUntil: 'domcontentloaded' });
+  await page.getByTestId('schedule-list').getByRole('button', { name: /new/i }).click({ timeout: 40000 });
+  const form = page.getByTestId('schedule-edit');
+  const add = form.getByRole('button', { name: 'Add a line', exact: true });
+  for (let i = 0; i < 4; i++) { await toEnd(page); await add.evaluate((e) => e.click()); }
+  return { bar: ['Cancel', 'Save'].map((name) => form.getByRole('button', { name, exact: true })), last: add };
+};
+// 데모 매장·브랜드에는 공급처가 연결된 부족 재료가 없어 고르는 칸이 안 나온다 — 화면이 받는 응답만 «연결됨» 으로 꾸미고 쓰기 요청은 막는다.
+const openStock = (url) => async (page) => {
+  let names = [];
+  await page.route(/\/api\/purchase-orders/, async (r) => {
+    if (r.request().method() !== 'GET') return r.abort();
+    if (!r.request().url().endsWith('/suggestions')) return r.continue();
+    const res = await r.fetch(); const json = await res.json();
+    json.data.groups = json.data.groups.map((g) => ({ ...g, seller_type: g.seller_type || 'supplier', seller_entity_id: g.seller_entity_id || 999999999 }));
+    names = json.data.groups.flatMap((g) => g.items.map((i) => i.ingredient.name));
+    return r.fulfill({ response: res, json });
+  });
+  await page.route(/\/(inventory|product-ingredients)(\?|$)/, async (r) => {
+    if (r.request().resourceType() === 'document' || r.request().method() !== 'GET') return r.continue();
+    const res = await r.fetch(); const json = await res.json();
+    if (Array.isArray(json.data)) json.data = json.data.map((i) => ({ ...i, has_seller_source: true, seller_source_all_off: false, sellers: [{ seller_type: 'supplier', seller_name: 'Check' }] }));
+    return r.fulfill({ response: res, json });
+  });
+  await page.goto(url, { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: 'Stock List', exact: true }).click({ timeout: 40000 });
+  await expect.poll(() => names.length, { timeout: 20000 }).toBeGreaterThan(0);
+  const box = page.getByRole('checkbox', { name: /for bulk order$/ }).first();
+  // 폰은 카드를 펼쳐야 고르는 칸이 나온다
+  if (page.viewportSize().width <= 768) await page.getByText(names[0], { exact: true }).first().click({ timeout: 20000 });
+  await box.click({ timeout: 20000 });
+  const bar = ['Clear', /^Select all suggestions/, /^Order Selected/].map((name) => page.getByRole('button', { name, exact: typeof name === 'string' }).last());
+  return { bar, last: page.viewportSize().width <= 768 ? page.locator('[data-testid^=phone-stock-]').last() : page.locator('button:visible:not([data-bottom-bar] *):not([data-bottom-notice] *):not([data-printer-notice]):not([data-printer-notice] *)').last() };
+};
+for (const [screen, open, brand] of [['일정표 고치기', openSchedule, false], ['매장 재고 선택 줄', openStock('/restaurant/38/inventory'), false], ['브랜드 재고 선택 줄', openStock('/pos/brand-inventory'), true]]) {
+  for (const [width, height] of [[390, 844], [360, 640], [768, 1024], [1024, 768], [1280, 800]]) {
+    for (const install of brand ? [true] : [false, true]) {
+      test(`${screen} 단추를 덮지 않음 — ${width}x${height}${install ? ' 설치 안내' : ''}`, async ({ browser, baseURL }) => {
+        const ctx = await browser.newContext({ storageState: storageStateFor(baseURL, brand ? brandToken : token, brand ? 'Brand General' : 'Restaurant Admin'), viewport: { width, height }, userAgent: install ? IPHONE : undefined, ignoreHTTPSErrors: true, serviceWorkers: 'block' });
+        const page = await ctx.newPage();
+        await page.addInitScript((card) => {
+          localStorage.setItem('i18nextLng', 'en'); localStorage.removeItem('printerGapDismissed');
+          if (card) localStorage.removeItem('pos.pwa-install.dismissed_until'); else localStorage.setItem('pos.pwa-install.dismissed_until', String(Date.now() + 86400000));
+        }, install);
+        if (!brand) {
+          await page.goto('/restaurant/38/reservations', { waitUntil: 'domcontentloaded' });
+          await page.waitForFunction(() => !!localStorage.getItem('printerSettings'), null, { timeout: 30000 });
+        }
+        const { bar: buttons, last } = await open(page);
+        const notice = page.getByTestId('printer-gap-banner');
+        const card = page.getByTestId('pwa-install-banner');
+        if (!brand) await expect(notice).toBeVisible({ timeout: 30000 });
+        if (install) await expect(card).toBeVisible({ timeout: 30000 });
+        const clear = async (name) => {
+          await expect.poll(async () => {
+            await toEnd(page);
+            const notes = [brand ? null : await notice.boundingBox(), install ? await card.boundingBox() : null].filter(Boolean);
+            const bad = notes.some((n) => n.y < 0) ? ['notice off-screen'] : [];
+            for (const b of [...buttons, last, page.locator('[data-bottom-bar]:visible')]) {
+              const r = (await b.count()) ? await b.boundingBox() : null;
+              if (!r) bad.push('missing');
+              else if (r.y < 0 || r.y + r.height > height + 1 || notes.some((n) => overlap(n, r))) bad.push((await b.innerText()).replace(/\s+/g, ' '));
+            }
+            return bad.join(' | ');
+          }, { message: `${name}: 덮이거나 화면 밖`, timeout: 4000 }).toBe('');
+          if (SHOTS) await page.screenshot({ path: `${SHOTS}/${screen.replace(/ /g, '_')}-${width}${install ? '-install' : ''}-${name}.png` });
+          for (const b of buttons) if (await b.isEnabled()) await b.click({ trial: true, timeout: 3000 });
+        };
+        if (SHOTS) { await page.waitForTimeout(600); await page.screenshot({ path: `${SHOTS}/${screen.replace(/ /g, '_')}-${width}${install ? '-install' : ''}-first.png` }); }
+        await clear('pill');
+        if (!brand && width <= 1024) { await notice.click(); await clear('open'); }
+        await ctx.close();
+      });
+    }
+  }
 }

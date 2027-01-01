@@ -43,6 +43,7 @@ import SettingsModal from './modals/SettingsModal';
 import GeneralStockFormModal from './modals/GeneralStockFormModal';
 import DeleteConfirmModal from './modals/DeleteConfirmModal';
 import AlertDialog from '../Common/AlertDialog';
+import BottomNoticeSpacer from '../Common/BottomNoticeSpacer';
 import { stockErrorText } from '../../utils/stockErrorText';
 import ConnectSellerModal from '../Common/ConnectSellerModal';
 import RegisterExternalSupplierModal from '../Common/RegisterExternalSupplierModal';
@@ -490,9 +491,10 @@ const InventoryManager: React.FC<InventoryManagerProps> = ({ mode, restaurantId:
         onNewSupplierUnlinked={linkEnabled ? (u) => setExtSupplierTarget({ id: u.ingredient_id, name: u.ingredient_name, unit: u.unit }) : undefined}
       />
 
+      {activeTab === 'list' && bulk.selectedIds.size > 0 && <BottomNoticeSpacer />}
       {/* Sticky bottom bar — shown when items selected on the list tab */}
       {activeTab === 'list' && bulk.selectedIds.size > 0 && (
-        <div style={{
+        <div data-bottom-bar style={{
           position: 'fixed',
           bottom: 0, left: 0, right: 0,
           background: 'white',

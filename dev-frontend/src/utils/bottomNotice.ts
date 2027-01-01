@@ -6,9 +6,11 @@ export const NOTICE_GAP = 16;
 export const NOTICE_COMPACT_MAX = 1024;
 const STACK_GAP = 8;
 const POS_PAY_BAR = 100;
+// 본문 끝까지 내리면 붙은 줄도 본문 아래 여백(폰 20 · 그 밖 32)만큼 뜬다 — 그래도 바닥 줄로 본다
+const NEAR_BOTTOM = 40;
 
 /**
- * 안내가 떠야 할 바닥 높이(px). 바닥에 닿은 `data-bottom-bar` 줄이 있으면 그 위, 없으면 16.
+ * 안내가 떠야 할 바닥 높이(px). 바닥에 닿은(40px 안) `data-bottom-bar` 줄이 있으면 그 위, 없으면 16.
  * span = 안내의 가로 자리. 넓은 화면(1024 초과)은 단추 줄이 오른쪽 칸에만 있을 수 있어 가로로 겹칠 때만 비켜난다.
  */
 export const noticeBottom = (pathname: string, span: { left: number; right: number }): number => {
@@ -20,7 +22,7 @@ export const noticeBottom = (pathname: string, span: { left: number; right: numb
   for (const el of Array.from(document.querySelectorAll('[data-bottom-bar]'))) {
     const r = el.getBoundingClientRect();
     if (vw > NOTICE_COMPACT_MAX && (r.right <= span.left || r.left >= span.right)) continue;
-    if (r.height > 0 && r.top > vh * 0.4 && r.bottom > vh - NOTICE_GAP) bottom = Math.max(bottom, Math.round(vh - r.top) + STACK_GAP);
+    if (r.height > 0 && r.top > vh * 0.4 && r.bottom > vh - NEAR_BOTTOM) bottom = Math.max(bottom, Math.round(vh - r.top) + STACK_GAP);
   }
   return bottom;
 };
@@ -42,6 +44,12 @@ export const noticeStackHeight = (span?: { left: number; right: number }): numbe
     if (r.height > 0) height = Math.max(height, Math.ceil(window.innerHeight - r.top));
   }
   return height;
+};
+
+/** 안내들이 바닥 단추 줄 위로 올라간 높이 — 그 줄 바로 위 내용이 가려지는 만큼. 안내가 없으면 0. */
+export const noticeHeightAboveBar = (): number => {
+  const bar = document.querySelector('[data-bottom-bar]')?.getBoundingClientRect();
+  return Math.max(0, noticeStackHeight() - (bar ? Math.floor(window.innerHeight - bar.top) : 0));
 };
 
 /** 0.4초마다 + 누른 직후 + 창 크기 바뀔 때 다시 잰다(단추 줄은 누르는 순간 열리고 닫힌다). 돌려주는 함수로 멈춘다. */
