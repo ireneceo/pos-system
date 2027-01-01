@@ -101,7 +101,7 @@ const ROOTS = [
     unlink: [['purchase_orders', 'trade_invoice_id', 'trade_invoice_id IN (?)'], ['invoices', 'parent_soa_invoice_id', 'parent_soa_invoice_id IN (?)']],
     deps: [['invoice_items', 'invoice_id IN (?)'], ['referral_commissions', 'invoice_id IN (?)'], ['hardware_quotes', 'invoice_id IN (?)'], ['hardware_quotes', 'subscription_invoice_id IN (?)']] },
   { t: 'orders', weak: { notes: '^(health-check|hc )', table_number: '^HC-', customer_name: '^hc[ -]' },
-    deps: ['order_actions', 'order_payments', 'print_events', 'processed_ops', 'inventory_transactions', 'terminal_transactions', 'point_transactions'].map((t) => [t, 'order_id IN (?)']) },
+    deps: ['order_actions', 'order_payments', 'print_events', 'processed_ops', 'inventory_transactions', 'stock_shortfalls', 'terminal_transactions', 'point_transactions'].map((t) => [t, 'order_id IN (?)']) },
   { t: 'reservations', weak: { guest_name: '^HC-' } },
   { t: 'purchase_order_schedules', unlink: [['purchase_orders', 'schedule_id', 'schedule_id IN (?)']], deps: [['purchase_order_schedule_runs', 'schedule_id IN (?)']] },
   { t: 'po_approval_exemptions' },
@@ -122,10 +122,10 @@ const ROOTS = [
   { t: 'contracts', deps: ['contract_documents', 'contract_history', 'contract_notes', 'contract_tasks', 'contract_plans'].map((t) => [t, 'contract_id IN (?)']) },
   { t: 'kiosk_devices', weak: { name: '^hc[ -]' } },
   { t: 'menu_reference_photos' },
-  { t: 'products', deps: [['menu_reference_photos', 'product_id IN (?)'], ['ingredient_seller_products', 'product_id IN (?)'], ['inventory_transactions', 'product_id IN (?)'], ['product_recommendations', 'product_id IN (?)']] },
+  { t: 'products', deps: [['menu_reference_photos', 'product_id IN (?)'], ['ingredient_seller_products', 'product_id IN (?)'], ['inventory_transactions', 'product_id IN (?)'], ['stock_shortfalls', 'product_id IN (?)'], ['product_recommendations', 'product_id IN (?)']] },
   { t: 'ingredients',
     unlink: [['products', 'ingredient_id', 'ingredient_id IN (?)']],
-    deps: ['stock_take_items', 'stock_alerts', 'recipe_ingredients', 'option_ingredients', 'ingredient_costs', 'restaurant_ingredient_costs', 'restaurant_ingredient_stocks', 'purchase_order_returns', 'inventory_transactions', 'inventory_batches', 'ingredient_seller_products'].map((t) => [t, 'ingredient_id IN (?)']) },
+    deps: ['stock_take_items', 'stock_alerts', 'recipe_ingredients', 'option_ingredients', 'ingredient_costs', 'restaurant_ingredient_costs', 'restaurant_ingredient_stocks', 'purchase_order_returns', 'inventory_transactions', 'stock_shortfalls', 'inventory_batches', 'ingredient_seller_products'].map((t) => [t, 'ingredient_id IN (?)']) },
   { t: 'brand_menus', deps: [['brand_menu_restaurants', 'brand_menu_id IN (?)'], ['brand_menu_option_group_links', 'brand_menu_id IN (?)']] },
   { t: 'brand_menu_categories' },
   { t: 'brand_products',
@@ -157,7 +157,7 @@ const ROOTS = [
       ...['user_contexts', 'user_context_requests', 'brand_manager_brands', 'attendance_correction_requests', 'attendance_late_notices', 'attendance_records', 'leave_requests', 'leave_entitlements', 'staff_pay_settings', 'staff_shift_overrides', 'staff_work_profiles', 'payroll_items', 'payroll_lines', 'push_subscriptions', 'push_logs', 'notice_recipients', 'comment_reads', 'manager_subscriptions', 'store_task_checks', 'activity_logs', 'referral_wallets']
         .map((t) => [t, 'user_id IN (?)'])] },
   { t: 'restaurants', weak: { name: '^hc-' }, unlink: [['users', 'restaurant_id', 'restaurant_id IN (?)']],
-    deps: [['user_contexts', "entity_type = 'restaurant' AND entity_id IN (?)"], ['user_context_requests', "entity_type = 'restaurant' AND entity_id IN (?)"], ['activity_logs', 'restaurant_id IN (?)'], ['restaurant_managers', 'restaurant_id IN (?)']] },
+    deps: [['user_contexts', "entity_type = 'restaurant' AND entity_id IN (?)"], ['user_context_requests', "entity_type = 'restaurant' AND entity_id IN (?)"], ['activity_logs', 'restaurant_id IN (?)'], ['restaurant_managers', 'restaurant_id IN (?)'], ['stock_shortfalls', 'restaurant_id IN (?)']] },
   { t: 'brands' }, { t: 'foodcourts' },
 ];
 

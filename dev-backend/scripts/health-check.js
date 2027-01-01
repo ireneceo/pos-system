@@ -8633,12 +8633,13 @@ function defineInventoryTests({ demoRestId, demoRaToken, demoBgUserId, demoBgTok
         await new Promise((r) => setTimeout(r, 300));
         for (const t of ['order_actions', 'order_payments', 'order_items']) { try { await sequelize.query(`DELETE FROM ${t} WHERE order_id IN (:i)`, { replacements: { i: made.order } }); } catch { /* 표 없음 */ } }
         await X('DELETE FROM inventory_transactions WHERE order_id IN (:i)', { i: made.order });
+        await X('DELETE FROM stock_shortfalls WHERE order_id IN (:i)', { i: made.order });
         await X('DELETE FROM orders WHERE id IN (:i)', { i: made.order });
       }
       if (made.product.length) await X('DELETE FROM products WHERE id IN (:i)', { i: made.product });
       if (made.recipe.length) { await X('DELETE FROM recipe_ingredients WHERE recipe_id IN (:i)', { i: made.recipe }); await X('DELETE FROM recipes WHERE id IN (:i)', { i: made.recipe }); }
       if (made.ing.length) {
-        for (const t of ['inventory_transactions', 'inventory_batches', 'stock_alerts']) await X(`DELETE FROM ${t} WHERE ingredient_id IN (:i)`, { i: made.ing });
+        for (const t of ['inventory_transactions', 'stock_shortfalls', 'inventory_batches', 'stock_alerts', 'option_ingredients']) await X(`DELETE FROM ${t} WHERE ingredient_id IN (:i)`, { i: made.ing });
         await X('DELETE FROM ingredients WHERE id IN (:i)', { i: made.ing });
       }
     }
@@ -8663,6 +8664,110 @@ function defineInventoryTests({ demoRestId, demoRaToken, demoBgUserId, demoBgTok
       const cu = Number(cost && (cost.unit_cost ?? cost.cost ?? cost));
       return (s1 === 9.985 && s2 === 9.985 && s3 === 9.97 && Number(led.q) === 9.97 && Math.abs(cu - 0.06) < 1e-9)
         || h.fail(`첫 완료 ${s1}(9.985) · 다시 완료 ${s2}(9.985) · 동시 3번 ${s3}(9.97) ${codes} · 장부합 ${led.q} · 원가 ${JSON.stringify(cost)}(0.06)`);
+    }));
+
+  // ── 재고 부족 기록 · 다시 완료 (2027-01-01 D81·D82 · .claude/fable-design-20270101-stock-shortfall-first-month.md §6) ──
+  //   고장주입: handledByOrder 에서 부족분 읽기 제거 → ① B 실패 · ledgerUsage 의 EXISTS 제거 → ② K2 실패 · 실제 사용에서 재고 등록 제거 → jest·② 실패
+  const hcShort = (h, where, id) => h.S(`SELECT quantity q, cost_value v, product_id, order_id FROM stock_shortfalls WHERE ${where} = ? ORDER BY id`, [id]);
+  const hcLedger = (h, order) => h.S("SELECT quantity_change q, cost_value v, notes FROM inventory_transactions WHERE order_id = ? AND transaction_type = 'order_deduct' ORDER BY id", [order]);
+
+  test('inventory', '재고 부족 ① 못 뺀 몫은 부족분으로 한 번만 · 다시 완료하면 늘어난 만큼만 빠짐 · 줄여도 되돌리지 않음 · 옵션과 합쳐 장부 1줄 · 상품 자체 재고 0 은 안 적음', async () =>
+    hcPaidLaunch(async (h) => {
+      const M = require('../models');
+      const mk = async (stock) => {
+        const ing = (await h.ing({ unit: 'g', unit_cost: 1, base_quantity: 100 })).body.data;
+        if (stock) await request('POST', `${h.base}/inventory/initial`, { items: [{ ingredient_id: ing.id, quantity: stock }] }, h.auth);
+        const rec = (await h.recipe([{ ingredient_id: ing.id, quantity: 100, unit: 'g' }])).body.data;
+        return { ing, p: await h.product(rec.id) };
+      };
+      const done = (o) => h.status(o, 'completed');
+      const reopen = (o) => h.status(o, 'preparing');
+      const nums = (rows, k = 'q') => rows.map((r) => Number(r[k])).join(',');
+      const bad = [];
+      const eq = (name, got, want) => { if (String(got) !== String(want)) bad.push(`${name}: ${got} (기대 ${want})`); };
+
+      // A 재고 150 · 2개(200)
+      const a = await mk(150); const oa = await h.sell(a.p, 2); await done(oa);
+      eq('A 재고', await h.stock(a.ing.id), 0);
+      eq('A 장부', `${nums(await hcLedger(h, oa))}|${nums(await hcLedger(h, oa), 'v')}`, '-150|-1.5');
+      eq('A 부족분', `${nums(await hcShort(h, 'order_id', oa))}|${nums(await hcShort(h, 'order_id', oa), 'v')}`, '50|0.5');
+      eq('A 장부합', Number((await h.S('SELECT SUM(quantity_change) q FROM inventory_transactions WHERE ingredient_id = ?', [a.ing.id]))[0].q), 0);
+
+      // B 재고 0 → 다시 완료해도 1줄 · B2 재고를 넣고 다시 완료해도 안 빠짐
+      const b = await mk(0); const ob = await h.sell(b.p); await done(ob); await reopen(ob); await done(ob);
+      eq('B 장부', (await hcLedger(h, ob)).length, 0);
+      eq('B 부족분', nums(await hcShort(h, 'order_id', ob)), '100');
+      await request('POST', `${h.base}/inventory/initial`, { items: [{ ingredient_id: b.ing.id, quantity: 500 }] }, h.auth);
+      await reopen(ob); await done(ob);
+      eq('B2 재고', await h.stock(b.ing.id), 500);
+      const again = await require('../services/inventoryDeductionService').deductInventoryForOrder(demoRestId, [{ product_id: b.p.id, name: 'x', quantity: 1 }], String(ob));
+      eq('B already_deducted', again.already_deducted, true);
+
+      // C 수량을 2로 늘려 다시 완료 → 늘어난 100 만 · C2 다시 완료·줄이기 → 그대로
+      const cc = await mk(500); const oc = await h.sell(cc.p); await done(oc);
+      const setQty = async (q) => { const o = await M.Order.findByPk(oc); let it = o.order_items; if (typeof it === 'string') it = JSON.parse(it); await o.update({ order_items: it.map((x) => ({ ...x, quantity: q })) }); };
+      eq('C 첫 완료', await h.stock(cc.ing.id), 400);
+      await reopen(oc); await setQty(2); await done(oc);
+      const lc = await hcLedger(h, oc);
+      eq('C 다시 완료', `${await h.stock(cc.ing.id)}|${nums(lc)}|${/\[added\]/.test(lc[1] && lc[1].notes)}`, '300|-100,-100|true');
+      await reopen(oc); await done(oc);
+      await reopen(oc); await setQty(1); await done(oc);
+      eq('C2 그대로', await h.stock(cc.ing.id), 300);
+
+      // E 본체 100 + 옵션 30 → 장부 1줄 −130
+      const e = await mk(500);
+      const [opt] = await h.S('SELECT id FROM options ORDER BY id DESC LIMIT 1');
+      if (opt) {
+        const had = await h.S('SELECT COUNT(*) n FROM option_ingredients WHERE option_id = ?', [opt.id]);
+        if (Number(had[0].n) === 0) {
+          await M.OptionIngredient.create({ option_id: opt.id, ingredient_id: e.ing.id, quantity: 30, unit: 'g' });
+          const oe = await h.sell(e.p);
+          await require('../services/inventoryDeductionService').deductInventoryForOrder(demoRestId,
+            [{ product_id: e.p.id, name: 'E', quantity: 1, selectedOptions: [{ id: opt.id, name: 'extra' }] }], String(oe));
+          eq('E 장부', nums(await hcLedger(h, oe)), '-130');
+        } else console.log(c.gray('      (E 건너뜀: 빈 옵션 없음)'));
+      }
+
+      // F 상품 자체 재고: 0 이면 안 적음 · 1개 있는데 3개 팔면 −1 + 부족분 2
+      const f = await h.product(null);
+      const f0 = await h.sell(f); await done(f0);
+      eq('F 재고 0', (await hcShort(h, 'order_id', f0)).length, 0);
+      await f.update({ current_stock: 1 });
+      const f1 = await h.sell(f, 3); await done(f1);
+      const fs = await hcShort(h, 'order_id', f1);
+      eq('F 1개 남음', `${nums(await hcLedger(h, f1))}|${nums(fs)}|${fs[0] && Number(fs[0].product_id) === f.id}`, '-1|2|true');
+      return bad.length === 0 || h.fail(bad.join(' · '));
+    }));
+
+  test('inventory', '재고 부족 ② 식재료비 이론 = 뺀 것+부족분 · 초기재고·첫 실사는 기초에 더함 · 발주점은 장부 있는 재료만 부족분을 셈', async () =>
+    hcPaidLaunch(async (h) => {
+      const bad = [];
+      const eq = (name, got, want) => { if (String(got) !== String(want)) bad.push(`${name}: ${got} (기대 ${want})`); };
+      const mkIng = async () => (await h.ing({ unit: 'g', unit_cost: 1, base_quantity: 100 })).body.data.id;
+      const sold = await mkIng(), counted = await mkIng(), usedIng = await mkIng(), noLedger = await mkIng();
+      await request('POST', `${h.base}/inventory/initial`, { items: [{ ingredient_id: sold, quantity: 150 }] }, h.auth);
+      const rec = (await h.recipe([{ ingredient_id: sold, quantity: 100, unit: 'g' }])).body.data;
+      const o = await h.sell(await h.product(rec.id), 2); await h.status(o, 'completed');
+      await h.sequelize.transaction(async (t) => {
+        const row = await require('../models').Ingredient.findByPk(counted, { transaction: t });
+        await require('../services/stockLedger').record({ target: { kind: 'ingredient', row }, restaurantId: demoRestId, type: 'stock_take', setTo: 1000, transaction: t });
+      });
+      const tz = require('../utils/dateTimeHelper').getRestaurantTimezone(await require('../models').Restaurant.findByPk(demoRestId));
+      const today = new Date().toLocaleDateString('en-CA', { timeZone: tz });
+      const r = await request('GET', `/restaurants/${demoRestId}/reports/food-cost?start=${today}&end=${today}`, null, h.auth);
+      const line = (id) => (r.body?.data?.lines || []).find((x) => x.id === id) || {};
+      const a = line(sold), i = line(counted);
+      eq('G 보고서', [a.stock_setup_value, a.actual_usage, a.deducted_usage, a.shortfall_value, a.theoretical_usage, a.unexplained_variance, a.shortfall_qty], '1.5,1.5,1.5,0.5,2,0,50');
+      eq('I 첫 실사', [i.stock_setup_value, i.actual_usage, i.stock_take_variance, i.unexplained_variance], '10,0,0,0');
+
+      for (let d = 1; d <= 7; d++) await h.sequelize.query(`INSERT INTO inventory_transactions (restaurant_id, entity_type, entity_id, ingredient_id, transaction_type, quantity_change, unit, stock_after, created_at)
+        VALUES (:r, 'restaurant', :r, :i, 'order_deduct', -100, 'g', 0, NOW() - INTERVAL ${d} DAY)`, { replacements: { r: demoRestId, i: usedIng } });
+      for (const [ing, d, q] of [[usedIng, 9, 100], [usedIng, 10, 200], [noLedger, 9, 100]]) await h.sequelize.query(`INSERT INTO stock_shortfalls (restaurant_id, ingredient_id, quantity, unit, created_at)
+        VALUES (:r, :i, :q, 'g', NOW() - INTERVAL ${d} DAY)`, { replacements: { r: demoRestId, i: ing, q } });
+      const u = await require('../utils/reorderMath').ledgerUsage(demoRestId, [usedIng, noLedger]);
+      eq('K 사용량', JSON.stringify(u.get(usedIng)), '{"used":1000,"days_with_data":9}');
+      eq('K2 장부 없는 재료', u.has(noLedger), false);
+      return bad.length === 0 || h.fail(bad.join(' · '));
     }));
 
   test('security', '유료 점검 ② 음수·빈 값 거절(폐기·입고·차감·초기·조정·레시피·재료·발주) · 남의 매장 재고 알림은 404', async () =>
@@ -10031,6 +10136,7 @@ function defineInventoryTests({ demoRestId, demoRaToken, demoBgUserId, demoBgTok
     } catch {
       return false;
     } finally {
+      try { if (prod) await sequelize.query('DELETE FROM stock_shortfalls WHERE product_id = ?', { replacements: [prod.id] }); } catch {}
       try { if (prod) await InventoryTransaction.destroy({ where: { product_id: prod.id } }); } catch {}
       try { if (prod) await prod.destroy({ force: true }); } catch {}
     }

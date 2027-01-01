@@ -180,7 +180,8 @@
     "migrate-staff-meal-allowance.js",
     "migrate-daily-stats-exclude-staff-meal.js",
     "migrate-store-tasks.js",
-    "migrate-stock-qty-precision.js"
+    "migrate-stock-qty-precision.js",
+    "migrate-stock-shortfalls.js"
   ],
   "manual": {
     "fix-ingredient-data-debt-20260917.js": "일회성 — 고아 셀러매핑 정리 · 코드 중복 재채번(2026-09-17 Fable 판정 ②④). 드라이런 기본 · --apply · --undo.",

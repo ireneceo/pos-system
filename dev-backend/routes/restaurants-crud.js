@@ -2230,6 +2230,7 @@ router.delete('/:id', authenticateToken, async (req, res) => {
   const Supplier = require('../models/Supplier');
   const SupplierCategory = require('../models/SupplierCategory');
   const InventoryTransaction = require('../models/InventoryTransaction');
+  const StockShortfall = require('../models/StockShortfall');
   const StockTake = require('../models/StockTake');
   const StockAlert = require('../models/StockAlert');
   const InventoryBatch = require('../models/InventoryBatch');
@@ -2289,6 +2290,7 @@ router.delete('/:id', authenticateToken, async (req, res) => {
     await StockAlert.destroy({ where: { restaurant_id: rid }, transaction: t });
     await InventoryBatch.destroy({ where: { restaurant_id: rid }, transaction: t });
     await InventoryTransaction.destroy({ where: { restaurant_id: rid }, transaction: t });
+    await StockShortfall.destroy({ where: { restaurant_id: rid }, transaction: t });
     await StockTake.destroy({ where: { restaurant_id: rid }, transaction: t });
     await Supplier.destroy({ where: { restaurant_id: rid }, transaction: t });
     await SupplierCategory.destroy({ where: { restaurant_id: rid }, transaction: t });

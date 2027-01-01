@@ -1,6 +1,11 @@
 /**
  * Inventory Deduction Service
  * Handles automatic inventory deduction when orders are completed
+ *
+ * 규칙 (2027-01-01 Fable 설계 · D81 · .claude/fable-design-20270101-stock-shortfall-first-month.md §2)
+ *   이번에 처리할 양 = 이 주문이 요구하는 양 − 이미 처리한 양(장부에서 뺀 것 + 부족분으로 적은 것)
+ *   → 같은 몫은 한 번만. 다시 완료하면 늘어난 만큼만 빠지고, 줄이거나 뺀 품목은 되돌리지 않는다.
+ *   재고가 모자라 못 뺀 몫은 장부가 아니라 stock_shortfalls 에 적는다(음수 재고 금지 · 장부는 움직인 재고만).
  */
 
 const { Op, QueryTypes } = require('sequelize');
@@ -26,6 +31,7 @@ const {
   InventoryBatch,
   InventoryTransaction,
   StockAlert,
+  StockShortfall,
   Option,
   OptionIngredient,
   Order
@@ -177,286 +183,250 @@ async function deductInventoryForOrder(restaurantId, orderItems, orderId) {
 
 const isDeadlock = (e) => !!e && ['ER_LOCK_DEADLOCK'].includes((e.original && e.original.code) || (e.parent && e.parent.code));
 
+const NOTE_MAX = 240;
+const clipNote = (text) => (text.length > NOTE_MAX ? `${text.slice(0, NOTE_MAX - 1)}…` : text);
+
+/** 이 주문에서 이미 처리한 양 — 대상별(ing:<id> / prod:<id>) 뺀 것 + 부족분. 잠금 없는 읽기(갭 잠금 교착 방지). */
+async function handledByOrder(orderRowId, transaction) {
+  const handled = new Map();
+  if (!orderRowId) return handled;
+  const read = (sql) => database.sequelize.query(sql, { replacements: { id: orderRowId }, type: QueryTypes.SELECT, transaction });
+  const rows = [
+    ...await read(`SELECT ingredient_id, product_id, SUM(-quantity_change) q FROM inventory_transactions
+        WHERE order_id = :id AND transaction_type = 'order_deduct' GROUP BY ingredient_id, product_id`),
+    ...await read(`SELECT ingredient_id, product_id, SUM(quantity) q FROM stock_shortfalls
+        WHERE order_id = :id GROUP BY ingredient_id, product_id`),
+  ];
+  for (const r of rows) {
+    const key = r.ingredient_id ? `ing:${r.ingredient_id}` : `prod:${r.product_id}`;
+    handled.set(key, round4((handled.get(key) || 0) + (Number(r.q) || 0)));
+  }
+  return handled;
+}
+
+/**
+ * 주문 줄 → 대상별 요구량. 쓰기·잠금 없음. 같은 재료가 여러 줄·옵션에 나오면 한 대상으로 합친다.
+ * 우선순위: 레시피 > 재료 직결(1:1) > 상품 자체 재고. 세는 숫자·경고는 results 에 적는다.
+ */
+async function collectNeeds(orderItems, results, transaction) {
+  const needs = new Map();
+  const add = (kind, row, qty, unit, label, source) => {
+    const key = `${kind === 'ingredient' ? 'ing' : 'prod'}:${row.id}`;
+    const n = needs.get(key) || { key, kind, row, qty: 0, unit, labels: [], source };
+    n.qty = round4(n.qty + round4(qty));
+    n.labels.push(label);
+    needs.set(key, n);
+  };
+
+  for (const item of orderItems) {
+    const orderQty = item.quantity || 1;
+
+    // 세트면 구성품별 레시피 차감(SET_MENU_REDESIGN §3 — 세트=단일차감 → 구성품 차감).
+    // 아니면 상품 자체. 구성품 수량 = 구성품 qty × 주문 수량.
+    const targets = (Array.isArray(item.set_components) && item.set_components.length > 0)
+      ? item.set_components.map(c => ({ pid: c.product_id || c.id, qty: (parseInt(c.qty) || 1) * orderQty, name: c.name || item.name }))
+      : [{ pid: resolveProductId(item), qty: orderQty, name: item.name }];
+
+    for (const tgt of targets) {
+      const productId = tgt.pid;
+      const label = `${tgt.name || 'item'} x${tgt.qty}`;
+
+      // 상품을 못 알아본 라인 — 레시피 없음과 구분해서 센다.
+      if (productId == null) {
+        results.unresolved_line += 1;
+        results.warnings.push({
+          product_id: null,
+          product_name: tgt.name,
+          message: 'Unresolved order line - product not identified, inventory not deducted'
+        });
+        continue;
+      }
+
+      const recipeIngredients = await getProductRecipeIngredients(productId, transaction);
+      if (recipeIngredients.length > 0) {
+        for (const ri of recipeIngredients) {
+          if (!ri.ingredient) {
+            results.errors.push({ ingredient_id: ri.ingredient_id, message: 'Ingredient not found' });
+            continue;
+          }
+          // 레시피 단위를 재료 단위로 못 바꾸면 빼지 않는다 — 숫자를 그대로 빼면 재고가 통째로 사라진다
+          if (ri.quantity === null) {
+            results.warnings.push({
+              ingredient_id: ri.ingredient.id,
+              ingredient_name: ri.ingredient.name,
+              message: `Unit mismatch (${ri.line_unit} -> ${ri.ingredient.unit}) - not deducted`
+            });
+            continue;
+          }
+          add('ingredient', ri.ingredient, ri.quantity * tgt.qty, ri.ingredient.unit, label, 'recipe');
+        }
+        continue;
+      }
+
+      const product = await Product.findByPk(productId, { transaction });
+
+      // ── 재고아이템 다이렉트 (docs/TRADE_STRUCTURE.md §2-1) ─────────────
+      // 메뉴 = 재고아이템: 1개 팔면 그 재료 1개가 빠진다. **수량·단위 환산 없이 1:1**.
+      const direct = product && product.ingredient_id
+        ? await Ingredient.findByPk(product.ingredient_id, { transaction }) : null;
+      if (direct) {
+        add('ingredient', direct, tgt.qty, direct.unit, label, 'direct');
+        continue;
+      }
+
+      // ── 레시피가 없는 상품은 **그 상품 자체가 재고 단위**다 ─────────────
+      // 캔음료·병맥주·포장재처럼 그대로 파는 물건. 수량이 프로덕트 행에 산다.
+      // 2026-09-01: `track_stock` 게이트를 없앴다 — 항상 깎는다(꺼져 있으면 팔려도 조용히 안 깎였다).
+      if (product) {
+        add('product', product, tgt.qty, product.stock_unit || 'ea', label, 'product_stock');
+        continue;
+      }
+
+      // 프로덕트 행이 없는 경우(삭제 등) — 건너뛰되 **몇 건인지 센다**(조용한 0 차감 방지)
+      results.skipped_no_recipe += 1;
+      results.warnings.push({
+        product_id: productId,
+        product_name: tgt.name,
+        message: 'No recipe or stock link - inventory not deducted'
+      });
+    }
+
+    // 옵션 재료 (selectedOptions 에 option id 가 있으면)
+    for (const selOpt of (item.selectedOptions || [])) {
+      const optionId = parseInt(selOpt.id);
+      if (isNaN(optionId)) continue;
+      const optIngredients = await OptionIngredient.findAll({
+        where: { option_id: optionId },
+        include: [{ model: Ingredient, as: 'ingredient' }],
+        transaction, // 같은 연결로 — 둘째 연결을 기다리면 풀이 고갈된다(2026-10-16)
+      });
+      for (const oi of optIngredients) {
+        if (!oi.ingredient) continue;
+        add('ingredient', oi.ingredient, parseFloat(oi.quantity) * orderQty, oi.ingredient.unit,
+          `Option "${selOpt.name}" x${orderQty}`, `option: ${selOpt.name}`);
+      }
+    }
+  }
+
+  // 잠금 순서 고정(종류 → 번호) — 서로 다른 주문이 같은 재료를 엇갈려 잡아 교착나는 것을 줄인다
+  return [...needs.values()].sort((a, b) => a.kind.localeCompare(b.kind) || a.row.id - b.row.id);
+}
+
+/** 못 뺀 몫 한 줄 — 금액 근거는 장부와 같은 함수(그 순간 매장 원가) */
+async function recordShortfall({ need, short, restaurantId, orderRowId, note, results, transaction }) {
+  const basis = await stockLedger.costBasisOf({ kind: need.kind, row: need.row }, restaurantId, transaction);
+  const known = Number.isFinite(basis.unit_cost) && basis.unit_cost > 0;
+  const target = need.kind === 'ingredient' ? { ingredient_id: need.row.id } : { product_id: need.row.id };
+  await StockShortfall.create({
+    restaurant_id: restaurantId,
+    order_id: orderRowId || null,
+    ...target,
+    quantity: short,
+    unit: need.unit,
+    unit_cost: known ? round4(basis.unit_cost) : null,
+    base_quantity: known ? basis.base_quantity : null,
+    cost_value: known ? Math.round((short / (basis.base_quantity || 1)) * basis.unit_cost * 100) / 100 : null,
+    notes: note,
+  }, { transaction });
+  results.shortfalls.push({ ...target, quantity: short, unit: need.unit });
+}
+
 /** 한 번의 차감 트랜잭션. 데드락이면 되돌리고 다시 던진다(바깥이 재시도) — 그 밖의 오류는 예전처럼 { success:false } 반환. */
 async function deductOnce(restaurantId, orderItems, orderRef) {
-  const orderId = orderRef.label;
   const transaction = await database.sequelize.transaction();
 
   try {
     const results = {
       success: true,
       deductions: [],
+      shortfalls: [],
       warnings: [],
       errors: [],
-      // "레시피가 없어서 아무것도 안 뺐다"는 경고 더미에 묻혀 보이지 않았다.
-      // 운영 실측(2026-08-20): 상품 754개 중 레시피가 걸린 것은 1개뿐이라
-      // 판매로 인한 차감이 전 기간 0건이었는데도 아무도 몰랐다. 세어서 드러낸다.
+      // "레시피가 없어서 아무것도 안 뺐다"는 경고 더미에 묻혀 보이지 않았다 — 세어서 드러낸다(2026-08-20).
       skipped_no_recipe: 0,
-      // "상품을 식별하지 못했다" 와 "레시피가 없다" 는 다른 사실이다. 섞으면
-      // 위의 계기판이 또 거짓말을 한다(2026-09-02 사고의 관측 구멍).
+      // "상품을 식별하지 못했다" 와 "레시피가 없다" 는 다른 사실이다(2026-09-02 사고의 관측 구멍).
       unresolved_line: 0
     };
 
-    // ── 주문 1건 = 차감 1번 (2026-12-29 Fable 판정 M1) ─────────────────────────
-    // 완료 → 되돌림 → 다시 완료, 또는 완료 요청이 동시에 여러 번 와도 재료는 한 번만 빠진다.
     // 이 트랜잭션의 **첫 문장**으로 주문 행을 잠근다 → 같은 주문의 다음 차감은 앞 것이 끝난 뒤 들어온다.
-    // 바로 뒤의 일반 읽기가 이 트랜잭션의 첫 스냅샷이라, 앞 차감이 남긴 장부 줄이 보인다.
-    //   (장부 쪽을 FOR UPDATE 로 읽지 않는다 — 없는 order_id 에 갭 잠금이 걸려 서로 다른 주문끼리 데드락난다.)
+    // 바로 뒤의 일반 읽기가 이 트랜잭션의 첫 스냅샷이라, 앞 차감이 남긴 줄이 보인다.
+    //   (장부·부족분을 FOR UPDATE 로 읽지 않는다 — 없는 order_id 에 갭 잠금이 걸려 서로 다른 주문끼리 데드락난다.)
     if (orderRef.id) {
       await database.sequelize.query('SELECT id FROM orders WHERE id = :id FOR UPDATE',
         { replacements: { id: orderRef.id }, type: QueryTypes.SELECT, transaction });
-      const done = await InventoryTransaction.findOne({
-        where: { order_id: orderRef.id, transaction_type: 'order_deduct' }, attributes: ['id'], transaction
-      });
-      if (done) {
-        await transaction.commit();
-        return { ...results, already_deducted: true };
-      }
     }
+    const handled = await handledByOrder(orderRef.id, transaction);
+    const needs = await collectNeeds(orderItems, results, transaction);
 
-    // Process each order item
-    for (const item of orderItems) {
-      const orderQty = item.quantity || 1;
+    let processed = 0;
+    for (const need of needs) {
+      const before = handled.get(need.key) || 0;
+      const todo = round4(need.qty - before);
+      if (todo <= 0) continue;
+      processed += 1;
 
-      // 세트면 구성품별 레시피 차감(SET_MENU_REDESIGN §3 — 세트=단일차감 → 구성품 차감).
-      // 아니면 상품 자체. 구성품 수량 = 구성품 qty × 주문 수량.
-      const targets = (Array.isArray(item.set_components) && item.set_components.length > 0)
-        ? item.set_components.map(c => ({ pid: c.product_id || c.id, qty: (parseInt(c.qty) || 1) * orderQty, name: c.name || item.name }))
-        : [{ pid: resolveProductId(item), qty: orderQty, name: item.name }];
-
-      for (const tgt of targets) {
-        const productId = tgt.pid;
-        const tgtQty = tgt.qty;
-
-        // 상품을 못 알아본 라인 — 레시피 없음과 구분해서 센다.
-        if (productId == null) {
-          results.unresolved_line += 1;
-          results.warnings.push({
-            product_id: null,
-            product_name: tgt.name,
-            message: 'Unresolved order line - product not identified, inventory not deducted'
-          });
-          continue;
-        }
-
-        // Get recipe ingredients for this product (component or standalone)
-        let recipeIngredients = await getProductRecipeIngredients(productId, transaction);
-
-        // ── 재고아이템 다이렉트 (docs/TRADE_STRUCTURE.md §2-1) ─────────────
-        // 메뉴 = 재고아이템: 1개 팔면 그 재료 1개가 빠진다. **수량·단위 환산 없이 1:1**.
-        // 레시피가 있으면 레시피가 이긴다(우선순위: 레시피 > 다이렉트 > 프로덕트 자체 재고).
-        // 재료 차감 경로를 그대로 타므로 저재고 알림·원장 기록·오버레이(브랜드 공유분) 처리가
-        // 레시피 상품과 완전히 같다 — 여기서 새 차감 경로를 만들지 않는다.
-        if (recipeIngredients.length === 0) {
-          const prodForDirect = await Product.findByPk(productId, { transaction });
-          if (prodForDirect && prodForDirect.ingredient_id) {
-            const ing = await Ingredient.findByPk(prodForDirect.ingredient_id, { transaction });
-            if (ing) {
-              recipeIngredients = [{
-                ingredient_id: ing.id,
-                ingredient: ing,
-                quantity: 1,
-                unit: ing.unit
-              }];
-            }
-          }
-        }
-
-        if (recipeIngredients.length === 0) {
-          // ── 레시피가 없는 상품은 **그 상품 자체가 재고 단위**다 ─────────────
-          // 캔음료·병맥주·포장재처럼 그대로 파는 물건. 수량이 프로덕트 행에 산다.
-          // 2026-09-01: `track_stock` 게이트를 없앴다 — 항상 깎는다.
-          //   스위치가 꺼져 있으면 팔려도 조용히 안 깎였고, 그게 GIT 포장재가 안 빠진
-          //   직접 원인이었다(포장재 6개 전부 꺼져 있었다). 안 쓰는 품목은 "비활성"으로 끈다.
-          // 입고도 같은 자리로 들어온다(purchase-orders-workflow receiveIntoProduct).
-          const prod = await Product.findByPk(productId, { transaction, lock: transaction.LOCK.UPDATE });
-          if (prod) {
-            const cur = parseFloat(prod.current_stock) || 0;
-            const take = Math.min(tgtQty, cur);        // 음수 재고 금지(재료 차감과 같은 규칙)
-            const short = Math.round((tgtQty - take) * 10000) / 10000;
-            const next = Math.round((cur - take) * 10000) / 10000;
-            // 스위치를 없애 "재고 0 인 프로덕트"까지 이 경로로 들어온다.
-            // 0 에서 0 을 빼는 원장 줄을 남기면 재고 이력이 의미 없는 줄로 덮인다 →
-            // 실제로 깎인 경우에만 기록하고, 못 깎은 몫은 부족분(warnings)으로 센다.
-            if (take > 0) {
-              // 재고 + 장부(금액 = 그 순간 상품 원가) — services/stockLedger 단일 함수
-              await stockLedger.record({
-                target: { kind: 'product', row: prod }, restaurantId, type: 'order_deduct', delta: -take,
-                unit: prod.stock_unit || 'ea', refs: { order_id: orderRef.id },
-                notes: `Order #${orderId} - ${tgt.name || 'item'} x${tgtQty}`
-                  + (short > 0 ? ` [stock_shortfall ${short}]` : ''),
-                userId: null, transaction,
-              });
-            }
-            if (short > 0) {
-              results.warnings.push({
-                product_id: prod.id,
-                product_name: prod.name,
-                message: `Insufficient product stock - short ${short} ${prod.stock_unit || 'ea'}`
-              });
-            }
-            results.deductions.push({
-              product_id: prod.id,
-              ingredient_name: prod.name,
-              quantity_deducted: take,
-              unit: prod.stock_unit || 'ea',
-              new_stock: next,
-              source: 'product_stock'
-            });
-            continue;
-          }
-
-          // 프로덕트 행이 없는 경우(삭제 등) — 건너뛰되 **몇 건인지 센다**(조용한 0 차감 방지)
-          results.skipped_no_recipe += 1;
-          results.warnings.push({
-            product_id: productId,
-            product_name: tgt.name,
-            message: 'No recipe or stock link - inventory not deducted'
-          });
-          continue;
-        }
-
-        // Deduct each ingredient
-        for (const ri of recipeIngredients) {
-          const ingredient = ri.ingredient;
-
-          if (!ingredient) {
-            results.errors.push({
-              ingredient_id: ri.ingredient_id,
-              message: 'Ingredient not found'
-            });
-            continue;
-          }
-
-          // 레시피 단위를 재료 단위로 못 바꾸면 빼지 않는다 — 숫자를 그대로 빼면 재고가 통째로 사라진다
-          if (ri.quantity === null) {
-            results.warnings.push({
-              ingredient_id: ingredient.id,
-              ingredient_name: ingredient.name,
-              message: `Unit mismatch (${ri.line_unit} -> ${ingredient.unit}) - not deducted`
-            });
-            continue;
-          }
-          const deductQty = round4(ri.quantity * tgtQty);
-
-          // 브랜드 공유 재료면 이 매장의 오버레이 재고가 기준
-          const currentStock = await stockLedger.lockAndReadStock({ kind: 'ingredient', row: ingredient }, restaurantId, transaction);
-
-          // Check if we have enough stock
-          if (deductQty > currentStock) {
-            results.warnings.push({
-              ingredient_id: ingredient.id,
-              ingredient_name: ingredient.name,
-              required: deductQty,
-              available: currentStock,
-              message: 'Insufficient stock - partial deduction'
-            });
-          }
-
-          // Deduct what we can (even if partial)
-          const actualDeductQty = Math.min(deductQty, currentStock);
-
-          if (actualDeductQty > 0) {
-            // FIFO deduction from batches (매장 스코프)
-            const fifoResult = await deductStockFIFO(ingredient.id, actualDeductQty, transaction, restaurantId);
-
-            // ── 배치가 모자라도 재고는 실제 소비량만큼 줄인다 ──────────────────
-            // 예전에는 `newStock = currentStock - fifoResult.deducted_quantity` 였다.
-            // FIFO 는 **배치(입고 로트)** 에서만 빼는데, 배치가 없거나 부족한 매장에서는
-            // deducted_quantity 가 0 이 되고, 그러면 팔았는데도 재고가 그대로 남았다.
-            // 음식은 나갔다 — 장부만 안 줄어든 것이다. 실제 소비량(actualDeductQty)으로
-            // 줄이고, 배치로 못 덮은 몫은 `batch_shortfall` 로 남겨 추적 가능하게 한다.
-            const batchCovered = fifoResult.deducted_quantity || 0;
-            const shortfall = Math.round((actualDeductQty - batchCovered) * 10000) / 10000;
-            const newStock = Math.round((currentStock - actualDeductQty) * 10000) / 10000;
-
-            // 재고 + 장부(금액 = 그 순간 매장 원가) — 브랜드 공유 재료 → 매장 오버레이 / 매장 재료 → 재료 행 (stockLedger 단일 함수)
-            await stockLedger.record({
-              target: { kind: 'ingredient', row: ingredient }, restaurantId, type: 'order_deduct', delta: -actualDeductQty,
-              refs: { order_id: orderRef.id },
-              notes: `Order #${orderId} - ${tgt.name || 'item'} x${tgtQty}`
-                + (shortfall > 0 ? ` [batch_shortfall ${shortfall}]` : ''),
-              userId: null, transaction, // System action
-            });
-
-            // Check and create alerts
-            await checkAndCreateAlert(
-              restaurantId,
-              ingredient.id,
-              newStock,
-              // 임계치는 매장별 — 브랜드 재료면 이 매장의 오버라이드가 우선
-              await effectiveMinStock(ingredient, restaurantId, transaction),
-              transaction
-            );
-
-            results.deductions.push({
-              ingredient_id: ingredient.id,
-              ingredient_name: ingredient.name,
-              quantity_deducted: actualDeductQty,
-              batch_covered: batchCovered,
-              batch_shortfall: shortfall > 0 ? shortfall : 0,
-              unit: ingredient.unit,
-              new_stock: newStock,
-              batches_affected: fifoResult.batches.length,
-              // 어느 분기가 발화했는지 로그에 남긴다 — 서열 검증의 단일 증거
-              source: ri.__source || 'recipe'
-            });
-          }
-        }
+      const note = clipNote(`Order #${orderRef.label} - ${need.labels.join(', ')}`) + (before > 0 ? ' [added]' : '');
+      const isIngredient = need.kind === 'ingredient';
+      // 브랜드 공유 재료면 이 매장의 오버레이 재고가 기준(stockLedger)
+      let stock;
+      if (isIngredient) {
+        stock = await stockLedger.lockAndReadStock({ kind: 'ingredient', row: need.row }, restaurantId, transaction);
+      } else {
+        const locked = await Product.findByPk(need.row.id, { transaction, lock: transaction.LOCK.UPDATE });
+        if (!locked) continue;
+        need.row = locked;
+        stock = parseFloat(locked.current_stock) || 0;
       }
-      // Deduct option ingredients (if selectedOptions with option_id exist)
-      const selectedOptions = item.selectedOptions || [];
-      for (const selOpt of selectedOptions) {
-        if (!selOpt.id) continue;
-        const optionId = parseInt(selOpt.id);
-        if (isNaN(optionId)) continue;
+      const take = Math.max(0, Math.min(todo, stock)); // 음수 재고 금지
+      const short = round4(todo - take);
 
-        const optIngredients = await OptionIngredient.findAll({
-          where: { option_id: optionId },
-          include: [{ model: Ingredient, as: 'ingredient' }],
-          transaction, // 앞 품목이 재고 행을 잠근 뒤라 둘째 연결을 기다리지 않게(풀 고갈 · 2026-10-16)
-        });
-
-        for (const oi of optIngredients) {
-          if (!oi.ingredient) continue;
-          const oiDeductQty = parseFloat(oi.quantity) * orderQty;
-          const oiCurrentStock = await stockLedger.lockAndReadStock({ kind: 'ingredient', row: oi.ingredient }, restaurantId, transaction);
-          const oiActualDeduct = Math.min(oiDeductQty, oiCurrentStock);
-
-          if (oiActualDeduct > 0) {
-            const oiFifo = await deductStockFIFO(oi.ingredient.id, oiActualDeduct, transaction, restaurantId);
-            // 레시피 재료와 동일 규칙 — 배치가 모자라도 실제 소비량만큼 줄인다(위 주석 참조).
-            const oiCovered = oiFifo.deducted_quantity || 0;
-            const oiShortfall = Math.round((oiActualDeduct - oiCovered) * 10000) / 10000;
-            const oiNewStock = Math.round((oiCurrentStock - oiActualDeduct) * 10000) / 10000;
-
-            await stockLedger.record({
-              target: { kind: 'ingredient', row: oi.ingredient }, restaurantId, type: 'order_deduct', delta: -oiActualDeduct,
-              refs: { order_id: orderRef.id },
-              notes: `Order #${orderId} - Option "${selOpt.name}" x${orderQty}`
-                + (oiShortfall > 0 ? ` [batch_shortfall ${oiShortfall}]` : ''),
-              userId: null, transaction,
-            });
-
-            await checkAndCreateAlert(restaurantId, oi.ingredient.id, oiNewStock, await effectiveMinStock(oi.ingredient, restaurantId, transaction), transaction);
-
-            results.deductions.push({
-              ingredient_id: oi.ingredient.id,
-              ingredient_name: oi.ingredient.name,
-              quantity_deducted: oiActualDeduct,
-              batch_covered: oiCovered,
-              batch_shortfall: oiShortfall > 0 ? oiShortfall : 0,
-              unit: oi.ingredient.unit,
-              new_stock: oiNewStock,
-              source: `option: ${selOpt.name}`
-            });
-          }
+      if (isIngredient) {
+        if (take > 0) await takeIngredient({ need, take, stock, note, restaurantId, orderRowId: orderRef.id, results, transaction });
+        if (short > 0) {
+          results.warnings.push({
+            ingredient_id: need.row.id,
+            ingredient_name: need.row.name,
+            required: todo,
+            available: stock,
+            message: 'Insufficient stock - partial deduction'
+          });
         }
+      } else {
+        if (take > 0) {
+          // 재고 + 장부(금액 = 그 순간 상품 원가) — services/stockLedger 단일 함수
+          await stockLedger.record({
+            target: { kind: 'product', row: need.row }, restaurantId, type: 'order_deduct', delta: -take,
+            unit: need.unit, refs: { order_id: orderRef.id },
+            notes: note + (short > 0 ? ` [stock_shortfall ${short}]` : ''),
+            userId: null, transaction,
+          });
+        }
+        if (short > 0) {
+          results.warnings.push({
+            product_id: need.row.id,
+            product_name: need.row.name,
+            message: `Insufficient product stock - short ${short} ${need.unit}`
+          });
+        }
+        results.deductions.push({
+          product_id: need.row.id,
+          ingredient_name: need.row.name,
+          quantity_deducted: take,
+          unit: need.unit,
+          new_stock: round4(stock - take),
+          source: need.source
+        });
+      }
+
+      // 재료는 항상 적는다(레시피를 건 것 = 이 재료를 센다). 상품 자체 재고는 재고가 있었는데 모자랄 때만 —
+      //   재고를 안 세는 메뉴는 늘 0 이라 팔릴 때마다 쌓인다(설계 §2-4).
+      if (short > 0 && (isIngredient || take > 0)) {
+        await recordShortfall({ need, short, restaurantId, orderRowId: orderRef.id, note, results, transaction });
       }
     }
 
     await transaction.commit();
-    return results;
+    return handled.size > 0 && processed === 0 ? { ...results, already_deducted: true } : results;
 
   } catch (error) {
     // 데드락(1213)이면 Sequelize 가 이미 되돌려 두었다 — 다시 rollback() 하면 새 오류가 데드락을 덮어 재시도가 안 돈다(2026-10-16 Fable 게이트)
@@ -468,6 +438,49 @@ async function deductOnce(restaurantId, orderItems, orderRef) {
       error: error.message
     };
   }
+}
+
+/** 재료 차감 — 입고 묶음(FIFO) + 재고·장부 + 저재고 알림 */
+async function takeIngredient({ need, take, stock, note, restaurantId, orderRowId, results, transaction }) {
+  const ingredient = need.row;
+  // FIFO deduction from batches (매장 스코프)
+  const fifoResult = await deductStockFIFO(ingredient.id, take, transaction, restaurantId);
+
+  // 배치가 모자라도 재고는 실제 소비량만큼 줄인다 — 음식은 나갔다. 배치로 못 덮은 몫은 `batch_shortfall` 로 남긴다.
+  //   (재고 자체가 모자란 몫 = stock_shortfalls 와는 다른 사실이다.)
+  const batchCovered = fifoResult.deducted_quantity || 0;
+  const batchShort = round4(take - batchCovered);
+  const newStock = round4(stock - take);
+
+  // 재고 + 장부(금액 = 그 순간 매장 원가) — 브랜드 공유 재료 → 매장 오버레이 / 매장 재료 → 재료 행 (stockLedger 단일 함수)
+  await stockLedger.record({
+    target: { kind: 'ingredient', row: ingredient }, restaurantId, type: 'order_deduct', delta: -take,
+    refs: { order_id: orderRowId },
+    notes: note + (batchShort > 0 ? ` [batch_shortfall ${batchShort}]` : ''),
+    userId: null, transaction, // System action
+  });
+
+  await checkAndCreateAlert(
+    restaurantId,
+    ingredient.id,
+    newStock,
+    // 임계치는 매장별 — 브랜드 재료면 이 매장의 오버라이드가 우선
+    await effectiveMinStock(ingredient, restaurantId, transaction),
+    transaction
+  );
+
+  results.deductions.push({
+    ingredient_id: ingredient.id,
+    ingredient_name: ingredient.name,
+    quantity_deducted: take,
+    batch_covered: batchCovered,
+    batch_shortfall: batchShort > 0 ? batchShort : 0,
+    unit: ingredient.unit,
+    new_stock: newStock,
+    batches_affected: fifoResult.batches.length,
+    // 어느 분기가 발화했는지 로그에 남긴다 — 서열 검증의 단일 증거
+    source: need.source
+  });
 }
 
 /**

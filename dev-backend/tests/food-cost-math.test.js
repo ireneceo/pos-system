@@ -32,12 +32,51 @@ describe('foodCostMath.ingredientPeriod', () => {
     expect(r.actual_usage).toBe(0);
   });
 
-  test('만들기(원재료 −·준비재료 +)·조정·초기재고는 «설명되는 사용»', () => {
+  test('만들기(원재료 −·준비재료 +)·조정은 «설명되는 사용» · 초기재고는 «재고 등록»(기초에 더함)', () => {
     const r = ingredientPeriod({ opening_value: 0, closing_value: 1, by_type: { initial: 2, production: -0.5, adjustment: -0.5 } });
-    // 기초 0 + 매입 0 − 기말 1 = −1 (초기재고 +2 가 들어와 늘어남) · 설명 = −(2 −0.5 −0.5) = −1
-    expect(r.actual_usage).toBe(-1);
-    expect(r.explained_usage).toBe(-1);
+    // 기초 0 + 등록 2 − 기말 1 = 1 · 설명 = 0.5 + 0.5
+    expect(r.stock_setup_value).toBe(2);
+    expect(r.actual_usage).toBe(1);
+    expect(r.explained_usage).toBe(1);
     expect(r.unexplained_variance).toBe(0);
+  });
+
+  test('부족분은 이론에만 더하고 실제·설명 안 됨에는 없다 (재고 1.50 어치로 2.00 어치를 팖)', () => {
+    const r = ingredientPeriod({ opening_value: 1.5, closing_value: 0, by_type: { order_deduct: -1.5 }, shortfall_value: 0.5 });
+    expect(r.deducted_usage).toBe(1.5);
+    expect(r.shortfall_value).toBe(0.5);
+    expect(r.theoretical_usage).toBe(2);
+    expect(r.actual_usage).toBe(1.5);
+    expect(r.unexplained_variance).toBe(0);
+  });
+
+  test('첫 달: 초기재고 79 · 매입 100 · 판매 22.10 · 실사 2 → 실제 24.10 (16.07%) — 음수가 아니다', () => {
+    const r = ingredientPeriod({ opening_value: 0, closing_value: 154.9, by_type: { initial: 79, purchase: 100, order_deduct: -22.1, stock_take: -2 } });
+    expect(r.actual_usage).toBe(24.1);
+    expect(r.explained_usage).toBe(0);
+    expect(r.unexplained_variance).toBe(2);
+    const t = totals([r], 150);
+    expect(t.stock_setup_value).toBe(79);
+    expect(t.actual_cost_pct).toBe(16.07);
+    expect(t.theoretical_cost_pct).toBe(14.73);
+    expect(t.actual_negative).toBe(false);
+  });
+
+  test('장부 첫 줄이 실사로 들어온 재고도 등록으로 본다 (실제 0 · 실사 차이 0)', () => {
+    const r = ingredientPeriod({ opening_value: 0, closing_value: 10, by_type: { stock_take: 0 }, first_row_setup: 10 });
+    expect(r.stock_setup_value).toBe(10);
+    expect(r.actual_usage).toBe(0);
+    expect(r.stock_take_variance).toBe(0);
+    expect(r.unexplained_variance).toBe(0);
+  });
+
+  test('매입 뒤 실사로 늘어난 몫은 등록이 아니다 → 실제 −3 · 합계 비율은 숨긴다', () => {
+    const r = ingredientPeriod({ opening_value: 0, closing_value: 8, by_type: { purchase: 5, stock_take: 3 } });
+    expect(r.actual_usage).toBe(-3);
+    expect(r.unexplained_variance).toBe(-3);
+    const t = totals([r], 100);
+    expect(t.actual_negative).toBe(true);
+    expect(t.actual_cost_pct).toBeNull();
   });
 
   test('원가가 올라 기말을 새 원가로 매기면 그 차이는 원가 변동분', () => {

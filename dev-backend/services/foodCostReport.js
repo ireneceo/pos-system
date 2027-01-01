@@ -7,6 +7,7 @@
  * 기초·기말 재고 수량 = 지금 재고 − 그 시각 이후 장부 변화 합 (장부 합 = 현재고 가 성립하므로 정확하다).
  *   실사는 장부를 실측으로 맞추므로(stock_take 줄) 별도 경로가 필요 없다 — 그 날 실사가 있었으면 source 를 'stock_take' 로 표시만 한다.
  *   기초·기말 금액 = 그 수량 ÷ 기준양 × **지금** 원가(매장이 보는 원가). 기간 중 원가가 바뀐 몫은 «원가 변동분» 으로 따로 보인다.
+ * 재고가 모자라 못 뺀 판매분은 장부가 아니라 stock_shortfalls 에 있다 — 이론 사용에만 더한다(D82).
  * 매출 = utils/revenueOrders 의 단일 정의(완료·서빙, 삭제 제외)로 고른 주문의 total_amount 합 — 새 매출식 없음.
  * 날짜 경계 = utils/dateTimeHelper.getDateBounds(YYYY-MM-DD, 매장 시간대) 한 곳.
  */
@@ -34,8 +35,9 @@ function bounds(start, end, tz) {
  * @param {Array<{id,name,unit,qty,base_quantity,unit_cost,category}>} items 지금 수량·원가
  * @param {string} keyCol  장부의 대상 칸(ingredient_id | product_ingredient_id)
  * @param {string} entityWhere 장부 범위 SQL 조각(이 매장 / 이 소유자)
+ * @param {number|null} shortfallRid 매장이면 매장 id — 못 뺀 판매분(stock_shortfalls)을 이론 사용에 더한다. 본사 창고는 null
  */
-async function periodLines(items, keyCol, entityWhere, rep, startUTC, endUTC) {
+async function periodLines(items, keyCol, entityWhere, rep, startUTC, endUTC, shortfallRid = null) {
   if (!items.length) return [];
   const ids = items.map(i => i.id);
   // 금액이 없는 장부 줄(장부 금액 칸 이전의 옛 줄·원가 미정)은 그 수량을 **지금 원가**로 매긴다 — 기초·기말과 같은 눈금.
@@ -48,6 +50,16 @@ async function periodLines(items, keyCol, entityWhere, rep, startUTC, endUTC) {
       WHERE ${entityWhere} AND ${keyCol} IN (:ids) AND created_at >= :s GROUP BY ${keyCol}`, { ...rep, ids, s: startUTC });
   const afterEnd = await sel(`SELECT ${keyCol} k, SUM(quantity_change) q FROM inventory_transactions
       WHERE ${entityWhere} AND ${keyCol} IN (:ids) AND created_at > :e GROUP BY ${keyCol}`, { ...rep, ids, e: endUTC });
+  // 재료의 장부 **첫 줄**이 양수 조정·양수 실사면 «없던 재고를 처음 올린 것» = 초기 재고 등록과 같다(D82)
+  const firstRows = await sel(`SELECT t.${keyCol} k, t.transaction_type t, t.quantity_change q, t.cost_value v
+      FROM inventory_transactions t
+      JOIN (SELECT MIN(id) id FROM inventory_transactions WHERE ${entityWhere} AND ${keyCol} IN (:ids) GROUP BY ${keyCol}) f ON f.id = t.id
+     WHERE t.transaction_type IN ('adjustment', 'stock_take') AND t.quantity_change > 0 AND t.created_at BETWEEN :s AND :e`,
+    { ...rep, ids, s: startUTC, e: endUTC });
+  const shortRows = shortfallRid ? await sel(`SELECT ingredient_id k, SUM(quantity) q, SUM(cost_value) v, SUM(cost_value IS NULL) unknown_rows,
+           SUM(CASE WHEN cost_value IS NULL THEN quantity ELSE 0 END) unknown_qty
+      FROM stock_shortfalls WHERE restaurant_id = :srid AND ingredient_id IN (:ids) AND created_at BETWEEN :s AND :e
+     GROUP BY ingredient_id`, { srid: shortfallRid, ids, s: startUTC, e: endUTC }) : [];
   const aS = new Map(afterStart.map(r => [Number(r.k), Number(r.q) || 0]));
   const aE = new Map(afterEnd.map(r => [Number(r.k), Number(r.q) || 0]));
   const perBaseOf = new Map(items.map(it => [Number(it.id), it.unit_cost ? it.unit_cost / (it.base_quantity || 1) : 0]));
@@ -60,6 +72,19 @@ async function periodLines(items, keyCol, entityWhere, rep, startUTC, endUTC) {
     byType.get(k)[r.t] = (byType.get(k)[r.t] || 0) + (Number(r.v) || 0) + estimated;
     unknown.set(k, (unknown.get(k) || 0) + (Number(r.unknown_rows) || 0));
   }
+  const setupOf = new Map();
+  for (const r of firstRows) {
+    const k = Number(r.k);
+    const value = r.v === null ? (Number(r.q) || 0) * (perBaseOf.get(k) || 0) : Number(r.v) || 0;
+    byType.get(k)[r.t] -= value;
+    setupOf.set(k, value);
+  }
+  const shortOf = new Map();
+  for (const r of shortRows) {
+    const k = Number(r.k);
+    shortOf.set(k, { qty: round4(r.q), value: (Number(r.v) || 0) + (Number(r.unknown_qty) || 0) * (perBaseOf.get(k) || 0) });
+    unknown.set(k, (unknown.get(k) || 0) + (Number(r.unknown_rows) || 0));
+  }
   const lines = [];
   for (const it of items) {
     const k = Number(it.id);
@@ -67,12 +92,14 @@ async function periodLines(items, keyCol, entityWhere, rep, startUTC, endUTC) {
     const closingQty = round4(it.qty - (aE.get(k) || 0));
     const perBase = it.unit_cost ? it.unit_cost / (it.base_quantity || 1) : 0;
     const t = byType.get(k) || {};
-    if (!openingQty && !closingQty && !Object.keys(t).length) continue; // 기간에 아무 일도 없고 재고도 없는 재료는 표에서 뺀다
+    const short = shortOf.get(k) || { qty: 0, value: 0 };
+    if (!openingQty && !closingQty && !Object.keys(t).length && !short.qty) continue; // 기간에 아무 일도 없고 재고도 없는 재료는 표에서 뺀다
     lines.push({
       id: it.id, name: it.name, unit: it.unit, category: it.category || null,
       unit_cost: it.unit_cost, base_quantity: it.base_quantity,
-      opening_qty: openingQty, closing_qty: closingQty,
-      ...ingredientPeriod({ opening_value: openingQty * perBase, closing_value: closingQty * perBase, by_type: t, unknown_rows: unknown.get(k) || 0 }),
+      opening_qty: openingQty, closing_qty: closingQty, shortfall_qty: short.qty,
+      ...ingredientPeriod({ opening_value: openingQty * perBase, closing_value: closingQty * perBase, by_type: t,
+        first_row_setup: setupOf.get(k) || 0, shortfall_value: short.value, unknown_rows: unknown.get(k) || 0 }),
       uncosted: !it.unit_cost,
     });
   }
@@ -89,7 +116,7 @@ async function restaurantFoodCost(restaurantId, start, end) {
   const { startUTC, endUTC } = bounds(start, end, tz);
 
   const val = await restaurantValuation(restaurantId);
-  const lines = await periodLines(val.items, 'ingredient_id', "entity_type = 'restaurant' AND entity_id = :rid", { rid: restaurantId }, startUTC, endUTC);
+  const lines = await periodLines(val.items, 'ingredient_id', "entity_type = 'restaurant' AND entity_id = :rid", { rid: restaurantId }, startUTC, endUTC, restaurantId);
 
   const revenue = await Order.sum('total_amount', {
     where: { restaurant_id: restaurantId, order_date: { [Op.gte]: startUTC, [Op.lte]: endUTC }, ...revenueOrderWhere() },

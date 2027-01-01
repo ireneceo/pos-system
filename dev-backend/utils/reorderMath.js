@@ -50,17 +50,28 @@ function pickDailyUsage(ledger, manual) {
   return { daily: 0, source: 'none', days: ledger ? ledger.days_with_data : 0 };
 }
 
-/** 매장 장부에서 재료별 최근 28일 «나간 양» · 기록 있는 날 수 */
+/**
+ * 매장 장부에서 재료별 최근 28일 «나간 양» · 기록 있는 날 수.
+ *   재고가 모자라 못 뺀 판매분(stock_shortfalls)도 쓴 양이라 더한다 — 단 이 매장 장부 줄이 한 번이라도 있는 재료만.
+ *   장부가 없는 재료 = 재고를 안 세는 재료라, 더하면 발주 제안이 쏟아진다(2027-01-01 D81).
+ */
 async function ledgerUsage(restaurantId, ingredientIds) {
   const out = new Map();
   if (!ingredientIds.length) return out;
   const { sequelize } = require('../config/database');
   const rows = await sequelize.query(
-    `SELECT ingredient_id, COUNT(DISTINCT DATE(created_at)) d, SUM(-quantity_change) used FROM inventory_transactions
-      WHERE entity_type = 'restaurant' AND entity_id = :rid AND ingredient_id IN (:ids)
-        AND created_at >= NOW() - INTERVAL ${WINDOW_DAYS} DAY
-        AND (transaction_type IN ('order_deduct', 'waste') OR (transaction_type = 'production' AND quantity_change < 0))
-      GROUP BY ingredient_id`,
+    `SELECT u.ingredient_id, COUNT(DISTINCT u.d) d, SUM(u.used) used FROM (
+       SELECT ingredient_id, DATE(created_at) d, -quantity_change used FROM inventory_transactions
+        WHERE entity_type = 'restaurant' AND entity_id = :rid AND ingredient_id IN (:ids)
+          AND created_at >= NOW() - INTERVAL ${WINDOW_DAYS} DAY
+          AND (transaction_type IN ('order_deduct', 'waste') OR (transaction_type = 'production' AND quantity_change < 0))
+       UNION ALL
+       SELECT s.ingredient_id, DATE(s.created_at) d, s.quantity used FROM stock_shortfalls s
+        WHERE s.restaurant_id = :rid AND s.ingredient_id IN (:ids)
+          AND s.created_at >= NOW() - INTERVAL ${WINDOW_DAYS} DAY
+          AND EXISTS (SELECT 1 FROM inventory_transactions t
+                       WHERE t.entity_type = 'restaurant' AND t.entity_id = :rid AND t.ingredient_id = s.ingredient_id)
+     ) u GROUP BY u.ingredient_id`,
     { replacements: { rid: restaurantId, ids: ingredientIds }, type: sequelize.QueryTypes.SELECT });
   rows.forEach(r => out.set(Number(r.ingredient_id), { used: Number(r.used) || 0, days_with_data: Number(r.d) || 0 }));
   return out;

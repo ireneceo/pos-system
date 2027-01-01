@@ -111,6 +111,7 @@ const CostChangeLog = require('./CostChangeLog');  // 원가 변경 이력 (2026
 const PurchaseOrder = require('./PurchaseOrder');
 const PurchaseOrderItem = require('./PurchaseOrderItem');
 const InventoryTransaction = require('./InventoryTransaction');
+const StockShortfall = require('./StockShortfall'); // 못 뺀 판매분 — docs/TRADE_STRUCTURE.md §5-13
 const SupplierInventoryTransaction = require('./SupplierInventoryTransaction');
 const Carrier = require('./Carrier');
 const CarrierWebhookEvent = require('./CarrierWebhookEvent');
@@ -1178,6 +1179,7 @@ module.exports = {
   SupplierCategory,
   SupplierBrand,
   InventoryTransaction,
+  StockShortfall,
   SupplierInventoryTransaction,
   Carrier,
   CarrierWebhookEvent,
