@@ -1,7 +1,7 @@
 /**
  * SupplierFormModal — 공급업체 등록/수정 통합 모달.
  *
- * SuppliersPage, AllSuppliersView 등 모든 페이지에서 동일하게 사용.
+ * AllSuppliersView 등 모든 페이지에서 동일하게 사용.
  * Role 별 endpoint 자동 분기 (Restaurant Admin / Brand General / Foodcourt General).
  */
 import React, { useEffect, useState } from 'react';

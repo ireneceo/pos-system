@@ -1,5 +1,13 @@
 ## 현재 작업 상태
 
+### ✅ 완료(개발서버): 재고 화면 작은 수정 3가지 (작업방 ca920682 · 2027-01-01) [Claude Code]
+- Stock List 표: 1281~1599px 에서만 칸 너비 축소(`components/Inventory/styles.ts` `INVENTORY_COMPACT`) — 1281~1535px 에서 최대 252px 넘치던 것 0 · 매장·브랜드 공용 · 1280 이하 카드와 1600 이상은 그대로
+- 실사 차이: `StockTakePage.tsx` 가 수량 공용 표시 `groupThousands`(4자리까지·끝 0 뗌) 사용 — 계산·저장 무변경
+- 옛 주소 `/restaurant/:id/suppliers` → `/pos/suppliers` · `SuppliersPage.tsx` 삭제. 요금제 표 `addon_modules.ui_routes` 2줄에 옛 주소가 남아 있어 길은 둠
+- 시험: `e2e/stock-list-fit.spec.js` 고치기 전 7/7 빨강 → 3회 21/21 · verify-all --full 25/26(남은 1 = 배포 기록 파일, 배포 준비 방 몫) · Fable 안 씀(화면 표시 버그)
+- 화면 버전 6.62-stock-list-fit · 운영 반영: 다음 배포 때 · 마이그 없음
+- 주의: `npm run build:dev | tail` 은 메모리 게이트로 시작조차 안 해도 종료 0 — 빌드 뒤 서빙되는 sw.js 버전 확인
+
 ### ✅ 완료(개발서버): 일정표 고치기·재고 선택 줄을 아래 알림이 덮던 것 (작업방 301f5a49 · 2027-01-01) [Claude Code]
 - `ScheduleEditor.tsx` Foot · `InventoryManager.tsx` 선택 줄에 `data-bottom-bar` + 그 위 내용이 안 깔리게 `BottomNoticeSpacer`(일정표는 `aboveBar`). `utils/bottomNotice.ts` 는 바닥에서 40px 안이면 바닥 줄로 봄 — 본문 끝까지 내리면 붙은 줄이 본문 여백(20·32)만큼 떠서 못 알아보던 것
 - 시험: `e2e/notice-above-bottom-bar.spec.js` 에 3화면 × 5크기 · 고치기 전 번들에서 빨강 → 고친 뒤 3회 연속 75/75 · 기존 25/25 · Fable 안 씀(화면 위치 버그)

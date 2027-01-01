@@ -269,10 +269,6 @@ export const IngredientMeta = styled.div`
  * Inventory tables share the same 9-column desktop layout:
  *   Item · Status · Current · Min · Unit Cost · Supplier · Last Stock Take · Order · Actions
  *
- * At mid-widths (1024-1280px) the desktop grid is too cramped, so we collapse to
- * 5 visible columns (Item / Status / Current / Order / Actions) and widen Actions
- * so the 4 action buttons fit on a single row instead of stacking vertically.
- *
  * We use class-based selectors (.col-min, .col-cost, .col-supplier, .col-last)
  * because nth-child cannot reach MobileValue items nested inside MobileGrid
  * (which uses display: contents).
@@ -283,13 +279,43 @@ export const IngredientMeta = styled.div`
 // the inventory table to the CARD layout for the whole ≤1280 band (hide the header, stack
 // each row with its MobileLabels) so header and rows always agree. The base ≤1024 rules
 // still apply below that; this just raises the card breakpoint for inventory only.
-export const InventoryTableHeader = styled(TableHeader)`
+// 1281–1599px (사이드바 2단이면 표 자리가 855~1170px): 넓은 화면용 칸 너비로는 표가 46~252px 넘쳐
+// 맨 오른쪽 «Settings» 가 잘렸다(2027-01-01 실측). 이 구간만 칸 너비를 좁게 고정한다.
+//   머리줄과 줄이 서로 다른 grid 라 minmax(0, …) 로 내용과 무관하게 같은 너비가 되게 한다.
+//   맨 끝 두 칸 = 발주(수량칸+Order) 122px · 작업 단추 두 줄 142px.
+const INVENTORY_COMPACT = '(min-width: 1281px) and (max-width: 1599px)';
+const COMPACT_COLUMNS =
+  'minmax(0, 2.4fr) minmax(0, 1.5fr) minmax(0, 1.2fr) minmax(60px, 1fr) minmax(0, 1.05fr) minmax(0, 1.3fr) minmax(62px, 1fr) 122px 142px';
+const compactColumns = (withCheckbox?: boolean) => (withCheckbox ? `20px ${COMPACT_COLUMNS}` : COMPACT_COLUMNS);
+
+export const InventoryTableHeader = styled(TableHeader)<{ $withCheckbox?: boolean }>`
+  @media ${INVENTORY_COMPACT} {
+    grid-template-columns: ${p => compactColumns(p.$withCheckbox)};
+    gap: 8px;
+    padding: 12px;
+    font-size: 11px;
+    letter-spacing: 0;
+  }
+
   @media (max-width: 1280px) {
     display: none;
   }
 `;
 
-export const InventoryTableRow = styled(TableRow)`
+export const InventoryTableRow = styled(TableRow)<{ $withCheckbox?: boolean }>`
+  @media ${INVENTORY_COMPACT} {
+    grid-template-columns: ${p => compactColumns(p.$withCheckbox)};
+    gap: 8px;
+    padding: 12px;
+
+    /* 배지·안내 글은 인라인 nowrap 이라 좁은 칸을 넘는다 — 이 구간에서만 줄바꿈 */
+    span, a { white-space: normal !important; }
+    .col-info, .col-supplier { overflow-wrap: anywhere; }
+    .col-cost, .col-supplier { font-size: 13px; }
+    .col-last { font-size: 12px; }
+    .col-min * { font-size: 12px !important; }
+  }
+
   @media (max-width: 1280px) {
     display: block;
     padding: 16px;
@@ -322,9 +348,19 @@ export const EditableStock = styled.div`
   &:hover {
     background: #F1F4F8;
   }
+
+  @media ${INVENTORY_COMPACT} {
+    flex-wrap: wrap;
+    justify-content: center;
+    padding: 4px 0;
+  }
 `;
 
 export const InlineStockInput = styled.input`
+  @media ${INVENTORY_COMPACT} {
+    max-width: 100%;
+    box-sizing: border-box;
+  }
   width: 80px;
   padding: 4px 8px;
   border: 1px solid #635BFF;
@@ -346,6 +382,12 @@ export const OrderInput = styled.input`
   border-radius: 4px;
   font-size: 13px;
   text-align: right;
+
+  @media ${INVENTORY_COMPACT} {
+    width: 54px;
+    padding: 4px;
+    box-sizing: border-box;
+  }
 
   &:focus {
     outline: none;

@@ -437,7 +437,7 @@ export const buyBasisSpecText = (b?: BuyBasis | null): string =>
   b ? `1 ${b.unit} = ${groupThousands(b.contains)} ${b.usageUnit}` : '';
 
 /** 수량 천 단위 쉼표(«10,000») — 소수 4자리까지 · 끝 0 버림. 금액·날짜용 아님 */
-const groupThousands = (n: number): string => {
+export const groupThousands = (n: number): string => {
   const [i, d] = String(Math.round(n * 10000) / 10000).split('.');
   return i.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (d ? `.${d}` : '');
 };

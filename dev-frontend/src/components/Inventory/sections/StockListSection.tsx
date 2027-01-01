@@ -938,7 +938,7 @@ const StockListSection: React.FC<Props> = ({
             </EmptyState>
           ) : (
             <Table>
-              <InventoryTableHeader columns="36px 3.5fr 0.9fr 1fr 1fr 0.9fr 1.1fr 0.9fr 150px 260px">
+              <InventoryTableHeader columns="36px 3.5fr 0.9fr 1fr 1fr 0.9fr 1.1fr 0.9fr 150px 260px" $withCheckbox>
                 <span></span>
                 <span className="col-info">{t('inventory:stockList.colIngredient', 'Ingredient')}</span>
                 <span>{t('inventory:stockList.colStatus', 'Status')}</span>
@@ -966,7 +966,7 @@ const StockListSection: React.FC<Props> = ({
                 return (
                 <InventoryTableRow
                   key={item.id}
-                  columns="36px 3.5fr 0.9fr 1fr 1fr 0.9fr 1.1fr 0.9fr 150px 260px"
+                  columns="36px 3.5fr 0.9fr 1fr 1fr 0.9fr 1.1fr 0.9fr 150px 260px" $withCheckbox
                 >
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     {canBulkSelect && onToggleSelect ? (

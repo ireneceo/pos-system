@@ -14,6 +14,7 @@ import {
 import { useAuth } from '../../contexts/AuthContext';
 import { useBrandCurrency } from '../../hooks/useBrandCurrency';
 import { formatCurrency } from '../../utils/currency';
+import { groupThousands } from '../../utils/unitConversion';
 import { fetchAPI } from '../../utils/api';
 import ConfirmModal from '../../components/ConfirmModal';
 import AlertDialog from '../../components/Common/AlertDialog';
@@ -675,8 +676,9 @@ const StockTakePage: React.FC<{ mode?: 'restaurant' | 'brand' }> = ({ mode = 're
                         <VarianceCell variance={item.variance}>
                           {item.variance !== null ? (
                             <>
-                              {/* 저장값은 «기대 − 실측»(+ = 모자람). 화면은 센 결과대로 모자라면 −, 남으면 + (2026-12-29) */}
-                              {item.variance < 0 ? '+' : item.variance > 0 ? '-' : ''}{Math.abs(item.variance).toFixed(2)} {item.ingredient?.unit}
+                              {/* 저장값은 «기대 − 실측»(+ = 모자람). 화면은 센 결과대로 모자라면 −, 남으면 + (2026-12-29)
+                                  저장이 소수 4자리라 그만큼 보여 준다 — 2자리면 0.002 kg 이 «0.00» 이 됐다(2027-01-01) */}
+                              {item.variance < 0 ? '+' : item.variance > 0 ? '-' : ''}{groupThousands(Math.abs(Number(item.variance)))} {item.ingredient?.unit}
                               {item.variance_value !== null && (
                                 <span style={{ display: 'block', fontSize: '12px' }}>
                                   ({formatCurrency(Math.abs(item.variance_value), selectedCurrency)})

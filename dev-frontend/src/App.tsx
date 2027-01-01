@@ -203,7 +203,6 @@ const FoodcourtStaffPage = React.lazy(() => import('./pages/Foodcourt/FoodcourtS
 const DeployRecordsPage = React.lazy(() => import('./pages/Admin/DeployRecordsPage'));
 const RecipeManagementPage = React.lazy(() => import('./pages/RecipeManagement/RecipeManagementPage'));
 const RestaurantIngredientsPage = React.lazy(() => import('./pages/RecipeManagement/IngredientsPage'));
-const SuppliersPage = React.lazy(() => import('./pages/Suppliers/SuppliersPage'));
 const UnifiedSuppliersPage = React.lazy(() => import('./pages/Suppliers/UnifiedSuppliersPage'));
 
 // Inventory Management
@@ -1398,11 +1397,8 @@ function App() {
                           <RestaurantIngredientsPage />
                         </ProtectedRoute>
                       } />
-                      <Route path="/restaurant/:restaurantId/suppliers" element={
-                        <ProtectedRoute requireRestaurantMatch={true} requiredRole={['System Admin', 'Foodcourt General', 'Brand General', 'Foodcourt Manager', 'Brand Manager', 'Restaurant Admin', 'Staff']}>
-                          <SuppliersPage />
-                        </ProtectedRoute>
-                      } />
+                      {/* 옛 매장 공급업체 화면 → 지금 쓰는 통합 화면 (2027-01-01). 즐겨찾기·요금제 메뉴 목록에 옛 주소가 남아 있어 길은 둔다 */}
+                      <Route path="/restaurant/:restaurantId/suppliers" element={<Navigate to="/pos/suppliers" replace />} />
                       <Route path="/restaurant/:restaurantId/customers" element={
                         <ProtectedRoute requireRestaurantMatch={true} requiredRole={['System Admin', 'Foodcourt General', 'Brand General', 'Foodcourt Manager', 'Brand Manager', 'Restaurant Admin', 'Staff']}>
                           <CustomersPage />
