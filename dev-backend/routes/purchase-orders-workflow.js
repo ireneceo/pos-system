@@ -61,6 +61,7 @@ const { completeDirectPurchase } = require('../services/poDirectPurchase');
 // 보내면서 선금 기록 (2026-12-26 Fable 설계 po-prepaid) — submit · mark-sent-external 이 같이 쓴다
 const { readPaidAt, parsePrepaidInput, assertPrepayable, applyPrepaid, prepaidResponse } = require('../services/poPrepaid');
 const { removePoFileIfUnused } = require('../utils/poUploadedFile');
+const { discardDraftPo } = require('../utils/poDiscard');
 
 // Path-level guards so unrelated /api/* fall-throughs aren't blocked by buyer-role.
 router.use('/purchase-orders', authenticateToken, requireBuyerRole);
@@ -1609,22 +1610,19 @@ router.delete('/purchase-orders/:id', async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
     if (!Number.isFinite(id)) return res.status(404).json({ success: false, message: 'Purchase order not found' });
-    const PurchaseOrderItem = require('../models/PurchaseOrderItem');
+    // 본문 = utils/poDiscard 한 곳(오너 «반려하고 삭제» 와 같은 손). 결제·입고 기록이 있으면 409 PO_HAS_HISTORY.
     await database.sequelize.transaction(async (t) => {
-      const locked = await PurchaseOrder.findByPk(id, { lock: t.LOCK.UPDATE, transaction: t });
-      if (!locked) { const e = new Error('NOT_FOUND'); e.code = 'NOT_FOUND'; throw e; }
-      if (!checkPOOwnership(locked, req)) { const e = new Error('NOT_FOUND'); e.code = 'NOT_FOUND'; throw e; }
-      if (locked.status !== 'draft') {
-        const e = new Error(`Only draft orders can be discarded (current: '${locked.status}').`);
-        e.code = 'BAD_STATUS'; throw e;
-      }
-      await PurchaseOrderItem.destroy({ where: { purchase_order_id: id }, transaction: t });
-      await locked.destroy({ transaction: t });
+      const locked = await PurchaseOrder.findByPk(id, {
+        lock: t.LOCK.UPDATE, include: [{ model: PurchaseOrderItem, as: 'items' }], transaction: t
+      });
+      if (!locked || !checkPOOwnership(locked, req)) { const e = new Error('NOT_FOUND'); e.code = 'NOT_FOUND'; throw e; }
+      await discardDraftPo(locked, t, { actor: req.user, note: 'Discarded by buyer' });
     });
     res.json({ success: true });
   } catch (err) {
     if (err.code === 'NOT_FOUND') return res.status(404).json({ success: false, message: 'Purchase order not found' });
     if (err.code === 'BAD_STATUS') return res.status(400).json({ success: false, message: err.message });
+    if (err.statusCode) return res.status(err.statusCode).json({ success: false, code: err.code, message: err.message });
     console.error('DELETE /api/purchase-orders/:id error:', err);
     res.status(500).json({ success: false, message: 'Failed to discard purchase order' });
   }
@@ -1716,6 +1714,11 @@ router.post('/purchase-orders/consolidate-drafts', async (req, res) => {
           const base = (primary.tracking_info && typeof primary.tracking_info === 'object' && !Array.isArray(primary.tracking_info)) ? { ...primary.tracking_info } : {};
           const events = [...evOf(primary), ...moved].sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')));
           await primary.update({ tracking_info: { ...base, events } }, { transaction: t });
+        }
+        // 반려된 초안이 섞이면 반려 표시(사유)를 남는 초안이 이어받는다 — 표시 없이 다시 올라가지 않게 (2027-01-01 §G-10)
+        if (!primary.rejected_at) {
+          const rej = list.slice(1).filter(d => d.rejected_at).sort((a, b) => new Date(b.rejected_at) - new Date(a.rejected_at))[0];
+          if (rej) await primary.update({ rejected_by_user_id: rej.rejected_by_user_id, rejected_at: rej.rejected_at, rejected_reason: rej.rejected_reason }, { transaction: t });
         }
         // recompute primary total from all its items
         const items = await PurchaseOrderItem.findAll({ where: { purchase_order_id: primary.id }, transaction: t });

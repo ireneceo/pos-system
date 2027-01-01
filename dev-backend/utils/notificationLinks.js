@@ -26,6 +26,7 @@ const KIND_ROLE = {
 // target → kind → 경로(:rid · :poId 는 params 로 채움). 없는 칸 = 그 자격 메일에 안 쓰임.
 const PO_COMMON = '/pos/purchase-orders/:poId';
 const PO_HISTORY = '/pos/purchase-orders/history';
+const PO_STAGING = '/pos/purchase-orders/staging';      // 발주 대기(초안) 2027-01-01
 const PO_SCHEDULES = '/pos/purchase-orders/recurring';  // 정기 발주 목록 (2026-10-22)
 const TARGETS = {
   dashboard: {
@@ -41,6 +42,10 @@ const TARGETS = {
   po_history: {
     store: PO_HISTORY, store_staff: PO_HISTORY, owner: PO_HISTORY, brand: PO_HISTORY, brand_manager: PO_HISTORY,
     foodcourt: PO_HISTORY, foodcourt_manager: PO_HISTORY, admin: PO_HISTORY
+  },
+  po_staging: {
+    store: PO_STAGING, store_staff: PO_STAGING, owner: PO_STAGING, brand: PO_STAGING, brand_manager: PO_STAGING,
+    foodcourt: PO_STAGING, foodcourt_manager: PO_STAGING, admin: PO_HISTORY
   },
   po_approvals: { owner: '/pos/owner/po-approvals', brand: '/pos/purchase-orders/approvals' },
   po_schedules: {

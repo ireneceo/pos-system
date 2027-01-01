@@ -13,7 +13,9 @@
  * Endpoints (authenticateToken + 오너 scope):
  *   GET  /purchase-orders/pending-approval        — 오너 승인 대기 큐
  *   POST /purchase-orders/:id/approve             — 승인 → submitted (판매자 통지)
- *   POST /purchase-orders/:id/reject              — 반려 → draft (사유)
+ *   POST /purchase-orders/:id/reject              — 반려 → draft (사유) · discard:true 면 반려하고 삭제
+ *   GET  /purchase-orders/rejected                — 지금 반려된 초안(draft + rejected_at) · POST /:id/discard-rejected 삭제
+ *   POST /purchase-orders/merge-pending           — 같은 구매자·판매자의 승인 대기 합치기 (2027-01-01 Fable 설계 §G-10·11)
  *   POST /purchase-orders/:id/revoke-approval     — 승인취소 → pending_approval (2026-10-22 Fable 설계)
  *   GET/POST/DELETE /purchase-orders/approval-exemptions… — 오너 승인 예외 규칙 (2026-11-01 Fable 설계 §G-7-4 ②)
  */
@@ -40,8 +42,26 @@ const {
   fireSellerSubmittedNotification,
   fireBuyerConfirmNotification,
   fireOwnerApprovalResultNotification,
+  firePoMergedNotification,
   fireSellerApprovalRevokedNotification
 } = require('../services/poNotifications');
+const { referencedPoIds, discardBlockWith, discardDraftPo } = require('../utils/poDiscard');
+const { MAX_MERGE, mergeBlockWith, mergeKeyOf, mergePendingInTx } = require('../utils/poPendingMerge');
+
+/** 오너가 화면에서 본 판과 지금 판이 같은가 — 승인·합치기 공용. */
+function sameVersion(po, expected) {
+  const seen = new Date(expected).getTime();
+  return Number.isFinite(seen) && seen === new Date(po.updated_at).getTime();
+}
+
+/** 사용자 이름 — 목록 한 번에 한 쿼리. */
+async function userNamesOf(ids) {
+  const uids = [...new Set(ids.filter(Boolean))];
+  if (!uids.length) return {};
+  const { User } = require('../models');
+  const rows = await User.findAll({ where: { id: { [Op.in]: uids } }, attributes: ['id', 'full_name', 'username'] });
+  return Object.fromEntries(rows.map(u => [u.id, u.full_name || u.username || null]));
+}
 
 /**
  * 승인자 scope 미들웨어 — ownership 으로 소유한 restaurant_id 집합을 req.ownerRestaurantIds 에,
@@ -344,13 +364,8 @@ router.get('/purchase-orders/pending-approval', authenticateToken, requireOwnerS
     const sellerMap = await resolveSellers(rows);
 
     // 신고자·결제자 이름 (2026-11-30 po-approval-paid-flag §2-4) — 승인 화면이 «누가 이미 결제했다고 했는지» 를 보인다
-    const uids = [...new Set(rows.flatMap(p => [p.direct_claim_by_user_id, p.paid_by_user_id, p.created_by_user_id]).filter(Boolean))];
-    const userNames = {};
-    if (uids.length) {
-      const { User } = require('../models');
-      (await User.findAll({ where: { id: { [Op.in]: uids } }, attributes: ['id', 'full_name', 'username'] }))
-        .forEach(u => { userNames[u.id] = u.full_name || u.username || null; });
-    }
+    const userNames = await userNamesOf(rows.flatMap(p => [p.direct_claim_by_user_id, p.paid_by_user_id, p.created_by_user_id]));
+    const refs = await referencedPoIds(rows.map(p => p.id));   // 합치기 판정용 — 목록 전체에 한 번
 
     // 정산 방식 (2026-12-19 po-approve-and-pay §1-3) — 승인 창이 «지금 결제도 기록» 칸을 보일지 가른다.
     //   판매자↔구매자 쌍마다 한 번만 계산(같은 쌍의 발주는 같은 답).
@@ -382,6 +397,9 @@ router.get('/purchase-orders/pending-approval', authenticateToken, requireOwnerS
       // 낼 금액 — 결제 단일 소스(payableFrom) 그대로. 화면에서 다시 계산하지 않는다.
       o.payable_amount = payableFrom(p, o.is_external).amount;
       // 발주 마감 (2026-10-27 Fable M-4 ④) — 오너가 늦게 승인하면 마감을 넘긴다. 같은 해석기 값 그대로
+      // 합치기 — 판정은 utils/poPendingMerge 하나(화면은 이 두 값만 본다)
+      o.merge_block = mergeBlockWith(p, refs);
+      o.merge_key = mergeKeyOf(p);
       o.seller_order_windows = (getSeller(sellerMap, p.seller_type, p.seller_entity_id) || {}).order_windows || null;
       return o;
     });
@@ -389,6 +407,101 @@ router.get('/purchase-orders/pending-approval', authenticateToken, requireOwnerS
   } catch (err) {
     console.error('GET /api/purchase-orders/pending-approval error:', err);
     res.status(500).json({ success: false, message: 'Failed to load pending approvals' });
+  }
+});
+
+// ============================================
+// GET /purchase-orders/rejected — 지금 반려된 상태인 발주 (2027-01-01 §G-10)
+//   «반려됨» = draft + rejected_at. 매장이 다시 보내면 초안이 아니므로 저절로 빠진다.
+//   ⚠ /purchase-orders/:id 보다 먼저 잡혀야 한다(이 라우터가 앞에 마운트됨).
+// ============================================
+const isRejectedDraft = (po) => po.status === 'draft' && !!po.rejected_at;
+
+router.get('/purchase-orders/rejected', authenticateToken, requireOwnerScope, async (req, res) => {
+  try {
+    const rows = await PurchaseOrder.findAll({
+      where: { ...approverWhere(req), status: 'draft', rejected_at: { [Op.ne]: null } },
+      include: [{ model: PurchaseOrderItem, as: 'items' }],
+      order: [['rejected_at', 'DESC']]
+    });
+    const buyerName = await buyerNamer(rows);
+    const sellerMap = await resolveSellers(rows);
+    const names = await userNamesOf(rows.flatMap(p => [p.created_by_user_id, p.rejected_by_user_id]));
+    const refs = await referencedPoIds(rows.map(p => p.id));
+    const data = rows.map(p => {
+      const o = p.toJSON();
+      o.buyer_name = buyerName(p);
+      o.restaurant_name = p.entity_type === 'restaurant' ? o.buyer_name : null;
+      o.seller_name = getSellerName(sellerMap, p.seller_type, p.seller_entity_id);
+      o.created_by_name = names[p.created_by_user_id] || null;
+      o.rejected_by_name = names[p.rejected_by_user_id] || null;
+      const block = discardBlockWith(p, refs);
+      o.discard_block = block ? block.code : null;
+      return o;
+    });
+    res.json({ success: true, data });
+  } catch (err) {
+    console.error('GET /api/purchase-orders/rejected error:', err);
+    res.status(500).json({ success: false, message: 'Failed to load rejected orders' });
+  }
+});
+
+// POST /purchase-orders/:id/discard-rejected — 승인자가 반려된 초안을 지운다.
+//   보통 초안(직원이 담는 중인 것)은 이 문으로 못 지운다. 기존 DELETE 는 «그 매장으로 행동» 전환이 필요해
+//   브랜드 승인자(배정·모자)가 자기가 반려한 것을 못 지운다 — 그래서 따로 둔다.
+router.post('/purchase-orders/:id/discard-rejected', authenticateToken, requireOwnerScope, async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    const po = await database.sequelize.transaction(async (t) => {
+      const locked = Number.isFinite(id) ? await PurchaseOrder.findByPk(id, {
+        lock: t.LOCK.UPDATE, include: [{ model: PurchaseOrderItem, as: 'items' }], transaction: t
+      }) : null;
+      if (!ownsPO(locked, req)) throw Object.assign(new Error('Purchase order not found'), { statusCode: 404 });
+      if (!isRejectedDraft(locked)) throw Object.assign(new Error('Only rejected orders can be deleted here'), { statusCode: 400, code: 'NOT_REJECTED' });
+      await discardDraftPo(locked, t, { actor: req.user, note: `Removed by ${approverLabel(locked.entity_type)} after rejection` });
+      return locked;
+    });
+    emitPoEvent(req, po, 'seller-order-updated');
+    res.json({ success: true, data: { id: po.id, po_number: po.po_number } });
+  } catch (err) {
+    if (err.statusCode) return res.status(err.statusCode).json({ success: false, ...(err.code ? { code: err.code } : {}), message: err.message });
+    console.error('POST /api/purchase-orders/:id/discard-rejected error:', err);
+    res.status(500).json({ success: false, message: 'Failed to delete purchase order' });
+  }
+});
+
+// ============================================
+// POST /purchase-orders/merge-pending {ids, expected:{id:updated_at}} — 승인 대기 합치기 (2027-01-01 §G-11)
+//   승인은 따로 — 합치면 updated_at 이 바뀌어 옛 화면의 승인은 PO_CHANGED 로 막힌다.
+// ============================================
+router.post('/purchase-orders/merge-pending', authenticateToken, requireOwnerScope, async (req, res) => {
+  try {
+    const raw = Array.isArray(req.body?.ids) ? req.body.ids.map(Number) : [];
+    const ids = [...new Set(raw)].sort((a, b) => a - b);
+    if (ids.length < 2 || ids.length > MAX_MERGE || ids.some(n => !Number.isInteger(n) || n <= 0)) {
+      return res.status(400).json({ success: false, message: `Choose 2 to ${MAX_MERGE} orders to merge` });
+    }
+    const expected = req.body.expected && typeof req.body.expected === 'object' ? req.body.expected : {};
+    const { kept, removed } = await database.sequelize.transaction(async (t) => {
+      const pos = await PurchaseOrder.findAll({
+        where: { id: { [Op.in]: ids } }, order: [['id', 'ASC']],
+        lock: t.LOCK.UPDATE, include: [{ model: PurchaseOrderItem, as: 'items' }], transaction: t
+      });
+      if (pos.length !== ids.length || pos.some(p => !ownsPO(p, req))) {
+        throw Object.assign(new Error('Purchase order not found'), { statusCode: 404 });
+      }
+      if (pos.some(p => !sameVersion(p, expected[p.id]))) {
+        throw Object.assign(new Error('An order was changed after you opened it — review the latest version before merging'), { statusCode: 409, code: 'PO_CHANGED' });
+      }
+      return mergePendingInTx(pos, t, { actorFields: actorFields(req.user), approverLabel: approverLabel(pos[0].entity_type) });
+    });
+    emitPoEvent(req, kept, 'seller-order-updated');
+    setImmediate(() => firePoMergedNotification(kept, removed, req.user.id));
+    res.json({ success: true, data: { id: kept.id, po_number: kept.po_number, total_amount: kept.total_amount, merged_ids: removed.map(p => p.id) } });
+  } catch (err) {
+    if (err.statusCode) return res.status(err.statusCode).json({ success: false, ...(err.code ? { code: err.code } : {}), message: err.message, ...(err.meta ? { data: err.meta } : {}) });
+    console.error('POST /api/purchase-orders/merge-pending error:', err);
+    res.status(500).json({ success: false, message: 'Failed to merge orders' });
   }
 });
 
@@ -436,9 +549,7 @@ router.post('/purchase-orders/:id/approve', authenticateToken, requireOwnerScope
       //   그 바뀐 발주를 오너가 못 본 채 승인하지 않게 막는다. 화면이 본 updated_at 을 보낸다(안 보내면 예전처럼 승인).
       const expected = req.body && req.body.expected_updated_at;
       if (expected) {
-        const seen = new Date(expected).getTime();
-        const now0 = new Date(locked.updated_at).getTime();
-        if (!Number.isFinite(seen) || seen !== now0) {
+        if (!sameVersion(locked, expected)) {
           const e = new Error('This order was changed after you opened it — review the latest version before approving');
           e.code = 'PO_CHANGED'; throw e;
         }
@@ -586,6 +697,8 @@ router.post('/purchase-orders/:id/approve', authenticateToken, requireOwnerScope
 // ============================================
 router.post('/purchase-orders/:id/reject', authenticateToken, requireOwnerScope, async (req, res) => {
   let po;
+  let mailItems = null;          // 없애기 — 품목이 지워지기 전에 읽어 메일에 싣는다
+  const discard = req.body?.discard === true;   // 반려하고 삭제까지 (2027-01-01 §G-10)
   let sellerSawBefore = false;   // 판매자가 «오너 승인 대기»(hold) 로 보고 있던 주문인가 — update 전에 잰다 (2026-11-17 seller hold)
   try {
     const id = parseInt(req.params.id, 10);
@@ -630,16 +743,22 @@ router.post('/purchase-orders/:id/reject', authenticateToken, requireOwnerScope,
           { status: 'paused', paused_reason: `${approverLabel(locked.entity_type)} rejected PO ${locked.po_number}: ${reason}`.slice(0, 255) },
           { where: { id: locked.schedule_id, status: { [Op.in]: ['active', 'pending_approval'] } }, transaction: t });
       }
+      if (discard) {
+        mailItems = await require('../utils/poEmailItems').loadPoEmailItems(locked.id);
+        await discardDraftPo(locked, t, { actor: req.user, note: `Rejected and removed by ${approverLabel(locked.entity_type)}` });
+      }
       return locked;
     });
 
     emitPoEvent(req, po, 'seller-order-updated', { sellerSawBefore });
-    setImmediate(() => fireOwnerApprovalResultNotification(po, { approved: false, reason }));
+    setImmediate(() => fireOwnerApprovalResultNotification(po, { approved: false, reason, ...(discard ? { discarded: true, items: mailItems } : {}) }));
 
+    if (discard) return res.json({ success: true, data: { id: po.id, po_number: po.po_number }, discarded: true });
     res.json({ success: true, data: po });
   } catch (err) {
     if (err.code === 'NOT_FOUND') return res.status(404).json({ success: false, message: 'Purchase order not found' });
     if (err.code === 'BAD_STATUS') return res.status(400).json({ success: false, message: err.message });
+    if (err.statusCode) return res.status(err.statusCode).json({ success: false, code: err.code, message: err.message });
     console.error('POST /api/purchase-orders/:id/reject error:', err);
     res.status(500).json({ success: false, message: 'Failed to reject purchase order' });
   }

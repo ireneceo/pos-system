@@ -1,0 +1,21 @@
+# Fable 검증 사실 — 반려 두 갈래·승인 대기 합치기 (작업방 8c618ebd · 2027-01-01) [Claude Code]
+
+- 설계: `.claude/fable-design-20270101-po-reject-merge.md` · 사실: `.claude/fable-facts-20270101-po-reject-merge.md`
+- 이 방이 바꾼 파일
+  - 백엔드: utils/poDiscard.js(새) · utils/poPendingMerge.js(새) · routes/purchase-orders-approval.js · -workflow.js · -crud.js · services/poNotifications.js · utils/notificationLinks.js · utils/notificationTemplates.js · locales/*/email.json · scripts/health-check.js
+  - 화면: pages/Owner/OwnerPoApprovalsPage.tsx · components/PurchaseOrders/OwnerPoTabs.tsx · OwnerRejectedPanel.tsx(새) · MergePendingModal.tsx(새) · PurchaseOrderStagingPage.tsx · PurchaseOrdersPage.tsx · public/locales/*/purchaseOrders.json · public/sw.js(6.64) · e2e/po-reject-merge.spec.js(새) · e2e/brand-po-approval.spec.js(단추 이름)
+  - 문서: docs/PURCHASE_ORDER_SYSTEM.md §G-10·11 · docs/DECISIONS.md D83·D84
+- 다른 방의 미커밋(이 방 것 아님): .claude/hooks/*, .claude/settings.json, .gitignore, llms*.txt, sitemap.xml, mobile-app/*
+- 마이그레이션 없음 · 인쇄 보호파일 8/8 변경 없음
+- 설계에 없던 것: 가리키는 물건이 없는 손글씨 줄은 합치지 않고 따로 둔다(`hasTarget`)
+- 설계와 다른 것: 체크 상자를 맨 앞 새 칸이 아니라 번호 칸 안 번호 왼쪽에 둠(폰 카드 첫 줄 요구와 표 폭 때문) · 반려 목록 화면은 별도 파일
+- health-check 새 계약 7개(반려 ①~⑤ · 합치기 ①②) 통과
+- 반증: PO_HAS_HISTORY 차단 제거 → 반려 ④ 실패 / SELLER_KNOWS·HAS_CLAIM 제거 → 합치기 ② 실패 / 단가 구분 제거 → 합치기 ① 실패. 단가 반증은 처음에 통과해 버려 검사를 고쳤음(베낀 줄의 가격만 다르게)
+- 검사하지 않은 것: 실제 메일 발송(문구·링크는 템플릿 호출로 확인) · 같은 오너의 다른 매장 발주끼리(코드상 merge_key 에 매장이 들어감, 공급업체·수령 방식 다름만 실호출) · 반려 초안이 더 오래된 경우의 초안 합치기 · 두 합치기 동시 요청 · 브랜드 총괄 화면의 합치기/삭제 실브라우저
+- 화면 시험: 새 spec 3건 × 3회 = 9/9(1366px·390px) · 기존 brand-po-approval·po-approval-paid-claim 통과. owner-po-approval-revoke·po-approve-and-pay 는 한 worker 로 묶으면 앞 spec 이 DB 연결을 닫아 실패하고, 따로 돌린 결과는 아래 «따로» 줄
+- verify-all --full 25/26 — 실패 1 = deploy-ready(배포 기록 파일 없음)
+- 확인용 데이터(개발 · 데모 매장 3): CHK-MERGE-1 · CHK-MERGE-2 · CHK-REJECTED-1
+- 화면 빌드 6.64 서빙 중. 빌드 뒤 화면 소스 변경 없음
+- 따로: owner-po-approval-revoke 3/3 · po-approve-and-pay 3/3 ×2회. 뒤의 것은 처음엔 준비물을 못 만들어 3건 건너뜀 — 이 시험이 «결제 되돌린 발주를 반려 → 초안 삭제» 로 뒷정리하는데 새 규칙(PO_HAS_HISTORY)으로 삭제가 409. 시험을 «막히면 취소» 로 고침(e2e/po-approve-and-pay.spec.js)
+- 결제 되돌린 초안은 매장도 이제 삭제 못 하고 취소만 됨(전에는 삭제됐음)
+- health-check 반려 ⑤ 는 매장에 같은 업체 초안이 남아 있으면 실패로 끝남(데모 매장 2)

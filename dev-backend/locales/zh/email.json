@@ -128,7 +128,9 @@
       "bodyRevoked": "业主已撤销此采购单的批准，现重新等待批准。",
       "bodyRevokedExternal": "业主已撤销此采购单的批准，现重新等待批准。如果您已通过 WhatsApp、PDF 或电子邮件发送给供应商，请通知对方。",
       "bodyRevokedBrand": "品牌总管已撤销此采购单的批准，现重新等待批准。",
-      "bodyRevokedExternalBrand": "品牌总管已撤销此采购单的批准，现重新等待批准。如果您已通过 WhatsApp、PDF 或电子邮件发送给供应商，请通知对方。"
+      "bodyRevokedExternalBrand": "品牌总管已撤销此采购单的批准，现重新等待批准。如果您已通过 WhatsApp、PDF 或电子邮件发送给供应商，请通知对方。",
+      "bodyRejectedRemoved": "您的采购单已被拒绝并删除，未发送给供应商。",
+      "ctaStaging": "查看待发订单"
     },
     "buyerConfirm": {
       "subject": "已下单：{{poNumber}} · 发往 {{seller}}",
@@ -278,6 +280,12 @@
       "otherStores": "同时使用的餐厅",
       "cta": "查看更改",
       "action": "请核对价格，您可以恢复之前的价格。"
+    },
+    "merged": {
+      "subject": "已合并：{{from}} → {{poNumber}}",
+      "heading": "采购单已合并",
+      "body": "审批人已将 {{from}} 合并到 {{poNumber}}。所有商品都在该采购单中，仍在等待批准。",
+      "textFallback": "{{from}} 已合并到 {{poNumber}}。"
     }
   },
   "contextRequest": {

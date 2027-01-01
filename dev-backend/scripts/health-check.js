@@ -7453,6 +7453,167 @@ function defineInventoryTests({ demoRestId, demoRaToken, demoBgUserId, demoBgTok
 
 
 
+  // ── 오너 반려 두 갈래 · 반려 목록 · 승인 대기 합치기 (2027-01-01 Fable 설계 .claude/fable-design-20270101-po-reject-merge.md §C)
+  //   같은 준비물(dcWithApprovalStore). 둘째 품목·다른 단가는 줄을 직접 만들어 넣는다.
+  const rmFail = (m) => { console.log(c.gray(`      (${m})`)); return false; };
+  const rmPo = async (id) => require('../models').PurchaseOrder.findByPk(id, { paranoid: false, include: [{ model: require('../models').PurchaseOrderItem, as: 'items' }] });
+  const rmExpected = async (ids) => Object.fromEntries(await Promise.all(ids.map(async (id) => [id, (await rmPo(id)).updated_at])));
+  const rmMerge = async (ids, auth, expected) => request('POST', '/purchase-orders/merge-pending', { ids, expected: expected || await rmExpected(ids) }, auth);
+  /** 승인 대기 2건 — 만든 시각을 벌려 어느 쪽이 남는지 정해 둔다. 첫째가 더 오래됨. */
+  async function rmPair(ctx2, staffAuth, sequelize) {
+    const a = await apPending(ctx2, staffAuth, sequelize); const b = a && await apPending(ctx2, staffAuth, sequelize);
+    if (!b) return null;
+    await sequelize.query(`UPDATE purchase_orders SET created_at = DATE_SUB(created_at, INTERVAL 1 HOUR) WHERE id = ${a}`);
+    return [a, b];
+  }
+
+  test('inventory', '반려 ① 돌려보내기 → 초안+사유 · 반려 목록에 나옴 · 다시 보내면 빠짐', async () =>
+    dcWithApprovalStore(async ({ ctx2, ownerAuth, staffAuth, sequelize }) => {
+      const id = await apPending(ctx2, staffAuth, sequelize); if (!id) return false;
+      const rj = await request('POST', `/purchase-orders/${id}/reject`, { reason: 'hc fix qty' }, ownerAuth);
+      const l = await request('GET', '/purchase-orders/rejected', null, ownerAuth);
+      const row = (l.body?.data || []).find(x => x.id === id);
+      if (rj.status !== 200 || l.status !== 200 || !row || row.rejected_reason !== 'hc fix qty' || !row.rejected_by_name || row.discard_block !== null) return rmFail(`반려 ${rj.status} 목록 ${l.status} ${JSON.stringify(row && { r: row.rejected_reason, n: row.rejected_by_name, d: row.discard_block })}`);
+      await request('POST', `/purchase-orders/${id}/submit`, {}, staffAuth);
+      const l2 = await request('GET', '/purchase-orders/rejected', null, ownerAuth);
+      return l2.status === 200 && !(l2.body.data || []).some(x => x.id === id) || rmFail('다시 보냈는데 반려 목록에 남음');
+    }));
+
+  test('inventory', '반려 ② 반려하고 삭제 → 소프트삭제 · 품목 0 · 흔적 있음 · 사유 없으면 400', async () =>
+    dcWithApprovalStore(async ({ ctx2, ownerAuth, staffAuth, sequelize }) => {
+      const id = await apPending(ctx2, staffAuth, sequelize); if (!id) return false;
+      const no = await request('POST', `/purchase-orders/${id}/reject`, { discard: true }, ownerAuth);
+      const r = await request('POST', `/purchase-orders/${id}/reject`, { reason: 'hc remove', discard: true }, ownerAuth);
+      const po = await rmPo(id);
+      const d = po.tracking_info?.discarded;
+      const { poApprovalResultEmail } = require('../utils/notificationTemplates');
+      const mail = ['en', 'ko', 'zh', 'ms'].map(lg => poApprovalResultEmail({ poNumber: 'X', approved: false, discarded: true, reason: 'r', total: 1, currency: 'MYR', items: [], link: 'https://x/staging' }, lg).html);
+      return no.status === 400 && r.status === 200 && r.body.discarded === true && !!po.deleted_at && po.items.length === 0
+        && d && d.lines.length === 1 && po.rejected_reason === 'hc remove' && mail.every(h => h.includes('https://x/staging') && !h.includes('bodyRejectedRemoved') && !h.includes('ctaStaging'))
+        || rmFail(`${no.status}/${r.status} ${JSON.stringify(r.body)} del=${po.deleted_at} lines=${po.items.length}`);
+    }));
+
+  test('security', '반려 ③ 반려된 것만 삭제 — 보통 초안 400 · 다른 오너 404 · 매장 직원 403', async () =>
+    dcWithApprovalStore(async ({ ctx2, ownerAuth, staffAuth, sequelize }) => {
+      const plain = await dpMakeDraft(ctx2);
+      const id = await apPending(ctx2, staffAuth, sequelize); if (!id || !plain) return false;
+      const b = await apPending(ctx2, staffAuth, sequelize);
+      const [[other]] = await sequelize.query(`SELECT manager_id FROM restaurant_managers WHERE relationship_type = 'ownership'
+          AND manager_id NOT IN (SELECT manager_id FROM restaurant_managers WHERE restaurant_id = ${ctx2.restaurant_id}) LIMIT 1`);
+      if (!other) return rmFail('다른 오너 없음 — 실패로 끝냄');
+      const otherAuth = { Authorization: `Bearer ${jwt.sign({ userId: other.manager_id }, process.env.JWT_SECRET, { expiresIn: '5m' })}` };
+      const m1 = await rmMerge([id, b], otherAuth); const m2 = await rmMerge([id, b], staffAuth);
+      const lo = await request('GET', '/purchase-orders/rejected', null, staffAuth);
+      await request('POST', `/purchase-orders/${id}/reject`, { reason: 'hc' }, ownerAuth);
+      const s = [];
+      for (const [x, auth] of [[plain, ownerAuth], [id, otherAuth], [id, staffAuth], [id, ownerAuth]]) s.push((await request('POST', `/purchase-orders/${x}/discard-rejected`, {}, auth)).status);
+      const gone = await rmPo(id); const still = await rmPo(plain); const bb = await rmPo(b);
+      return s.join() === '400,404,403,200' && m1.status === 404 && m2.status === 403 && lo.status === 403 && !!gone.deleted_at && !still.deleted_at && bb.status === 'pending_approval' && !bb.deleted_at
+        || rmFail(`삭제 ${s} 합치기 ${m1.status}/${m2.status} 목록 ${lo.status}`);
+    }));
+
+  test('inventory', '반려 ④ 결제 기록이 있던 발주는 못 지움 — 세 길 모두 409 PO_HAS_HISTORY · 무변경', async () =>
+    dcWithApprovalStore(async ({ ctx2, ownerAuth, staffAuth, sequelize }) => {
+      const id = await apPending(ctx2, staffAuth, sequelize); if (!id) return false;
+      await request('POST', `/purchase-orders/${id}/approve`, { payment: { method: 'bank_transfer' } }, ownerAuth);
+      await request('POST', `/purchase-orders/${id}/revoke-approval`, { reverse_payment: true }, ownerAuth);
+      const a = await request('POST', `/purchase-orders/${id}/reject`, { reason: 'hc', discard: true }, ownerAuth);
+      const mid = await rmPo(id);
+      await request('POST', `/purchase-orders/${id}/reject`, { reason: 'hc' }, ownerAuth);
+      const b = await request('POST', `/purchase-orders/${id}/discard-rejected`, {}, ownerAuth);
+      const d = await request('DELETE', `/purchase-orders/${id}`, null, staffAuth);
+      const po = await rmPo(id);
+      return [a, b, d].every(x => x.status === 409 && x.body?.code === 'PO_HAS_HISTORY') && mid.status === 'pending_approval' && !mid.rejected_at
+        && po.status === 'draft' && !po.deleted_at && po.items.length === 1
+        || rmFail(`${[a, b, d].map(x => x.status + ':' + x.body?.code)} mid=${mid.status} ${po.status} ${po.deleted_at}`);
+    }));
+
+  test('inventory', '반려 ⑤ 초안 합치기가 반려 사유를 잃지 않음(오래된 보통 초안 + 반려 초안)', async () =>
+    dcWithApprovalStore(async ({ ctx2, ownerAuth, staffAuth, sequelize }) => {
+      const [[busy]] = await sequelize.query(`SELECT COUNT(*) n FROM purchase_orders WHERE entity_type='restaurant' AND entity_id=${ctx2.restaurant_id} AND seller_type='${ctx2.seller_type || 'supplier'}' AND seller_entity_id=${ctx2.seller_entity_id} AND status='draft' AND deleted_at IS NULL`);
+      if (Number(busy.n)) return rmFail('매장에 같은 업체로 남은 초안이 있어 합치기를 못 돌림 — 정리 필요');
+      const plain = await dpMakeDraft(ctx2);
+      await sequelize.query(`UPDATE purchase_orders SET created_at = DATE_SUB(created_at, INTERVAL 1 HOUR) WHERE id = ${plain}`);
+      const rej = await apPending(ctx2, staffAuth, sequelize); if (!rej) return false;
+      await request('POST', `/purchase-orders/${rej}/reject`, { reason: 'hc keep me' }, ownerAuth);
+      const m = await request('POST', '/purchase-orders/consolidate-drafts', {}, staffAuth);
+      const k = await rmPo(plain); const g = await rmPo(rej);
+      return m.status === 200 && !k.deleted_at && !!g.deleted_at && k.rejected_reason === 'hc keep me' && !!k.rejected_at || rmFail(`${m.status} ${k.rejected_reason} ${k.deleted_at} ${g.deleted_at}`);
+    }));
+
+  test('inventory', '합치기 ① 같은 품목은 한 줄로 · 배송비 다시 계산 · 옛 번호 PO_MERGED · 옛 판 승인 409 · 승인하면 1건', async () =>
+    dcWithApprovalStore(async ({ ctx2, ownerAuth, staffAuth, sequelize }) => {
+      const M = require('../models');
+      const sup = await M.SupplierCompany.findByPk(ctx2.seller_entity_id);
+      const orig = { delivery_fee: sup.delivery_fee, min_order_amount: sup.min_order_amount, delivery_zones: sup.delivery_zones };
+      try {
+        const one = ctx2.qty(2) * 5;
+        await sup.update({ delivery_fee: 7, min_order_amount: one * 1.5, delivery_zones: null });
+        const pair = await rmPair(ctx2, staffAuth, sequelize); if (!pair) return false;
+        const [keep, gone] = pair;
+        const before = [await rmPo(keep), await rmPo(gone)];
+        if (!before.every(p => Number(p.delivery_fee) === 7)) return rmFail(`준비: 배송비 ${before.map(p => p.delivery_fee)}`);
+        // 같은 줄을 베끼고 가격만 바꾼다 — 다른 칸까지 다르면 단가 구분이 빠져도 통과한다
+        const { id: _lid, created_at: _c, updated_at: _u, ...same } = before[1].items[0].get({ plain: true });
+        await M.PurchaseOrderItem.create({ ...same, quantity_ordered: 1, unit_price: 6, line_total: 6 });
+        const l = await request('GET', '/purchase-orders/pending-approval', null, ownerAuth);
+        const rows = (l.body?.data || []).filter(x => pair.includes(x.id));
+        if (rows.length !== 2 || rows.some(r => r.merge_block !== null) || rows[0].merge_key !== rows[1].merge_key) return rmFail(`목록 ${JSON.stringify(rows.map(r => [r.merge_block, r.merge_key]))}`);
+        const lineSum = one * 2 + 6;
+        const exp = await rmExpected(pair);
+        const noExp = await request('POST', '/purchase-orders/merge-pending', { ids: pair }, ownerAuth);
+        const stale = await rmMerge(pair, ownerAuth, { ...exp, [gone]: '2020-01-01T00:00:00Z' });
+        if ([noExp, stale].some(x => x.status !== 409 || x.body?.code !== 'PO_CHANGED')) return rmFail(`판 대조 ${noExp.status}/${stale.status}`);
+        await new Promise(r => setTimeout(r, 1100));
+        const m = await rmMerge(pair, ownerAuth, exp);
+        const k = await rmPo(keep); const g = await rmPo(gone);
+        const main = k.items.find(i => Number(i.unit_price) === 5);
+        const okM = m.status === 200 && m.body.data.id === keep && k.items.length === 2 && g.items.length === 0 && Number(main.quantity_ordered) === ctx2.qty(2) * 2
+          && Number(k.subtotal) === lineSum && Number(k.delivery_fee) === 0 && Number(k.total_amount) === lineSum && k.status === 'pending_approval'
+          && !!g.deleted_at && Number(g.tracking_info.merged_into) === keep && k.tracking_info.events.some(e => e.status === 'merged' && e.merged_from[0].id === gone && e.merged_from[0].lines.length === 2);
+        if (!okM) return rmFail(`합침 ${m.status} ${JSON.stringify(m.body)} 줄 ${k.items.length}/${g.items.length} 합 ${k.subtotal}/${lineSum} 배송비 ${k.delivery_fee} 총 ${k.total_amount}`);
+        const old = await request('GET', `/purchase-orders/${gone}`, null, staffAuth);
+        const late = await request('POST', `/purchase-orders/${keep}/approve`, { expected_updated_at: exp[keep] }, ownerAuth);
+        const ok = await request('POST', `/purchase-orders/${keep}/approve`, { expected_updated_at: k.updated_at }, ownerAuth);
+        const [[n]] = await sequelize.query(`SELECT COUNT(*) n FROM purchase_orders WHERE id IN (${pair}) AND status='submitted' AND deleted_at IS NULL`);
+        return old.status === 404 && old.body.code === 'PO_MERGED' && Number(old.body.merged_into) === keep && late.status === 409 && ok.status === 200 && Number(n.n) === 1
+          || rmFail(`옛번호 ${old.status} 옛판 ${late.status} 승인 ${ok.status} 건수 ${n.n}`);
+      } finally { await sup.update(orig); }
+    }));
+
+  test('inventory', '합치기 ② 못 합치는 것 9가지 → 409 NOT_MERGEABLE · 아무것도 안 바뀜', async () =>
+    dcWithApprovalStore(async ({ ctx2, ownerAuth, staffAuth, sequelize }) => {
+      const pair = await rmPair(ctx2, staffAuth, sequelize); if (!pair) return false;
+      const [a, b] = pair;
+      const snap = async () => JSON.stringify((await sequelize.query(`SELECT p.id, p.status, p.total_amount, p.deleted_at, (SELECT GROUP_CONCAT(i.id,':',i.quantity_ordered ORDER BY i.id) FROM purchase_order_items i WHERE i.purchase_order_id=p.id) li FROM purchase_orders p WHERE p.id IN (${pair}) ORDER BY p.id`))[0]);
+      const before = await snap();
+      const row = await rmPo(b);
+      const ti = row.tracking_info;
+      const held = { ...ti, events: [...ti.events, { at: new Date().toISOString(), status: 'pending_approval', status_before: 'submitted', edited_by_buyer: true }].filter((e, i, arr) => i === arr.length - 1 || e.status !== 'pending_approval') };
+      const bySeller = { ...ti, events: [{ at: new Date().toISOString(), status: 'created', created_by_seller: true }, ...ti.events] };
+      const cases = [
+        ['HAS_CLAIM', { direct_claim_method: 'cash', direct_claim_at: new Date() }],
+        ['SELLER_KNOWS', { tracking_info: held }],
+        ['SELLER_KNOWS', { tracking_info: bySeller }],
+        ['STANDING', { schedule_id: 999999999 }],
+        ['SPLIT', { split_root_po_id: 999999999 }],
+        ['HAS_MONEY_OR_STOCK', { payment_status: 'refunded' }],
+        ['DIFFERENT_GROUP', { delivery_method: 'pickup' }],
+        ['DIFFERENT_GROUP', { seller_entity_id: Number(row.seller_entity_id) + 1 }],
+        ['NOT_PENDING', { status: 'draft' }],
+      ];
+      const bad = [];
+      for (const [want, patch] of cases) {
+        const undo = Object.fromEntries(Object.keys(patch).map(k => [k, row[k]]));
+        await require('../models').PurchaseOrder.update(patch, { where: { id: b } });
+        const r = await rmMerge(pair, ownerAuth);
+        await require('../models').PurchaseOrder.update(undo, { where: { id: b } });
+        if (r.status !== 409 || r.body?.code !== 'NOT_MERGEABLE' || r.body?.data?.block !== want) bad.push(`${want}→${r.status}:${r.body?.data?.block}`);
+      }
+      const after = await snap();
+      return (bad.length === 0 && before === after) || rmFail(`${bad.join(' ')} ${before === after ? '' : '바뀜 ' + before + ' → ' + after}`);
+    }));
+
   // ── 발주할 때 «이미 결제함 · 아직 안 받음(선금)» 계약 A1~A18 (2026-12-26 Fable 설계 .claude/fable-design-20261226-po-prepaid.md §4-1)
   //   승인 없는 매장 = dpCtx(false)(데모 38) · 승인 매장 = dcWithApprovalStore(데모 2). 준비물이 없으면 통과가 아니라 실패.
   const ppFail = (m) => { console.log(c.gray(`      (${m})`)); return false; };

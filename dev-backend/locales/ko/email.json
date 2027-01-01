@@ -128,7 +128,9 @@
       "bodyRevoked": "오너가 이 발주의 승인을 취소했습니다. 다시 승인 대기 중입니다.",
       "bodyRevokedExternal": "오너가 이 발주의 승인을 취소했습니다. 다시 승인 대기 중입니다. 이미 WhatsApp·PDF·이메일로 공급업체에 보냈다면 공급업체에 알려 주세요.",
       "bodyRevokedBrand": "브랜드 총괄이 이 발주의 승인을 취소했습니다. 다시 승인 대기 중입니다.",
-      "bodyRevokedExternalBrand": "브랜드 총괄이 이 발주의 승인을 취소했습니다. 다시 승인 대기 중입니다. 이미 WhatsApp·PDF·이메일로 공급업체에 보냈다면 공급업체에 알려 주세요."
+      "bodyRevokedExternalBrand": "브랜드 총괄이 이 발주의 승인을 취소했습니다. 다시 승인 대기 중입니다. 이미 WhatsApp·PDF·이메일로 공급업체에 보냈다면 공급업체에 알려 주세요.",
+      "bodyRejectedRemoved": "발주가 반려되어 삭제되었습니다. 공급업체에는 보내지 않았습니다.",
+      "ctaStaging": "발주 대기 보기"
     },
     "buyerConfirm": {
       "subject": "발주 완료: {{poNumber}} · {{seller}} 앞",
@@ -278,6 +280,12 @@
       "otherStores": "같이 쓰는 매장",
       "cta": "변경 확인하기",
       "action": "가격을 확인하세요. 이전 가격으로 되돌릴 수 있습니다."
+    },
+    "merged": {
+      "subject": "합쳐짐: {{from}} → {{poNumber}}",
+      "heading": "발주가 합쳐졌습니다",
+      "body": "승인자가 {{from}} 발주를 {{poNumber}} 에 합쳤습니다. 모든 품목이 그 발주에 들어 있고, 아직 승인 대기 중입니다.",
+      "textFallback": "{{from}} 발주가 {{poNumber}} 에 합쳐졌습니다."
     }
   },
   "contextRequest": {

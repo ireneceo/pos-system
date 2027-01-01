@@ -12,7 +12,7 @@ import { useAuth } from '../../contexts/AuthContext';
  */
 interface OwnerPoTabsProps {
   /** 'none' = 아무 탭도 강조 안 함 — 제너럴의 발주 내역은 «전체 목록» 이라 «승인 완료» 가 아니다(2026-12-30) */
-  active: 'pending' | 'approved' | 'standing' | 'rules' | 'none';
+  active: 'pending' | 'rejected' | 'approved' | 'standing' | 'rules' | 'none';
   /** 부모가 이미 아는 승인 대기 수(승인 화면). 없으면 /api/badge-counts 의 poApprovals 를 읽는다. */
   pendingCount?: number;
   /** 바뀌면 배지 수를 다시 읽는다(승인취소 뒤 등). */
@@ -48,6 +48,13 @@ const OwnerPoTabs: React.FC<OwnerPoTabsProps> = ({ active, pendingCount, refresh
           label: `${t('ownerApprovals.tabPending')}${n != null && n > 0 ? ` (${n})` : ''}`,
           active: active === 'pending',
           onClick: () => navigate(approvalsPath),
+        },
+        // 반려 — 지금 반려된 상태인 발주(다시 보내거나 지우면 빠짐 · 2027-01-01 §G-10)
+        {
+          key: 'rejected',
+          label: t('ownerApprovals.tabRejected'),
+          active: active === 'rejected',
+          onClick: () => navigate(`${approvalsPath}?view=rejected`),
         },
         {
           key: 'approved',

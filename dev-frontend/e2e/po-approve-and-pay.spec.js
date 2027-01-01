@@ -33,12 +33,14 @@ test.beforeAll(async () => {
   [owner] = await Q("SELECT manager_id id FROM restaurant_managers WHERE restaurant_id = ? AND relationship_type = 'ownership' LIMIT 1", [STORE]);
   const [rest] = await Q('SELECT is_demo FROM restaurants WHERE id = ?', [STORE]);
   if (!rest || !rest.is_demo) throw new Error('store 2 is not a demo store — stop');
-  // 지난 실행이 남긴 발주: 결제됐으면 승인·결제 되돌리기 → 반려 → 초안 삭제
-  const old = await Q("SELECT id, status, payment_status FROM purchase_orders WHERE entity_type='restaurant' AND entity_id = ? AND notes = ? AND deleted_at IS NULL", [STORE, NOTE]);
+  // 지난 실행이 남긴 발주: 결제됐으면 승인·결제 되돌리기 → 반려 → 초안 삭제(막히면 취소)
+  const old = await Q("SELECT id, status, payment_status FROM purchase_orders WHERE entity_type='restaurant' AND entity_id = ? AND notes = ? AND status <> 'cancelled' AND deleted_at IS NULL", [STORE, NOTE]);
   for (const o of old) {
     if (o.status === 'submitted') await api('POST', `/purchase-orders/${o.id}/revoke-approval`, { reverse_payment: true }, owner.id);
     await api('POST', `/purchase-orders/${o.id}/reject`, { reason: 'e2e rerun' }, owner.id);
-    await api('DELETE', `/purchase-orders/${o.id}`, null, staff.id);
+    // 결제 기록이 남은 초안은 지울 수 없다(409 PO_HAS_HISTORY · 2027-01-01 §G-10) — 화면 안내대로 취소한다
+    const d = await api('DELETE', `/purchase-orders/${o.id}`, null, staff.id);
+    if (d.status === 409) await api('POST', `/purchase-orders/${o.id}/cancel`, { reason: 'e2e rerun' }, staff.id);
   }
   const [m] = await Q(`SELECT i.id ingredient_id, i.unit, isp.seller_entity_id, COALESCE(sp.min_order_quantity, 1) moq
       FROM ingredient_seller_products isp JOIN ingredients i ON i.id = isp.ingredient_id

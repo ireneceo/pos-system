@@ -128,7 +128,9 @@
       "bodyRevoked": "Pemilik telah membatalkan kelulusan pesanan belian ini. Ia menunggu kelulusan semula.",
       "bodyRevokedExternal": "Pemilik telah membatalkan kelulusan pesanan belian ini. Ia menunggu kelulusan semula. Jika anda sudah menghantarnya kepada pembekal melalui WhatsApp, PDF atau e-mel, sila maklumkan mereka.",
       "bodyRevokedBrand": "Ketua Jenama telah membatalkan kelulusan pesanan belian ini. Ia menunggu kelulusan semula.",
-      "bodyRevokedExternalBrand": "Ketua Jenama telah membatalkan kelulusan pesanan belian ini. Ia menunggu kelulusan semula. Jika anda sudah menghantarnya kepada pembekal melalui WhatsApp, PDF atau e-mel, sila maklumkan mereka."
+      "bodyRevokedExternalBrand": "Ketua Jenama telah membatalkan kelulusan pesanan belian ini. Ia menunggu kelulusan semula. Jika anda sudah menghantarnya kepada pembekal melalui WhatsApp, PDF atau e-mel, sila maklumkan mereka.",
+      "bodyRejectedRemoved": "Pesanan belian anda telah ditolak dan dipadam. Ia tidak dihantar kepada pembekal.",
+      "ctaStaging": "Lihat Pesanan Draf"
     },
     "buyerConfirm": {
       "subject": "Pesanan dibuat: {{poNumber}} · kepada {{seller}}",
@@ -278,6 +280,12 @@
       "otherStores": "Turut digunakan oleh",
       "cta": "Semak perubahan",
       "action": "Semak harga. Anda boleh kembalikan harga sebelumnya."
+    },
+    "merged": {
+      "subject": "Digabungkan: {{from}} ke {{poNumber}}",
+      "heading": "Pesanan Belian Digabungkan",
+      "body": "Pelulus telah menggabungkan {{from}} ke dalam {{poNumber}}. Semua item kini berada dalam pesanan itu, yang masih menunggu kelulusan.",
+      "textFallback": "{{from}} telah digabungkan ke dalam {{poNumber}}."
     }
   },
   "contextRequest": {

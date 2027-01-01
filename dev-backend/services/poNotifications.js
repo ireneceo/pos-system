@@ -196,7 +196,7 @@ async function fireOwnerApprovalPendingNotification(po) {
 }
 
 /** 오너가 발주를 승인/반려 — 발주 작성자에게 결과 통지. */
-async function fireOwnerApprovalResultNotification(po, { approved, revoked = false, reason }) {
+async function fireOwnerApprovalResultNotification(po, { approved, revoked = false, reason, discarded = false, items = null }) {
   try {
     if (!po.created_by_user_id) return;
     const { poApprovalResultEmail } = require('../utils/notificationTemplates');
@@ -216,17 +216,44 @@ async function fireOwnerApprovalResultNotification(po, { approved, revoked = fal
       approved: !!approved,
       revoked: !!revoked,
       isExternal,
+      discarded: !!discarded,   // 반려하고 삭제됨 — 발주가 없으니 링크는 발주 대기 화면
       reason: reason || '',
       currency: po.currency || 'MYR',
       total: po.total_amount,
-      items: await loadPoEmailItems(po.id)   // 2026-08-30: 같은 가족 중 여기만 품목표가 없었다
+      items: items || await loadPoEmailItems(po.id)   // 2026-08-30: 같은 가족 중 여기만 품목표가 없었다
     };
     // 작성자 자격 = 그 발주의 구매자 자리 + 작성자 역할(매장 관리자/직원/브랜드…)
     const a = await getUserAddressee(po.created_by_user_id, po.entity_type, po.entity_id);
     await sendNotificationBatch([po.created_by_user_id], 'po_approval_result', mailFor([{ id: po.created_by_user_id, addressee: a }], (ad, user) =>
-      poApprovalResultEmail({ ...args, link: goLink(ad, 'po_detail', { poId: po.id }) }, user.preferred_language || 'en')));
+      poApprovalResultEmail({ ...args, link: discarded ? goLink(ad, 'po_staging') : goLink(ad, 'po_detail', { poId: po.id }) }, user.preferred_language || 'en')));
   } catch (e) {
     console.error('[poNotifications] fireOwnerApprovalResultNotification error:', e.message);
+  }
+}
+
+/** 오너가 승인 대기 발주를 합쳤다 — 번호가 사라진 발주의 작성자에게(행위자 본인·남은 발주 작성자는 생략 · 2027-01-01 §G-11). */
+async function firePoMergedNotification(kept, removed, actorId) {
+  try {
+    const { poMergedEmail } = require('../utils/notificationTemplates');
+    const { loadPoEmailItems } = require('../utils/poEmailItems');
+    const byUser = new Map();
+    for (const p of removed) {
+      const uid = p.created_by_user_id;
+      if (!uid || uid === actorId || uid === kept.created_by_user_id) continue;
+      byUser.set(uid, [...(byUser.get(uid) || []), p.po_number]);
+    }
+    if (!byUser.size) return;
+    const items = await loadPoEmailItems(kept.id);
+    for (const [uid, numbers] of byUser) {
+      const a = await getUserAddressee(uid, kept.entity_type, kept.entity_id);
+      await sendNotificationBatch([uid], 'po_approval_result', mailFor([{ id: uid, addressee: a }], (ad, user) =>
+        poMergedEmail({
+          fromNumbers: numbers.join(', '), poNumber: kept.po_number, total: kept.total_amount, currency: kept.currency || 'MYR',
+          items, link: goLink(ad, 'po_detail', { poId: kept.id })
+        }, user.preferred_language || 'en')));
+    }
+  } catch (e) {
+    console.error('[poNotifications] firePoMergedNotification error:', e.message);
   }
 }
 
@@ -468,6 +495,7 @@ module.exports = {
   approverAddressees,
   fireOwnerApprovalPendingNotification,
   fireOwnerApprovalResultNotification,
+  firePoMergedNotification,
   fireBuyerReceivedNotification,
   fireShortClaimNotification,
 };

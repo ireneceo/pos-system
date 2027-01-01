@@ -128,7 +128,9 @@
       "bodyRevoked": "The owner revoked the approval of this purchase order. It is awaiting approval again.",
       "bodyRevokedExternal": "The owner revoked the approval of this purchase order. It is awaiting approval again. If you already sent it to the supplier by WhatsApp, PDF or email, please let them know.",
       "bodyRevokedBrand": "The Brand General revoked the approval of this purchase order. It is awaiting approval again.",
-      "bodyRevokedExternalBrand": "The Brand General revoked the approval of this purchase order. It is awaiting approval again. If you already sent it to the supplier by WhatsApp, PDF or email, please let them know."
+      "bodyRevokedExternalBrand": "The Brand General revoked the approval of this purchase order. It is awaiting approval again. If you already sent it to the supplier by WhatsApp, PDF or email, please let them know.",
+      "bodyRejectedRemoved": "Your purchase order was rejected and deleted. It was not sent to the supplier.",
+      "ctaStaging": "View Draft Orders"
     },
     "buyerConfirm": {
       "subject": "Order placed: {{poNumber}} · to {{seller}}",
@@ -278,6 +280,12 @@
       "otherStores": "Also used by",
       "cta": "Review the change",
       "action": "Check the price. You can restore the previous one."
+    },
+    "merged": {
+      "subject": "Merged: {{from}} into {{poNumber}}",
+      "heading": "Purchase Orders Merged",
+      "body": "The approver merged {{from}} into {{poNumber}}. All items are now in that order, which is still awaiting approval.",
+      "textFallback": "{{from}} was merged into {{poNumber}}."
     }
   },
   "contextRequest": {

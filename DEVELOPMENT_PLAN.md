@@ -2,7 +2,7 @@
 
 > **옛 완료 기록(2026-10-31 이전):** [docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md](docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md) — 정리 점검 amxwo1g419f-15 (2026-12-21) 로 옮김. 새 기록은 이 파일에 계속 쓴다.
 
-> **최종 업데이트:** 2027-01-01 — [Claude Code] /개발완료(작업방 9c9506b6): 재고 0 으로 팔린 몫 기록 · 첫 달 식재료비 음수 고침 · 되돌려 추가한 품목 차감 (개발서버만)
+> **최종 업데이트:** 2027-01-01 — [Claude Code] /개발완료(작업방 8c618ebd): 오너 반려 두 갈래·반려 목록 · 승인 대기 발주 합치기 (개발서버만)
 > **이전:** 2027-01-01 — [Claude Code] /개발완료(작업방 b0aba802): 공급업체·푸드코트 상품 규격을 고치면 매장 연결·안 받은 발주가 따라감 (개발서버만)
 > **이전:** 2026-12-31 — [Claude Code] /개발완료(작업방 a2332eaf): 오너·브랜드·푸드코트 리포트 주문 수에서 스탭밀·취소 제외 · 남은 영어 문구 (개발서버만)
 > **이전:** 2026-12-31 — [Claude Code] /개발완료(작업방 78649fa1): 휴대폰 발주 승인 탭 · 업무 매뉴얼 카드 잘림 (개발서버만)
@@ -579,6 +579,18 @@
 > **이전:** 2026-06-23 (**v3.62 운영 배포 완료** — thefire 실사용 준비 7건: 직원 PIN 전환 수정 · 시재 개시모드(이월/고정) · 마감 폰트 통일 · 통합오더티켓 'Full' 수동인쇄 · 로그인 직원 PIN 우선 · 설정 QR 인쇄버튼 · Windows 7/8 QZ 설치 수정. Backup 20260623_124849, Smoke 9/9, SW=3.95. /검증 통과: health 107/107·print-guard 8/8(billPrint 무수정)·hydration0·timezone0·design0·i18n0·mount(floor-plan/settings/cash-up/pos) crash0.)
 >
 > **이전:** v3.61 발주 UX 대정리 + 외부공급업체 + 플로어플랜 핫픽스. SW=3.90.
+
+## ✅ 완료: 오너 반려 두 갈래·반려 목록 · 승인 대기 발주 합치기 (2027-01-01) [Claude Code]
+
+| 작업 | 설명 | 상태 |
+|------|------|:----:|
+| 반려 | 돌려보내기 / 반려하고 삭제 · «Rejected» 탭(사유·삭제) · 매장 발주 대기 띠·발주 내역 표시 | ✅ 완료 |
+| 합치기 | 판매자가 아직 모르는 같은 매장·같은 업체 승인 대기끼리 · 배송비 다시 계산 · 승인은 따로 | ✅ 완료 |
+
+- 파일: `dev-backend/utils/poDiscard.js` · `utils/poPendingMerge.js` · `routes/purchase-orders-approval.js` · `dev-frontend/src/pages/Owner/OwnerPoApprovalsPage.tsx` · `components/PurchaseOrders/{OwnerRejectedPanel,MergePendingModal}.tsx`
+- 문서: `docs/PURCHASE_ORDER_SYSTEM.md` §G-10·G-11 · 결정 D83·D84 · Fable PASS · 마이그 없음 · 개발서버만
+
+---
 
 ## ✅ 완료: 재고 0 으로 팔린 몫 기록 · 첫 달 식재료비 음수 고침 (2027-01-01) [Claude Code]
 

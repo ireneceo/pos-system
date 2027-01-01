@@ -1440,6 +1440,27 @@ health-check `pos`(또는 기존 오너 승인 계약이 있는 카테고리) �
 - **알려진 제한(승인과 무관 · 전부터)**: 브랜드 재고아이템 줄은 보낸 뒤 수정이 안 된다(`UNSUPPORTED_STOCK_TARGET`) — 고치려면 취소하고 다시 발주. 이 제한이 풀리면 health-check «브랜드 발주 승인 ②» 의 «매니저 수정 → 승인 대기» 를 함수 호출이 아니라 API 케이스로 바꾼다.
 - **보낸 발주의 품목은 `POST /:id/amend` 로만** (매장·브랜드 공통 · Fable 게이트 F1): `PUT /purchase-orders/:id` 는 초안이 아니면 품목을 400 `ITEMS_LOCKED_AFTER_SEND` 로 거절한다 — 승인된 발주를 승인 없이 바꾸던 길.
 
+## §G-10. 승인자의 반려 — 두 갈래 · 반려 목록 (2027-01-01 · Fable 설계 `.claude/fable-design-20270101-po-reject-merge.md` §A)
+
+> Irene «리젝해도 어떤게 리젝된 건지 알 수도 없고 삭제도 못해»
+
+- **«반려됨» = `status='draft'` ∧ `rejected_at` 있음.** 새 상태·새 표 없음. 매장이 다시 보내면 풀리고, 지우면 사라진다.
+- **반려 창 두 갈래**: «돌려보내기»(기본 — 초안으로, 매장이 고쳐 다시 보냄) / «반려하고 삭제»(`POST /:id/reject {reason, discard:true}` — 사유가 작성자에게 가고 발주는 지워짐).
+- **반려 탭** `?view=rejected` ← `GET /purchase-orders/rejected`. 삭제는 `POST /:id/discard-rejected` — 반려된 것만(보통 초안은 400 `NOT_REJECTED`).
+- **지우기 판정 한 곳** `utils/poDiscard.js`: 결제·입고·재고·나눈 주문 흔적이 있으면 409 `PO_HAS_HISTORY`. 매장의 초안 삭제(`DELETE /:id`)도 같은 함수. 지운 품목은 `tracking_info.discarded.lines` 에 남는다.
+- **매장 화면**: 발주 대기 카드 맨 위 빨간 띠(사유·날짜), 발주 내역은 «Draft» 대신 «Rejected» + 사유. 필터·통계 건수는 초안으로 센다.
+- 초안 합치기(`consolidate-drafts`)는 반려 표시를 남는 초안에 이어 준다.
+
+## §G-11. 승인 대기 합치기 (2027-01-01 · 같은 설계 §B)
+
+> Irene «체크해서 두 주문을 합치거나 할 수 없을까? 같은 업체로 발주하는데 나눠져서 와서 곤란해서»
+
+- `POST /purchase-orders/merge-pending {ids, expected:{id:updated_at}}` — 승인자만 · 2~10건. **합치기와 승인은 따로**: 합친 총액을 본 뒤 승인한다.
+- **합칠 수 있는 것 한 곳** `utils/poPendingMerge.js`: 같은 구매자·판매자·통화·계약·수령 방식의 승인 대기 중 **판매자가 아직 모르는 것**만. 보낸 뒤 수정으로 돌아온 것·결제 신고·결제/입고 흔적·정기 발주·나눈 주문은 못 합친다(409 `NOT_MERGEABLE`, 전부 취소). 화면은 목록이 실어 준 `merge_block`·`merge_key` 만 본다.
+- 가장 먼저 만든 번호가 남는다. 물건·옵션·단위·가격이 모두 같은 줄만 수량을 합치고, 하나라도 다르면 따로 둔다(가리키는 물건이 없는 손글씨 줄은 안 합침). 배송비는 `computeTotalsWithDelivery` 로 다시 계산.
+- 없어진 번호는 `tracking_info.merged_into` + 소프트 삭제 → 옛 링크는 404 `PO_MERGED` 로 새 번호를 안내. 남는 발주 이력 `merged` 에 원래 번호·품목.
+- 검사: health-check «반려 ①~⑤» «합치기 ①②» · `e2e/po-reject-merge.spec.js`.
+
 ## 장바구니 수량 병합 (2026-08-28 배포 v3.80)
 
 **같은 품목을 다시 담으면 줄이 늘지 않고 수량이 합쳐진다.**

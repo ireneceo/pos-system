@@ -25,6 +25,8 @@ import { sharePoViaWhatsApp, sharePoViaEmail, poShareText } from '../../utils/po
 import { shareTextViaApps } from '../../utils/appShare';
 import { setOwnerPoRestaurantId } from '../../utils/ownerPoScope';
 import OwnerPoTabs from '../../components/PurchaseOrders/OwnerPoTabs';
+import OwnerRejectedPanel from '../../components/PurchaseOrders/OwnerRejectedPanel';
+import MergePendingModal from '../../components/PurchaseOrders/MergePendingModal';
 import OwnerApprovalRulesPanel from '../../components/PurchaseOrders/OwnerApprovalRulesPanel';
 import BrandApprovalSwitchPanel from '../../components/PurchaseOrders/BrandApprovalSwitchPanel';
 import { approverKey } from '../../utils/poApproverWord';
@@ -79,6 +81,12 @@ interface PendingPO {
   settlement_mode?: 'per_order' | 'monthly_soa' | 'internal' | null;
   /** 낼 금액 — 서버 payableFrom 그대로(화면에서 다시 계산하지 않는다) */
   payable_amount?: number | string | null;
+  /** 합치기 (2027-01-01 §G-11) — 서버 utils/poPendingMerge 판정. merge_block 이 null 이고 merge_key 가 같은 것끼리만 합친다 */
+  merge_block?: string | null;
+  merge_key?: string;
+  notes?: string | null;
+  expected_delivery_date?: string | null;
+  delivery_address?: string | null;
 }
 
 /** 오늘(기기 기준) — 결제 창(ReceivePayModal)과 같은 규칙: 기본값·최대값 */
@@ -105,7 +113,7 @@ function scheduleReason(row: PendingPO): string | null {
  *  - 승인 전에는 WhatsApp·Email 잠금(승인 안 된 발주를 공급업체에 보내지 않는다). PDF 보기는 검토용으로 열림.
  *  - 방금 승인한 행은 화면 상태로만 남는다(새 DB 칸 0) — 떠나면 사라지고 이후는 «승인 완료» 목록의 공유 단추·상세 화면에서 보낸다(2026-12-26).
  */
-const scopedUrl = (url: string, row: PendingPO) =>
+const scopedUrl = (url: string, row: { entity_type?: string; entity_id: number }) =>
   `${url}${url.includes('?') ? '&' : '?'}entity_type=${row.entity_type || 'restaurant'}&entity_id=${row.entity_id}`;
 
 // 발주서 문서 미리보기 — 발주 확정(Staging) 화면과 같은 틀(A4 비율, 서버 인쇄용 HTML 그대로)
@@ -123,6 +131,22 @@ const PdfActions = styled.div`
   gap: 8px;
   align-items: center;
   justify-content: flex-end;
+`;
+
+/** 표 위 한 줄 — 반려 결과 안내 · 합치기 고른 것 */
+const NoticeBar = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  border: 1px solid #C7CED6;
+  border-radius: 8px;
+  background: #F8FAFC;
+  font-size: 14px;
+  color: #1F2937;
 `;
 
 const ReasonTextarea = styled.textarea`
@@ -170,7 +194,8 @@ const OwnerPoApprovalsPage: React.FC = () => {
   const [busyId, setBusyId] = useState<number | null>(null);
 
   const [searchParams] = useSearchParams();
-  const view = searchParams.get('view') === 'rules' ? 'rules' : 'pending';
+  const viewParam = searchParams.get('view');
+  const view = viewParam === 'rules' || viewParam === 'rejected' ? viewParam : 'pending';
   const [approveTarget, setApproveTarget] = useState<PendingPO | null>(null);
   // 승인 창의 «다음부터 이 공급업체는 묻지 않기» — 켜고 승인하면 공급업체 예외 규칙을 먼저 만든다(§G-7-6 ①)
   const [skipSellerNext, setSkipSellerNext] = useState(false);
@@ -184,6 +209,15 @@ const OwnerPoApprovalsPage: React.FC = () => {
   const [undoTarget, setUndoTarget] = useState<PendingPO | null>(null);
   const [rejectTarget, setRejectTarget] = useState<PendingPO | null>(null);
   const [rejectReason, setRejectReason] = useState('');
+  // 반려 두 갈래 — 돌려보내기(기본) / 반려하고 삭제 (2027-01-01 §G-10)
+  const [rejectRemove, setRejectRemove] = useState(false);
+  const [rejectError, setRejectError] = useState<string | null>(null);
+  const [rejectedNotice, setRejectedNotice] = useState<{ po: string; removed: boolean } | null>(null);
+  // 합치기 (§G-11)
+  const [mergeIds, setMergeIds] = useState<number[]>([]);
+  const [mergeOpen, setMergeOpen] = useState(false);
+  const [mergeBusy, setMergeBusy] = useState(false);
+  const [mergedId, setMergedId] = useState<number | null>(null);
   const [alert, setAlert] = useState<{ title: string; message: string } | null>(null);
 
   const load = useCallback(async () => {
@@ -349,7 +383,7 @@ const OwnerPoApprovalsPage: React.FC = () => {
     }
   };
 
-  const openDetail = (row: PendingPO) => {
+  const openDetail = (row: { id: number; entity_type?: string; entity_id: number }) => {
     if (row.entity_type === 'brand') {
       navigate(scopedUrl(`/pos/purchase-orders/${row.id}`, row));
       return;
@@ -415,27 +449,73 @@ const OwnerPoApprovalsPage: React.FC = () => {
     else if (r === 'failed') setAlert({ title: t('share.apps') as string, message: t('share.failed') as string });
   };
 
+  const openReject = (row: PendingPO) => { setRejectReason(''); setRejectRemove(false); setRejectError(null); setRejectTarget(row); };
+  const closeReject = () => { if (busyId === null) setRejectTarget(null); };
+
   const doReject = async () => {
     if (!rejectTarget) return;
     const reason = rejectReason.trim();
     if (!reason) return;
     const target = rejectTarget;
     setBusyId(target.id);
+    setRejectError(null);
     try {
       const token = getAuthToken();
       const res = await fetch(`/api/purchase-orders/${target.id}/reject`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ reason })
+        body: JSON.stringify({ reason, ...(rejectRemove ? { discard: true } : {}) })
       });
-      if (!res.ok) throw new Error('reject failed');
+      if (!res.ok) {
+        const j = await res.json().catch(() => null);
+        setRejectError(j?.code === 'PO_HAS_HISTORY' ? t('ownerApprovals.hasHistory') as string : t('ownerApprovals.actionFailed') as string);
+        return;
+      }
       setRejectTarget(null);
-      setRejectReason('');
+      setRejectedNotice({ po: target.po_number, removed: rejectRemove });
+      setMergeIds(prev => prev.filter(id => id !== target.id));
       await load();
     } catch {
-      setAlert({ title: t('ownerApprovals.reject'), message: t('ownerApprovals.actionFailed') });
+      setRejectError(t('ownerApprovals.actionFailed') as string);
     } finally {
       setBusyId(null);
+    }
+  };
+
+  // 합칠 짝이 있는 행만 체크 상자가 보인다 — 규칙은 서버가 준 merge_block·merge_key 뿐
+  const mergeGroups = useMemo(() => {
+    const m = new Map<string, number>();
+    rows.forEach(r => { if (!(r.id in approved) && r.merge_block === null && r.merge_key) m.set(r.merge_key, (m.get(r.merge_key) || 0) + 1); });
+    return m;
+  }, [rows, approved]);
+  const mergeCount = (r: PendingPO) => (!(r.id in approved) && r.merge_block === null && r.merge_key ? mergeGroups.get(r.merge_key) || 0 : 0);
+  const mergeRows = rows.filter(r => mergeIds.includes(r.id) && mergeCount(r) > 1);
+  const mergeKey = mergeRows[0]?.merge_key;
+
+  const doMerge = async () => {
+    if (mergeRows.length < 2 || mergeBusy) return;
+    setMergeBusy(true);
+    try {
+      const res = await fetch('/api/purchase-orders/merge-pending', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getAuthToken()}` },
+        body: JSON.stringify({ ids: mergeRows.map(r => r.id), expected: Object.fromEntries(mergeRows.map(r => [r.id, r.updated_at])) })
+      });
+      const j = await res.json().catch(() => null);
+      if (res.ok && j?.success) {
+        setMergedId(j.data.id);
+      } else {
+        const msg = j?.code === 'PO_CHANGED' ? 'ownerApprovals.merge.changed' : j?.code === 'NOT_MERGEABLE' ? 'ownerApprovals.merge.notMergeable' : 'ownerApprovals.actionFailed';
+        setAlert({ title: t('ownerApprovals.merge.action') as string, message: t(msg) as string });
+      }
+      setMergeOpen(false);
+      setMergeIds([]);
+      await load();
+    } catch {
+      setMergeOpen(false);
+      setAlert({ title: t('ownerApprovals.merge.action') as string, message: t('ownerApprovals.actionFailed') as string });
+    } finally {
+      setMergeBusy(false);
     }
   };
 
@@ -460,6 +540,23 @@ const OwnerPoApprovalsPage: React.FC = () => {
     );
   }
 
+  if (view === 'rejected') {
+    return (
+      <Container>
+        <Header>
+          <div>
+            <Title>{t('ownerApprovals.title')}</Title>
+            <div style={{ fontSize: 13, color: '#6B7280', marginTop: 4 }}>{t(brandMode ? 'ownerApprovals.rejectedEmptyHintBrand' : 'ownerApprovals.rejectedEmptyHint')}</div>
+          </div>
+        </Header>
+        <Content>
+          <OwnerPoTabs active="rejected" pendingCount={pendingCount} />
+          <OwnerRejectedPanel brandMode={brandMode} onOpen={openDetail} />
+        </Content>
+      </Container>
+    );
+  }
+
   return (
     <Container>
       <Header>
@@ -479,6 +576,28 @@ const OwnerPoApprovalsPage: React.FC = () => {
             <StatLabel>{t('ownerApprovals.pending')}</StatLabel>
           </StatCard>
         </StatsGrid>
+
+        {rejectedNotice && (
+          <NoticeBar role="status">
+            <span>{t(rejectedNotice.removed ? 'ownerApprovals.noticeRemoved' : 'ownerApprovals.noticeSentBack', { po: rejectedNotice.po })}</span>
+            {!rejectedNotice.removed && (
+              <ThemedButton size="small" variant="outline" onClick={() => navigate('?view=rejected')}>{t('ownerApprovals.seeRejected')}</ThemedButton>
+            )}
+          </NoticeBar>
+        )}
+        {mergeRows.length > 0 && (
+          <NoticeBar data-testid="merge-bar">
+            <span>
+              {mergeRows.length < 2
+                ? t('ownerApprovals.merge.pickMore')
+                : t('ownerApprovals.merge.selected', { n: mergeRows.length, amount: formatMoney(mergeRows.reduce((x, r) => x + Number(r.total_amount || 0), 0), mergeRows[0].currency) })}
+            </span>
+            <span style={{ display: 'inline-flex', gap: 8 }}>
+              <Button size="small" variant="primary" disabled={mergeRows.length < 2} onClick={() => setMergeOpen(true)}>{t('ownerApprovals.merge.action')}</Button>
+              <Button size="small" variant="secondary" onClick={() => setMergeIds([])}>{t('ownerApprovals.merge.clear')}</Button>
+            </span>
+          </NoticeBar>
+        )}
 
         <DataTableContainer>
           <DataTable data-card-upto="1280">
@@ -521,7 +640,23 @@ const OwnerPoApprovalsPage: React.FC = () => {
                   <React.Fragment key={row.id}>
                   <DataTableRow>
                     <DataTableCell data-label={t('ownerApprovals.table.poNumber') as string}>
-                      <span style={{ fontWeight: 700, color: '#1F2937' }}>{row.po_number}</span>
+                      {mergeCount(row) > 1 ? (
+                        // 상자와 번호를 한 누름 자리로 — 폰 카드에서도 첫 줄에 온다
+                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 10, minHeight: 40, cursor: 'pointer' }}>
+                          <input
+                            type="checkbox"
+                            style={{ width: 20, height: 20, accentColor: '#635BFF', flex: '0 0 auto' }}
+                            aria-label={t('ownerApprovals.merge.pick', { po: row.po_number }) as string}
+                            checked={mergeIds.includes(row.id)}
+                            disabled={mergeBusy || (!!mergeKey && mergeKey !== row.merge_key)}
+                            onChange={(e) => setMergeIds(prev => e.target.checked ? [...prev, row.id] : prev.filter(id => id !== row.id))}
+                          />
+                          <span style={{ fontWeight: 700, color: '#1F2937' }}>{row.po_number}</span>
+                        </label>
+                      ) : <span style={{ fontWeight: 700, color: '#1F2937' }}>{row.po_number}</span>}
+                      {mergedId === row.id && !isApproved && (
+                        <div style={{ fontSize: 12, color: '#047857', marginTop: 2 }}>{t('ownerApprovals.merge.done')}</div>
+                      )}
                       {row.schedule_id && (
                         <span style={{ marginLeft: 6, fontSize: 10, padding: '2px 6px', background: '#EEF2FF', color: '#4338CA', borderRadius: 999, fontWeight: 700 }}>
                           ↻ {t('recurring.fromSchedule')}
@@ -539,6 +674,9 @@ const OwnerPoApprovalsPage: React.FC = () => {
                     </DataTableCell>
                     <DataTableCell data-label={t('ownerApprovals.table.seller') as string}>
                       {row.seller_name || '-'}
+                      {mergeCount(row) > 1 && (
+                        <div style={{ fontSize: 12, color: '#6B7280', marginTop: 2 }}>{t('ownerApprovals.merge.sameSupplier', { n: mergeCount(row) })}</div>
+                      )}
                       {row.seller_order_windows && (
                         <div style={{ marginTop: 4 }}>
                           <OrderCutoffBadge windows={row.seller_order_windows} nowMs={nowMs} storeTimeZone={storeTimeZone} />
@@ -665,7 +803,7 @@ const OwnerPoApprovalsPage: React.FC = () => {
                               size="small"
                               variant="outline"
                               disabled={busyId === row.id}
-                              onClick={() => { setRejectTarget(row); setRejectReason(''); }}
+                              onClick={() => openReject(row)}
                             >
                               {t('ownerApprovals.reject')}
                             </ThemedButton>
@@ -800,15 +938,37 @@ const OwnerPoApprovalsPage: React.FC = () => {
 
       {/* 반려 사유 입력 */}
       {rejectTarget && (
-        <ModalOverlay onClick={() => { if (busyId === null) { setRejectTarget(null); setRejectReason(''); } }}>
+        <ModalOverlay onClick={closeReject}>
           <ModalContent onClick={(e) => e.stopPropagation()} style={{ maxWidth: 460 }}>
             <ModalHeader>
               <ModalTitle>{t('ownerApprovals.rejectTitle')}</ModalTitle>
-              <CloseButton onClick={() => { setRejectTarget(null); setRejectReason(''); }}>&times;</CloseButton>
+              <CloseButton onClick={closeReject}>&times;</CloseButton>
             </ModalHeader>
             <ModalBody>
+              {rejectError && (
+                <div role="alert" style={{ background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: 8, padding: '10px 12px', marginBottom: 12, color: '#991B1B', fontSize: 13 }}>{rejectError}</div>
+              )}
               <div style={{ fontSize: 13, color: '#6B7280', marginBottom: 12 }}>
                 {rejectTarget.po_number} · {rejectTarget.buyer_name || rejectTarget.restaurant_name || ''}
+              </div>
+              <div role="radiogroup" aria-label={t('ownerApprovals.rejectTitle') as string} style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 16 }}>
+                {[false, true].map(remove => (
+                  <label key={String(remove)} style={{
+                    display: 'flex', alignItems: 'flex-start', gap: 10, padding: '10px 12px', borderRadius: 8, cursor: 'pointer',
+                    border: `1px solid ${rejectRemove === remove ? '#635BFF' : '#C7CED6'}`
+                  }}>
+                    <input type="radio" name="reject-mode" checked={rejectRemove === remove} onChange={() => { setRejectRemove(remove); setRejectError(null); }}
+                      style={{ marginTop: 3, accentColor: '#635BFF' }} />
+                    <span>
+                      <span style={{ display: 'block', fontSize: 14, fontWeight: 600, color: '#1F2937' }}>
+                        {t(remove ? 'ownerApprovals.rejectModeRemove' : approverKey('ownerApprovals.rejectModeBack', rejectTarget.entity_type))}
+                      </span>
+                      <span style={{ display: 'block', fontSize: 12.5, color: '#6B7280', marginTop: 2 }}>
+                        {t(approverKey(remove ? 'ownerApprovals.rejectModeRemoveHint' : 'ownerApprovals.rejectModeBackHint', rejectTarget.entity_type))}
+                      </span>
+                    </span>
+                  </label>
+                ))}
               </div>
               <FormGroup>
                 <FormLabel>{t('ownerApprovals.rejectReasonLabel')} *</FormLabel>
@@ -821,20 +981,22 @@ const OwnerPoApprovalsPage: React.FC = () => {
               </FormGroup>
             </ModalBody>
             <ModalFooter>
-              <ThemedButton variant="outline" onClick={() => { setRejectTarget(null); setRejectReason(''); }}>
+              <ThemedButton variant="outline" onClick={closeReject}>
                 {t('common.cancel')}
               </ThemedButton>
               <ThemedButton
-                variant="danger"
+                variant={rejectRemove ? 'danger' : 'primary'}
                 disabled={!rejectReason.trim() || busyId === rejectTarget.id}
                 onClick={doReject}
               >
-                {t('ownerApprovals.rejectSubmit')}
+                {t(rejectRemove ? 'ownerApprovals.rejectModeRemove' : 'ownerApprovals.sendBack')}
               </ThemedButton>
             </ModalFooter>
           </ModalContent>
         </ModalOverlay>
       )}
+
+      <MergePendingModal rows={mergeRows} isOpen={mergeOpen && mergeRows.length > 1} busy={mergeBusy} onConfirm={doMerge} onClose={() => setMergeOpen(false)} />
 
       {/* 발주서 미리보기 — 승인 전 검토용으로도 연다 */}
       <Modal

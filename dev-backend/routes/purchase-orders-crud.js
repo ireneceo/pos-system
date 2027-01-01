@@ -730,7 +730,7 @@ router.get('/purchase-orders/:id', async (req, res) => {
       const gone = await PurchaseOrder.findByPk(id, { paranoid: false, attributes: ['id', 'entity_type', 'entity_id', 'tracking_info'] });
       const mergedInto = gone && checkPOOwnership(gone, req) ? Number(gone.tracking_info?.merged_into) : 0;
       if (mergedInto) {
-        return res.status(404).json({ success: false, code: 'PO_MERGED', merged_into: mergedInto, message: 'This draft was merged into another purchase order' });
+        return res.status(404).json({ success: false, code: 'PO_MERGED', merged_into: mergedInto, message: 'This order was merged into another purchase order' });
       }
       return res.status(404).json({ success: false, message: 'Purchase order not found' });
     }

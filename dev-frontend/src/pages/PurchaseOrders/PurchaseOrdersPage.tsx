@@ -265,6 +265,8 @@ interface POListRow {
   seller_name?: string | null;
   auto_receive_at?: string | null;
   status: POStatus;
+  rejected_at?: string | null;       // 초안 + 이 값 = 승인자가 돌려보냄 (2027-01-01 §G-10)
+  rejected_reason?: string | null;
   split_root?: SplitOrderRef | null;   // 일부 배송으로 이어진 주문(2026-12-25)
   split_children?: SplitOrderRef[] | null;
   short_claim?: ShortClaimInfo | null;
@@ -957,9 +959,18 @@ const PurchaseOrdersPage: React.FC = () => {
                       ) : formatMoney(row.total_amount, row.currency)}
                     </DataTableCell>
                     <DataTableCell data-label={t('list.table.status') as string} align="center">
-                      <DataTableStatus variant={StatusVariantMap[row.status] || 'info'}>
-                        {t(`status.${row.status}`)}
-                      </DataTableStatus>
+                      {row.status === 'draft' && row.rejected_at ? (
+                        <>
+                          <DataTableStatus variant="error" title={row.rejected_reason || undefined}>{t('ownerApprovals.tabRejected')}</DataTableStatus>
+                          {row.rejected_reason && (
+                            <div style={{ fontSize: 12, color: '#6B7280', marginTop: 2, overflowWrap: 'anywhere' }}>{row.rejected_reason}</div>
+                          )}
+                        </>
+                      ) : (
+                        <DataTableStatus variant={StatusVariantMap[row.status] || 'info'}>
+                          {t(`status.${row.status}`)}
+                        </DataTableStatus>
+                      )}
                       {/* 승인 대기 + 직원의 «이미 결제함» 신고 — 승인하면 입고·결제가 기록된다(2026-11-30 po-approval-paid-flag §3-1) */}
                       {row.status === 'pending_approval' && (row as any).direct_claim_method && (
                         <div style={{ fontSize: '11px', fontWeight: 600, color: '#4338CA', marginTop: 2 }}>

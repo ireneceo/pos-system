@@ -124,7 +124,7 @@ test('제너럴: 대기 줄(브랜드·올린 사람) → 승인 → 내역 «Ap
   await page.goto('/pos/purchase-orders/approvals', { waitUntil: 'domcontentloaded' });
   await page.locator('tr', { hasText: po.po_number }).getByRole('button', { name: 'Reject', exact: true }).click();
   await page.getByPlaceholder('Let the manager know why this order is rejected').fill('too many');
-  await page.getByRole('button', { name: 'Reject Order' }).click();
+  await page.getByRole('button', { name: 'Send back', exact: true }).click();
   await expect.poll(async () => (await M.PurchaseOrder.findByPk(po.id)).status).toBe('draft');
   await page.goto(`/pos/purchase-orders/${po.id}`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByText('Rejected by Brand General').first()).toBeVisible();

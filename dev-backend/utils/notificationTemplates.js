@@ -821,11 +821,12 @@ function poApprovalPendingEmail({ buyerName, poNumber, total, currency, link, it
 }
 
 /** 오너 승인 결과 → 작성자 «할 일» 블록 (2026-10-22 notification-addressee §5-1). */
-function approvalResultAction({ approved, revoked, isExternal }, lang) {
+function approvalResultAction({ approved, revoked, isExternal, discarded }, lang) {
   const { getEmailText } = require('./i18n');
   const r = (k) => getEmailText(lang, 'result.' + k);
   const a = (k) => getEmailText(lang, 'action.' + k);
   if (revoked) return { state: 'result', tone: 'bad', text: `${r('withdrawn')}. ${a('no_action')}` };
+  if (!approved && discarded) return { state: 'result', tone: 'bad', text: `${r('rejected')}. ${a('no_action')}` };
   if (!approved) return { state: 'result', tone: 'bad', text: `${r('rejected')}. ${a('edit_and_resubmit')}` };
   if (isExternal) return { state: 'action', key: 'send_po_to_supplier' };
   return { state: 'result', tone: 'good', text: `${r('approved')}. ${a('dispatch_update_follows')}` };
@@ -857,7 +858,7 @@ function sharedPriceChangedEmail({ supplierId, supplierName, productName, from, 
   }, title, body, lang, { action: { state: 'fyi', text: t('action') } });
 }
 
-function poApprovalResultEmail({ poNumber, approved, revoked, reason, total, currency, link, items, isExternal, approverKind }, lang = 'en') {
+function poApprovalResultEmail({ poNumber, approved, revoked, reason, total, currency, link, items, isExternal, approverKind, discarded }, lang = 'en') {
   const { getEmailText } = require('./i18n');
   const t = (k, p) => getEmailText(lang, 'po.approvalResult.' + k, p);
   const ts = (k, p) => getEmailText(lang, 'po.sellerReceived.' + k, p);
@@ -875,7 +876,7 @@ function poApprovalResultEmail({ poNumber, approved, revoked, reason, total, cur
     : '';
   // 승인자가 브랜드 제너럴이면 «오너» 대신 그 이름을 쓰는 짝 문장(…Brand · 2026-12-30)
   const bodyKey = revoked ? (isExternal ? 'bodyRevokedExternal' : 'bodyRevoked') + (approverKind === 'brand' ? 'Brand' : '')
-    : approved ? (isExternal ? 'bodyApprovedExternal' : 'bodyApproved') : 'bodyRejected';
+    : approved ? (isExternal ? 'bodyApprovedExternal' : 'bodyApproved') : discarded ? 'bodyRejectedRemoved' : 'bodyRejected';
   const body = `
     <p style="color:#374151;font-size:16px;margin:0 0 16px;">
       ${t(bodyKey)}
@@ -887,14 +888,36 @@ function poApprovalResultEmail({ poNumber, approved, revoked, reason, total, cur
       reasonRow
     )}
     ${poItemsTable(items, currency, total, lang)}
-    ${ctaButton(t('cta'), link || `${BASE_URL}/pos/purchase-orders/history`)}`;
+    ${ctaButton(t(discarded ? 'ctaStaging' : 'cta'), link || `${BASE_URL}/pos/purchase-orders/history`)}`;
 
   return withRenderMeta({
     subject: revoked ? t('subjectRevoked', { poNumber: safePo })
       : approved ? t('subjectApproved', { poNumber: safePo }) : t('subjectRejected', { poNumber: safePo }),
     html: wrapTemplate(title, body, lang),
     text: t('textFallback', { poNumber: safePo, result: title })
-  }, title, body, lang, { action: approvalResultAction({ approved, revoked, isExternal }, lang) });
+  }, title, body, lang, { action: approvalResultAction({ approved, revoked, isExternal, discarded }, lang) });
+}
+
+/** 오너가 승인 대기 발주를 하나로 합침 → 번호가 사라진 발주의 작성자에게 (2027-01-01) */
+function poMergedEmail({ fromNumbers, poNumber, total, currency, link, items }, lang = 'en') {
+  const { getEmailText } = require('./i18n');
+  const t = (k, p) => getEmailText(lang, 'po.merged.' + k, p);
+  const ts = (k, p) => getEmailText(lang, 'po.sellerReceived.' + k, p);
+  const params = { from: String(fromNumbers || '—').slice(0, 300), poNumber: String(poNumber || '—').slice(0, 80) };
+  const title = t('heading');
+  const body = `
+    <p style="color:#374151;font-size:16px;margin:0 0 16px;">${t('body', params)}</p>
+    ${infoTable(
+      infoRow(ts('poNumber'), params.poNumber) +
+      infoRow(ts('total'), `<span style="color:${BRAND_COLOR};font-weight:700;">${fmtMoney(total, currency)}</span>`)
+    )}
+    ${poItemsTable(items, currency, total, lang)}
+    ${ctaButton(getEmailText(lang, 'po.approvalResult.cta'), link || `${BASE_URL}/pos/purchase-orders/history`)}`;
+  return withRenderMeta({
+    subject: t('subject', params),
+    html: wrapTemplate(title, body, lang),
+    text: t('textFallback', params)
+  }, title, body, lang, { action: { state: 'result', tone: 'good', text: getEmailText(lang, 'action.no_action') } });
 }
 
 /** 정기 발주 주기 글자 — «매주 월요일» 등 (메일·화면 같은 뜻). */
@@ -1484,6 +1507,7 @@ module.exports = {
   poAutoCompletedEmail,
   poApprovalPendingEmail,
   poApprovalResultEmail,
+  poMergedEmail,
   sharedPriceChangedEmail,
   poBuyerConfirmEmail,
   poScheduleEmail,

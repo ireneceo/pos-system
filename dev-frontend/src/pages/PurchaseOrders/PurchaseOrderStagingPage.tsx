@@ -120,6 +120,9 @@ interface POStaging {
   delivery_address?: string | null;
   // 2026-08-30 Irene: "담은 날짜가 안 보인다" — 스키마에 이미 있던 값을 표시만 한다(신설 없음).
   created_at?: string | null;
+  /** 승인자가 돌려보낸 초안 (2027-01-01 §G-10) */
+  rejected_at?: string | null;
+  rejected_reason?: string | null;
   items?: POItem[];
   /** 진행 기록 — 재고 화면에서 담은 기록(source:'stock')을 줄 꼬리표로 보여 준다 */
   tracking_info?: any;
@@ -556,7 +559,9 @@ const PurchaseOrderStagingPage: React.FC = () => {
         setPos(prev => prev.filter(p => p.id !== discardTarget.id));
         setDiscardTarget(null);
       } else {
-        setAlertDlg({ title: t('common:error.title', 'Error') as string, message: j?.message || (t('staging.discardFailed', 'Failed to discard PO') as string) });
+        setAlertDlg({ title: t('common:error.title', 'Error') as string, message: j?.code === 'PO_HAS_HISTORY'
+          ? t('staging.discardHasHistory', 'This order has payment or receiving records, so it cannot be deleted. Open its details and cancel it instead.') as string
+          : j?.message || (t('staging.discardFailed', 'Failed to discard PO') as string) });
       }
     } catch {
       setAlertDlg({ title: t('common:error.title', 'Error') as string, message: t('staging.discardFailed', 'Failed to discard PO') as string });
@@ -842,6 +847,12 @@ const PurchaseOrderStagingPage: React.FC = () => {
       : isExternal ? t('staging.markSentPaid', 'Mark as Sent + Paid') : t('staging.submitOnePaid', 'Submit + Paid');
     return (
     <POCard key={po.id} $external={isExternal}>
+      {po.rejected_at && (
+        <div data-testid="po-rejected-banner" style={{ background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: 8, padding: '10px 14px', marginBottom: 12, color: '#991B1B', fontSize: 14, overflowWrap: 'anywhere' }}>
+          <strong>{t(approverKey('detail.rejectedByOwner', po.entity_type), 'Rejected by Owner')}:</strong> {po.rejected_reason || '—'}
+          <div style={{ fontSize: 12, marginTop: 2 }}>{formatDateTime(po.rejected_at, storeTimeZone)}</div>
+        </div>
+      )}
       <POHead>
         <POSellerBox>
           <POSellerName>
