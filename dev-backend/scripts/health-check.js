@@ -14429,7 +14429,7 @@ function defineInventoryTests({ demoRestId, demoRaToken, demoBgUserId, demoBgTok
   // 매장 재고아이템 켜고 끄기 (2026-12-20 Irene «레스토랑에서 재고아이템 비활성화 기능이 없어»).
   //   T1 RA 끄기 200 → 재료 목록엔 is_active=false 로 남고 재고 목록(/inventory)에선 빠짐
   //   T2 문자열 "true" 로 다시 켜기 → 재고 목록에 돌아옴
-  //   T3 살아 있는 레시피가 쓰면 끄기 409 IN_USE_BY_RECIPES(값 그대로) · T4 익명 401
+  //   T3 살아 있는 레시피가 쓰면 끄기 409 IN_USE_BY_RECIPES(값 그대로 · 레시피 이름) · T5 확인하면 꺼짐(D86) · T4 익명 401
   test('inventory', '매장 재고아이템 끄기·켜기 — 목록 빠짐·복귀 · 레시피 사용 중 409 · 익명 401', async () => {
     const { sequelize } = require('../config/database');
     const jwtLib = require('jsonwebtoken');
@@ -14464,6 +14464,10 @@ function defineInventoryTests({ demoRestId, demoRaToken, demoBgUserId, demoBgTok
       await ing.reload();
       if (blocked.status !== 409 || blocked.body?.error?.code !== 'IN_USE_BY_RECIPES' || ing.is_active !== true)
         return fail(`T3 ${blocked.status} ${blocked.body?.error?.code} is_active=${ing.is_active}`);
+      const sure = await request('PUT', `/restaurants/${rid}/ingredients/${ing.id}`, { is_active: false, confirm_in_recipes: true }, H);
+      await ing.reload();
+      if (blocked.body.error.recipes?.[0]?.name !== recipe.name || sure.status !== 200 || ing.is_active !== false || await RecipeIngredient.count({ where: { recipe_id: recipe.id } }) !== 1)
+        return fail(`T5 확인 뒤 끄기 ${sure.status} is_active=${ing.is_active} ${JSON.stringify(blocked.body.error.recipes)}`);
       const anon = await request('PUT', `/restaurants/${rid}/ingredients/${ing.id}`, { is_active: false });
       if (anon.status !== 401) return fail(`T4 익명 ${anon.status}`);
       return true;
@@ -14474,6 +14478,97 @@ function defineInventoryTests({ demoRestId, demoRaToken, demoBgUserId, demoBgTok
         if (ing) await sequelize.query('DELETE FROM ingredients WHERE id = ?', { replacements: [ing.id] });
       } catch (e) { console.log(c.gray(`      (정리 실패: ${e.message})`)); }
     }
+  });
+
+  // 꺼진 공급업체는 주문할 때 안 나온다 (2027-01-02 Irene «주문할 때 … 공급업체도 비활성화된게 다 나와» · D85)
+  //   V1 계약 켜짐 → 재료 목록·주문 창 공급처 켜짐 · 재고 «연결됨» · 발주 제안에 나옴
+  //   V2 계약 끝냄(실제 terminate 라우트) → 목록·주문 창 seller_supplier_active=false · «연결 없음» · 제안 공급처 없음 · 발주 거절
+  //   V3 업체 자체 비활성도 같음 · V4 다시 켜면 복구
+  test('inventory', '꺼진 공급업체 — 재료 목록·주문 창·재고 «연결됨»·발주 제안에서 빠지고 발주 거절 · 켜면 복구', async () => {
+    const { sequelize } = require('../config/database');
+    const jwtLib = require('jsonwebtoken');
+    const { Ingredient, IngredientSellerProduct, SupplierCompany, SupplierContract, SupplierProduct } = require('../models');
+    const fail = (m) => { console.log(c.gray(`      ${m}`)); return false; };
+    const [[u]] = await sequelize.query("SELECT id FROM users WHERE email = 'demo-restaurant@purplehere.com' LIMIT 1");
+    if (!u) return fail('데모 RA 없음');
+    const H = { Authorization: `Bearer ${jwtLib.sign({ userId: u.id }, process.env.JWT_SECRET, { expiresIn: '5m' })}` };
+    const rid = 38, tag = 'ZZ-HC-SUPOFF-' + Date.now();
+    let co, con, sp, ing, link; const pos = [];
+    try {
+      co = await SupplierCompany.create({ name: tag, status: 'active', is_system_registered: false, registered_by_entity_type: 'restaurant', registered_by_entity_id: rid, is_test: true });
+      con = await SupplierContract.create({ supplier_company_id: co.id, entity_type: 'restaurant', entity_id: rid, status: 'active', requested_by_user_id: u.id });
+      sp = await SupplierProduct.create({ supplier_company_id: co.id, name: tag, unit: 'kg', unit_price: 3, is_active: true });
+      ing = await Ingredient.create({ owner_type: 'restaurant', restaurant_id: rid, name: tag, unit: 'kg', base_quantity: 1, unit_cost: 3, category: 'other', min_stock: 5, current_stock: 0, is_active: true });
+      link = await IngredientSellerProduct.create({ ingredient_id: ing.id, seller_type: 'supplier', seller_entity_id: co.id, seller_product_id: sp.id, unit_price: 3, unit_conversion: 1, min_order_quantity: 1, is_preferred: true, is_active: true });
+      const look = async () => {
+        const [l, w, inv, sg] = await Promise.all([
+          request('GET', `/restaurants/${rid}/ingredients?include=sellers`, null, H),
+          request('GET', `/ingredients/${ing.id}/seller-sources`, null, H),
+          request('GET', `/restaurants/${rid}/inventory`, null, H),
+          request('GET', '/purchase-orders/suggestions', null, H)]);
+        const s = (l.body?.data || []).find(x => x.id === ing.id)?.sellers?.[0];
+        return { list: s && s.seller_supplier_active, win: w.body?.data?.[0]?.seller_supplier_active,
+          linked: (inv.body?.data || []).find(x => x.id === ing.id)?.has_seller_source,
+          sugg: sg.status === 200 ? (sg.body?.data?.groups || []).some(g => g.items.some(i => i.seller_source?.id === link.id)) : `http ${sg.status}` };
+      };
+      const is = (v, on) => v.list === on && v.win === on && v.linked === on && v.sugg === on;
+      const v1 = await look();
+      if (!is(v1, true)) return fail(`V1 ${JSON.stringify(v1)}`);
+      const t = await request('POST', `/supplier-contracts/${con.id}/terminate`, { reason: 'check' }, H);
+      const v2 = await look();
+      if (t.status !== 200 || !is(v2, false)) return fail(`V2 ${t.status} ${JSON.stringify(v2)}`);
+      const po = await request('POST', '/purchase-orders', { seller_type: 'supplier', seller_entity_id: co.id, items: [{ ingredient_id: ing.id, ingredient_seller_product_id: link.id, quantity_ordered: 1, unit_price: 3 }] }, H);
+      if (po.body?.data?.id) pos.push(po.body.data.id);
+      if (po.status < 400 || po.status >= 500) return fail(`V2 발주 ${po.status}`);
+      await con.reload(); await con.update({ status: 'active', terminated_by: null });   // reload 없으면 옛 값과 같다고 보고 저장을 건너뛴다
+      if (!is(await look(), true)) return fail('V3 계약 다시 켠 뒤 복구 안 됨');
+      await co.update({ status: 'inactive' });
+      const v3 = await look();
+      if (!is(v3, false)) return fail(`V3 ${JSON.stringify(v3)}`);
+      await co.update({ status: 'active' });
+      const v4 = await look();
+      return is(v4, true) || fail(`V4 ${JSON.stringify(v4)}`);
+    } catch (e) { return fail(`예외: ${e.message}`); }
+    finally {
+      try { if (pos.length) await hcCleanupPurchaseOrders(pos); } catch {}
+      for (const x of [link, ing, sp, con, co]) { try { if (x) await x.destroy({ force: true }); } catch (e) { console.log(c.gray(`      (정리 실패: ${e.message})`)); } }
+    }
+  });
+
+  // 레시피가 쓰는 재고아이템 끄기 = 쓰는 레시피를 알려 주고, 확인하면 꺼진다 (2027-01-02 Irene · D86)
+  //   본사 재고아이템(공유 거울 경유)·브랜드 재료 길 — 레시피 줄 그대로 · 거울도 꺼짐. 매장 길은 위 T3·T5.
+  test('inventory', '본사 재고아이템 끄기 — 쓰는 레시피 이름 409 → 확인하면 꺼짐 · 레시피 줄 불변 · 거울 따라 꺼짐', async () => {
+    const jwtLib = require('jsonwebtoken');
+    const { ProductIngredient, Ingredient, Recipe, RecipeIngredient, Brand, User } = require('../models');
+    const fail = (m) => { console.log(c.gray(`      ${m}`)); return false; };
+    const bg = await User.findOne({ where: { email: 'demo-brand@purplehere.com' } });
+    const brand = bg && await Brand.findOne({ where: { owner_id: bg.id } });
+    if (!brand) return fail('데모 브랜드 없음');
+    const H = { Authorization: `Bearer ${jwtLib.sign({ userId: bg.id }, process.env.JWT_SECRET, { expiresIn: '5m' })}` };
+    const tag = 'ZZ-HC-TURNOFF-' + Date.now();
+    let pi, m, r, ri, own, ri2;
+    try {
+      pi = await ProductIngredient.create({ owner_user_id: bg.id, name: tag, unit: 'kg', base_quantity: 1, unit_cost: 2, current_stock: 0, min_stock: 0, is_active: true });
+      m = await Ingredient.create({ owner_type: 'brand', brand_id: brand.id, source_product_ingredient_id: pi.id, name: tag, unit: 'kg', base_quantity: 1, unit_cost: 2, category: 'other', min_stock: 0, current_stock: 0, is_active: true });
+      r = await Recipe.create({ brand_id: brand.id, name: `${tag}-R`, is_active: true });
+      ri = await RecipeIngredient.create({ recipe_id: r.id, ingredient_id: m.id, quantity: 1, unit: 'kg' });
+      const a = await request('PUT', `/product-ingredients/${pi.id}`, { is_active: false }, H);
+      // 원본이 없는 브랜드 재료(거울은 여기서 못 끈다 — MIRROR 403)
+      own = await Ingredient.create({ owner_type: 'brand', brand_id: brand.id, name: `${tag}-OWN`, unit: 'kg', base_quantity: 1, unit_cost: 2, category: 'other', min_stock: 0, current_stock: 0, is_active: true });
+      ri2 = await RecipeIngredient.create({ recipe_id: r.id, ingredient_id: own.id, quantity: 1, unit: 'kg' });
+      const b = await request('PUT', `/brands/${brand.id}/ingredients/${own.id}`, { is_active: false }, H);
+      const b2 = await request('PUT', `/brands/${brand.id}/ingredients/${own.id}`, { is_active: false, confirm_in_recipes: true }, H);
+      await own.reload();
+      await pi.reload();
+      if (a.status !== 409 || a.body?.error?.code !== 'IN_USE_BY_RECIPES' || a.body.error.recipes?.[0]?.name !== r.name || pi.is_active !== true)
+        return fail(`U1 ${a.status} ${JSON.stringify(a.body).slice(0, 200)} is_active=${pi.is_active}`);
+      if (b.status !== 409 || b2.status !== 200 || own.is_active !== false) return fail(`U1 브랜드 재료 ${b.status} → ${b2.status} ${own.is_active}`);
+      const d = await request('PUT', `/product-ingredients/${pi.id}`, { is_active: false, confirm_in_recipes: true }, H);
+      await pi.reload(); await m.reload(); await ri.reload();
+      return (d.status === 200 && pi.is_active === false && m.is_active === false && ri.ingredient_id === m.id && Number(ri.quantity) === 1)
+        || fail(`U2 ${d.status} ${JSON.stringify(d.body).slice(0, 160)} 품목=${pi.is_active} 거울=${m.is_active}`);
+    } catch (e) { return fail(`예외: ${e.message}`); }
+    finally { for (const x of [ri, ri2, r, own, m, pi]) { try { if (x) await x.destroy({ force: true }); } catch (e) { console.log(c.gray(`      (정리 실패: ${e.message})`)); } } }
   });
 
   // P3 입구 ③ 의 **끝까지**: 재고아이템을 "그대로 팔기"로 등록해 만든 브랜드 프로덕트가

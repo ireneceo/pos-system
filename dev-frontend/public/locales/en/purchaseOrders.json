@@ -680,8 +680,6 @@
     "staffMeal": "Staff meal",
     "deliveryZoneUnknown": "Your store address has no state, so the default delivery fee applies.",
     "deliveryZoneFix": "Add state",
-    "discontinued": "Discontinued",
-    "discontinuedText": "{{seller}} no longer sells this item",
     "brandStock": {
       "left": "Brand stock: {{n}}{{u}} left",
       "outWarn": "Out at brand — order still accepted, brand will restock",

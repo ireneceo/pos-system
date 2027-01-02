@@ -237,7 +237,7 @@ router.get('/brands/:brandId/ingredients', authenticateToken, isBrandManager, as
       });
       if (hasSellersFilter) enriched = enriched.filter(ing => ing.sellers.length > 0);
       // 판매 중지 상품 표시 — 발주 검사와 같은 판정(utils/poSellerProductActive.js)
-      try { await attachSellerProductActive(enriched.flatMap(i => i.sellers || [])); } catch (e) { console.error('[seller-active] attach failed:', e.message); }
+      try { await attachSellerProductActive(enriched.flatMap(i => i.sellers || []), { type: 'brand', ids: allBrandIds }); } catch (e) { console.error('[seller-active] attach failed:', e.message); }
       try { await require('../utils/sellerStockPool').attachBrandSellerStock(enriched.flatMap(i => i.sellers || [])); } catch (e) { console.error('[seller-stock] attach failed:', e.message); }   // 브랜드 재고 안내(phase2 §5-1)
       return res.json({ success: true, data: enriched });
     }
@@ -514,26 +514,10 @@ router.put('/brands/:brandId/ingredients/:ingredientId', authenticateToken, isBr
       updateData.is_active = [false, 0, '0', 'false'].includes(is_active) ? false : !!is_active;
     }
 
-    // 끄기 보호 (2026-09-17 Fable 판정 ①) — 살아있는 레시피가 쓰는 재료를 끄면 그 재료가
-    //   목록·발주 카탈로그·저재고에서 사라져 «레시피는 그대로인데 살 수 없는» 상태가 된다.
-    //   재고아이템 PUT 의 IN_USE_BY_RECIPES 와 같은 규칙·같은 코드.
-    if (updateData.is_active === false) {
-      const [{ n: recipeLines }] = await Ingredient.sequelize.query(
-        `SELECT COUNT(*) n FROM recipe_ingredients ri
-           JOIN recipes r ON r.id = ri.recipe_id AND r.is_active = 1
-          WHERE ri.ingredient_id = :id`,
-        { replacements: { id: ingredient_id }, type: Ingredient.sequelize.QueryTypes.SELECT }
-      );
-      if (Number(recipeLines) > 0) {
-        return res.status(409).json({
-          success: false,
-          error: {
-            code: 'IN_USE_BY_RECIPES',
-            message: `Used by ${recipeLines} recipe line(s). Change the recipes first.`,
-            recipe_lines: Number(recipeLines)
-          }
-        });
-      }
+    // 레시피가 쓰는 재료를 끄면 먼저 묻는다 — 재고아이템 PUT 과 같은 규칙·같은 코드 (D86).
+    if (updateData.is_active === false && ingredient.is_active !== false) {
+      const ask = await require('../utils/ingredientRecipeUsage').turnOffNeedsConfirm({ ingredientId: Number(ingredient_id) }, req.body);
+      if (ask) return res.status(409).json(ask);
     }
 
     // 기준양만 바꾸면 원가도 따라간다(취급단위당 값 보존) — services/costSync 한 곳 (2026-12-30)
@@ -762,7 +746,7 @@ router.get('/restaurants/:restaurantId/brand-ingredients', authenticateToken, ch
     });
 
     if (wantSellers) {
-      try { await attachSellerProductActive(enrichedIngredients.flatMap(i => i.sellerSources || [])); } catch (e) { console.error('[seller-active] attach failed:', e.message); }
+      try { await attachSellerProductActive(enrichedIngredients.flatMap(i => i.sellerSources || []), { type: 'restaurant', id: Number(restaurantId) }); } catch (e) { console.error('[seller-active] attach failed:', e.message); }
       try { await require('../utils/sellerStockPool').attachBrandSellerStock(enrichedIngredients.flatMap(i => i.sellerSources || [])); } catch (e) { console.error('[seller-stock] attach failed:', e.message); }   // 브랜드 재고 안내(phase2 §5-1)
     }
     res.json({ success: true, data: enrichedIngredients });
@@ -998,7 +982,7 @@ router.get('/foodcourts/:foodcourtId/ingredients', authenticateToken, isFoodcour
       });
       if (hasSellersFilter) enriched = enriched.filter(ing => ing.sellers.length > 0);
       // 판매 중지 상품 표시 — 발주 검사와 같은 판정(utils/poSellerProductActive.js)
-      try { await attachSellerProductActive(enriched.flatMap(i => i.sellers || [])); } catch (e) { console.error('[seller-active] attach failed:', e.message); }
+      try { await attachSellerProductActive(enriched.flatMap(i => i.sellers || []), { type: 'foodcourt', id: Number(foodcourtId) }); } catch (e) { console.error('[seller-active] attach failed:', e.message); }
       try { await require('../utils/sellerStockPool').attachBrandSellerStock(enriched.flatMap(i => i.sellers || [])); } catch (e) { console.error('[seller-stock] attach failed:', e.message); }   // 브랜드 재고 안내(phase2 §5-1)
       return res.json({ success: true, data: enriched });
     }

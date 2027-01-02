@@ -14,7 +14,9 @@
     "activate": "Activate",
     "inactiveBadge": "Inactive",
     "toggleFailedTitle": "Could not change",
-    "inUseByRecipes": "This stock item is used in {{count}} recipe line(s). Remove it from those recipes first, then deactivate it.",
+    "turnOffTitle": "Turn off this stock item?",
+    "turnOffInRecipes": "{{name}} is used in these recipes:\n{{recipes}}\n\nIf you turn it off, it no longer appears when ordering. The recipes, their cost and stock deduction stay as they are. You can turn it back on any time.",
+    "turnOffMore": "+{{n}} more",
     "afterCreateTitle": "Supplier product",
     "afterCreateHint": "Pick one — it opens right after the stock item is saved."
   },

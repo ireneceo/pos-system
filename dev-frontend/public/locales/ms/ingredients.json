@@ -14,7 +14,9 @@
     "activate": "Aktifkan",
     "inactiveBadge": "Tidak aktif",
     "toggleFailedTitle": "Tidak dapat diubah",
-    "inUseByRecipes": "Item stok ini digunakan dalam {{count}} baris resipi. Keluarkan daripada resipi tersebut dahulu, kemudian nyahaktifkan.",
+    "turnOffTitle": "Nyahaktifkan item stok ini?",
+    "turnOffInRecipes": "{{name}} digunakan dalam resipi berikut:\n{{recipes}}\n\nJika dinyahaktifkan, item ini tidak lagi dipaparkan semasa membuat pesanan. Resipi, kos dan potongan stok kekal sama. Anda boleh mengaktifkannya semula pada bila-bila masa.",
+    "turnOffMore": "+{{n}} lagi",
     "afterCreateTitle": "Produk pembekal",
     "afterCreateHint": "Pilih satu — ia dibuka sejurus selepas item stok disimpan."
   },

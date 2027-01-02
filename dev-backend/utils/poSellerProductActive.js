@@ -109,8 +109,16 @@ async function assertLinesSellerProductActive(items, { transaction, buyer } = {}
  * 상품 행을 못 찾으면 true(판정하지 않음 — 발주 검사와 같은 규칙).
  * 같은 행에서 공급업체 상품의 온라인 주문 주소도 `seller_product_order_url` 로 싣는다(2026-12-30 · 새 발주 화면 «Order online ↗») —
  *   매장·브랜드 공유·푸드코트·브랜드 재고품목 목록이 모두 이 함수를 지나므로 목록마다 따로 넣지 않는다.
+ * buyer 를 주면 그 구매자가 «끈 공급업체» 인지도 `seller_supplier_active` 로 싣는다(2027-01-02 D85 · utils/supplierAccess.suppliersTurnedOff).
+ *   화면은 둘 중 하나라도 false 면 주문할 수 없는 공급처로 본다(dev-frontend utils/activeStock.ts isSellerOff).
  */
-async function attachSellerProductActive(sources) {
+async function attachSellerProductActive(sources, buyer = null) {
+  if (buyer) {
+    const { suppliersTurnedOff } = require('./supplierAccess');
+    const isSup = (s) => s && s.seller_type === 'supplier' && s.seller_entity_id;
+    const offSup = await suppliersTurnedOff((sources || []).filter(isSup).map(s => s.seller_entity_id), buyer);
+    for (const s of sources || []) if (s) s.seller_supplier_active = !(isSup(s) && offSup.has(Number(s.seller_entity_id)));
+  }
   const list = (sources || []).filter(s => s && s.seller_product_id && ['supplier', 'brand', 'foodcourt'].includes(s.seller_type));
   for (const s of sources || []) if (s) { s.seller_product_active = true; s.seller_product_order_url = null; }
   if (!list.length) return;
@@ -136,7 +144,15 @@ async function attachSellerProductActive(sources) {
   }
 }
 
+/** 연결 행들 중 지금 주문할 수 있는 것만(판매 중지 상품·끈 공급업체 제외) — 발주 제안·재고 목록의 «연결됨» 판정. */
+async function orderableLinks(links, buyer) {
+  const probes = (links || []).map(l => ({ seller_type: l.seller_type, seller_entity_id: l.seller_entity_id, seller_product_id: l.seller_product_id }));
+  await attachSellerProductActive(probes, buyer);
+  return (links || []).filter((_, i) => probes[i].seller_product_active !== false && probes[i].seller_supplier_active !== false);
+}
+
 module.exports = {
+  orderableLinks,
   sellerProductOff,
   attachSellerProductActive,
   assertLinesSellerProductActive,

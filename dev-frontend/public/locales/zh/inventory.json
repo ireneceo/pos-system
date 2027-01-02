@@ -272,7 +272,7 @@
     "all": "所有供应商",
     "none": "未关联供应商"
   },
-  "sellerOff": "供应商已下架该商品 — 请重新关联",
+  "sellerOff": "供应商或商品已停用 — 请重新关联",
   "linkSupplier": "关联",
   "newSupplierProduct": "新供应商",
   "verdict": {

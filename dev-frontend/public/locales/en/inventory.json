@@ -272,7 +272,7 @@
     "all": "All Suppliers",
     "none": "No supplier linked"
   },
-  "sellerOff": "Product removed by supplier — relink",
+  "sellerOff": "Supplier or product turned off — relink",
   "linkSupplier": "Link",
   "newSupplierProduct": "New supplier",
   "verdict": {

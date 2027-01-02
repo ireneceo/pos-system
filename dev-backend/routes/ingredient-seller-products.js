@@ -130,6 +130,7 @@ router.get('/ingredients/:ingredientId/seller-sources', async (req, res) => {
         price_history: h ? { ...h, ...trendAgainst(j.unit_price, h) } : null
       };
     });
+    await require('../utils/poSellerProductActive').attachSellerProductActive(data, req.buyerEntity);   // 꺼진 상품·공급업체 표시(D85)
 
     res.json({ success: true, data });
   } catch (err) {

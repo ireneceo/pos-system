@@ -11,7 +11,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { DataTableStatus } from '../../components/UI/DataTable';
 import { Modal, ModalButton, FormGroup as UIFormGroup, FormLabel, FormInput, FormSelect, FormRow as UIFormRow } from '../../components/UI/Modal';
 import ConfirmModal from '../../components/ConfirmModal';
-import { stockErrorText } from '../../utils/stockErrorText';
+import { stockErrorText, recipeNameLines } from '../../utils/stockErrorText';
 import SellerPackSizeModal, { SellerPackSizeTarget } from '../../components/Common/SellerPackSizeModal';
 import SearchableSelect from '../../components/Common/SearchableSelect';
 import ImageUploadDropzone from '../../components/Common/ImageUploadDropzone';
@@ -911,28 +911,28 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
 
   // 켜고 끄기 — 매장 자기 재고아이템만 (2026-12-20 Irene «레스토랑에서 재고아이템 비활성화 기능이 없어»).
   //   끄면 재고 목록·발주 «My items» 에서 빠지고, 여기서는 흐리게 남아 다시 켤 수 있다.
-  //   살아 있는 레시피가 쓰면 서버가 409 IN_USE_BY_RECIPES 로 막는다 — 본문을 직접 읽어 안내한다(fetchAPI 는 본문을 버림).
+  //   살아 있는 레시피가 쓰면 서버가 409 IN_USE_BY_RECIPES 로 쓰는 레시피를 알려 준다 → 확인 창 → confirm_in_recipes 로 다시(D86).
+  const [turnOffAsk, setTurnOffAsk] = useState<{ item: Ingredient; recipes: { name: string }[] } | null>(null);
   const [togglingId, setTogglingId] = useState<number | null>(null);
-  const handleToggleActive = async (ingredient: Ingredient) => {
+  const handleToggleActive = async (ingredient: Ingredient, confirmed = false) => {
     if (!effectiveRestaurantId) return;
     setTogglingId(ingredient.id);
     try {
       const res = await fetch(`/api/restaurants/${effectiveRestaurantId}/ingredients/${ingredient.id}`, {
         method: 'PUT',
         headers: { 'Authorization': `Bearer ${getToken()}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ is_active: ingredient.is_active === false })
+        body: JSON.stringify({ is_active: ingredient.is_active === false, ...(confirmed ? { confirm_in_recipes: true } : {}) })
       });
       const j = await res.json().catch(() => ({ success: false }));
       if (j.success) {
         setIngredients(prev => prev.map(i => (i.id === ingredient.id ? { ...i, is_active: ingredient.is_active === false } : i)));
+      } else if (j?.error?.code === 'IN_USE_BY_RECIPES' && !confirmed) {
+        setTurnOffAsk({ item: ingredient, recipes: j.error.recipes || [] });
       } else {
-        const lines = j?.error?.recipe_lines;
         setInfoModal({
           open: true,
           title: t('ingredients:stock.toggleFailedTitle', 'Could not change') as string,
-          message: j?.error?.code === 'IN_USE_BY_RECIPES'
-            ? t('ingredients:stock.inUseByRecipes', { count: lines }) as string
-            : (res.status >= 500 ? t('ingredients:item.toggleFailedBody') : stockErrorText(j, t, t('ingredients:item.toggleFailedBody')))
+          message: res.status >= 500 ? t('ingredients:item.toggleFailedBody') : stockErrorText(j, t, t('ingredients:item.toggleFailedBody'))
         });
       }
     } catch (error: any) {
@@ -2107,6 +2107,17 @@ const IngredientsTab: React.FC<IngredientsTabProps> = ({ brandId, restaurantId: 
         onSave={savePackSize}
       />
 
+      {/* 레시피가 쓰는 재고아이템 끄기 — 쓰는 레시피를 보여 주고 확인하면 끈다 (2027-01-02 D86) */}
+      <ConfirmModal
+        isOpen={turnOffAsk !== null}
+        title={t('ingredients:stock.turnOffTitle') as string}
+        message={turnOffAsk ? t('ingredients:stock.turnOffInRecipes', { name: turnOffAsk.item.name, recipes: recipeNameLines(turnOffAsk.recipes, t) }) as string : ''}
+        onConfirm={() => { const item = turnOffAsk?.item; setTurnOffAsk(null); if (item) handleToggleActive(item, true); }}
+        onCancel={() => setTurnOffAsk(null)}
+        confirmText={t('ingredients:stock.deactivate') as string}
+        cancelText={t('common:cancel') as string}
+        type="warning"
+      />
       <ConfirmModal
         isOpen={infoModal.open}
         title={infoModal.title}

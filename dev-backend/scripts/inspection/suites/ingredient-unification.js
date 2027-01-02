@@ -285,17 +285,16 @@ module.exports = {
       costDrift === 0,
       costDrift ? `${costDrift}건 — 레시피가 읽는 값이 원본과 다르다` : '', true);
 
-    // ING-UNI-020 (**차단** · 2026-09-17 Fable 판정 ① 로 승격): 살아있는 레시피가 꺼진 재료를 가리키는 줄.
+    // ING-UNI-020 (**알림만** · 2027-01-02 D86: 사람이 레시피를 보고 확인한 뒤 끌 수 있게 되어 0 이 아닐 수 있다 · 2026-09-17 에는 차단): 살아있는 레시피가 꺼진 재료를 가리키는 줄.
     //   ⚠ 옛 주석은 «원가·차감이 조용히 0 이 된다» 였는데 **코드 실측 결과 사실이 아니다** — 차감·원가
     //   어디에도 is_active 필터가 없다(운영 Tteokbokki 총원가 4.22 에 꺼진 떡 1.82 가 그대로 들어 있었다).
     //   진짜 피해는 그 재료가 **목록·발주 카탈로그·저재고에서 사라져 «살 수 없게»** 되는 것이다.
-    //   생기는 길: Stock Item 을 끄면 거울도 꺼진다(stockItemMirror MIRRORED_FIELDS) — 그 문은 이제
-    //   라우트 가드(IN_USE_BY_RECIPES 409)가 막는다. 여기서는 데이터가 다시 그렇게 됐는지를 본다.
+    //   생기는 길: Stock Item 을 끄면 거울도 꺼진다(stockItemMirror MIRRORED_FIELDS) — 라우트가 먼저 묻는다(409 → 확인).
     const deadRefs = await cnt(`SELECT COUNT(*) c FROM recipe_ingredients ri
       JOIN recipes r ON r.id = ri.recipe_id AND r.is_active = 1
       JOIN ingredients i ON i.id = ri.ingredient_id WHERE i.is_active = 0`);
     add('ING-UNI-020 살아있는 레시피가 꺼진 재료를 가리키는 줄 0',
-      deadRefs === 0, deadRefs ? `${deadRefs}줄 — 그 재료가 목록·발주에서 사라져 살 수 없다` : '');
+      deadRefs === 0, deadRefs ? `${deadRefs}줄 — 레시피가 쓰는데 꺼 둔 재료(주문 목록에 안 나옴)` : '', true);
 
     // ── 2026-09-07 정리분 재발 감시 (Fable 판정 · Irene 승인) ────────────────────
     //   아래 셋은 `migrate-dedupe-2026-09.js` 가 지운 모양이 **다시 생기는지**를 본다.

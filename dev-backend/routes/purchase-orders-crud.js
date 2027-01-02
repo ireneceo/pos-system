@@ -61,7 +61,7 @@ const { payableFrom } = require('../services/purchaseOrderPayment');
 const { readableIngredient, parentBrandIdOf, overlayMapFor, effectiveSettings, sellerLinkVisible, sellerLinkVisibleWhere } = require('../utils/brandStockAccess');
 const { applySubmitGate, canRevokeApproval } = require('../utils/poOwnerApproval');
 const { assertLinesMeetMinOrder, MinOrderError, minOrderErrorBody } = require('../utils/poMinOrder');
-const { assertLinesSellerProductActive, InactiveSellerProductError, inactiveSellerProductErrorBody } = require('../utils/poSellerProductActive');
+const { orderableLinks, assertLinesSellerProductActive, InactiveSellerProductError, inactiveSellerProductErrorBody } = require('../utils/poSellerProductActive');
 const { stockTargetAttrs } = require('../utils/stockTarget');
 const { attachSellerProductIdentity } = require('../utils/sellerProductIdentity');
 // 발주 알림은 services/poNotifications.js 단일 소스. 2026-08-30: 이 파일에 같은 이름의
@@ -599,7 +599,7 @@ async function brandStockItemSuggestionsFor(brandId) {
     }) : [],
     reorderMath.stagingQtyBrand(ids)
   ]);
-  const links = preferredLinkMap(linkRows, s => Number(s.product_ingredient_id), () => true);
+  const links = preferredLinkMap(await orderableLinks(linkRows, { type: 'brand', ids: brandIds }), s => Number(s.product_ingredient_id), () => true);
   const subjects = items.map(pi => ({
     id: Number(pi.id), name: pi.name, unit: pi.unit,
     on_hand: parseFloat(pi.current_stock) || 0,
@@ -654,7 +654,7 @@ async function restaurantSuggestionsFor(buyerEntity) {
   // 이 구매자 눈에 보이는 연결만(2026-10-04 — 형제 매장 연결 제외). 같은 순서면
   // 매장이 직접 붙인 연결을 공용 연결보다 먼저 고른다 — 매장이 정한 거래처가 그 매장의 답이다.
   const ingById = new Map(ingredients.map(i => [Number(i.id), i]));
-  const links = preferredLinkMap(linkRows, s => Number(s.ingredient_id),
+  const links = preferredLinkMap(await orderableLinks(linkRows, req.buyerEntity), s => Number(s.ingredient_id),
     s => sellerLinkVisible(s, ingById.get(Number(s.ingredient_id)), req.buyerEntity));
 
   const subjects = ingredients.map(ing => {

@@ -14,7 +14,9 @@
     "activate": "启用",
     "inactiveBadge": "已停用",
     "toggleFailedTitle": "无法更改",
-    "inUseByRecipes": "此库存项目正在 {{count}} 条配方行中使用。请先从这些配方中移除，再停用。",
+    "turnOffTitle": "停用此库存项目？",
+    "turnOffInRecipes": "以下配方正在使用 {{name}}：\n{{recipes}}\n\n停用后，订货时不再显示。配方、成本和库存扣减保持不变，可随时重新启用。",
+    "turnOffMore": "另有 {{n}} 个",
     "afterCreateTitle": "供应商商品",
     "afterCreateHint": "选择一项 — 保存库存项目后会立即打开。"
   },

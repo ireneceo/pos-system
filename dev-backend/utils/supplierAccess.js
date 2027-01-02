@@ -84,4 +84,52 @@ async function inheritedOwnerSupplierIds(restaurantId) {
   return rows.filter(r => ok.has(`${r.id}:${r.registered_by_entity_id}`)).map(r => r.id);
 }
 
-module.exports = { findEffectiveContract, inheritedOwnerSupplierIds, ownerIdsOfRestaurant };
+/**
+ * 이 구매자에게 «꺼진» 공급업체 id 집합 — 주문·재고 목록용 (2027-01-02 Irene «주문할 때 … 공급업체도 비활성화된게 다 나와», D85).
+ *   꺼짐 = ① 업체 자체가 비활성·삭제  ② 구매자 자기 계약 행이 있는데 active 가 아님(findEffectiveContract 1) 과 같은 규칙)
+ *          ③ 오너 공통 업체인데 오너 쪽 계약이 끝남.
+ *   «누구나 주문 가능» 업체는 구매자가 직접 끈 것만 꺼짐(계약 없이도 살 수 있어서 — verifySellerRelation).
+ *   계약 행이 아예 없는 연결은 판정하지 않는다 — 모르는 것을 숨기지 않는다.
+ * @param {number[]} supplierIds
+ * @param {{type:string, id?:number, ids?:number[]}} buyer  ids = 한 소유자의 브랜드 여럿(하나라도 켜져 있으면 켜짐)
+ */
+async function suppliersTurnedOff(supplierIds, buyer) {
+  const off = new Set();
+  const ids = [...new Set((supplierIds || []).map(Number).filter(Number.isFinite))];
+  if (!ids.length || !buyer || !buyer.type) return off;
+  const buyerIds = (buyer.ids || [buyer.id]).map(Number).filter(Number.isFinite);
+  const { SupplierCompany } = require('../models');
+  const { isOpenAccess } = require('./salesAccess');
+  const companies = await SupplierCompany.findAll({
+    where: { id: ids }, paranoid: false,
+    attributes: ['id', 'status', 'deleted_at', 'is_system_registered', 'registered_by_entity_type', 'operation_settings'], raw: true,
+  });
+  const rows = buyerIds.length ? await SupplierContract.findAll({
+    where: { supplier_company_id: ids, entity_type: buyer.type, entity_id: buyerIds },
+    attributes: ['id', 'supplier_company_id', 'entity_id', 'status', 'terminated_by'], order: [['id', 'DESC']], raw: true,
+  }) : [];
+  const latest = new Map(); // supplier -> Map(entity -> 마지막 행)
+  for (const r of rows) {
+    const k = Number(r.supplier_company_id);
+    if (!latest.has(k)) latest.set(k, new Map());
+    if (!latest.get(k).has(Number(r.entity_id))) latest.get(k).set(Number(r.entity_id), r);
+  }
+  let inherited = null;
+  for (const c of companies) {
+    const id = Number(c.id);
+    if (c.status !== 'active' || c.deleted_at) { off.add(id); continue; }
+    const own = latest.has(id) ? [...latest.get(id).values()] : [];
+    if (own.some(r => r.status === 'active')) continue;
+    if (own.length) {
+      if (!isOpenAccess(c.operation_settings) || own.some(r => r.status === 'terminated' && r.terminated_by === 'buyer')) off.add(id);
+      continue;
+    }
+    if (buyer.type === 'restaurant' && !c.is_system_registered && c.registered_by_entity_type === 'owner') {
+      if (!inherited) inherited = new Set((await inheritedOwnerSupplierIds(buyerIds[0])).map(Number));
+      if (!inherited.has(id)) off.add(id);
+    }
+  }
+  return off;
+}
+
+module.exports = { findEffectiveContract, inheritedOwnerSupplierIds, ownerIdsOfRestaurant, suppliersTurnedOff };

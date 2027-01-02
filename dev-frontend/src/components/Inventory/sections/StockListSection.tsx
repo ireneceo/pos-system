@@ -474,7 +474,7 @@ const StockListSection: React.FC<Props> = ({
                 {sugg && sugg.seller_name ? sugg.seller_name
                   : hasMapping && namesOf(item).length > 0 ? `${namesOf(item)[0]}${namesOf(item).length > 1 ? ` +${namesOf(item).length - 1}` : ''}`
                   : t('inventory:supplierFilter.none', 'No supplier linked')}
-                {item.seller_source_all_off && <div style={{ color: '#991B1B', fontSize: 12, fontWeight: 600 }}>{t('inventory:sellerOff', 'Product removed by supplier — relink')}</div>}
+                {item.seller_source_all_off && <div style={{ color: '#991B1B', fontSize: 12, fontWeight: 600 }}>{t('inventory:sellerOff', 'Supplier or product turned off — relink')}</div>}
               </span>
             </MobileDetailLine>
             <MobileDetailLine><span>{t('inventory:stockList.colLastStockTake', 'Last Stock Take')}</span><span>{formatDate(item.last_stock_take_at)}</span></MobileDetailLine>
@@ -1113,7 +1113,7 @@ const StockListSection: React.FC<Props> = ({
                           {item.seller_source_all_off && (
                             <div style={{ display: 'inline-block', marginTop: 2, fontSize: 10, padding: '1px 6px',
                               background: '#FEE2E2', color: '#991B1B', borderRadius: 999, fontWeight: 600 }}>
-                              {t('inventory:sellerOff', 'Product removed by supplier — relink')}
+                              {t('inventory:sellerOff', 'Supplier or product turned off — relink')}
                             </div>
                           )}
                         </div>

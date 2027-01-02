@@ -272,7 +272,7 @@
     "all": "모든 공급업체",
     "none": "공급업체 연결 없음"
   },
-  "sellerOff": "공급업체가 상품을 내림 — 다시 연결",
+  "sellerOff": "공급업체나 상품이 꺼져 있음 — 다시 연결",
   "linkSupplier": "연결",
   "newSupplierProduct": "새 공급업체",
   "verdict": {

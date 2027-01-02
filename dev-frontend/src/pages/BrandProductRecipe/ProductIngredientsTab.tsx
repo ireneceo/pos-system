@@ -11,6 +11,7 @@ import ListControlsBar from '../../components/Common/ListControlsBar';
 import SortDropdown, { SortKey, sortItems } from '../../components/Common/SortDropdown';
 import { Modal, ModalButton, FormGroup as UIFormGroup, FormLabel, FormInput, FormSelect, FormRow as UIFormRow } from '../../components/UI/Modal';
 import ConfirmModal from '../../components/ConfirmModal';
+import { recipeNameLines } from '../../utils/stockErrorText';
 import SearchableSelect from '../../components/Common/SearchableSelect';
 import SimilarNameDialog, { SimilarCandidate, candidatesFrom409 } from '../../components/UI/SimilarNameDialog';
 import RegisterExternalSupplierModal from '../../components/Common/RegisterExternalSupplierModal';
@@ -801,14 +802,23 @@ const ProductIngredientsTab: React.FC<ProductIngredientsTabProps> = ({ brandId, 
   };
 
   // 활성/비활성 토글. 서버가 거울(브랜드 재료)까지 같이 따라오게 한다(F2 동기화).
-  const handleToggleActive = async (ingredient: Ingredient) => {
+  //   레시피가 쓰면 서버가 409 로 쓰는 레시피를 알려 준다 → 확인 창 → 확인하면 끈다(D86). fetchAPI 는 실패 본문을 버려 직접 읽는다.
+  const [turnOffAsk, setTurnOffAsk] = useState<{ item: Ingredient; recipes: { name: string }[] } | null>(null);
+  const handleToggleActive = async (ingredient: Ingredient, confirmed = false) => {
     setTogglingId(ingredient.id);
+    const failed = (message: string) => setInfoModal({ open: true, title: t('ingredients:stock.toggleFailedTitle') as string, message });
     try {
-      const res = await fetchAPI(`/api/product-ingredients/${ingredient.id}`, {
+      const res = await fetch(`/api/product-ingredients/${ingredient.id}`, {
         method: 'PUT',
-        body: JSON.stringify({ is_active: ingredient.is_active === false })
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getAuthToken()}` },
+        body: JSON.stringify({ is_active: ingredient.is_active === false, ...(confirmed ? { confirm_in_recipes: true } : {}) })
       });
-      if (res?.success) await fetchData();
+      const j = await res.json().catch(() => null);
+      if (j?.success) await fetchData();
+      else if (j?.error?.code === 'IN_USE_BY_RECIPES' && !confirmed) setTurnOffAsk({ item: ingredient, recipes: j.error.recipes || [] });
+      else failed(t('ingredients:item.toggleFailedBody') as string);
+    } catch {
+      failed(t('ingredients:item.networkBody') as string);
     } finally {
       setTogglingId(null);
     }
@@ -1120,6 +1130,7 @@ const ProductIngredientsTab: React.FC<ProductIngredientsTabProps> = ({ brandId, 
                   <ActionButton
                     variant="secondary"
                     disabled={togglingId === ingredient.id}
+                    data-testid={`stock-toggle-${ingredient.id}`}
                     onClick={(e: React.MouseEvent) => { e.stopPropagation(); handleToggleActive(ingredient); }}
                   >
                     {togglingId === ingredient.id
@@ -1621,6 +1632,17 @@ const ProductIngredientsTab: React.FC<ProductIngredientsTabProps> = ({ brandId, 
         </Modal>
       )}
 
+      {/* 레시피가 쓰는 재고아이템 끄기 — 쓰는 레시피를 보여 주고 확인하면 끈다 (2027-01-02 D86) */}
+      <ConfirmModal
+        isOpen={turnOffAsk !== null}
+        title={t('ingredients:stock.turnOffTitle') as string}
+        message={turnOffAsk ? t('ingredients:stock.turnOffInRecipes', { name: turnOffAsk.item.name, recipes: recipeNameLines(turnOffAsk.recipes, t) }) as string : ''}
+        onConfirm={() => { const item = turnOffAsk?.item; setTurnOffAsk(null); if (item) handleToggleActive(item, true); }}
+        onCancel={() => setTurnOffAsk(null)}
+        confirmText={t('ingredients:stock.deactivate') as string}
+        cancelText={t('common:cancel') as string}
+        type="warning"
+      />
       <ConfirmModal
         isOpen={infoModal.open}
         title={infoModal.title}

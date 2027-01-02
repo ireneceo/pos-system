@@ -680,8 +680,6 @@
     "staffMeal": "직원식",
     "deliveryZoneUnknown": "매장 주소에 주(State)가 없어 기본 배송비가 적용됩니다.",
     "deliveryZoneFix": "주 입력하기",
-    "discontinued": "판매 중지",
-    "discontinuedText": "{{seller}}에서 더 이상 판매하지 않는 품목이에요",
     "brandStock": {
       "left": "브랜드 재고: {{n}}{{u}} 남음",
       "outWarn": "브랜드 품절 — 주문은 받고, 브랜드가 입고 후 보냅니다",

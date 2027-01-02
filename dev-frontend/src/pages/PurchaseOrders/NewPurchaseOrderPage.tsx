@@ -29,7 +29,7 @@ import DateField from '../../components/Common/DateField';
 import { useAuth } from '../../contexts/AuthContext';
 import { isOwnerRole, getOwnerPoRestaurantId, setOwnerPoRestaurantId, withOwnerPoScope } from '../../utils/ownerPoScope';
 import { getAuthToken } from '../../utils/auth';
-import { isStockActive } from '../../utils/activeStock';
+import { isStockActive, isSellerOff } from '../../utils/activeStock';
 import useIsPhone from '../../hooks/useIsPhone';
 import FilterSheetButton from '../../components/UI/FilterSheetButton';
 import OverflowMenu, { type OverflowMenuItem } from '../../components/UI/OverflowMenu';
@@ -85,6 +85,7 @@ interface SellerOpt {
   seller_product_order_url?: string | null;
   // 판매자가 이 상품을 껐는가(2026-10-09) — 서버 utils/poSellerProductActive.js 가 싣는다. false 면 담을 수 없다.
   seller_product_active?: boolean;
+  seller_supplier_active?: boolean; // 내가 끈(비활성) 공급업체면 false
   // 브랜드 재고 — 이미 들어온 주문을 뺀 뒤 남은 양(2026-11-03 phase2 §5-1 · 서버 utils/sellerStockPool). 브랜드 줄만, 세지 않는 상품은 null.
   seller_stock?: SellerStock | null;
   // 규격·주문방식 (2026-08-30 단위주문). 백엔드 ?include=sellers 가 supplier_products 에서 채운다.
@@ -1505,6 +1506,7 @@ const NewPurchaseOrderPage: React.FC = () => {
               seller_product_sku: s.seller_product_sku ?? null,
               seller_product_order_url: s.seller_product_order_url ?? null,
               seller_product_active: s.seller_product_active !== false,
+              seller_supplier_active: s.seller_supplier_active !== false,
               // 규격 — 빠지면 «팩 값 /g» 처럼 재고 단위로 찍힌다(2026-12-26)
               seller_unit: s.seller_unit ?? null,
               base_quantity: s.base_quantity != null ? Number(s.base_quantity) : 1,
@@ -1573,6 +1575,7 @@ const NewPurchaseOrderPage: React.FC = () => {
                 seller_product_sku: s.seller_product_sku ?? null,
                 seller_product_order_url: s.seller_product_order_url ?? null,
                 seller_product_active: s.seller_product_active !== false,
+              seller_supplier_active: s.seller_supplier_active !== false,
                 // 규격 — 빠지면 «팩 값 /g» 처럼 재고 단위로 찍힌다(2026-12-26)
                 seller_unit: s.seller_unit ?? null,
                 base_quantity: s.base_quantity != null ? Number(s.base_quantity) : 1,
@@ -1623,6 +1626,7 @@ const NewPurchaseOrderPage: React.FC = () => {
               seller_product_sku: s.seller_product_sku ?? null,
               seller_product_order_url: s.seller_product_order_url ?? null,
               seller_product_active: s.seller_product_active !== false,
+              seller_supplier_active: s.seller_supplier_active !== false,
               // 규격 — 빠지면 «팩 값 /g» 처럼 재고 단위로 찍힌다(2026-12-26)
               seller_unit: s.seller_unit ?? null,
               base_quantity: s.base_quantity != null ? Number(s.base_quantity) : 1,
@@ -1634,11 +1638,11 @@ const NewPurchaseOrderPage: React.FC = () => {
         } catch { /* additive — 실패해도 재료 목록은 그대로 준다 */ }
       }
 
-      // 판매자가 끈 상품은 담을 수 없다(서버도 400) — 담기 후보에서 빼고 «판매 중지» 표시용으로만 남긴다.
+      // 판매자가 끈 상품·내가 끈 공급업체는 담을 수 없다(서버도 400) — 담기 후보에서 뺀다. 남는 공급처가 없으면 목록에서 숨긴다(shownMine).
       const splitDiscontinued = (r: MyIngredientRow): MyIngredientRow => {
         const all = Array.isArray(r.sellers) ? r.sellers : [];
-        const off = all.filter(s => s.seller_product_active === false);
-        return off.length ? { ...r, sellers: all.filter(s => s.seller_product_active !== false), discontinued_sellers: off } : r;
+        const off = all.filter(isSellerOff);
+        return off.length ? { ...r, sellers: all.filter(s => !isSellerOff(s)), discontinued_sellers: off } : r;
       };
       setMyList([...ingredientRows, ...brandSharedRows, ...productIngredientRows, ...stockProductRows].map(splitDiscontinued));
     } catch { setMyList([]); }
@@ -1750,26 +1754,30 @@ const NewPurchaseOrderPage: React.FC = () => {
     setConnectTarget({ id: cid, name: row?.name || `#${cid}`, unit: row?.unit || '' });
   }, [searchParams, myList, connectTarget, isOwner]);
 
+  // 공급처가 모두 꺼진 품목은 주문할 수 없으니 목록·검색·분류에서 뺀다 (2027-01-02 Irene «주문할 때 … 비활성화된게 다 나와» · D85).
+  //   원본 myList 는 장바구니·이름 찾기용으로 그대로 둔다. 다시 연결하는 곳 = 재고 화면.
+  const shownMine = useMemo(() => myList.filter(r => r.sellers.length > 0 || !r.discontinued_sellers?.length), [myList]);
+
   const myCategories = useMemo(() => {
     const map = new Map<number, { id: number; name: string; emoji?: string | null }>();
-    for (const r of myList) {
+    for (const r of shownMine) {
       if (r.ingredientCategory) map.set(r.ingredientCategory.id, r.ingredientCategory);
     }
     return Array.from(map.values());
-  }, [myList]);
+  }, [shownMine]);
 
   // 미분류(카테고리 없는 스톡아이템)가 하나라도 있으면 카테고리 필터에 "미분류" 버킷 노출.
   // "Add to My Stock" 으로 카탈로그에서 바로 등록한 항목은 카테고리가 비어 여기 잡힌다.
   const UNCAT = '__uncat__';
   const hasUncategorizedMine = useMemo(
-    () => myList.some(r => !r.ingredient_category_id),
-    [myList]
+    () => shownMine.some(r => !r.ingredient_category_id),
+    [shownMine]
   );
 
   const filteredMy = useMemo(() => {
     const q = search.trim().toLowerCase();
     const ts = (r: MyIngredientRow) => (r.created_at ? new Date(r.created_at).getTime() : 0);
-    return myList.filter(r => {
+    return shownMine.filter(r => {
       if (categoryFilter !== 'all') {
         if (categoryFilter === UNCAT) {
           if (r.ingredient_category_id) return false;
@@ -1792,7 +1800,7 @@ const NewPurchaseOrderPage: React.FC = () => {
       ];
       return haystack.some(s => s.toLowerCase().includes(q));
     }).sort((a, b) => ts(b) - ts(a)); // 최신 등록 순 (newest first)
-  }, [myList, search, categoryFilter, mineSellerFilter]);
+  }, [shownMine, search, categoryFilter, mineSellerFilter]);
   // 내 목록에서 0건일 때만 카탈로그 건수를 센다 — 평소엔 부르지 않는다(검색마다 두 번 부르지 않게).
   useEffect(() => {
     const term = search.trim();
@@ -2735,11 +2743,7 @@ const NewPurchaseOrderPage: React.FC = () => {
                       //   minPer 는 **주문 단위당** 가격이므로 단위도 주문 단위여야 한다.
                       vendorText = `/${orderUnitOf(row.sellers, row.unit) || 'unit'} · ${vendorName}${minOrderText}`;
                     }
-                    // 연결은 있는데 판매자가 전부 판매를 중지한 품목 — «공급처 연결» 이 아니라 «판매 중지» 로 보인다
-                    const discontinued = !hasSeller && (row.discontinued_sellers?.length ?? 0) > 0;
-                    const noSellerText = discontinued
-                      ? (t('newPo.discontinuedText', { defaultValue: '{{seller}} no longer sells this item', seller: row.discontinued_sellers![0].seller_name || row.discontinued_sellers![0].seller_product_name || '' }) as string)
-                      : row.is_brand_shared
+                    const noSellerText = row.is_brand_shared
                       ? (t('newPo.brandNeedsLink', 'Your brand has not linked a supplier to this item yet') as string)
                       : (t('newPo.needLink', 'Link a supplier to order') as string);
                     const hasOptions = !!(row.sellers.find(s => s.is_preferred) || row.sellers[0])?.has_options;
@@ -2750,8 +2754,7 @@ const NewPurchaseOrderPage: React.FC = () => {
                         {/* 재료와 한 목록에 섞이므로 "이건 파는 물건 자체"라는 표시가 필요하다(P3-②) */}
                         {(row.product_id || row.brand_product_id) && <Badge $variant="shared">{t('newPo.productItem', 'Product')}</Badge>}
                         {row.is_brand_shared && <Badge $variant="shared">{t('newPo.brandStockBadge', 'Brand stock')}</Badge>}
-                        {discontinued && <Badge $variant="warning">{t('newPo.discontinued', 'Discontinued')}</Badge>}
-                        {!inCart && !hasSeller && !discontinued && !row.is_brand_shared && !isList && canStock && <Badge $variant="warning">{t('newPo.connectCta', 'Click to connect supplier →')}</Badge>}
+                        {!inCart && !hasSeller && !row.is_brand_shared && !isList && canStock && <Badge $variant="warning">{t('newPo.connectCta', 'Click to connect supplier →')}</Badge>}
                         {!inCart && hasSeller && !isList && <Badge $variant="success">{t('newPo.linked', 'Linked')}</Badge>}
                         {hasSeller && needsUnitSetup(leadSeller, row.unit) && (
                           <Badge $variant="warning">{t('newPo.needsUnitSetup', 'Check unit')}</Badge>

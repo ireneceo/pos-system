@@ -680,8 +680,6 @@
     "staffMeal": "员工餐",
     "deliveryZoneUnknown": "门店地址未填写州，因此适用默认配送费。",
     "deliveryZoneFix": "填写州",
-    "discontinued": "已停售",
-    "discontinuedText": "{{seller}} 已不再销售此商品",
     "brandStock": {
       "left": "品牌库存：剩余 {{n}}{{u}}",
       "outWarn": "品牌缺货——订单仍可接收，品牌补货后发货",

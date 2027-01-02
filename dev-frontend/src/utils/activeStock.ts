@@ -5,6 +5,10 @@
  */
 export const isStockActive = (x: { is_active?: boolean | number | null }): boolean => x.is_active !== false && x.is_active !== 0;
 
+/** 주문할 수 없는 공급처 — 판매 중지 상품이거나 내가 끈(비활성) 공급업체. 서버 utils/poSellerProductActive.js 가 두 값을 싣는다 (2027-01-02 D85) */
+export const isSellerOff = (s: { seller_product_active?: boolean | null; seller_supplier_active?: boolean | null }): boolean =>
+  s.seller_product_active === false || s.seller_supplier_active === false;
+
 export function pickableStock<T extends { id: number }>(list: T[], keepId?: number | null): T[] {
   return list.filter(x => isStockActive(x as { is_active?: boolean | number | null }) || (keepId != null && Number(x.id) === Number(keepId)));
 }

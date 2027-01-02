@@ -272,7 +272,7 @@
     "all": "Semua Pembekal",
     "none": "Tiada pembekal dipautkan"
   },
-  "sellerOff": "Produk dikeluarkan oleh pembekal — pautkan semula",
+  "sellerOff": "Pembekal atau produk dinyahaktifkan — pautkan semula",
   "linkSupplier": "Pautkan",
   "newSupplierProduct": "Pembekal baharu",
   "verdict": {

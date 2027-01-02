@@ -1,6 +1,7 @@
 import { useState, useCallback } from 'react';
 import { InventoryMode, UnifiedStockItem } from '../types';
 import { getAuthToken } from '../../../utils/auth';
+import { isSellerOff } from '../../../utils/activeStock';
 
 interface SellerSource {
   id: number;
@@ -14,6 +15,8 @@ interface SellerSource {
   unit_conversion: number | string;
   is_preferred: boolean;
   is_active: boolean;
+  seller_product_active?: boolean;
+  seller_supplier_active?: boolean;
 }
 
 export function useOrderModal({ mode }: { mode: InventoryMode }) {
@@ -52,7 +55,7 @@ export function useOrderModal({ mode }: { mode: InventoryMode }) {
         const data = await res.json();
         if (res.ok && data.success) {
           const list: SellerSource[] = Array.isArray(data.data) ? data.data : [];
-          const active = list.filter(s => s.is_active);
+          const active = list.filter(s => s.is_active && !isSellerOff(s));
           setOrderSellers(active);
           // Default = preferred (or first active)
           const preferred = active.find(s => s.is_preferred) || active[0];

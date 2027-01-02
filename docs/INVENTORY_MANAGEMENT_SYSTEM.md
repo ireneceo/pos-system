@@ -846,11 +846,18 @@ async function updateAvgDailyUsage(ingredientId) {
 
 ## 매장 재고아이템 끄기·켜기 (2026-12-20 · [Claude Code] · 개발서버 · 작업방 1124acaa)
 - Irene «레스토랑에서 재고아이템 비활성화 기능이 없어». 칸(`ingredients.is_active`)과 재고 목록 필터는 있었고 매장 쪽 길(서버·단추)만 없었다.
-- 서버 `PUT /api/restaurants/:rid/ingredients/:id` 가 `is_active` 를 받는다 — 브랜드 재료 PUT 과 같은 규칙: 문자열 "false"·"0" 도 끄기 · 살아 있는 레시피가 쓰면 409 `IN_USE_BY_RECIPES`(값 그대로) · 거울 행은 기존 `MIRROR_READONLY`.
+- 서버 `PUT /api/restaurants/:rid/ingredients/:id` 가 `is_active` 를 받는다 — 브랜드 재료 PUT 과 같은 규칙: 문자열 "false"·"0" 도 끄기 · 살아 있는 레시피가 쓰면 409 `IN_USE_BY_RECIPES`(값 그대로 · 2027-01-02 부터 확인하면 꺼짐) · 거울 행은 기존 `MIRROR_READONLY`.
 - 화면 `pages/RecipeManagement/IngredientsTab.tsx` (RA 자기 아이템만): 카드 «Deactivate/Activate» · 꺼진 카드 «Inactive» 표시(흐리게 남아 다시 켤 수 있음) · 막히면 안내 창.
 - 끄면 빠지는 곳: 재고 목록(`/inventory` — 원래 `is_active: true`) · 발주 화면 «My items»(`NewPurchaseOrderPage` 매장만 거름).
 - 시험: health-check «매장 재고아이템 끄기·켜기» · `e2e/stock-item-toggle.spec.js`.
 - **2026-12-30 (D75 · 작업방 e0775316)**: 브랜드·푸드코트 발주 화면도 거르고, 재고 화면은 검색어가 있으면 꺼진 품목을 빼며(검색어 없는 «전체» 에서만 «꺼짐»), 메뉴·상품·옵션·레시피·공급업체 상품 «기존 품목에 연결» 의 고르기 목록에서도 뺀다. 판정 한 곳 `utils/activeStock.ts`(`isStockActive`·`pickableStock` — 이미 붙은 품목은 남김). 시험 `e2e/inactive-stock-search.spec.js`.
+
+## 꺼진 공급처 숨기기 · 레시피가 쓰는 품목 끄기 (2027-01-02 · [Claude Code] · D85·D86 · 작업방 ecfc52fb)
+- **꺼진 공급업체 판정 한 곳** `utils/supplierAccess.suppliersTurnedOff(ids, buyer)`: 업체 비활성·삭제 / 내 계약 행이 active 아님 / 오너 공통 업체인데 오너 계약이 끝남. «누구나 주문 가능» 업체는 내가 직접 끈 것만. 계약 행이 없는 연결은 판정하지 않는다. 본사(브랜드)는 그 소유자의 브랜드 중 하나라도 켜져 있으면 켜짐(`buyer.ids`).
+- 목록 응답의 공급처마다 `seller_product_active`(상품) · `seller_supplier_active`(업체). 화면은 `isSellerOff` 하나로 본다. 발주 제안·대시보드 제안·재고 `has_seller_source` 는 서버가 `orderableLinks` 로 거른다.
+- 새 발주 화면은 공급처가 모두 꺼진 품목을 숨긴다(`shownMine`). 다시 연결하는 곳은 재고 화면(«Supplier or product turned off — relink» · 매장은 «No supplier linked»).
+- **끄기**: 레시피가 쓰면 409 `IN_USE_BY_RECIPES` + `error.recipes[]`(이름) → 확인 창 → 본문 `confirm_in_recipes: true` 로 다시 보내면 꺼진다. 본사 재고아이템·브랜드 재료·매장 재료 세 길이 `turnOffNeedsConfirm` 을 같이 쓴다. 그전 본사 화면은 막혔을 때 아무 안내도 없었다.
+- 시험: health-check «꺼진 공급업체» · «본사 재고아이템 끄기» · «매장 재고아이템 끄기·켜기» T5 · `e2e/turned-off-sellers.spec.js` · `e2e/stock-item-toggle.spec.js`.
 
 ## 브랜드 매니저 발주 = 브랜드 소유자의 재고아이템 (2026-12-30 · [Claude Code] · 작업방 e0775316)
 - 증상: 운영 브랜드 매니저가 발주하면 «Stock item 181 not accessible to this buyer». 목록은 회사(소유자) 것을 보여 주는데(2026-10-11 규칙), 발주 저장(`createPurchaseOrderCore`)만 «만든 사람 = 주인» 으로 검사했다.

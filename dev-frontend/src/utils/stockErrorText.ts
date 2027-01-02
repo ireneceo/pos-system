@@ -54,3 +54,11 @@ export function stockErrorText(body: any, t: Translate, fallback: string): strin
   const key = STOCK_ERROR_KEYS[message];
   return key ? String(t(`inventory:${key}`)) : message;
 }
+
+/** 확인 창에 보일 레시피 이름 목록 — 한 줄에 하나, 8개까지 + «외 N개» (부르는 화면은 'ingredients' 번역 묶음을 불러 둔다) */
+export function recipeNameLines(recipes: { name: string }[], t: Translate): string {
+  const names = Array.from(new Set(recipes.map(r => r.name).filter(Boolean)));
+  const lines = names.slice(0, 8).map(n => `• ${n}`);
+  if (names.length > 8) lines.push(String(t('ingredients:stock.turnOffMore', { n: names.length - 8 })));
+  return lines.join('\n');
+}

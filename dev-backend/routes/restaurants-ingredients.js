@@ -276,7 +276,7 @@ router.get('/:restaurantId/ingredients', authenticateToken, checkRestaurantAcces
       }
 
       // 판매 중지 상품 표시 — 발주 검사와 같은 판정(utils/poSellerProductActive.js)
-      try { await attachSellerProductActive(enriched.flatMap(i => i.sellers || [])); } catch (e) { console.error('[seller-active] attach failed:', e.message); }
+      try { await attachSellerProductActive(enriched.flatMap(i => i.sellers || []), { type: 'restaurant', id: Number(req.params.restaurantId) }); } catch (e) { console.error('[seller-active] attach failed:', e.message); }
       try { await require('../utils/sellerStockPool').attachBrandSellerStock(enriched.flatMap(i => i.sellers || [])); } catch (e) { console.error('[seller-stock] attach failed:', e.message); }   // 브랜드 재고 안내(phase2 §5-1)
       return res.json({ success: true, data: enriched });
     }
@@ -575,30 +575,15 @@ router.put('/:restaurantId/ingredients/:ingredientId', authenticateToken, checkR
     }
 
     // 켜고 끄기 (2026-12-20 Irene «레스토랑에서 재고아이템 비활성화 기능이 없어»). 브랜드 재료 PUT(ingredients.js)과 같은 규칙:
-    //   문자열 "false"·"0" 도 끄기로 읽는다 · 살아 있는 레시피가 쓰는 재료는 끄지 않는다(409 IN_USE_BY_RECIPES) —
-    //   끄면 재고 목록·발주에서 빠져 «레시피는 그대로인데 살 수 없는» 상태가 된다.
+    //   문자열 "false"·"0" 도 끄기로 읽는다 · 살아 있는 레시피가 쓰면 409 IN_USE_BY_RECIPES 로 먼저 묻고,
+    //   `confirm_in_recipes: true` 로 다시 오면 끈다(2027-01-02 D86). 레시피 줄·원가·차감은 그대로.
     //   거울 행(브랜드 공유)은 위 MIRROR_READONLY 가 이미 막는다 — 켜고 끄는 길은 공유/해제 하나.
     if (is_active !== undefined) {
       updateData.is_active = [false, 0, '0', 'false'].includes(is_active) ? false : !!is_active;
     }
     if (updateData.is_active === false && ingredient.is_active !== false) {
-      const [{ n: recipeLines }] = await Ingredient.sequelize.query(
-        `SELECT COUNT(*) n FROM recipe_ingredients ri
-           JOIN recipes r ON r.id = ri.recipe_id AND r.is_active = 1
-          WHERE ri.ingredient_id = :id`,
-        { replacements: { id: ingredient.id }, type: Ingredient.sequelize.QueryTypes.SELECT }
-      );
-      if (Number(recipeLines) > 0) {
-        return res.status(409).json({
-          success: false,
-          error: {
-            code: 'IN_USE_BY_RECIPES',
-            message: `Used by ${recipeLines} recipe line(s). Change the recipes first.`,
-            recipe_lines: Number(recipeLines)
-          },
-          message: `Used by ${recipeLines} recipe line(s). Change the recipes first.`
-        });
-      }
+      const ask = await require('../utils/ingredientRecipeUsage').turnOffNeedsConfirm({ ingredientId: ingredient.id }, req.body);
+      if (ask) return res.status(409).json(ask);
     }
 
     // 기준양만 바꾸면 원가도 따라간다(취급단위당 값 보존) — services/costSync 한 곳 (2026-12-30)

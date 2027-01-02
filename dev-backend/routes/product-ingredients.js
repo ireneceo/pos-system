@@ -21,6 +21,14 @@ const { attachSellerProductActive } = require('../utils/poSellerProductActive');
 router.use(authenticateToken);
 router.use(requireBGScope);
 
+/** 본사 재고아이템의 구매자 = 그 소유자의 브랜드 전부(계약은 브랜드마다 따로 있다) */
+async function bgBuyerOf(ownerId) {
+  if (!ownerId) return null;
+  const { Brand } = require('../models');
+  const ids = (await Brand.findAll({ where: { owner_id: ownerId }, attributes: ['id'], raw: true })).map(b => b.id);
+  return ids.length ? { type: 'brand', ids } : null;
+}
+
 // ==================== 프로덕트 재료 CRUD ====================
 
 // 목록 조회
@@ -102,7 +110,7 @@ router.get('/', async (req, res) => {
       }
       data = ingredients.map(i => ({ ...i.toJSON(), sellers: byIng[i.id] || [] }));
       // 판매 중지 상품 표시 — 발주 검사와 같은 판정(utils/poSellerProductActive.js)
-      try { await attachSellerProductActive(data.flatMap(i => i.sellers || [])); } catch (e) { console.error('[seller-active] attach failed:', e.message); }
+      try { await attachSellerProductActive(data.flatMap(i => i.sellers || []), await bgBuyerOf(req.bgOwnerId)); } catch (e) { console.error('[seller-active] attach failed:', e.message); }
       try { await require('../utils/sellerStockPool').attachBrandSellerStock(data.flatMap(i => i.sellers || [])); } catch (e) { console.error('[seller-stock] attach failed:', e.message); }   // 브랜드 재고 안내(phase2 §5-1)
     }
 
@@ -332,6 +340,7 @@ router.get('/stock-products', async (req, res) => {
         is_preferred: !!s.is_preferred,
       })),
     }));
+    try { await attachSellerProductActive(data.flatMap((d) => d.sellerSources), await bgBuyerOf(req.bgOwnerId)); } catch (e) { console.error('[seller-active] attach failed:', e.message); }
     try { await require('../utils/sellerStockPool').attachBrandSellerStock(data.flatMap((d) => d.sellerSources)); } catch (e) { console.error('[seller-stock] attach failed:', e.message); }   // 브랜드 재고 안내(phase2 §5-1)
     res.json({ success: true, data });
   } catch (err) {
@@ -746,31 +755,11 @@ router.put('/:id', async (req, res) => {
       updateData.is_active = [false, 0, '0', 'false'].includes(updateData.is_active) ? false : !!updateData.is_active;
     }
 
-    // 끄기 보호 (2026-09-17 Fable 판정 ①): 레시피가 쓰는 재고아이템을 끄면 거울까지 따라 꺼져
-    //   (stockItemMirror 의 MIRRORED_FIELDS 에 is_active 가 있다) 그 재료가 **목록·발주 카탈로그·저재고에서
-    //   통째로 사라진다** — 레시피는 그대로 그 재료를 가리키고 있는데 살 수가 없어진다.
-    //   운영 실측(2026-09-17): 이 구멍으로 4건이 꺼져 활성 레시피 21줄이 «못 사는 재료»를 쓰고 있었다.
-    //   ⚠ 단위 변경 보호와 **같은 두 갈래**로 센다(거울 경유 + 직접 연결).
-    if (updateData.is_active === false) {
-      const [{ n: recipeLines }] = await ProductIngredient.sequelize.query(
-        `SELECT (SELECT COUNT(*) FROM recipe_ingredients ri
-                   JOIN ingredients i ON i.id = ri.ingredient_id
-                   JOIN recipes r ON r.id = ri.recipe_id AND r.is_active = 1
-                  WHERE i.source_product_ingredient_id = :id)
-              + (SELECT COUNT(*) FROM product_recipe_ingredients pri
-                  WHERE pri.ingredient_id = :id) n`,
-        { replacements: { id: ingredient.id }, type: ProductIngredient.sequelize.QueryTypes.SELECT }
-      );
-      if (Number(recipeLines) > 0) {
-        return res.status(409).json({
-          success: false,
-          error: {
-            code: 'IN_USE_BY_RECIPES',
-            message: `Used by ${recipeLines} recipe line(s). Change the recipes first.`,
-            recipe_lines: Number(recipeLines)
-          }
-        });
-      }
+    // 레시피가 쓰는 재고아이템을 끄면 먼저 묻는다 (2027-01-02 Irene · D86 — 2026-09-17 «막기» 를 바꿈).
+    //   끄면 거울까지 꺼져 목록·발주에서 빠진다. 레시피 줄·원가·차감은 그대로(is_active 를 보지 않는다).
+    if (updateData.is_active === false && ingredient.is_active !== false) {
+      const ask = await require('../utils/ingredientRecipeUsage').turnOffNeedsConfirm({ productIngredientId: ingredient.id }, req.body);
+      if (ask) return res.status(409).json(ask);
     }
 
     // 단위 변경 보호 (2026-09-04): 거울에 레시피 줄이 붙어 있는데 단위를 바꾸면
@@ -1374,6 +1363,7 @@ router.get('/:id/seller-sources', async (req, res) => {
         price_history: h ? { ...h, ...trendAgainst(j.unit_price, h) } : null
       };
     });
+    await attachSellerProductActive(data, await bgBuyerOf(ing.owner_user_id));   // 꺼진 상품·공급업체 표시(D85)
     res.json({ success: true, data });
   } catch (e) {
     console.error('Error listing seller-sources:', e);

@@ -156,12 +156,14 @@ router.get('/:restaurantId/inventory', async (req, res) => {
       const { IngredientSellerProduct } = require('../models');
       const links = await IngredientSellerProduct.findAll({
         where: { ingredient_id: { [Op.in]: ingIds }, is_active: true },
-        attributes: ['ingredient_id', 'buyer_restaurant_id', 'seller_type', 'seller_entity_id']
+        attributes: ['ingredient_id', 'buyer_restaurant_id', 'seller_type', 'seller_entity_id', 'seller_product_id']
       });
       // 형제 매장이 브랜드 재료에 붙인 연결은 이 매장의 «발주 가능» 이 아니다(2026-10-04)
       const ingById = new Map(ingredients.map(i => [i.id, i]));
       const buyerForLinks = { type: 'restaurant', id: parseInt(restaurantId, 10) };
-      for (const l of links) {
+      // 꺼진 공급업체·판매 중지 상품만 남은 품목은 «연결 없음» 이다 — 발주 화면과 같은 답(D85)
+      const { orderableLinks } = require('../utils/poSellerProductActive');
+      for (const l of await orderableLinks(links, buyerForLinks)) {
         if (sellerLinkVisible(l, ingById.get(l.ingredient_id), buyerForLinks)) sellerLinkedIds.add(l.ingredient_id);
       }
     }
@@ -1203,7 +1205,7 @@ router.get('/:restaurantId/inventory/reorder-suggestions', async (req, res) => {
       order: [['is_preferred', 'DESC'], ['unit_price', 'ASC']]
     }) : [];
     const buyerR = { type: 'restaurant', id: parseInt(restaurantId, 10) };
-    const linksR = reorderMath.preferredLinkMap(linkRowsR, s => Number(s.ingredient_id),
+    const linksR = reorderMath.preferredLinkMap(await require('../utils/poSellerProductActive').orderableLinks(linkRowsR, buyerR), s => Number(s.ingredient_id),
       s => sellerLinkVisible(s, ingByIdR.get(Number(s.ingredient_id)), buyerR));
     const suggestions = [];
 

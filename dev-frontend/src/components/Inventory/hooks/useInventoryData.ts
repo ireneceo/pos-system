@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useBrandCurrency } from '../../../hooks/useBrandCurrency';
+import { isSellerOff } from '../../../utils/activeStock';
 import {
   InventoryMode,
   IngredientStock,
@@ -169,7 +170,7 @@ export function useInventoryData({ mode, restaurantId, authFetch, includeUntrack
                   )) as string[]
                 : [],
               seller_source_all_off: Array.isArray(ing.sellers) && ing.sellers.length > 0
-                && ing.sellers.every((sv: any) => sv.seller_product_active === false)
+                && ing.sellers.every(isSellerOff)
             };
           });
 
