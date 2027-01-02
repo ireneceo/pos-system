@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { noticeHeightAboveBar, noticeStackHeight, watchBottom } from '../../utils/bottomNotice';
 
 /**
@@ -8,12 +8,14 @@ import { noticeHeightAboveBar, noticeStackHeight, watchBottom } from '../../util
  */
 const BottomNoticeSpacer: React.FC<{ aboveBar?: boolean }> = ({ aboveBar = false }) => {
   const [height, setHeight] = useState(0);
+  const ref = useRef<HTMLDivElement | null>(null);
   useLayoutEffect(() => {
-    const measure = () => setHeight(aboveBar ? noticeHeightAboveBar() : noticeStackHeight());
+    // aboveBar 는 이 칸과 가로로 겹치는 안내만 — 넓은 화면 오른쪽 장바구니가 왼쪽 알림 몫까지 비우지 않게
+    const measure = () => setHeight(aboveBar ? noticeHeightAboveBar(ref.current?.getBoundingClientRect()) : noticeStackHeight());
     measure();
     return watchBottom(measure);
   }, [aboveBar]);
-  return <div aria-hidden data-testid="bottom-notice-spacer" style={{ height, flexShrink: 0 }} />;
+  return <div ref={ref} aria-hidden data-testid="bottom-notice-spacer" style={{ height, flexShrink: 0 }} />;
 };
 
 export default BottomNoticeSpacer;

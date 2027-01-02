@@ -1,6 +1,6 @@
 import React, { useLayoutEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { noticeBottom, watchBottom, NOTICE_GAP } from '../../utils/bottomNotice';
+import { noticeBottom, noticeCardHidden, watchBottom, NOTICE_GAP } from '../../utils/bottomNotice';
 
 const RIGHT = 16;
 const MAX_WIDTH = 360;
@@ -9,8 +9,12 @@ const MAX_WIDTH = 360;
 const BottomNoticeCard: React.FC<React.HTMLAttributes<HTMLDivElement> & { border?: string }> = ({ border = '1px solid #C7CED6', children, ...rest }) => {
   const { pathname } = useLocation();
   const [bottom, setBottom] = useState(NOTICE_GAP);
+  const [hidden, setHidden] = useState(false);
   useLayoutEffect(() => {
-    const measure = () => setBottom(noticeBottom(pathname, { left: window.innerWidth - RIGHT - MAX_WIDTH, right: window.innerWidth - RIGHT }));
+    const measure = () => {
+      setBottom(noticeBottom(pathname, { left: window.innerWidth - RIGHT - MAX_WIDTH, right: window.innerWidth - RIGHT }));
+      setHidden(noticeCardHidden());
+    };
     measure();
     return watchBottom(measure);
   }, [pathname]);
@@ -19,6 +23,7 @@ const BottomNoticeCard: React.FC<React.HTMLAttributes<HTMLDivElement> & { border
       {...rest}
       data-bottom-notice
       style={{
+        display: hidden ? 'none' : undefined,
         position: 'fixed',
         bottom,
         right: RIGHT,

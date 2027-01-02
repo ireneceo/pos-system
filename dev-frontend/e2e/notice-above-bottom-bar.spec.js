@@ -69,8 +69,9 @@ for (const [width, height] of [[390, 844], [360, 640], [768, 1024], [1024, 768]]
     await page.waitForFunction(() => !!localStorage.getItem('printerSettings'), null, { timeout: 30000 });
     const notice = page.getByTestId('printer-gap-banner');
     const card = page.getByTestId('pwa-install-banner');
-    const clear = async (sel, name) => {
+    const clear = async (sel, name, cardHidden = false) => {
       await expect(notice).toBeVisible({ timeout: 30000 });
+      if (cardHidden) { await expect(card).toBeHidden(); return; }
       await expect(card).toBeVisible();
       await expect.poll(async () => {
         const [n, c, b] = [await notice.boundingBox(), await card.boundingBox(), sel ? await boxOf(page, sel) : null];
@@ -88,7 +89,10 @@ for (const [width, height] of [[390, 844], [360, 640], [768, 1024], [1024, 768]]
     const b = await boxOf(page, bar);
     await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
     await expect(page.locator('button:has-text("Create POs")')).toBeVisible();
-    await clear('button:has-text("Create POs")', 'cart');
+    await clear('button:has-text("Create POs")', 'cart', true);   // 장바구니를 펼친 동안은 설치 안내를 숨긴다(2027-01-02)
+    const top = await boxOf(page, bar);
+    await page.mouse.click(top.x + 40, top.y + 20);
+    await clear(bar, 'po-closed');
     await page.goto('/pos/purchase-orders/staging', { waitUntil: 'domcontentloaded' });
     await clear(null, 'staging');
     // 맨 아래까지 내리면 «Submit All» 줄이 바닥에 닿는다
@@ -441,6 +445,62 @@ for (const [screen, email, role, url] of LISTS) {
       }
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/list-${url.replace(/\W+/g, '_')}-${width}.png` });
       await last.click({ trial: true, timeout: 3000 });
+      await ctx.close();
+    });
+  }
+}
+
+// 2027-01-02: 발주 화면에서 펼친 장바구니 — 안내(접힌 알약·펼친 상자·설치 카드)가 담은 줄과 수량 칸을 어디까지 내려도 덮지 않는다. 발주는 만들지 않는다.
+for (const [width, height] of [[390, 844], [360, 800], [360, 640], [768, 1024], [1024, 768], [1280, 800]]) {
+  for (const install of [false, true]) {
+    test(`펼친 장바구니 줄을 덮지 않음 — ${width}x${height}${install ? ' 설치 안내' : ''}`, async ({ browser, baseURL }) => {
+      const ctx = await browser.newContext({ storageState: storageStateFor(baseURL, token, 'Restaurant Admin'), viewport: { width, height }, userAgent: install ? IPHONE : undefined, ignoreHTTPSErrors: true, serviceWorkers: 'block' });
+      const page = await ctx.newPage();
+      await page.addInitScript((card) => {
+        localStorage.setItem('i18nextLng', 'ko'); localStorage.removeItem('printerGapDismissed');
+        if (card) localStorage.removeItem('pos.pwa-install.dismissed_until'); else localStorage.setItem('pos.pwa-install.dismissed_until', String(Date.now() + 86400000));
+      }, install);
+      await page.route(/\/api\/purchase-orders/, (r) => (r.request().method() === 'GET' ? r.continue() : r.abort()));
+      await page.goto('/restaurant/38/reservations', { waitUntil: 'domcontentloaded' });
+      await page.waitForFunction(() => !!localStorage.getItem('printerSettings'), null, { timeout: 30000 });
+      await page.goto('/pos/purchase-orders', { waitUntil: 'domcontentloaded' });
+      const notice = page.getByTestId('printer-gap-banner');
+      const card = page.getByTestId('pwa-install-banner');
+      const row = page.locator('[data-po-row]').filter({ hasText: 'Seafood Portion 60g' }).first();
+      await row.scrollIntoViewIfNeeded({ timeout: 40000 }); await row.click();
+      await expect(notice).toBeVisible({ timeout: 30000 });
+      if (install) await expect(card).toBeVisible();
+      if (width <= 1024) { const b = await boxOf(page, '[data-testid=po-cart-bar]'); await page.mouse.click(b.x + 40, b.y + b.height / 2); }
+      const create = page.locator('[data-bottom-bar]').last().getByRole('button');
+      await expect(create).toBeVisible();
+      const qty = page.locator('input[type=number]:visible').last();
+      // 담은 줄이 내려가는 칸 — 그 칸 자체가 안내와 겹치지 않으면 어디까지 내려도 가려지지 않는다
+      const view = () => qty.evaluate((e) => { let p = e.parentElement; while (!/auto|scroll/.test(getComputedStyle(p).overflowY)) p = p.parentElement; const r = p.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; });
+      const check = async (name) => {
+        await expect.poll(async () => {
+          const v = await view(); const c = await create.boundingBox();
+          const notes = [['알림', await notice.boundingBox()], ['설치', (await card.isVisible()) ? await card.boundingBox() : null]].filter(([, n]) => n);
+          return [...notes.filter(([, n]) => overlap(n, v)).map(([k]) => `${k} 줄 덮음`), ...notes.filter(([, n]) => overlap(n, c)).map(([k]) => `${k} 단추 덮음`), ...notes.filter(([, n]) => n.y < 0).map(([k]) => `${k} 화면 밖`), v.height < 100 && `줄 칸 높이 ${Math.round(v.height)}`].filter(Boolean).join();
+        }, { message: name, timeout: 4000 }).toBe('');
+        await qty.click({ timeout: 3000 });
+        await qty.scrollIntoViewIfNeeded();
+        if (SHOTS) await page.screenshot({ path: `${SHOTS}/cart-${width}x${height}${install ? '-install' : ''}-${name}.png` });
+      };
+      if (install && width <= 1024) await expect(card).toBeHidden();
+      await check('pill');
+      const withNotice = (await view()).height;
+      if (width <= 1024) { await notice.click(); await expect(notice).not.toHaveAttribute('data-compact', '1'); }
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/cart-${width}x${height}${install ? '-install' : ''}-open.png` });
+      await expect.poll(async () => overlap(await notice.boundingBox(), await view()), { message: '펼친 알림이 줄 덮음', timeout: 4000 }).toBe(false);
+      await check('after-open');
+      // 안내를 모두 닫으면 비워 둔 자리도 없어진다
+      if (install && width > 1024) { await card.getByRole('button').first().click(); await expect(card).toHaveCount(0); }
+      if (width <= 1024 && (await notice.getAttribute('data-compact'))) await notice.click();
+      await notice.getByRole('button').first().click();
+      await expect(notice).toHaveCount(0);
+      if (width <= 1024 && install) { await page.getByTestId('po-cart-bar').click(); await expect(card).toBeVisible(); await page.getByTestId('po-cart-bar').click(); await expect(card).toBeHidden(); }
+      if (width <= 768) await expect.poll(async () => (await view()).height, { timeout: 3000 }).toBeGreaterThan(withNotice);
+      await expect.poll(() => page.getByTestId('bottom-notice-spacer').evaluate((e) => e.offsetHeight), { timeout: 3000 }).toBe(0);
       await ctx.close();
     });
   }

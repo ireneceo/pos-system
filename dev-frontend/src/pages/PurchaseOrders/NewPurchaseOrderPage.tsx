@@ -36,6 +36,7 @@ import OverflowMenu, { type OverflowMenuItem } from '../../components/UI/Overflo
 import { IconButton } from '../../components/UI/TableComponents';
 import { effectiveDeliveryFee, amountToFreeDelivery } from '../../utils/deliveryFee';
 import DeliveryTermsText from '../../components/Common/DeliveryTermsText';
+import BottomNoticeSpacer from '../../components/Common/BottomNoticeSpacer';
 import SupplierOptionModal, { SupplierOptionGroup, SelectedOption } from './SupplierOptionModal';
 import { useManagerAccess } from '../../hooks/useManagerAccess';
 import ConnectSellerModal from '../../components/Common/ConnectSellerModal';
@@ -3043,7 +3044,7 @@ const NewPurchaseOrderPage: React.FC = () => {
           </ScrollArea>
         </MainPane>
 
-        {canOrder && (<CartPane $sheetOpen={cartSheetOpen}>
+        {canOrder && (<CartPane $sheetOpen={cartSheetOpen} data-hide-notice-card={cartSheetOpen || undefined}>
           <CartResizer onMouseDown={onResizeStart} title={t('newPo.cart.resize', 'Drag to resize') as string} />
           {/* 좁은 화면 전용 하단 바 — 담긴 수·합계가 여기서 갱신되는 것이 "담겼다"의 피드백이다 */}
           <CartSheetBar
@@ -3277,6 +3278,8 @@ const NewPurchaseOrderPage: React.FC = () => {
               ))
             )}
           </CartScroll>
+          {/* 아래 안내(«프린터 미지정» 등)가 담은 줄·수량 칸 위에 뜨지 않게 그 높이만큼 비운다 */}
+          <BottomNoticeSpacer aboveBar />
           <CartFooter data-bottom-bar>
             {error && <ErrorBox>{error}</ErrorBox>}
             {cart.length > 0 && (

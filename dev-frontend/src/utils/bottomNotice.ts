@@ -46,11 +46,25 @@ export const noticeStackHeight = (span?: { left: number; right: number }): numbe
   return height;
 };
 
-/** 안내들이 바닥 단추 줄 위로 올라간 높이 — 그 줄 바로 위 내용이 가려지는 만큼. 안내가 없으면 0. */
-export const noticeHeightAboveBar = (): number => {
-  const bar = document.querySelector('[data-bottom-bar]')?.getBoundingClientRect();
-  return Math.max(0, noticeStackHeight() - (bar ? Math.floor(window.innerHeight - bar.top) : 0));
+/**
+ * 안내들이 바닥 단추 줄 위로 올라간 높이 — 그 줄 바로 위 내용이 가려지는 만큼. 안내가 없으면 0.
+ * 표시한 줄이 여럿이면(펼친 장바구니 = 머리줄 + 단추 줄) 보이는 것 중 가장 아래 줄이 기준.
+ */
+export const noticeHeightAboveBar = (span?: { left: number; right: number }): number => {
+  let bar: DOMRect | null = null;
+  for (const el of Array.from(document.querySelectorAll('[data-bottom-bar]'))) {
+    const r = el.getBoundingClientRect();
+    if (r.height > 0 && (!bar || r.bottom > bar.bottom)) bar = r;
+  }
+  return Math.max(0, noticeStackHeight(span) - (bar ? Math.floor(window.innerHeight - bar.top) : 0));
 };
+
+/**
+ * 안내 카드(설치·새 버전)를 잠깐 숨길 때인지 — 폰·태블릿에서 `data-hide-notice-card` 가 붙은 칸(펼친 장바구니)이 열려 있는 동안.
+ * 카드 높이까지 비우면 낮은 폰은 담은 줄이 한 줄도 안 남는다. 칸을 접으면 다시 보인다.
+ */
+export const noticeCardHidden = (): boolean =>
+  window.innerWidth <= NOTICE_COMPACT_MAX && !!document.querySelector('[data-hide-notice-card]');
 
 /** 0.4초마다 + 누른 직후 + 창 크기 바뀔 때 다시 잰다(단추 줄은 누르는 순간 열리고 닫힌다). 돌려주는 함수로 멈춘다. */
 export const watchBottom = (measure: () => void): (() => void) => {
