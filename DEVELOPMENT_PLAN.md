@@ -2,7 +2,8 @@
 
 > **옛 완료 기록(2026-10-31 이전):** [docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md](docs/archive/DEVELOPMENT_PLAN-history-to-2026-10.md) — 정리 점검 amxwo1g419f-15 (2026-12-21) 로 옮김. 새 기록은 이 파일에 계속 쓴다.
 
-> **최종 업데이트:** 2027-01-02 — [Claude Code] /개발완료(작업방 240f9fe3): 발주 화면 펼친 장바구니를 안내가 덮던 것 · 휴대폰 재고·타임클락 화면(작업방 3ae916a1) (개발서버만)
+> **최종 업데이트:** 2027-01-02 — [Claude Code] /개발완료(작업방 ecfc52fb): 꺼진 상품·공급업체 품목은 주문할 때 안 나옴 · 레시피가 쓰는 재고아이템도 확인 뒤 끄기 (개발서버만)
+> **이전:** 2027-01-02 — [Claude Code] /개발완료(작업방 240f9fe3): 발주 화면 펼친 장바구니를 안내가 덮던 것 · 휴대폰 재고·타임클락 화면(작업방 3ae916a1) (개발서버만)
 >
 > **최종 업데이트:** 2027-01-01 — [Claude Code] /개발완료(작업방 8c618ebd): 오너 반려 두 갈래·반려 목록 · 승인 대기 발주 합치기 (개발서버만)
 > **이전:** 2027-01-01 — [Claude Code] /개발완료(작업방 b0aba802): 공급업체·푸드코트 상품 규격을 고치면 매장 연결·안 받은 발주가 따라감 (개발서버만)
@@ -581,6 +582,18 @@
 > **이전:** 2026-06-23 (**v3.62 운영 배포 완료** — thefire 실사용 준비 7건: 직원 PIN 전환 수정 · 시재 개시모드(이월/고정) · 마감 폰트 통일 · 통합오더티켓 'Full' 수동인쇄 · 로그인 직원 PIN 우선 · 설정 QR 인쇄버튼 · Windows 7/8 QZ 설치 수정. Backup 20260623_124849, Smoke 9/9, SW=3.95. /검증 통과: health 107/107·print-guard 8/8(billPrint 무수정)·hydration0·timezone0·design0·i18n0·mount(floor-plan/settings/cash-up/pos) crash0.)
 >
 > **이전:** v3.61 발주 UX 대정리 + 외부공급업체 + 플로어플랜 핫픽스. SW=3.90.
+
+## ✅ 완료: 꺼진 상품·공급업체 숨기기 · 재고아이템 확인 뒤 끄기 (2027-01-02) [Claude Code]
+
+| 작업 | 설명 | 상태 |
+|------|------|:----:|
+| 주문할 때 | 공급처가 모두 꺼진 품목은 새 발주 목록·검색·분류, 재고 주문 창, 발주 제안에서 빠짐 · 다시 켜면 돌아옴 | ✅ 완료 |
+| 재고아이템 끄기 | 쓰는 레시피 이름을 보여 주고 확인하면 꺼짐 · 레시피·원가·차감 그대로 · 본사 화면 무안내도 고침 | ✅ 완료 |
+
+- 파일: `dev-backend/utils/supplierAccess.js` · `utils/poSellerProductActive.js` · `utils/ingredientRecipeUsage.js` · `dev-frontend/src/pages/PurchaseOrders/NewPurchaseOrderPage.tsx` · `pages/BrandProductRecipe/ProductIngredientsTab.tsx` · `pages/RecipeManagement/IngredientsTab.tsx`
+- 문서: `docs/INVENTORY_MANAGEMENT_SYSTEM.md` · 결정 D85·D86 · 마이그 없음 · 개발서버만
+
+---
 
 ## ✅ 완료: 오너 반려 두 갈래·반려 목록 · 승인 대기 발주 합치기 (2027-01-01) [Claude Code]
 
