@@ -123,6 +123,62 @@ const StockTable = styled.table`
   tr:hover {
     background: #F9FAFB;
   }
+
+  /* 폰·좁은 태블릿 — 여섯 칸이 화면보다 넓어 차이·사유가 밖으로 나간다. 재료 한 줄을 «이름(단위) / 장부·실제·차이 / 사유» 로 접는다 */
+  @media (max-width: 1000px) {
+    display: block;
+
+    thead { display: none; }
+    tbody { display: block; }
+    tr, tr:not([data-item]) td { display: block; }
+
+    tr[data-item] {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 100px minmax(0, 1fr);
+      gap: 10px 12px;
+      padding: 14px 12px;
+      border-bottom: 1px solid #C7CED6;
+    }
+    tr[data-item]:last-child { border-bottom: none; }
+
+    tr[data-item] td {
+      padding: 0;
+      border-bottom: none;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    tr[data-item] td[data-label]::before {
+      content: attr(data-label);
+      display: block;
+      margin-bottom: 4px;
+      font-size: 12px;
+      font-weight: 500;
+      color: #4B5563;
+    }
+    tr[data-item] td[data-wide] { grid-column: 1 / -1; }
+    tr[data-item] td[data-wide]:first-child { font-weight: 600; }
+    tr[data-item] td[data-unit], tr[data-item] td:empty { display: none; }
+    tr[data-item] select { width: 100%; }
+    tr[data-item] input {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 8px;
+      appearance: textfield;
+      -moz-appearance: textfield;
+      &::-webkit-inner-spin-button, &::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+    }
+  }
+`;
+
+/** 접힌 화면에서만 재료 이름 옆에 단위를 보인다(단위 칸이 없어지므로) */
+const NarrowUnit = styled.span`
+  display: none;
+  @media (max-width: 1000px) {
+    display: inline;
+    margin-left: 6px;
+    font-weight: 400;
+    color: #4B5563;
+  }
 `;
 
 const StockInput = styled.input`
@@ -172,6 +228,12 @@ const SummaryCard = styled.div`
   background: #F9FAFB;
   border-radius: 8px;
   margin-top: 24px;
+
+  @media (max-width: 480px) {
+    gap: 12px;
+    padding: 16px 12px;
+    justify-content: space-between;
+  }
 `;
 
 const SummaryItem = styled.div`
@@ -188,13 +250,20 @@ const SummaryValue = styled.div<{ color?: string }>`
   font-size: 20px;
   font-weight: 600;
   color: ${props => props.color || '#0A2540'};
+  white-space: nowrap;
 `;
 
 const ButtonGroup = styled.div`
   display: flex;
   gap: 12px;
   justify-content: flex-end;
+  flex-wrap: wrap;
   margin-top: 24px;
+
+  /* 폰 — 한 줄에 안 들어가면 두 줄로, 줄마다 폭을 채운다 */
+  @media (max-width: 480px) {
+    > button { flex: 1 1 auto; }
+  }
 `;
 
 
@@ -655,16 +724,17 @@ const StockTakePage: React.FC<{ mode?: 'restaurant' | 'brand' }> = ({ mode = 're
                       <td colSpan={6}>{category.toLowerCase() === 'other' ? t('inventory:stockTakePage.other') : category}</td>
                     </CategoryHeader>
                     {items.map(item => (
-                      <tr key={item.id}>
-                        <td>
+                      <tr key={item.id} data-item>
+                        <td data-wide>
                           {item.ingredient?.name || '-'}
+                          <NarrowUnit>({item.ingredient?.unit || '-'})</NarrowUnit>
                           {item.ingredient?.owner_type === 'brand' && (
                             <BrandTag title={t('inventory:brandSharedHint') as string}>{t('inventory:brandShared')}</BrandTag>
                           )}
                         </td>
-                        <td>{item.ingredient?.unit || '-'}</td>
-                        <td>{item.theoretical_stock}</td>
-                        <td>
+                        <td data-unit>{item.ingredient?.unit || '-'}</td>
+                        <td data-label={t('inventory:stockTakePage.theoreticalStock')}>{item.theoretical_stock}</td>
+                        <td data-label={t('inventory:stockTakePage.actualStock')}>
                           <StockInput disabled={!canWrite}
                             type="number"
                             step="0.01"
@@ -673,7 +743,7 @@ const StockTakePage: React.FC<{ mode?: 'restaurant' | 'brand' }> = ({ mode = 're
                             placeholder={t('inventory:stockTakePage.enter') as string}
                           />
                         </td>
-                        <VarianceCell variance={item.variance}>
+                        <VarianceCell variance={item.variance} data-label={t('inventory:stockTakePage.variance')}>
                           {item.variance !== null ? (
                             <>
                               {/* 저장값은 «기대 − 실측»(+ = 모자람). 화면은 센 결과대로 모자라면 −, 남으면 + (2026-12-29)
@@ -687,7 +757,7 @@ const StockTakePage: React.FC<{ mode?: 'restaurant' | 'brand' }> = ({ mode = 're
                             </>
                           ) : '-'}
                         </VarianceCell>
-                        <td>
+                        <td data-wide>
                           {Number(item.variance) !== 0 && (
                             <ReasonSelect disabled={!canWrite}
                               value={item.variance_reason || ''}

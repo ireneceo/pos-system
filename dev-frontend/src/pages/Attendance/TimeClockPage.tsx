@@ -27,6 +27,14 @@ const PANEL_MAX = 380;
 const PANEL_HALF = PANEL_MAX / 2 + 29;   // 넓은 화면에선 안쪽 여백 28 + 테두리 1 이 폭에 더해진다
 const NOTICE_CARD_MIN = 100;   // 이보다 높으면 설치·새 버전 카드나 펼친 «프린터 미지정» 상자(접힌 알약만이면 56)
 
+const tight = () => css`
+  ${Clock} { font-size: 28px; margin-bottom: 6px; }
+  ${Today}, ${PinHelp} { display: none; }
+  ${Panel} { padding: 14px 20px; }
+  ${Dots} { margin: 4px 0 14px; }
+  ${Pad} { gap: 8px; }
+  ${Key} { height: 48px; }
+`;
 const Screen = styled.div<{ $long?: boolean; $notice: number }>`
   min-height: 100vh;
   background: var(--pos-bg, #F6F9FC);
@@ -39,6 +47,18 @@ const Screen = styled.div<{ $long?: boolean; $notice: number }>`
   user-select: none;
   /* 아래 안내가 떠 있는 동안 — 그 높이만큼 비우고(넘치면 스크롤), 낮은 화면은 줄여서 숫자판 네 줄이 안내 위에 다 보이게 */
   ${p => p.$notice > 0 && css`box-sizing: border-box; padding-top: 64px; padding-bottom: ${Math.max(p.$notice + 8, p.$long ? 72 : 0)}px;`}
+  /* 접힌 «프린터 미지정» 알약만 남아도 작은 폰은 넘친다 — 조금만 줄이고, 더 낮으면 카드 때와 같게 */
+  ${p => p.$notice > 0 && p.$notice <= NOTICE_CARD_MIN && css`
+    @media (max-height: 740px) {
+      padding-top: 56px;
+      ${Clock} { font-size: 40px; }
+      ${Panel} { padding: 18px 20px; }
+      ${Dots} { margin: 4px 0 14px; }
+      ${Pad} { gap: 8px; }
+      ${Key} { height: 60px; }
+    }
+    @media (max-height: 620px) { ${tight} }
+  `}
   ${p => p.$notice > NOTICE_CARD_MIN && css`
     @media (max-height: 900px) {
       padding-top: 56px;
@@ -46,14 +66,7 @@ const Screen = styled.div<{ $long?: boolean; $notice: number }>`
       ${Panel} { padding: 20px; }
       ${Key} { height: 56px; }
     }
-    @media (max-height: 700px) {
-      ${Clock} { font-size: 28px; margin-bottom: 6px; }
-      ${Today}, ${PinHelp} { display: none; }
-      ${Panel} { padding: 14px 20px; }
-      ${Dots} { margin: 4px 0 14px; }
-      ${Pad} { gap: 8px; }
-      ${Key} { height: 48px; }
-    }
+    @media (max-height: 700px) { ${tight} }
   `}
 `;
 const TopBar = styled.div`

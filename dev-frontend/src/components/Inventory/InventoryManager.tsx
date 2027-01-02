@@ -491,7 +491,7 @@ const InventoryManager: React.FC<InventoryManagerProps> = ({ mode, restaurantId:
         onNewSupplierUnlinked={linkEnabled ? (u) => setExtSupplierTarget({ id: u.ingredient_id, name: u.ingredient_name, unit: u.unit }) : undefined}
       />
 
-      {activeTab === 'list' && bulk.selectedIds.size > 0 && <BottomNoticeSpacer />}
+      <BottomNoticeSpacer />
       {/* Sticky bottom bar — shown when items selected on the list tab */}
       {activeTab === 'list' && bulk.selectedIds.size > 0 && (
         <div data-bottom-bar style={{

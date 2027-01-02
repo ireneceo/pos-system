@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Container, Header, Title, Content } from '../../components/UI';
+import BottomNoticeSpacer from '../../components/Common/BottomNoticeSpacer';
 import { Tabs, Tab, Badge } from '../../components/Common/TabComponents';
 import { useTabParam } from '../../hooks/useTabParam';
 import FoodcourtProductsTab from './FoodcourtProductsTab';
@@ -60,6 +61,7 @@ const FoodcourtProductsPage: React.FC = () => {
             onChange={() => setOptionRefreshKey(k => k + 1)}
           />
         </div>
+        <BottomNoticeSpacer />
       </Content>
     </Container>
   );

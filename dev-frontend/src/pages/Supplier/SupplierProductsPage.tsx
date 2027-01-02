@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Container, Header, Title, Content } from '../../components/UI';
+import BottomNoticeSpacer from '../../components/Common/BottomNoticeSpacer';
 import { Tabs, Tab, Badge } from '../../components/Common/TabComponents';
 import { useTabParam } from '../../hooks/useTabParam';
 import SellerShopLinkCard from '../../components/Settings/SellerShopLinkCard';
@@ -63,6 +64,7 @@ const SupplierProductsPage: React.FC = () => {
             onOptionGroupChange={() => setOptionRefreshKey((k) => k + 1)}
           />
         </div>
+        <BottomNoticeSpacer />
       </Content>
     </Container>
   );

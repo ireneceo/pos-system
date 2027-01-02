@@ -239,7 +239,7 @@ for (const [width, height] of [[390, 844], [360, 640], [768, 1024], [1280, 800]]
 }
 
 // 2027-01-01: 타임클락 — 안내가 떠 있어도 내리지 않고 숫자판 네 줄이 다 보이고 눌린다. 안내를 닫으면 원래 크기로 돌아온다. 숫자 하나만 눌러 본다(출퇴근 기록 없음).
-for (const [width, height] of [[390, 844], [390, 664], [360, 640], [768, 1024], [1024, 768], [1280, 800]]) {
+for (const [width, height] of [[390, 844], [390, 664], [360, 640], [360, 560], [768, 1024], [1024, 768], [1280, 800]]) {
   test(`타임클락 숫자판을 덮지 않음 — ${width}x${height}`, async ({ browser, baseURL }) => {
     const ctx = await browser.newContext({ storageState: storageStateFor(baseURL, token, 'Restaurant Admin'), viewport: { width, height }, userAgent: IPHONE, ignoreHTTPSErrors: true, serviceWorkers: 'block' });
     const page = await ctx.newPage();
@@ -263,16 +263,20 @@ for (const [width, height] of [[390, 844], [390, 664], [360, 640], [768, 1024], 
       }
       return bad.join();
     };
-    await expect.poll(covered, { message: '덮이거나 화면 밖', timeout: 5000 }).toBe('');
-    if (SHOTS) await page.screenshot({ path: `${SHOTS}/timeclock-${width}x${height}.png` });
-    for (const k of keys) await k.click({ trial: true, timeout: 3000 });
+    // 높이 560 은 카드까지 떠 있으면 자리가 모자라 내려야 한다 — 닫은 뒤만 본다
+    if (height >= 600) {
+      await expect.poll(covered, { message: '덮이거나 화면 밖', timeout: 5000 }).toBe('');
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/timeclock-${width}x${height}.png` });
+      for (const k of keys) await k.click({ trial: true, timeout: 3000 });
+    }
     await keys[10].click();
     await keys[11].click();
     await card.getByRole('button').first().click();
     await expect(card).toHaveCount(0);
-    // 넓은 화면은 «프린터 미지정» 이 펼친 상자로 남아 계속 비켜 있다
-    if (width <= 1024) await expect.poll(async () => Math.round((await keys[10].boundingBox()).height), { timeout: 3000 }).toBe(68);
-    else await expect.poll(covered, { timeout: 3000 }).toBe('');
+    // 안내를 닫아 «프린터 미지정» 알약만 남아도 덮지 않는다(2027-01-02). 낮은 폰만 키가 60(아주 낮으면 48), 나머지는 원래 68
+    if (width <= 1024) await expect.poll(async () => Math.round((await keys[10].boundingBox()).height), { timeout: 3000 }).toBe(height <= 620 ? 48 : height <= 740 ? 60 : 68);
+    await expect.poll(covered, { message: '닫은 뒤: 덮이거나 화면 밖', timeout: 3000 }).toBe('');
+    for (const k of keys) await k.click({ trial: true, timeout: 3000 });
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/timeclock-${width}x${height}-closed.png` });
     await ctx.close();
   });
@@ -357,5 +361,87 @@ for (const [screen, open, brand] of [['일정표 고치기', openSchedule, false
         await ctx.close();
       });
     }
+  }
+}
+
+// 2027-01-02: 재고 실사 — 표의 차이·사유 칸과 아래 단추가 화면 옆으로 나가지 않는다(4개 언어). 진행 중 실사는 응답만 꾸미고 쓰기는 막는다.
+for (const [width, height] of [[390, 844], [360, 640], [768, 1024], [820, 1180], [1024, 768], [1280, 800]]) {
+  test(`재고 실사가 화면 폭 안에 다 보임 — ${width}x${height}`, async ({ browser, baseURL }) => {
+    const ctx = await browser.newContext({ storageState: storageStateFor(baseURL, token, 'Restaurant Admin'), viewport: { width, height }, ignoreHTTPSErrors: true, serviceWorkers: 'block' });
+    const page = await ctx.newPage();
+    const items = ['Short Grain Rice', 'Glass Noodles Extra Long Name 500g'].map((name, i) => ({ id: i + 1, ingredient_id: i + 1, theoretical_stock: '12500.0000', actual_stock: null, variance: null, unit_cost: 1, variance_value: null, variance_reason: null, notes: null, ingredient: { id: i + 1, name, unit: 'kg', category: 'Rice', owner_type: i ? 'brand' : 'restaurant', base_quantity: 1 } }));
+    const st = { id: 999999999, stock_take_date: '2027-01-02', status: 'in_progress', total_items: 2, items_with_variance: 0, total_variance_value: null, variance_percentage: null, items };
+    await page.route(/\/stock-takes/, (r) => (r.request().method() !== 'GET' ? r.abort() : r.fulfill({ json: { success: true, data: /\/stock-takes\/\d+/.test(r.request().url()) ? st : [st] } })));
+    for (const lng of width <= 390 ? ['en', 'ko', 'zh', 'ms'] : ['en']) {
+      await page.addInitScript((l) => { localStorage.setItem('i18nextLng', l); localStorage.setItem('pos.pwa-install.dismissed_until', String(Date.now() + 86400000)); }, lng);
+      await page.goto('/restaurant/38/stock-take', { waitUntil: 'domcontentloaded' });
+      const input = page.locator('table input[type=number]').first();
+      await input.fill('12345.678', { timeout: 40000 });
+      await expect(page.locator('table select')).toHaveCount(1);
+      await expect(page.locator('table')).toContainText('-154.322 kg');
+      const outside = await page.evaluate(() => {
+        const table = document.querySelector('table');
+        const box = table.parentElement;
+        const bad = [];
+        const buttons = [...box.querySelectorAll('button')];
+        if (buttons.length < 3) bad.push(`단추 ${buttons.length}`);
+        for (const e of [...table.querySelectorAll('td, input, select'), ...buttons]) {
+          const r = e.getBoundingClientRect();
+          if (r.width && (r.left < 0 || r.right > window.innerWidth || (e.scrollWidth > e.clientWidth + 1 && e.tagName !== 'SELECT' && e.tagName !== 'BUTTON'))) bad.push(`${e.tagName} ${e.textContent.slice(0, 20)} ${Math.round(r.left)}~${Math.round(r.right)}`);
+        }
+        return bad;
+      });
+      if (SHOTS) { await input.evaluate((e) => e.scrollIntoView({ block: 'center' })); await page.screenshot({ path: `${SHOTS}/stocktake-fit-${width}-${lng}.png` }); }
+      expect(outside, `${lng} 화면 밖`).toEqual([]);
+    }
+    await ctx.close();
+  });
+}
+
+// 2027-01-02: 상품·재고 목록 — 끝까지 내리면 안내가 마지막 카드의 단추 줄을 덮지 않는다. 상품은 1개만 남긴 뒤에도. 누르지 않는다(trial).
+const LISTS = [
+  ['공급업체 상품', 'demo-supplier@purplehere.com', 'Supplier Admin', '/pos/supplier/products'],
+  ['푸드코트 상품', 'demo-foodcourt@purplehere.com', 'Foodcourt General', '/pos/foodcourt/general/products'],
+  ['브랜드 상품', 'demo-brand@purplehere.com', 'Brand General', '/pos/brand-products'],
+  ['매장 재고 목록', 'demo-restaurant@purplehere.com', 'Restaurant Admin', '/restaurant/38/inventory'],
+  ['브랜드 재고 목록', 'demo-brand@purplehere.com', 'Brand General', '/pos/brand-inventory'],
+];
+for (const [screen, email, role, url] of LISTS) {
+  for (const [width, height] of [[390, 844], [360, 640]]) {
+    test(`${screen} 마지막 카드를 덮지 않음 — ${width}x${height}`, async ({ browser, baseURL }) => {
+      const ctx = await browser.newContext({ storageState: storageStateFor(baseURL, tokenFor(email), role), viewport: { width, height }, userAgent: IPHONE, ignoreHTTPSErrors: true, serviceWorkers: 'block' });
+      const page = await ctx.newPage();
+      await page.addInitScript(() => { localStorage.setItem('i18nextLng', 'en'); localStorage.removeItem('printerGapDismissed'); localStorage.removeItem('pos.pwa-install.dismissed_until'); });
+      if (role === 'Restaurant Admin') {
+        await page.goto('/restaurant/38/reservations', { waitUntil: 'domcontentloaded' });
+        await page.waitForFunction(() => !!localStorage.getItem('printerSettings'), null, { timeout: 30000 });
+      }
+      await page.goto(url, { waitUntil: 'domcontentloaded' });
+      const stock = /inventory/.test(url);
+      if (stock) await page.getByRole('button', { name: 'Stock List', exact: true }).click({ timeout: 40000 });
+      const brandList = url === '/pos/brand-products';   // 이 화면만 접힌 요약 카드(단추는 펼쳐야 나옴)
+      const rows = brandList ? page.locator('[data-testid=products-phone-list] > *') : page.getByRole('button', { name: 'Edit', exact: true });
+      const last = stock ? page.locator('[data-testid^=phone-stock-]').last() : rows.last();
+      await expect(last).toBeVisible({ timeout: 40000 });
+      const card = page.getByTestId('pwa-install-banner');
+      await expect(card).toBeVisible({ timeout: 30000 });
+      const covered = async () => {
+        await toEnd(page);
+        const notes = [];
+        for (const n of await page.locator('[data-bottom-notice]:visible, [data-printer-notice]:visible').all()) notes.push(await n.boundingBox());
+        const b = await last.boundingBox();
+        return !b || b.y < 0 || b.y + b.height > height || notes.some((n) => overlap(n, b)) ? JSON.stringify({ b, notes }) : '';
+      };
+      await expect.poll(covered, { message: '전체 목록', timeout: 5000 }).toBe('');
+      if (!stock) {
+        const name = brandList ? 'Check Glass Noodle 1kg' : await last.evaluate((e) => { let p = e; while (p && !p.querySelector('h3, h4')) p = p.parentElement; return [...document.querySelectorAll('h3')].map((h) => h.textContent.trim()).filter((n) => p.parentElement.textContent.includes(n)).sort((a, b) => b.length - a.length)[0]; });
+        await page.getByPlaceholder(/search/i).first().fill(name);
+        await expect(rows).toHaveCount(1, { timeout: 10000 });
+        await expect.poll(covered, { message: `검색 1장 (${name})`, timeout: 5000 }).toBe('');
+      }
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/list-${url.replace(/\W+/g, '_')}-${width}.png` });
+      await last.click({ trial: true, timeout: 3000 });
+      await ctx.close();
+    });
   }
 }

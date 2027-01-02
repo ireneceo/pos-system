@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Container, Header, Title, Content } from '../../components/UI';
+import BottomNoticeSpacer from '../../components/Common/BottomNoticeSpacer';
 import { Tabs, Tab, Badge } from '../../components/Common/TabComponents';
 import { useTabParam } from '../../hooks/useTabParam';
 import { useAuth } from '../../contexts/AuthContext';
@@ -123,6 +124,7 @@ const BrandProductManagementPage: React.FC = () => {
               onCountChange={setOptionsCount}
             />
           </div>
+          <BottomNoticeSpacer />
         </Content>
       </Container>
     </>
