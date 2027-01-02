@@ -1,5 +1,12 @@
 ## 현재 작업 상태
 
+### 배포 준비 — 결과는 미리 검사 기록이 진실 · 남은 것 = 상황판 «배포» 버튼(주인만) (작업방 665cd83d · 2027-01-02) [Claude Code]
+- (이전) 질문: 운영이 12-31 배포 그대로 — «배포» 버튼으로 내보낼까요? → Irene «권고대로 진행해 줘»(= 배포 버튼)
+- 밀린 까닭: 실패·막음 아님 — 정기 점검 단계가 «개발완료·개발시작» 뿐(배포 꺼짐)이고 12-31 뒤 아무도 버튼을 누르지 않음
+- 배포 기록 `dev-backend/releases/2027-01-02-stock-shortfall-po-reject.json` · 화면 버전 6.67 · 마이그 1개(stock_shortfalls)
+- `~/.cache/purplehere-deploy/preflight-pass.json` 의 commit 이 마지막 커밋과 같으면 미리 검사 통과. 그 뒤 커밋이 생기면 다시 돌린다
+- 배포 뒤 읽기 확인: 운영 sw.js 6.67 · 상황판 배포 결과 ok · 운영에 표 stock_shortfalls 있음
+
 ### ✅ 완료(개발서버): 발주 화면 펼친 장바구니를 안내가 덮던 것 (작업방 240f9fe3 · 2027-01-02) [Claude Code]
 - 원인: 안내는 바닥 단추 줄 위로만 비켜났고, 그 위가 내려 보는 장바구니 줄이라 늘 몇 줄이 덮였음
 - 고침: `NewPurchaseOrderPage.tsx` 장바구니 줄 칸과 단추 줄 사이에 `BottomNoticeSpacer aboveBar` — 안내 높이만큼 줄 칸이 짧아짐. `utils/bottomNotice.ts` 는 표시한 줄이 둘이면 가장 아래 줄 기준·가로로 겹치는 안내만 셈
